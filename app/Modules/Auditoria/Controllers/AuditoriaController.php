@@ -22,6 +22,7 @@ class AuditoriaController extends Controller
 
     public function __construct(private readonly AuditoriaService $service) {}
 
+    /** JsonResponse: falha num pedido JSON/AJAX sai do `tratarErro` como JSON. */
     public function index(FiltrarAuditoriaRequest $request): View|RedirectResponse|JsonResponse
     {
         $this->authorize('viewAny', Atividade::class);

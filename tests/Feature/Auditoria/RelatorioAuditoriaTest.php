@@ -153,6 +153,17 @@ class RelatorioAuditoriaTest extends TestCase
         $this->assertFalse(Gate::forUser($gerente)->allows('exportar', Atividade::class));
     }
 
+    /** Pedido JSON com falha inesperada responde JSON (o `tratarErro` devolve JsonResponse). */
+    public function test_falha_inesperada_num_pedido_json_responde_json_com_a_mensagem_generica(): void
+    {
+        $this->criarRedeAutenticada();
+        $this->mock(AuditoriaService::class)->shouldReceive('doDia')->andThrow(new \RuntimeException('falha simulada'));
+
+        $this->getJson(route('auditoria.index'))
+            ->assertStatus(500)
+            ->assertExactJson(['erro' => 'Ocorreu um erro inesperado. Tente novamente.']);
+    }
+
     public function test_usuario_sem_o_perfil_admin_recebe_403_antes_de_validar_os_filtros(): void
     {
         $a = $this->criarRede('a');
