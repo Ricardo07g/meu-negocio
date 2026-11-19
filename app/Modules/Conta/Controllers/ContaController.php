@@ -174,10 +174,14 @@ class ContaController extends Controller
         abort_unless($exportacao->conta_id === $conta->id, 404);
         abort_unless($exportacao->estaPronta(), 404);
 
+        $disco = Storage::disk((string) $exportacao->disco);
+
+        // So registra o que de fato sai: arquivo sumido do storage nao gera linha.
+        abort_unless($disco->exists((string) $exportacao->caminho), 404);
+
         $this->exportacaoService->registrarDownload($exportacao, $conta);
 
-        return Storage::disk((string) $exportacao->disco)
-            ->download((string) $exportacao->caminho, $exportacao->nome_arquivo);
+        return $disco->download((string) $exportacao->caminho, $exportacao->nome_arquivo);
     }
 
     /** Exclusao manual de uma exportacao: apaga o arquivo no storage + o registro. */

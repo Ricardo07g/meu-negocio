@@ -202,6 +202,33 @@ class DiffsEspecificosTest extends TestCase
         $this->assertSame('csv', $linha->properties['formato']);
     }
 
+    public function test_baixar_exportacao_com_arquivo_ausente_nao_registra_o_download(): void
+    {
+        Storage::fake('r2');
+        Bus::fake();
+        $a = $this->criarRedeAutenticada();
+        $conta = Conta::where('empresa_id', $a['empresa']->id)->where('eh_caixa_padrao', true)->firstOrFail();
+        $exportacao = app(ExportacaoService::class)->solicitar($conta, FormatoExportacao::Xlsx, '2026-07-01', '2026-07-31', $a['usuario']->id);
+        $exportacao->forceFill(['status' => StatusExportacao::Pronto, 'disco' => 'r2', 'caminho' => 'exportacoes/sumiu.xlsx'])->save();
+
+        $this->get(route('contas.exportacoes.baixar', ['conta' => $conta, 'exportacao' => $exportacao]))->assertNotFound();
+
+        $this->assertCount(0, $this->linhas('exportacoes', "Baixou o extrato de {$conta->nome} de 01/07/2026 a 31/07/2026 em Excel (XLSX)"));
+    }
+
+    public function test_reabrir_caixa_respeita_o_log_desligado_na_instancia(): void
+    {
+        $this->criarRedeAutenticada();
+        $service = app(CaixaService::class);
+        $caixa = $service->abrir(100.00, today()->toDateString());
+        $service->fechar($caixa, 100.00);
+        $caixa = $caixa->fresh()->disableLogging();
+
+        $service->reabrir($caixa, 'Erro de lancamento no fechamento');
+
+        $this->assertFalse($caixa->enableLoggingModelsEvents, 'Nao reativa um log que ja estava desligado.');
+    }
+
     public function test_baixar_exportacao_registra_o_download(): void
     {
         Storage::fake('r2');

@@ -161,6 +161,7 @@ class CaixaService
 
         // Uma linha so na trilha: a automatica do trait (um diff cru de status/observacao) e
         // suprimida e a manual leva o motivo — a razao da reabertura e o que o dono quer ler.
+        $loggingEstava = $caixa->enableLoggingModelsEvents;
         $caixa->disableLogging();
 
         try {
@@ -172,7 +173,9 @@ class CaixaService
                 'observacao' => $observacao,
             ]);
         } finally {
-            $caixa->enableLogging();
+            if ($loggingEstava) {
+                $caixa->enableLogging();
+            }
         }
 
         activity()

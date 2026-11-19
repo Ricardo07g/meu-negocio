@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Auditoria;
 
+use App\Enums\TipoFormaPagamento;
 use App\Modules\Auditoria\Models\Atividade;
-use Database\Factories\{ClienteFactory, ProdutoFactory, ServicoFactory};
+use App\Modules\FormaPagamento\Models\FormaPagamento;
+use Database\Factories\{AgendamentoFactory, CaixaFactory, ClienteFactory, ProdutoFactory, ServicoFactory};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Spatie\Activitylog\Facades\LogBatch;
@@ -109,6 +111,42 @@ class OperacaoAgrupadaTest extends TestCase
         }
 
         $this->assertFalse(LogBatch::isOpen(), 'O lote nao pode vazar para o request seguinte.');
+
+        $this->withExceptionHandling();
+        $this->post('/_teste/varios')->assertOk();
+
+        $lotes = $this->lotes();
+        $this->assertCount(2, array_unique($lotes), 'O request seguinte a excecao abre um lote proprio.');
+    }
+
+    public function test_cobrar_um_atendimento_pela_rota_real_grava_tudo_no_mesmo_lote(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        CaixaFactory::new()->aberto()->create([
+            'rede_id' => $a['rede']->id, 'empresa_id' => $a['empresa']->id, 'usuario_id' => $a['usuario']->id,
+        ]);
+        $cliente = ClienteFactory::new()->create(['rede_id' => $a['rede']->id]);
+        $servico = ServicoFactory::new()->avulso()->create(['rede_id' => $a['rede']->id, 'valor' => 150.00]);
+        $agendamento = AgendamentoFactory::new()->confirmado()->create([
+            'rede_id' => $a['rede']->id, 'empresa_id' => $a['empresa']->id, 'cliente_id' => $cliente->id,
+            'servico_id' => $servico->id, 'atendente_id' => $a['usuario']->id,
+        ]);
+        $this->base = (int) Atividade::withoutGlobalScopes()->max('id');
+
+        $this->post(route('vendas.store'), [
+            'tipo_venda' => 'servico',
+            'agendamento_id' => $agendamento->id,
+            'recebimentos' => [[
+                'forma_pagamento_id' => FormaPagamento::ativos()->where('tipo', TipoFormaPagamento::Dinheiro->value)->firstOrFail()->id,
+                'valor' => 150.00,
+            ]],
+            'mes_referencia' => now()->startOfMonth()->format('Y-m-d'),
+        ])->assertSessionHas('sucesso');
+
+        $linhas = Atividade::withoutGlobalScopes()->where('id', '>', $this->base)->get();
+        $this->assertGreaterThanOrEqual(3, $linhas->pluck('subject_type')->unique()->count(), 'A cobranca mexe em varios models auditados.');
+        $this->assertNotNull($linhas->first()->batch_uuid);
+        $this->assertCount(1, $linhas->pluck('batch_uuid')->unique(), 'Toda a operacao compartilha um lote.');
     }
 
     public function test_nao_abre_lote_novo_se_ja_ha_um_aberto(): void
