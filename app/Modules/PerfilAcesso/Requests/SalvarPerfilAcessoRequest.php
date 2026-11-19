@@ -28,11 +28,13 @@ class SalvarPerfilAcessoRequest extends FormRequest
 
         return [
             'name' => [
+                // bail: nome que nao e texto (ex.: name[]=x) para no `string`, antes das regras abaixo.
+                'bail',
                 'required',
                 'string',
                 'max:50',
                 // "admin" (qualquer grafia) e o perfil de sistema: nenhuma rede o cria nem o reaproveita.
-                fn (string $atributo, mixed $valor, \Closure $falhar) => PerfilAcesso::nomeReservado((string) $valor)
+                fn (string $atributo, mixed $valor, \Closure $falhar) => is_string($valor) && PerfilAcesso::nomeReservado($valor)
                     ? $falhar('O nome "Admin" é reservado ao perfil de sistema.')
                     : null,
                 // Unico POR REDE: a validacao nunca enxerga (nem revela) perfis de outras redes.

@@ -202,6 +202,24 @@ class PerfilAcessoTest extends TestCase
         $this->assertSame(0, $this->perfisDeTodasAsRedes()->where('rede_id', $contexto['rede']->id)->count());
     }
 
+    public function test_nome_enviado_como_lista_e_erro_de_validacao_e_nao_500(): void
+    {
+        $this->criarRedeAutenticada();
+        $perfil = PerfilAcesso::create(['name' => 'Recepcao Lista', 'guard_name' => 'web']);
+
+        $this->from(route('perfis-acesso.create'))
+            ->post(route('perfis-acesso.store'), ['name' => ['x'], 'permissoes' => []])
+            ->assertRedirect(route('perfis-acesso.create'))
+            ->assertSessionHasErrors('name');
+
+        $this->from(route('perfis-acesso.edit', $perfil))
+            ->put(route('perfis-acesso.update', $perfil), ['name' => ['x']])
+            ->assertRedirect(route('perfis-acesso.edit', $perfil))
+            ->assertSessionHasErrors('name');
+
+        $this->assertDatabaseHas('roles', ['id' => $perfil->id, 'name' => 'Recepcao Lista']);
+    }
+
     public function test_nome_duplicado_e_rejeitado_na_edicao(): void
     {
         $this->criarRedeAutenticada();
