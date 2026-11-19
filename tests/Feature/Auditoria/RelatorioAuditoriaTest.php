@@ -574,6 +574,53 @@ class RelatorioAuditoriaTest extends TestCase
         $this->assertSame([TipoPontoDeAtencao::PerfilOuPermissao], $this->tiposDoPrimeiroPonto($resumo));
     }
 
+    /** Contratar alguem e rotina: o perfil dado na criacao so chama atencao quando e o Admin. */
+    public function test_criar_usuario_com_perfil_comum_nao_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $this->garantirRole('Recepcao', $a['rede']);
+        $this->ontemAs('10:00');
+
+        app(UsuarioService::class)->criar($a['rede'], new UsuarioData(
+            nome: 'Nova Recepcionista', email: 'recepcao.nova@teste.com', password: 'senha-forte-123',
+            papel: 'Recepcao', empresas: [$a['empresa']->id],
+        ));
+
+        $this->assertSame(0, $this->resumo($a['rede'])->pontosPorTipo[TipoPontoDeAtencao::PerfilOuPermissao->value]);
+    }
+
+    public function test_criar_outro_admin_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $this->ontemAs('10:00');
+
+        app(UsuarioService::class)->criar($a['rede'], new UsuarioData(
+            nome: 'Novo Socio', email: 'socio@teste.com', password: 'senha-forte-123', papel: PerfilAcesso::ADMIN,
+        ));
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(1, $resumo->pontosPorTipo[TipoPontoDeAtencao::PerfilOuPermissao->value]);
+        $this->assertSame(DescricaoAtividade::AtribuiuPerfilAoUsuario->value, $resumo->pontos->first()->atividade->description);
+    }
+
+    /** O dono que se cadastra recebe o Admin sem ninguem logado: e o nascimento da rede, nao um alerta. */
+    public function test_cadastro_de_uma_rede_nova_nao_e_ponto_de_atencao(): void
+    {
+        $this->garantirSeedsBase();
+        auth()->logout();
+
+        $this->post('/registrar', [
+            'nome' => 'Dona Nova', 'email' => 'dona@nova.test', 'password' => 'senha-forte-123',
+            'password_confirmation' => 'senha-forte-123', 'empresa' => 'Estudio Novo',
+        ])->assertRedirect(route('verificacao.aviso'));
+
+        $rede = Usuario::withoutGlobalScopes()->where('email', 'dona@nova.test')->sole()->rede_id;
+        $resumo = $this->resumo((int) $rede, dia: '2026-11-19');
+        $this->assertGreaterThan(0, $resumo->atividades);
+        $this->assertSame(0, $resumo->pontosPorTipo[TipoPontoDeAtencao::PerfilOuPermissao->value]);
+        $this->assertSame(0, $resumo->totalPontos);
+    }
+
     public function test_dois_fatores_desligado_e_ponto_de_atencao(): void
     {
         $a = $this->criarRedeAutenticada();
