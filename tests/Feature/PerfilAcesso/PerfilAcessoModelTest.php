@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Spatie\Permission\Exceptions\RoleAlreadyExists;
+use Spatie\Permission\Exceptions\{RoleAlreadyExists, RoleDoesNotExist};
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
@@ -149,11 +149,16 @@ class PerfilAcessoModelTest extends TestCase
         $perfil = $this->perfilDaRede($this->a['rede'], 'Gerente');
 
         foreach ([$this->b['rede']->id, null] as $novaRede) {
+            $recusou = false;
+
             try {
                 $perfil->update(['rede_id' => $novaRede]);
-                $this->fail('Trocar a rede de um perfil deveria ser recusado.');
-            } catch (NegocioException) {
+            } catch (NegocioException $e) {
+                $recusou = true;
+                $this->assertStringContainsString('não pode ser alterada', $e->getMessage());
             }
+
+            $this->assertTrue($recusou, 'Trocar a rede de um perfil deveria ser recusado.');
         }
 
         $this->assertDatabaseHas('roles', ['id' => $perfil->id, 'rede_id' => $this->a['rede']->id]);
@@ -428,5 +433,58 @@ class PerfilAcessoModelTest extends TestCase
 
         // A proxima leitura vem do store de cache, como numa outra requisicao.
         $registrar->clearPermissionsCollection();
+    }
+
+    // ── Busca por nome sem usuario logado: falha fechada ───────────────────
+
+    public function test_sem_login_busca_por_nome_so_resolve_o_admin_de_sistema(): void
+    {
+        $this->perfilDaRede($this->a['rede'], 'Recepcao');
+        $this->perfilDaRede($this->b['rede'], 'Recepcao');
+
+        $this->assertSame(PerfilAcesso::admin()->id, PerfilAcesso::findByName('Admin')->id);
+
+        $this->expectException(RoleDoesNotExist::class);
+        PerfilAcesso::findByName('Recepcao');
+    }
+
+    public function test_sem_login_find_or_create_nao_reaproveita_perfil_de_rede(): void
+    {
+        $existente = $this->perfilDaRede($this->a['rede'], 'Recepcao');
+
+        $this->assertSame(PerfilAcesso::admin()->id, PerfilAcesso::findOrCreate('Admin')->id);
+        $this->assertNotSame($existente->id, PerfilAcesso::findOrCreate('Recepcao')->id);
+    }
+
+    public function test_sem_login_assign_role_por_nome_nao_pega_perfil_de_rede(): void
+    {
+        $this->perfilDaRede($this->a['rede'], 'Recepcao');
+        $usuario = UsuarioFactory::new()->create([
+            'rede_id' => $this->b['rede']->id,
+            'empresa_id' => $this->b['empresa']->id,
+        ]);
+
+        $usuario->assignRole('Admin');
+        $this->assertTrue($usuario->fresh()->hasRole('Admin'));
+
+        $this->expectException(RoleDoesNotExist::class);
+        $usuario->syncRoles(['Recepcao']);
+    }
+
+    public function test_busca_por_id_continua_funcionando_sem_login(): void
+    {
+        $perfil = $this->perfilDaRede($this->a['rede'], 'Recepcao');
+
+        $this->assertSame($perfil->id, PerfilAcesso::findById($perfil->id)->id);
+    }
+
+    public function test_logado_busca_por_nome_resolve_o_perfil_da_propria_rede(): void
+    {
+        $daA = $this->perfilDaRede($this->a['rede'], 'Recepcao');
+        $this->perfilDaRede($this->b['rede'], 'Recepcao');
+
+        $this->actingAs($this->a['usuario']);
+
+        $this->assertSame($daA->id, PerfilAcesso::findByName('Recepcao')->id);
     }
 }

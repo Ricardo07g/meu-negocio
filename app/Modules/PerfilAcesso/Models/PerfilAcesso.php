@@ -11,6 +11,7 @@ use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Database\Eloquent\{Builder, Collection};
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Spatie\Permission\Contracts\Role as RoleContract;
 use Spatie\Permission\Exceptions\RoleAlreadyExists;
 use Spatie\Permission\Guard;
 use Spatie\Permission\Models\Role;
@@ -141,6 +142,26 @@ class PerfilAcesso extends Role
         }
 
         return static::query()->create($attributes);
+    }
+
+    /**
+     * Ponto unico por onde o Spatie resolve perfil por NOME (findByName, findOrCreate,
+     * assignRole('X'), syncRoles(['X'])). Sem usuario logado nao ha rede para desempatar:
+     * a busca por nome fecha e so enxerga o perfil de sistema; o resto passa por `daRede()`.
+     * Busca por id nao e afetada.
+     *
+     * @return RoleContract|Role|null
+     */
+    protected static function findByParam(array $params = []): ?RoleContract
+    {
+        if (isset($params['name']) && ! PerfilDaRedeScope::haUsuarioLogado()) {
+            return static::query()
+                ->whereNull('rede_id')
+                ->where($params)
+                ->first();
+        }
+
+        return parent::findByParam($params);
     }
 
     /** @return Builder<static> */

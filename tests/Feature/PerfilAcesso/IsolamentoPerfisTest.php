@@ -9,6 +9,7 @@ use App\Modules\PerfilAcesso\Scopes\PerfilDaRedeScope;
 use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -215,5 +216,65 @@ class IsolamentoPerfisTest extends TestCase
         $this->delete(route('perfis-acesso.destroy', $perfil->id))->assertForbidden();
 
         $this->assertDatabaseHas('roles', ['id' => $perfil->id, 'name' => 'Alvo A']);
+    }
+
+    // ── Policy direta (defesa em profundidade alem do 404 do escopo) ───────
+
+    private function perfilAFora(): PerfilAcesso
+    {
+        return PerfilAcesso::withoutGlobalScope(PerfilDaRedeScope::class)->findOrFail($this->perfilA->id);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function acoesDeLeituraEEscrita(): array
+    {
+        return ['view' => ['view'], 'update' => ['update'], 'delete' => ['delete']];
+    }
+
+    #[DataProvider('acoesDeLeituraEEscrita')]
+    public function test_policy_nega_perfil_de_outra_rede_ao_admin_de_b(string $acao): void
+    {
+        $this->assertTrue($this->b['usuario']->can('papel.ver'));
+        $this->assertTrue(Gate::forUser($this->a['usuario'])->allows($acao, $this->perfilAFora()));
+
+        $this->assertTrue(Gate::forUser($this->b['usuario'])->denies($acao, $this->perfilAFora()));
+    }
+
+    public function test_policy_aceita_rede_do_usuario_mesmo_sem_cast_inteiro(): void
+    {
+        $usuario = Usuario::withoutGlobalScopes()->findOrFail($this->a['usuario']->id);
+        $usuario->setAttribute('rede_id', (string) $this->a['rede']->id);
+
+        $this->assertTrue(Gate::forUser($usuario)->allows('update', $this->perfilAFora()));
+    }
+
+    // ── rede_id vindo do payload e ignorado ────────────────────────────────
+
+    public function test_rede_id_no_payload_do_store_e_ignorado(): void
+    {
+        $this->logarComoB();
+
+        $this->post(route('perfis-acesso.store'), [
+            'name' => 'Perfil Com Rede Forcada',
+            'permissoes' => [],
+            'rede_id' => $this->a['rede']->id,
+        ]);
+
+        $this->assertDatabaseHas('roles', ['name' => 'Perfil Com Rede Forcada', 'rede_id' => $this->b['rede']->id]);
+        $this->assertDatabaseMissing('roles', ['name' => 'Perfil Com Rede Forcada', 'rede_id' => $this->a['rede']->id]);
+    }
+
+    public function test_rede_id_no_payload_do_update_e_ignorado(): void
+    {
+        $this->logarComoB();
+        $perfilB = PerfilAcesso::query()->create(['name' => 'Perfil B', 'guard_name' => 'web', 'rede_id' => $this->b['rede']->id]);
+
+        $this->put(route('perfis-acesso.update', $perfilB->id), [
+            'name' => 'Perfil B Renomeado',
+            'permissoes' => [],
+            'rede_id' => $this->a['rede']->id,
+        ]);
+
+        $this->assertDatabaseHas('roles', ['id' => $perfilB->id, 'name' => 'Perfil B Renomeado', 'rede_id' => $this->b['rede']->id]);
     }
 }

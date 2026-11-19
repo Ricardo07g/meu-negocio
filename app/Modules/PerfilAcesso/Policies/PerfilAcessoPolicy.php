@@ -40,7 +40,7 @@ class PerfilAcessoPolicy
 
     private function daRedeDoUsuario(Usuario $usuario, PerfilAcesso $perfil): bool
     {
-        return $perfil->rede_id !== null && $perfil->rede_id === $usuario->rede_id;
+        return $perfil->rede_id !== null && (int) $perfil->rede_id === (int) $usuario->rede_id;
     }
 
     private function ehAdminDeSistema(PerfilAcesso $perfil): bool
