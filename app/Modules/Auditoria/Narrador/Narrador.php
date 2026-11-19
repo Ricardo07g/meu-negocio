@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auditoria\Narrador;
 
-use App\Modules\Auditoria\DTOs\{LinhaAuditoria, Mudanca};
+use App\Modules\Auditoria\DTOs\{LinhaAuditoria, Mudanca, PontoDeAtencao};
 use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Descritores\Generico;
@@ -70,6 +70,30 @@ final class Narrador
         $narradas = $lista->map(fn (Atividade $a): array => $this->narrarUma($a, $referencias, $formatador, $tipos[(int) $a->id] ?? []));
 
         return $this->agrupar($narradas);
+    }
+
+    /**
+     * Os pontos de atencao do resumo do dia, narrados: a frase da linha que representa cada
+     * operacao e os tipos da operacao INTEIRA (um estorno e tambem cancelamento, mesmo que a
+     * linha que o representa so tenha um dos dois). Mesma ordem recebida.
+     *
+     * @param  iterable<PontoDeAtencao>  $pontos
+     * @return Collection<int, array{linha: LinhaAuditoria, tipos: list<TipoPontoDeAtencao>}>
+     */
+    public function narrarPontos(iterable $pontos, int $redeId): Collection
+    {
+        /** @var Collection<int, PontoDeAtencao> $pontos */
+        $pontos = collect($pontos)->values();
+        $linhas = $this->narrar($pontos->map(fn (PontoDeAtencao $ponto): Atividade => $ponto->atividade), $redeId)
+            ->keyBy(fn (LinhaAuditoria $linha): int => $linha->id);
+
+        return $pontos
+            ->filter(fn (PontoDeAtencao $ponto): bool => $linhas->has((int) $ponto->atividade->id))
+            ->map(fn (PontoDeAtencao $ponto): array => [
+                'linha' => $linhas[(int) $ponto->atividade->id],
+                'tipos' => $ponto->tipos,
+            ])
+            ->values();
     }
 
     /** O descritor do tipo gravado em `subject_type` (o generico quando nao ha um proprio). */

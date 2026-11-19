@@ -77,9 +77,29 @@ class FiltrarAuditoriaRequest extends FormRequest
     }
 
     /** "Hoje" e o de Sao Paulo: as 22h locais o UTC ja virou o dia, e amanha segue futuro. */
-    private function hoje(): string
+    public function hoje(): string
     {
         return CarbonImmutable::now((string) config('auditoria.fuso'))->toDateString();
+    }
+
+    /**
+     * Filtro invalido numa visita a tela (GET HTML; JSON responde 422): volta para a tela da
+     * auditoria que estava aberta — com os filtros validos dela — e o erro na sessao. Vindo de
+     * outro lugar (link salvo, endereco digitado, outra tela), cai no dia de hoje sem filtros:
+     * o erro e da auditoria e deve aparecer nela. Nunca volta para o proprio endereco invalido.
+     */
+    protected function getRedirectUrl(): string
+    {
+        $tela = route('auditoria.index');
+        $anterior = $this->redirector->getUrlGenerator()->previous($tela);
+
+        if ($anterior !== $tela && ! str_starts_with($anterior, $tela.'?')) {
+            return $tela;
+        }
+
+        parse_str((string) parse_url($anterior, PHP_URL_QUERY), $consulta);
+
+        return $consulta == $this->query() ? $tela : $anterior;
     }
 
     /** Registro da rede de quem consulta. Sem rede, fecha: nenhum id e aceito. */

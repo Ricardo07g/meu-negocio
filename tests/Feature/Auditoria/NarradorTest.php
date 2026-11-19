@@ -7,11 +7,12 @@ namespace Tests\Feature\Auditoria;
 use App\Enums\{FormatoExportacao, StatusAgendamento};
 use App\Enums\{StatusVendaProduto, TipoMovimentoEstoque};
 use App\Enums\TipoFormaPagamento;
-use App\Modules\Auditoria\DTOs\{LinhaAuditoria, Mudanca};
+use App\Modules\Auditoria\DTOs\{FiltrosAuditoria, LinhaAuditoria, Mudanca};
 use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Descritores\Generico;
 use App\Modules\Auditoria\Narrador\Narrador;
+use App\Modules\Auditoria\Services\AuditoriaService;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Caixa\Services\CaixaService;
 use App\Modules\Conta\Models\{Conta, Exportacao};
@@ -645,6 +646,53 @@ class NarradorTest extends TestCase
             "Maria registrou saída de 2 no estoque de 'Shampoo'",
             "Maria alterou a quantidade em estoque do produto 'Shampoo' de 10 para 8",
         ], collect($linha->subItens)->pluck('frase')->all());
+    }
+
+    /**
+     * Os pontos do resumo saem narrados com os tipos da operacao INTEIRA: a linha que
+     * representa o estorno (o titulo) so tem "Estorno", mas a operacao tambem cancelou a
+     * parcela em aberto.
+     */
+    public function test_pontos_de_atencao_do_resumo_saem_narrados_com_os_tipos_da_operacao(): void
+    {
+        $ana = ClienteFactory::new()->create(['rede_id' => $this->a['rede']->id, 'nome' => 'Ana']);
+        $bia = ClienteFactory::new()->create(['rede_id' => $this->a['rede']->id, 'nome' => 'Bia']);
+        $pagamento = PagamentoFactory::new()->create(['empresa_id' => $this->a['empresa']->id, 'cliente_id' => $ana->id, 'valor_total' => 200]);
+        $paga = ParcelaPagamentoFactory::new()->paga()->create(['pagamento_id' => $pagamento->id, 'numero' => 1, 'total' => 2, 'valor' => 100]);
+        ParcelaPagamentoFactory::new()->create(['pagamento_id' => $pagamento->id, 'numero' => 2, 'total' => 2, 'valor' => 100]);
+        BaixaPagamentoFactory::new()->create(['parcela_pagamento_id' => $paga->id, 'valor' => 100, 'forma_pagamento_nome' => 'Pix']);
+
+        LogBatch::startBatch();
+        try {
+            app(CaixaService::class)->estornarPagamento($pagamento->fresh());
+        } finally {
+            LogBatch::endBatch();
+        }
+        $bia->delete();
+
+        $resumo = app(AuditoriaService::class)->resumoDoDia($this->a['rede'], '2026-11-18', new FiltrosAuditoria);
+        $pontos = app(Narrador::class)->narrarPontos($resumo->pontos, (int) $this->a['rede']->id);
+
+        $this->assertCount(2, $pontos);
+        $this->assertSame("Maria excluiu o cliente 'Bia'", $pontos[0]['linha']->frase);
+        $this->assertSame([TipoPontoDeAtencao::Exclusao], $pontos[0]['tipos']);
+        $this->assertSame("Maria estornou a conta a receber #{$pagamento->id} de Ana — R$ 200,00", $pontos[1]['linha']->frase);
+        $this->assertSame([TipoPontoDeAtencao::Estorno], $pontos[1]['linha']->tiposDeAtencao);
+        $this->assertSame([TipoPontoDeAtencao::Cancelamento, TipoPontoDeAtencao::Estorno], $pontos[1]['tipos']);
+    }
+
+    public function test_ponto_de_atencao_de_outra_rede_nao_e_narrado(): void
+    {
+        $b = $this->criarRede('b');
+        $daOutraRede = ClienteFactory::new()->create(['rede_id' => $b['rede']->id, 'nome' => 'Cliente Sigiloso']);
+        $this->actingAs($b['usuario']);
+        $daOutraRede->delete();
+        $resumoDeB = app(AuditoriaService::class)->resumoDoDia($b['rede']->id, '2026-11-18', new FiltrosAuditoria);
+        $this->assertCount(1, $resumoDeB->pontos);
+
+        // Pedindo a narracao para a rede A, o ponto de B e descartado — nem a frase sai.
+        $this->assertCount(0, app(Narrador::class)->narrarPontos($resumoDeB->pontos, (int) $this->a['rede']->id));
+        $this->assertCount(1, app(Narrador::class)->narrarPontos($resumoDeB->pontos, (int) $b['rede']->id));
     }
 
     // ── Sem N+1 ───────────────────────────────────────────────────────────

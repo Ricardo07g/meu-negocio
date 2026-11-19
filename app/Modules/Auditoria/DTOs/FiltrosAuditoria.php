@@ -23,4 +23,25 @@ class FiltrosAuditoria extends Data
         public ?CategoriaAuditoria $categoria = null,
         public ?ModuloAuditoria $modulo = null,
     ) {}
+
+    /**
+     * Os filtros preenchidos como parametros de URL, na ordem do formulario — para os links
+     * da tela (dia anterior/proximo, pessoa, exportar) levarem o recorte junto.
+     *
+     * @return array<string, int|string>
+     */
+    public function parametros(): array
+    {
+        return array_filter([
+            'pessoa' => $this->pessoa,
+            'unidade' => $this->unidade,
+            'categoria' => $this->categoria?->value,
+            'modulo' => $this->modulo?->value,
+        ], fn (int|string|null $valor): bool => $valor !== null);
+    }
+
+    public function algum(): bool
+    {
+        return $this->parametros() !== [];
+    }
 }

@@ -211,5 +211,7 @@ Route::middleware(['auth', 'auth.session', 'verified:verificacao.aviso', 'verifi
         Route::post('minha-assinatura/renovar-teste', [AssinaturaController::class, 'renovarTeste'])->name('assinatura.renovar-teste');
         // Auditoria: so leitura (a trilha e imutavel — nao ha rota de editar ou excluir).
         Route::get('auditoria', [AuditoriaController::class, 'index'])->name('auditoria.index');
+        Route::get('auditoria/exportar', [AuditoriaController::class, 'exportar'])->name('auditoria.exportar');
+        Route::get('auditoria/pdf', [AuditoriaController::class, 'pdf'])->name('auditoria.pdf');
     });
 });

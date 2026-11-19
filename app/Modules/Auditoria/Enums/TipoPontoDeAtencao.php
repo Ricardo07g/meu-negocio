@@ -61,6 +61,30 @@ enum TipoPontoDeAtencao: string
         };
     }
 
+    /** Cor do Bootstrap do selo: seguranca e exclusao em vermelho, o resto em amarelo. */
+    public function cor(): string
+    {
+        return match ($this) {
+            self::Exclusao, self::PerfilOuPermissao, self::DoisFatoresDesligado, self::EntradaFalha => 'danger',
+            self::Cancelamento, self::Estorno, self::CaixaReaberto, self::AlteracaoDeValor => 'warning',
+        };
+    }
+
+    /** Icone Feather (fonte CSS: `feather-nome`). */
+    public function icone(): string
+    {
+        return match ($this) {
+            self::Exclusao => 'feather-trash-2',
+            self::Cancelamento => 'feather-x-circle',
+            self::Estorno => 'feather-rotate-ccw',
+            self::CaixaReaberto => 'feather-unlock',
+            self::AlteracaoDeValor => 'feather-dollar-sign',
+            self::PerfilOuPermissao => 'feather-shield',
+            self::DoisFatoresDesligado => 'feather-shield-off',
+            self::EntradaFalha => 'feather-alert-octagon',
+        };
+    }
+
     /**
      * Restringe a consulta da trilha as atividades deste tipo. Use dentro de um `where`
      * aninhado: as condicoes aqui sao "e" entre si.

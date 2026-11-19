@@ -66,6 +66,28 @@ enum ModuloAuditoria: string
         };
     }
 
+    /** Icone Feather do modulo — o mesmo do menu lateral, para o dono reconhecer a area. */
+    public function icone(): string
+    {
+        return match ($this) {
+            self::Agenda => 'feather-calendar',
+            self::Vendas => 'feather-shopping-bag',
+            self::Recebimentos => 'feather-dollar-sign',
+            self::Despesas => 'feather-trending-down',
+            self::Caixa => 'feather-inbox',
+            self::Estoque => 'feather-repeat',
+            self::Produtos => 'feather-package',
+            self::Servicos => 'feather-briefcase',
+            self::Clientes => 'feather-users',
+            self::FormasPagamento => 'feather-credit-card',
+            self::Extrato => 'feather-file-text',
+            self::Usuarios => 'feather-user',
+            self::PerfisAcesso => 'feather-shield',
+            self::Unidades => 'feather-home',
+            self::Rede => 'feather-globe',
+        };
+    }
+
     /** @return list<class-string<Model>> */
     public function models(): array
     {

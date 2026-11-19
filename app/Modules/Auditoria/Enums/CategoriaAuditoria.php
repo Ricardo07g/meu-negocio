@@ -27,4 +27,14 @@ enum CategoriaAuditoria: string
             self::Exportacoes => 'Exportações',
         };
     }
+
+    /** Icone Feather (fonte CSS: `feather-nome`). */
+    public function icone(): string
+    {
+        return match ($this) {
+            self::Alteracoes => 'feather-edit-3',
+            self::Acessos => 'feather-log-in',
+            self::Exportacoes => 'feather-download',
+        };
+    }
 }

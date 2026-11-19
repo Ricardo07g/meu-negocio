@@ -479,7 +479,9 @@ class RelatorioAuditoriaTest extends TestCase
             ->assertOk()
             ->assertViewHas('linhas', fn ($linhas) => $linhas->count() === 2)
             ->assertSeeInOrder(['11:00', 'Maria saiu do sistema', '10:00', 'Não identificado', 'Tentativa de entrada com senha incorreta na conta de Maria'])
-            ->assertDontSee('Sistema</td>', false);
+            // O rotulo de quem fez (linha da tela) e "Nao identificado", nunca "Sistema".
+            ->assertSee('</span>Não identificado</span>', false)
+            ->assertDontSee('</span>Sistema</span>', false);
     }
 
     // ── Pontos de atencao: um teste por tipo ──────────────────────────────

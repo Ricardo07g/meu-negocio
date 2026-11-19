@@ -7,7 +7,7 @@ namespace App\Modules\Auditoria\Services;
 use App\Modules\Auditoria\DTOs\{FiltrosAuditoria, PontoDeAtencao, ResumoDoDia};
 use App\Modules\Auditoria\Enums\{CategoriaAuditoria, ModuloAuditoria, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
-use App\Modules\Tenant\Models\Rede;
+use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Modules\Usuario\Models\Usuario;
 use App\Support\DiaLocal;
 use Illuminate\Contracts\Pagination\CursorPaginator;
@@ -68,6 +68,59 @@ class AuditoriaService
             pontosPorTipo: $pontosPorTipo,
             pontos: $totalPontos > 0 ? $this->listarPontos($base, $redeId) : new Collection,
         );
+    }
+
+    /**
+     * Lotes da pagina que a fronteira do cursor partiu: o mesmo lote tem linhas (no dia e nos
+     * filtros) depois da ultima linha da pagina — a operacao continua na proxima — ou antes da
+     * primeira — comecou na anterior. A paginacao segue por LINHA de proposito: lotes de
+     * requisicoes simultaneas se intercalam no tempo, e esticar a pagina ate o fim de um lote
+     * faria o cursor pular as linhas de outra operacao. A tela so avisa.
+     *
+     * @param  CursorPaginator<int, Atividade>  $pagina  uma pagina de `doDia` com o mesmo dia e filtros
+     * @return array{proxima: list<string>, anterior: list<string>}
+     */
+    public function operacoesPartidas(Rede|int $rede, string $dia, FiltrosAuditoria $filtros, CursorPaginator $pagina): array
+    {
+        /** @var Collection<int, Atividade> $itens */
+        $itens = collect($pagina->items());
+        $lotes = $itens->pluck('batch_uuid')->filter()->unique()->values()->all();
+
+        if ($lotes === []) {
+            return ['proxima' => [], 'anterior' => []];
+        }
+
+        return [
+            'proxima' => $pagina->nextCursor() !== null
+                ? $this->lotesAlemDe($rede, $dia, $filtros, $lotes, $itens->last(), '<')
+                : [],
+            'anterior' => $pagina->previousCursor() !== null
+                ? $this->lotesAlemDe($rede, $dia, $filtros, $lotes, $itens->first(), '>')
+                : [],
+        ];
+    }
+
+    /**
+     * Pessoas e unidades que os filtros da tela oferecem: so da rede, incluindo quem ja saiu
+     * da equipe e unidade encerrada (o passado delas continua na trilha). Sem os escopos
+     * globais porque o SoftDeletes as esconderia; a rede vai explicita.
+     *
+     * @return array{pessoas: Collection<int, Usuario>, unidades: Collection<int, Empresa>}
+     */
+    public function opcoesDosFiltros(Rede|int $rede): array
+    {
+        $redeId = $this->redeId($rede);
+
+        return [
+            'pessoas' => Usuario::withoutGlobalScopes()
+                ->where('rede_id', $redeId)
+                ->orderBy('nome')
+                ->get(['id', 'nome', 'deleted_at']),
+            'unidades' => Empresa::withoutGlobalScopes()
+                ->where('rede_id', $redeId)
+                ->orderBy('nome')
+                ->get(['id', 'nome', 'deleted_at']),
+        ];
     }
 
     /** @return Builder<Atividade> */
@@ -231,6 +284,29 @@ class AuditoriaService
                 array_values(array_filter($tipos, fn (TipoPontoDeAtencao $t): bool => isset($op['tipos'][$t->value]))),
             ))
             ->values();
+    }
+
+    /**
+     * Lotes (dentre `$lotes`) com linha alem de `$limite` na ordem da tela (mais recentes
+     * primeiro): `<` = depois dela (paginas seguintes), `>` = antes dela (anteriores).
+     *
+     * @param  list<string>  $lotes
+     * @return list<string>
+     */
+    private function lotesAlemDe(Rede|int $rede, string $dia, FiltrosAuditoria $filtros, array $lotes, Atividade $limite, string $sentido): array
+    {
+        return $this->consultaDoDia($rede, $dia, $filtros)
+            ->whereIn('batch_uuid', $lotes)
+            ->where(fn (Builder $alem) => $alem
+                ->where('created_at', $sentido, $limite->created_at)
+                ->orWhere(fn (Builder $mesmoSegundo) => $mesmoSegundo
+                    ->where('created_at', $limite->created_at)
+                    ->where('id', $sentido, $limite->id)))
+            ->distinct()
+            ->pluck('batch_uuid')
+            ->map(fn (mixed $lote): string => (string) $lote)
+            ->values()
+            ->all();
     }
 
     /**
