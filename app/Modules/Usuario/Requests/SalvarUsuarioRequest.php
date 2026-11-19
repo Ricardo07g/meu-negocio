@@ -38,7 +38,7 @@ class SalvarUsuarioRequest extends FormRequest
                     : Rule::unique('usuarios', 'email')->ignore($usuarioId),
             ],
             'password' => [$criando ? 'required' : 'nullable', 'string', 'min:8'],
-            'empresa_id' => ['nullable', 'exists:empresas,id'],
+            'empresa_id' => ['nullable', 'integer', $this->empresaDaRede($redeId)],
             'papel' => [$criando ? 'required' : 'nullable', 'string', $this->perfilDaRede($redeId)],
             'ativo' => ['nullable', 'boolean'],
             'atende' => ['nullable', 'boolean'],
@@ -46,11 +46,14 @@ class SalvarUsuarioRequest extends FormRequest
             'remover_foto' => ['nullable', 'boolean'],
             // Admin nao precisa de pivot (acessa tudo). Nao-admin: array obrigatorio com >= 1 empresa da propria rede.
             'empresas' => [$ehAdmin ? 'nullable' : 'required', 'array', $ehAdmin ? 'nullable' : 'min:1'],
-            'empresas.*' => [
-                'integer',
-                Rule::exists('empresas', 'id')->where(fn ($q) => $redeId ? $q->where('rede_id', $redeId) : $q),
-            ],
+            'empresas.*' => ['integer', $this->empresaDaRede($redeId)],
         ];
+    }
+
+    /** Empresa da rede do usuario logado. Sem rede, fecha: nenhuma empresa e aceita. */
+    private function empresaDaRede(mixed $redeId): Exists
+    {
+        return Rule::exists('empresas', 'id')->where('rede_id', $redeId ?: 0);
     }
 
     /** O perfil escolhido e da rede do usuario logado ou o Admin de sistema (rede_id nulo). */
@@ -69,6 +72,7 @@ class SalvarUsuarioRequest extends FormRequest
             'empresas.required' => 'Selecione ao menos uma empresa para o usuario.',
             'empresas.min' => 'Selecione ao menos uma empresa para o usuario.',
             'papel.exists' => 'Perfil de acesso inválido.',
+            'empresa_id.exists' => 'Empresa invalida ou fora da sua rede.',
             'empresas.*.exists' => 'Empresa invalida ou fora da sua rede.',
         ];
     }
