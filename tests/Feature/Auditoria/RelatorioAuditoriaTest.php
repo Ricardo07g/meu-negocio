@@ -283,16 +283,37 @@ class RelatorioAuditoriaTest extends TestCase
         $this->assertSame([], $this->descricoes($this->doDia($a['rede'], new FiltrosAuditoria(modulo: ModuloAuditoria::Vendas))));
     }
 
-    public function test_filtra_por_pessoa(): void
+    /**
+     * Filtrar uma pessoa mostra o que ela fez e as tentativas de entrar na conta DELA (sem
+     * login, com a conta como registro afetado) — o dono quer ver "tentaram entrar como Maria".
+     */
+    public function test_filtra_por_pessoa_com_as_tentativas_de_entrada_na_conta_dela(): void
     {
         $a = $this->criarRede('a');
         $recepcao = $this->criarUsuarioComum($a['rede'], $a['empresa'], 'Recepcao');
         $this->registrar(self::ONTEM.' 10:00', $a['empresa'], $a['usuario'], descricao: 'Feito pelo Admin');
         $this->registrar(self::ONTEM.' 11:00', $a['empresa'], $recepcao, descricao: 'Feito pela recepcao');
-        $this->registrar(self::ONTEM.' 12:00', $a['usuario'], null, 'acessos', 'Tentativa sem login');
+        $this->registrar(self::ONTEM.' 12:00', $a['usuario'], null, 'acessos', DescricaoAtividade::SenhaIncorreta->value);
+        $this->registrar(self::ONTEM.' 13:00', $a['usuario'], null, 'alteracoes', 'Alteracao sem login no cadastro do Admin');
 
         $this->assertSame(['Feito pela recepcao'], $this->descricoes($this->doDia($a['rede'], new FiltrosAuditoria(pessoa: $recepcao->id))));
-        $this->assertSame(['Feito pelo Admin'], $this->descricoes($this->doDia($a['rede'], new FiltrosAuditoria(pessoa: $a['usuario']->id))));
+        $this->assertSame(
+            [DescricaoAtividade::SenhaIncorreta->value, 'Feito pelo Admin'],
+            $this->descricoes($this->doDia($a['rede'], new FiltrosAuditoria(pessoa: $a['usuario']->id))),
+        );
+    }
+
+    public function test_tentativas_na_conta_da_pessoa_entram_no_resumo_filtrado_mas_nao_no_por_pessoa(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $this->ontemAs('10:00');
+
+        $this->post(route('logout'));
+        $this->post(route('login'), ['email' => $a['usuario']->email, 'password' => 'senha-errada']);
+
+        $resumo = $this->resumo($a['rede'], new FiltrosAuditoria(pessoa: $a['usuario']->id));
+        $this->assertSame(1, $resumo->pontosPorTipo[TipoPontoDeAtencao::EntradaFalha->value]);
+        $this->assertSame([$a['usuario']->id], $resumo->porPessoa->pluck('id')->all(), 'a saida conta para quem saiu; a tentativa nao tem autor');
     }
 
     public function test_filtra_por_unidade(): void

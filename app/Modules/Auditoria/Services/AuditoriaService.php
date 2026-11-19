@@ -79,12 +79,31 @@ class AuditoriaService
             ->where('rede_id', $this->redeId($rede))
             ->where('created_at', '>=', $inicio)
             ->where('created_at', '<', $fim)
-            ->when($filtros->pessoa, fn (Builder $q, int $pessoa) => $q
-                ->where('causer_type', (new Usuario)->getMorphClass())
-                ->where('causer_id', $pessoa))
+            ->when($filtros->pessoa, fn (Builder $q, int $pessoa) => $this->daPessoa($q, $pessoa))
             ->when($filtros->unidade, fn (Builder $q, int $unidade) => $q->where('empresa_id', $unidade))
             ->when($filtros->categoria, fn (Builder $q, CategoriaAuditoria $categoria) => $q->where('log_name', $categoria->value))
             ->when($filtros->modulo, fn (Builder $q, ModuloAuditoria $modulo) => $q->whereIn('subject_type', $modulo->tiposDeRegistro()));
+    }
+
+    /**
+     * O que a pessoa fez e os acessos sem login contra a conta dela (tentativas de entrada,
+     * 2FA redefinido pelo suporte): o dono que filtra "Maria" quer ver quem tentou entrar
+     * como Maria. Alteracao sem login no cadastro dela nao entra — nao foi ela nem um acesso.
+     *
+     * @param  Builder<Atividade>  $consulta
+     * @return Builder<Atividade>
+     */
+    private function daPessoa(Builder $consulta, int $pessoa): Builder
+    {
+        $usuario = (new Usuario)->getMorphClass();
+
+        return $consulta->where(fn (Builder $ou) => $ou
+            ->where(fn (Builder $fez) => $fez->where('causer_type', $usuario)->where('causer_id', $pessoa))
+            ->orWhere(fn (Builder $naConta) => $naConta
+                ->where('log_name', CategoriaAuditoria::Acessos->value)
+                ->whereNull('causer_id')
+                ->where('subject_type', $usuario)
+                ->where('subject_id', $pessoa)));
     }
 
     /**
