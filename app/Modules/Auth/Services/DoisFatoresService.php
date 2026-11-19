@@ -209,7 +209,7 @@ class DoisFatoresService
     {
         $this->limpar($alvo);
 
-        activity()
+        activity('acessos')
             ->performedOn($alvo)
             ->causedByAnonymous()
             ->withProperties(['motivo' => $motivo, 'operador' => $operador])
@@ -226,7 +226,7 @@ class DoisFatoresService
         // Fora do $fillable da Rede de proposito: politica de seguranca nao entra por mass-assignment.
         $rede->forceFill(['exigir_2fa' => $exigir])->save();
 
-        activity()
+        activity('acessos')
             ->performedOn($rede)
             ->causedBy(auth()->user())
             ->log($exigir ? 'Rede passou a exigir verificação em duas etapas' : 'Rede deixou de exigir verificação em duas etapas');
@@ -280,7 +280,7 @@ class DoisFatoresService
 
     private function registrar(Usuario $usuario, string $descricao): void
     {
-        activity()
+        activity('acessos')
             ->performedOn($usuario)
             ->causedBy(auth()->user() ?? $usuario)
             ->log($descricao);

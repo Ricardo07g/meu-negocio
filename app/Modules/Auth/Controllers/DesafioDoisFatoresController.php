@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Auth\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Auth\Requests\DesafioDoisFatoresRequest;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Auth\Support\PendenciaDoisFatores;
@@ -55,6 +56,8 @@ class DesafioDoisFatoresController extends Controller
                 : $this->service->verificarCodigo($usuario, (string) $request->input('codigo'));
 
             if (! $valido) {
+                RegistroDeAcessos::tentativa($usuario, 'Código de verificação incorreto');
+
                 if (! $pendencia->registrarErro()) {
                     return $this->voltarAoLogin($request, 'Muitas tentativas inválidas. Entre com email e senha novamente.');
                 }
@@ -63,6 +66,8 @@ class DesafioDoisFatoresController extends Controller
             }
 
             $pendencia->descartar();
+            // O FormRequest e uma copia: o listener do Login le a requisicao global.
+            request()->attributes->set(RegistroDeAcessos::VIA_DA_ENTRADA, 'senha+2fa');
             Auth::login($usuario);
             $request->session()->regenerate();
 

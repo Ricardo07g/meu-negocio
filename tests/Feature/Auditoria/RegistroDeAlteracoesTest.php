@@ -208,15 +208,15 @@ class RegistroDeAlteracoesTest extends TestCase
         $this->assertSame($antes, Atividade::count());
     }
 
-    public function test_quantidade_do_produto_nao_vira_alteracao_do_produto(): void
+    public function test_quantidade_do_produto_alterada_vira_alteracao_do_produto(): void
     {
         $a = $this->criarRede('a');
         $produto = ProdutoFactory::new()->create(['rede_id' => $a['rede']->id, 'quantidade' => 5]);
-        $antes = Atividade::count();
 
         $produto->update(['quantidade' => 3]);
 
-        $this->assertSame($antes, Atividade::count());
+        $linha = $this->atividadesDe($produto, 'updated')->latest('id')->firstOrFail();
+        $this->assertSame(3, (int) $linha->properties['attributes']['quantidade']);
     }
 
     public function test_login_completo_com_dois_fatores_nao_gera_alteracao(): void

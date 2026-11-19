@@ -41,9 +41,6 @@ class Produto extends BaseModel implements PossuiArquivos
 
     protected $table = 'produtos';
 
-    /** Saldo e derivado dos movimentos de estoque (que ja sao auditados). */
-    protected array $atividadeIgnorar = ['quantidade'];
-
     protected $fillable = [
         'rede_id',
         'nome',

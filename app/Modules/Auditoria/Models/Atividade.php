@@ -8,6 +8,7 @@ use App\Modules\Auditoria\Builders\AtividadeBuilder;
 use App\Modules\Auditoria\Exceptions\AtividadeImutavelException;
 use App\Modules\Auditoria\Scopes\AtividadeDaRedeScope;
 use App\Modules\Tenant\Models\{Empresa, Rede};
+use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Database\Eloquent\{Builder, Model};
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ use Spatie\Activitylog\Models\Activity;
  *
  * Tenant, no `creating`, nesta ordem (o primeiro que responder vence):
  *  1. o registro afetado (subject) — uma Rede e a propria rede; uma Empresa da a rede e a
- *     empresa; os demais, as colunas `rede_id`/`empresa_id` deles;
+ *     empresa; um Usuario so a rede (e rede-level); os demais, as colunas `rede_id`/`empresa_id` deles;
  *  2. o causer (so a rede);
  *  3. o usuario logado (so a rede);
  *  4. o Context da requisicao/job (`rede_id`, `empresa_id`).
@@ -120,7 +121,11 @@ class Atividade extends Activity
         $rede ??= AtividadeDaRedeScope::redeDoUsuarioLogado();
         $rede ??= self::inteiro(Context::get('rede_id'));
 
-        if ($empresa === null && $rede !== null && self::inteiro(Context::get('rede_id')) === $rede) {
+        // Usuario e rede-level: `usuarios.empresa_id` e so a preferencia de login, e a empresa
+        // do Context idem — so entra se quem chama a informar.
+        $redeLevel = $this->relacionado('subject') instanceof Usuario;
+
+        if (! $redeLevel && $empresa === null && $rede !== null && self::inteiro(Context::get('rede_id')) === $rede) {
             $empresa = self::inteiro(Context::get('empresa_id'));
         }
 
@@ -157,6 +162,10 @@ class Atividade extends Activity
 
         if ($rede === null) {
             return [null, null];
+        }
+
+        if ($sujeito instanceof Usuario) {
+            return [$rede, null];
         }
 
         $empresa = $sujeito instanceof Empresa ? $sujeito->getKey() : ($atributos['empresa_id'] ?? null);

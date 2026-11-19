@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Agenda\Policies\AgendamentoPolicy;
+use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Caixa\Models\Caixa;
 use App\Modules\Caixa\Policies\CaixaPolicy;
 use App\Modules\Cliente\Models\Cliente;
@@ -37,7 +38,7 @@ use App\Modules\Usuario\Policies\UsuarioPolicy;
 use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
 use App\Modules\Venda\Policies\{VendaEtapasPolicy, VendaProdutoPolicy};
 use App\Support\GuardaDeDebug;
-use Illuminate\Auth\Events\{Authenticated, Logout};
+use Illuminate\Auth\Events\{Authenticated, Login, Logout, PasswordReset, Verified};
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -114,6 +115,13 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Logout::class, function (): void {
             Context::forget(['usuario_id', 'rede_id', 'empresa_id']);
         });
+
+        // Acessos na trilha de auditoria (log `acessos`). Listener explicito: auto-discovery
+        // so ve app/Listeners, nao os modulos.
+        Event::listen(Login::class, [RegistroDeAcessos::class, 'entrou']);
+        Event::listen(Logout::class, [RegistroDeAcessos::class, 'saiu']);
+        Event::listen(PasswordReset::class, [RegistroDeAcessos::class, 'redefiniuASenha']);
+        Event::listen(Verified::class, [RegistroDeAcessos::class, 'confirmouOEmail']);
 
         // Desafio do 2FA (ADR-0022): balde proprio por IP. O `throttle:5,1` numerico
         // e compartilhado entre rotas, entao login + 4 codigos errados davam 429 antes

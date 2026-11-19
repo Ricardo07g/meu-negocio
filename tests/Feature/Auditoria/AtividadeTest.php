@@ -401,4 +401,27 @@ class AtividadeTest extends TestCase
         $this->assertArrayNotHasKey('request_id', $atividade->properties->all());
         $this->assertSame($a['usuario']->nome, $atividade->causer_nome);
     }
+
+    public function test_atividade_de_usuario_e_da_rede_e_nao_herda_a_empresa_de_preferencia(): void
+    {
+        $a = $this->criarRede('a');
+        Context::add('rede_id', $a['rede']->id);
+        Context::add('empresa_id', $a['empresa']->id);
+
+        $atividade = activity('acessos')->performedOn($a['usuario'])->log('Entrou');
+
+        $this->assertSame($a['rede']->id, $atividade->rede_id);
+        $this->assertNull($atividade->empresa_id);
+    }
+
+    public function test_atividade_de_usuario_aceita_empresa_explicita_da_mesma_rede(): void
+    {
+        $a = $this->criarRede('a');
+
+        $atividade = activity('acessos')->performedOn($a['usuario'])->tap(
+            fn (Atividade $registro) => $registro->empresa_id = $a['empresa']->id
+        )->log('Entrou');
+
+        $this->assertSame($a['empresa']->id, $atividade->empresa_id);
+    }
 }
