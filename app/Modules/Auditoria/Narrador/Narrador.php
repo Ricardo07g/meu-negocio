@@ -142,7 +142,8 @@ final class Narrador
 
             $pedir(Empresa::class, $atividade->empresa_id);
 
-            if ($atividade->causer_type === (new Usuario)->getMorphClass()) {
+            // So linha antiga, sem a foto do nome de quem fez, precisa do nome atual.
+            if ($this->causadoPorUsuario($atividade) && ! $atividade->causer_nome) {
                 $pedir(Usuario::class, $atividade->causer_id);
             }
 
@@ -202,12 +203,7 @@ final class Narrador
     {
         $descritor = $this->descritorDe($atividade->subject_type);
         $manual = DescricaoAtividade::tryFrom((string) $atividade->description);
-        [$pessoaId, $pessoa] = $this->pessoa($atividade, $referencias, $manual);
-        $quem = match ($pessoa) {
-            'Sistema' => 'O sistema',
-            'Suporte' => 'O suporte',
-            default => $pessoa,
-        };
+        [$pessoaId, $pessoa, $quem] = $this->pessoa($atividade, $referencias, $manual);
 
         [$novos, $antigos] = $this->diff($atividade);
         $subjectId = is_numeric($atividade->subject_id) ? (int) $atividade->subject_id : null;
@@ -258,24 +254,34 @@ final class Narrador
     }
 
     /**
-     * Quem fez. Sem ninguem logado: o suporte (comando de redefinicao do 2FA), alguem nao
-     * identificado (tentativa de entrada — nao foi o sistema) ou o sistema (console, fila).
+     * Quem fez: [id, como aparece, como abre a frase]. Logado, o nome da EPOCA (`causer_nome`,
+     * gravado na hora) — trocar o proprio nome depois nao reescreve o passado; so linha antiga,
+     * sem a foto, usa o nome atual. Sem ninguem logado: o suporte (redefinicao do 2FA pelo
+     * comando), alguem nao identificado (tentativa de entrada — nao foi o sistema) ou o sistema
+     * (console, fila). O sujeito da frase sai do ramo, nunca do texto: uma pessoa chamada
+     * "Sistema" continua sendo uma pessoa.
      *
-     * @return array{0: ?int, 1: string}
+     * @return array{0: ?int, 1: string, 2: string}
      */
     private function pessoa(Atividade $atividade, Referencias $referencias, ?DescricaoAtividade $manual): array
     {
-        if ($atividade->causer_type === (new Usuario)->getMorphClass() && is_numeric($atividade->causer_id)) {
+        if ($this->causadoPorUsuario($atividade)) {
             $id = (int) $atividade->causer_id;
+            $nome = $atividade->causer_nome ?: ($referencias->nome(Usuario::class, $id) ?? "Usuário #{$id}");
 
-            return [$id, $referencias->nome(Usuario::class, $id) ?? ($atividade->causer_nome ?: "Usuário #{$id}")];
+            return [$id, $nome, $nome];
         }
 
         return match (true) {
-            $manual === DescricaoAtividade::DoisFatoresRedefinidoPeloSuporte => [null, 'Suporte'],
-            $manual?->ehTentativaDeEntrada() === true => [null, 'Não identificado'],
-            default => [null, 'Sistema'],
+            $manual === DescricaoAtividade::DoisFatoresRedefinidoPeloSuporte => [null, 'Suporte', 'O suporte'],
+            $manual?->ehTentativaDeEntrada() === true => [null, 'Não identificado', 'Alguém não identificado'],
+            default => [null, 'Sistema', 'O sistema'],
         };
+    }
+
+    private function causadoPorUsuario(Atividade $atividade): bool
+    {
+        return $atividade->causer_type === (new Usuario)->getMorphClass() && is_numeric($atividade->causer_id);
     }
 
     private function evento(Atividade $atividade): ?string

@@ -424,6 +424,48 @@ class NarradorTest extends TestCase
         $this->assertSame("O sistema cadastrou o cliente 'Ana'", $linha->frase);
     }
 
+    /** Quem fez e a foto do momento: trocar o proprio nome depois nao reescreve o passado. */
+    public function test_quem_fez_aparece_com_o_nome_da_epoca_mesmo_depois_de_renomeado(): void
+    {
+        $joana = $this->pessoaDaRede('Joana');
+        $this->actingAs($joana);
+        ClienteFactory::new()->create(['rede_id' => $this->a['rede']->id, 'nome' => 'Ana']);
+        $acao = $this->marca();
+
+        $joana->fresh()->update(['nome' => 'Maria']);
+
+        $linha = app(Narrador::class)->narrar(
+            Atividade::withoutGlobalScopes()->whereKey($acao)->get(),
+            (int) $this->a['rede']->id,
+        )->sole();
+        $this->assertSame('Joana', $linha->pessoa);
+        $this->assertSame($joana->id, $linha->pessoaId);
+        $this->assertSame("Joana cadastrou o cliente 'Ana'", $linha->frase);
+    }
+
+    /** O nome e de quem digitou: "Sistema" como nome de pessoa nao vira o sistema na frase. */
+    public function test_usuario_chamado_sistema_continua_sendo_uma_pessoa_na_frase(): void
+    {
+        $pessoa = $this->pessoaDaRede('Sistema');
+        $this->actingAs($pessoa);
+
+        ClienteFactory::new()->create(['rede_id' => $this->a['rede']->id, 'nome' => 'Ana']);
+
+        $linha = $this->ultimaLinha();
+        $this->assertSame('Sistema', $linha->pessoa);
+        $this->assertSame($pessoa->id, $linha->pessoaId);
+        $this->assertSame("Sistema cadastrou o cliente 'Ana'", $linha->frase);
+    }
+
+    /** Linha antiga, de antes da foto do nome: cai no nome atual (buscado dentro da rede). */
+    public function test_sem_a_foto_do_nome_usa_o_nome_atual_de_quem_fez(): void
+    {
+        ClienteFactory::new()->create(['rede_id' => $this->a['rede']->id, 'nome' => 'Ana']);
+        DB::table('activity_log')->where('id', $this->marca())->update(['causer_nome' => null]);
+
+        $this->assertSame("Maria cadastrou o cliente 'Ana'", $this->ultimaLinha()->frase);
+    }
+
     // ── Registros com diff proprio e exportacoes ──────────────────────────
 
     public function test_exportacao_do_extrato_vira_frase_com_conta_periodo_e_formato(): void
