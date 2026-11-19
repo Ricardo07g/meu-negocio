@@ -1,0 +1,325 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Auditoria;
+
+use App\Modules\Auditoria\Exceptions\AtividadeImutavelException;
+use App\Modules\Auditoria\Models\Atividade;
+use App\Modules\Conta\Models\Conta;
+use App\Modules\Tenant\Models\Empresa;
+use Database\Factories\ClienteFactory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Env;
+use Illuminate\Support\Facades\{Context, DB, Route};
+use Tests\Concerns\CriaTenant;
+use Tests\TestCase;
+
+/**
+ * Trilha de auditoria por rede: cada registro nasce com o tenant de quem/o que foi
+ * afetado, so a rede dona le, e nada altera ou apaga um registro (so a poda por retencao).
+ */
+class AtividadeTest extends TestCase
+{
+    use CriaTenant;
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Route::middleware(['web', 'auth'])->get('/__auditoria-teste', function () {
+            activity()->log('acao do teste');
+
+            return 'ok';
+        });
+    }
+
+    private function contaDa(Empresa $empresa): Conta
+    {
+        return Conta::withoutGlobalScopes()->where('empresa_id', $empresa->id)->firstOrFail();
+    }
+
+    // --- preenchimento do tenant -------------------------------------------------------
+
+    public function test_rede_e_empresa_vem_do_registro_afetado(): void
+    {
+        $a = $this->criarRede('a');
+        $conta = $this->contaDa($a['empresa']);
+
+        $atividade = activity()->performedOn($conta)->log('alterou a conta');
+
+        $this->assertSame($a['rede']->id, $atividade->rede_id);
+        $this->assertSame($a['empresa']->id, $atividade->empresa_id);
+    }
+
+    public function test_registro_afetado_vence_o_causer_de_outra_rede(): void
+    {
+        $a = $this->criarRede('a');
+        $b = $this->criarRede('b');
+
+        $atividade = activity()->performedOn($this->contaDa($a['empresa']))->causedBy($b['usuario'])->log('acao');
+
+        $this->assertSame($a['rede']->id, $atividade->rede_id);
+        $this->assertSame($a['empresa']->id, $atividade->empresa_id);
+    }
+
+    public function test_registro_afetado_so_de_rede_nao_preenche_empresa(): void
+    {
+        $a = $this->criarRede('a');
+        $cliente = ClienteFactory::new()->create(['rede_id' => $a['rede']->id]);
+
+        $atividade = activity()->performedOn($cliente)->log('alterou o cliente');
+
+        $this->assertSame($a['rede']->id, $atividade->rede_id);
+        $this->assertNull($atividade->empresa_id);
+    }
+
+    public function test_rede_como_registro_afetado(): void
+    {
+        $a = $this->criarRede('a');
+
+        $atividade = activity()->performedOn($a['rede'])->log('mudou a politica da rede');
+
+        $this->assertSame($a['rede']->id, $atividade->rede_id);
+        $this->assertNull($atividade->empresa_id);
+    }
+
+    public function test_empresa_como_registro_afetado(): void
+    {
+        $a = $this->criarRede('a');
+        $extra = $this->criarEmpresaExtra($a['rede']->id, 'Filial');
+
+        $atividade = activity()->performedOn($extra)->log('editou a unidade');
+
+        $this->assertSame($a['rede']->id, $atividade->rede_id);
+        $this->assertSame($extra->id, $atividade->empresa_id);
+    }
+
+    public function test_sem_registro_afetado_a_rede_vem_do_causer_e_o_nome_e_fotografado(): void
+    {
+        $a = $this->criarRede('a');
+        $nome = $a['usuario']->nome;
+
+        $atividade = activity()->causedBy($a['usuario'])->log('exportou');
+
+        $this->assertSame($a['rede']->id, $atividade->rede_id);
+        $this->assertNull($atividade->empresa_id);
+        $this->assertSame($nome, $atividade->causer_nome);
+
+        // Snapshot: renomear o usuario depois nao reescreve a historia.
+        $a['usuario']->update(['nome' => 'Outro Nome']);
+        $this->assertSame($nome, Atividade::withoutGlobalScopes()->findOrFail($atividade->id)->causer_nome);
+    }
+
+    public function test_sem_registro_nem_causer_a_rede_vem_do_usuario_logado(): void
+    {
+        $a = $this->criarRede('a');
+        $this->actingAs($a['usuario']);
+
+        $atividade = activity()->causedByAnonymous()->log('acao anonima');
+
+        $this->assertSame($a['rede']->id, $atividade->rede_id);
+        $this->assertNull($atividade->causer_id);
+        // Causer anonimo nao herda o nome de quem esta logado.
+        $this->assertNull($atividade->causer_nome);
+    }
+
+    public function test_sem_registro_causer_nem_login_a_rede_vem_do_contexto(): void
+    {
+        $a = $this->criarRede('a');
+        Context::add('rede_id', $a['rede']->id);
+        Context::add('empresa_id', $a['empresa']->id);
+
+        $atividade = activity()->log('job sem usuario');
+
+        $this->assertSame($a['rede']->id, $atividade->rede_id);
+        $this->assertSame($a['empresa']->id, $atividade->empresa_id);
+    }
+
+    public function test_empresa_do_contexto_de_outra_rede_nao_entra(): void
+    {
+        $a = $this->criarRede('a');
+        $b = $this->criarRede('b');
+        Context::add('rede_id', $a['rede']->id);
+        Context::add('empresa_id', $a['empresa']->id);
+
+        $atividade = activity()->causedBy($b['usuario'])->log('acao');
+
+        $this->assertSame($b['rede']->id, $atividade->rede_id);
+        $this->assertNull($atividade->empresa_id);
+    }
+
+    public function test_sem_nenhuma_fonte_fica_sem_rede(): void
+    {
+        $this->garantirSeedsBase();
+
+        $atividade = activity()->log('sem tenant');
+
+        $this->assertNull($atividade->rede_id);
+        $this->assertNull($atividade->empresa_id);
+    }
+
+    // --- leitura por rede ---------------------------------------------------------------
+
+    public function test_admin_da_rede_a_nao_le_atividade_da_rede_b(): void
+    {
+        $a = $this->criarRede('a');
+        $b = $this->criarRede('b');
+        $daA = activity()->performedOn($a['rede'])->log('da rede a');
+        $daB = activity()->performedOn($b['rede'])->log('da rede b');
+        $semRede = activity()->log('sem rede');
+
+        // Sem login (console, fila, poda) o escopo nao filtra.
+        $this->assertEqualsCanonicalizing([$daA->id, $daB->id, $semRede->id], Atividade::pluck('id')->all());
+
+        $this->actingAs($a['usuario']);
+
+        $this->assertSame([$daA->id], Atividade::pluck('id')->all());
+        $this->assertNull(Atividade::find($daB->id));
+        $this->assertNull(Atividade::find($semRede->id));
+        $this->assertSame(1, Atividade::count());
+    }
+
+    // --- imutabilidade -----------------------------------------------------------------
+
+    public function test_alterar_atividade_e_recusado(): void
+    {
+        $a = $this->criarRede('a');
+        $atividade = activity()->performedOn($a['rede'])->log('original');
+
+        try {
+            $atividade->update(['description' => 'adulterada']);
+            $this->fail('A trilha de auditoria aceitou uma alteracao.');
+        } catch (AtividadeImutavelException) {
+            // esperado
+        }
+
+        $this->assertSame('original', DB::table('activity_log')->where('id', $atividade->id)->value('description'));
+    }
+
+    public function test_excluir_atividade_e_recusado(): void
+    {
+        $a = $this->criarRede('a');
+        $atividade = activity()->performedOn($a['rede'])->log('original');
+
+        try {
+            $atividade->delete();
+            $this->fail('A trilha de auditoria aceitou uma exclusao.');
+        } catch (AtividadeImutavelException) {
+            // esperado
+        }
+
+        $this->assertTrue(DB::table('activity_log')->where('id', $atividade->id)->exists());
+    }
+
+    /** Os atalhos sem eventos tambem nao passam: o append-only nao depende do `updating`/`deleting`. */
+    public function test_alterar_ou_excluir_sem_eventos_tambem_e_recusado(): void
+    {
+        $a = $this->criarRede('a');
+        $atividade = activity()->performedOn($a['rede'])->log('original');
+
+        foreach ([
+            fn () => $atividade->fill(['description' => 'adulterada'])->saveQuietly(),
+            fn () => $atividade->deleteQuietly(),
+        ] as $tentativa) {
+            try {
+                $tentativa();
+                $this->fail('A trilha de auditoria aceitou uma escrita sem eventos.');
+            } catch (AtividadeImutavelException) {
+                // esperado
+            }
+        }
+
+        $this->assertSame('original', DB::table('activity_log')->where('id', $atividade->id)->value('description'));
+    }
+
+    // --- retencao -----------------------------------------------------------------------
+
+    public function test_poda_apaga_o_que_passou_da_retencao_e_mantem_o_resto(): void
+    {
+        $a = $this->criarRede('a');
+        $velha = activity()->performedOn($a['rede'])->createdAt(now()->subDays(400))->log('velha');
+        $quaseVencida = activity()->performedOn($a['rede'])->createdAt(now()->subDays(364))->log('quase');
+        $nova = activity()->performedOn($a['rede'])->log('nova');
+
+        $this->artisan('activitylog:clean', ['--force' => true])->assertSuccessful();
+
+        $restantes = DB::table('activity_log')->pluck('id')->all();
+        $this->assertNotContains($velha->id, $restantes);
+        $this->assertContains($quaseVencida->id, $restantes);
+        $this->assertContains($nova->id, $restantes);
+    }
+
+    public function test_configuracao_aponta_o_model_e_a_retencao_padrao(): void
+    {
+        $this->assertSame(Atividade::class, config('activitylog.activity_model'));
+        $this->assertSame(365, config('activitylog.delete_records_older_than_days'));
+        $this->assertSame(365, config('auditoria.retencao_dias'));
+        $this->assertSame('America/Sao_Paulo', config('auditoria.fuso'));
+        $this->assertSame(31, config('auditoria.exportacao_max_dias'));
+        $this->assertSame(20000, config('auditoria.exportacao_max_linhas'));
+        $this->assertSame(2000, config('auditoria.pdf_max_linhas'));
+    }
+
+    /** @return array{auditoria: int, activitylog: int} */
+    private function retencaoCom(?string $valor): array
+    {
+        $repo = Env::getRepository();
+        $valor === null ? $repo->clear('AUDITORIA_RETENCAO_DIAS') : $repo->set('AUDITORIA_RETENCAO_DIAS', $valor);
+
+        try {
+            return [
+                'auditoria' => (require config_path('auditoria.php'))['retencao_dias'],
+                'activitylog' => (require config_path('activitylog.php'))['delete_records_older_than_days'],
+            ];
+        } finally {
+            $repo->clear('AUDITORIA_RETENCAO_DIAS');
+        }
+    }
+
+    public function test_retencao_segue_a_variavel_nos_dois_configs(): void
+    {
+        $this->assertSame(['auditoria' => 90, 'activitylog' => 90], $this->retencaoCom('90'));
+    }
+
+    /** Um valor vazio ou invalido nao pode virar "0 dias" e podar a trilha inteira. */
+    public function test_retencao_vazia_ou_invalida_cai_no_padrao(): void
+    {
+        foreach (['', '0', '-5', 'abc'] as $valor) {
+            $this->assertSame(['auditoria' => 365, 'activitylog' => 365], $this->retencaoCom($valor), "valor '{$valor}'");
+        }
+    }
+
+    // --- origem da acao -----------------------------------------------------------------
+
+    public function test_request_real_grava_ip_navegador_request_id_e_nome(): void
+    {
+        ['usuario' => $usuario, 'rede' => $rede] = $this->criarRedeAutenticada();
+        $navegador = 'Mozilla/5.0 (X11; Linux x86_64) '.str_repeat('a', 300);
+
+        $resposta = $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])
+            ->withHeader('User-Agent', $navegador)
+            ->get('/__auditoria-teste')
+            ->assertOk();
+
+        $atividade = Atividade::where('description', 'acao do teste')->sole();
+        $this->assertSame($rede->id, $atividade->rede_id);
+        $this->assertSame('203.0.113.7', $atividade->ip);
+        $this->assertSame(mb_substr($navegador, 0, 255), $atividade->navegador);
+        $this->assertSame($resposta->headers->get('X-Request-Id'), $atividade->properties['request_id'] ?? null);
+        $this->assertSame($usuario->nome, $atividade->causer_nome);
+    }
+
+    public function test_console_grava_ip_e_navegador_nulos(): void
+    {
+        $a = $this->criarRede('a');
+
+        $atividade = activity()->performedOn($a['rede'])->causedBy($a['usuario'])->log('pelo console');
+
+        $this->assertNull($atividade->ip);
+        $this->assertNull($atividade->navegador);
+        $this->assertArrayNotHasKey('request_id', $atividade->properties->all());
+        $this->assertSame($a['usuario']->nome, $atividade->causer_nome);
+    }
+}

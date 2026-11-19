@@ -1,0 +1,220 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Auditoria\Models;
+
+use App\Modules\Auditoria\Exceptions\AtividadeImutavelException;
+use App\Modules\Auditoria\Scopes\AtividadeDaRedeScope;
+use App\Modules\Tenant\Models\{Empresa, Rede};
+use Illuminate\Database\Eloquent\{Builder, Model};
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Context;
+use Spatie\Activitylog\Models\Activity;
+
+/**
+ * Um registro da trilha de auditoria (activity_log), com dono: a rede.
+ *
+ * Append-only: nasce com o tenant e a origem da acao e nunca mais muda. So a poda por
+ * retencao (`activitylog:clean`, delete em massa sem eventos) remove registros.
+ *
+ * Tenant, no `creating`, nesta ordem (o primeiro que responder vence):
+ *  1. o registro afetado (subject) — uma Rede e a propria rede; uma Empresa da a rede e a
+ *     empresa; os demais, as colunas `rede_id`/`empresa_id` deles;
+ *  2. o causer (so a rede);
+ *  3. o usuario logado (so a rede);
+ *  4. o Context da requisicao/job (`rede_id`, `empresa_id`).
+ * A empresa so acompanha a rede resolvida: a do Context entra apenas se o Context for da
+ * MESMA rede. Nenhuma fonte = rede nula (a linha existe, mas nenhum usuario logado a le).
+ *
+ * @property int|null $rede_id
+ * @property int|null $empresa_id
+ * @property string|null $ip
+ * @property string|null $navegador
+ * @property string|null $causer_nome
+ * @property-read Rede|null $rede
+ * @property-read Empresa|null $empresa
+ */
+class Atividade extends Activity
+{
+    private const TAMANHO_TEXTO = 255;
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope(new AtividadeDaRedeScope);
+
+        static::creating(function (self $atividade): void {
+            $atividade->preencherTenant();
+            $atividade->preencherOrigem();
+        });
+
+        static::updating(fn () => throw AtividadeImutavelException::alteracao());
+        static::deleting(fn () => throw AtividadeImutavelException::exclusao());
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'properties' => 'collection',
+            'rede_id' => 'integer',
+            'empresa_id' => 'integer',
+        ];
+    }
+
+    // ██████╗ ███████╗██╗      █████╗ ████████╗██╗ ██████╗ ███╗   ██╗███████╗
+    // ██╔══██╗██╔════╝██║     ██╔══██╗╚══██╔══╝██║██╔═══██╗████╗  ██║██╔════╝
+    // ██████╔╝█████╗  ██║     ███████║   ██║   ██║██║   ██║██╔██╗ ██║███████╗
+    // ██╔══██╗██╔══╝  ██║     ██╔══██║   ██║   ██║██║   ██║██║╚██╗██║╚════██║
+    // ██║  ██║███████╗███████╗██║  ██║   ██║   ██║╚██████╔╝██║ ╚████║███████║
+    // ╚═╝  ╚═╝╚══════╝╚══════╝╚═╝  ╚═╝   ╚═╝   ╚═╝ ╚═════╝ ╚═╝  ╚═══╝╚══════╝
+
+    /** @return BelongsTo<Rede, $this> */
+    public function rede(): BelongsTo
+    {
+        return $this->belongsTo(Rede::class, 'rede_id');
+    }
+
+    /** @return BelongsTo<Empresa, $this> */
+    public function empresa(): BelongsTo
+    {
+        return $this->belongsTo(Empresa::class, 'empresa_id');
+    }
+
+    // ███╗   ███╗███████╗████████╗██╗  ██╗ ██████╗ ██████╗ ███████╗
+    // ████╗ ████║██╔════╝╚══██╔══╝██║  ██║██╔═══██╗██╔══██╗██╔════╝
+    // ██╔████╔██║█████╗     ██║   ███████║██║   ██║██║  ██║███████╗
+    // ██║╚██╔╝██║██╔══╝     ██║   ██╔══██║██║   ██║██║  ██║╚════██║
+    // ██║ ╚═╝ ██║███████╗   ██║   ██║  ██║╚██████╔╝██████╔╝███████║
+    // ╚═╝     ╚═╝╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝
+
+    /**
+     * Rede de seguranca do append-only: `saveQuietly()`/`withoutEvents()` pulam o evento
+     * `updating`, mas nao este metodo.
+     */
+    protected function performUpdate(Builder $query): bool
+    {
+        throw AtividadeImutavelException::alteracao();
+    }
+
+    /** Idem para `deleteQuietly()`. A poda usa delete em massa e nao passa por aqui. */
+    protected function performDeleteOnModel(): void
+    {
+        throw AtividadeImutavelException::exclusao();
+    }
+
+    /** Valor explicito vence, como no RedeTrait; a empresa so acompanha a rede resolvida. */
+    private function preencherTenant(): void
+    {
+        [$rede, $empresa] = $this->tenantDoRegistroAfetado();
+
+        $rede ??= self::inteiro($this->relacionado('causer')?->getAttributes()['rede_id'] ?? null);
+        $rede ??= AtividadeDaRedeScope::redeDoUsuarioLogado();
+        $rede ??= self::inteiro(Context::get('rede_id'));
+
+        if ($empresa === null && $rede !== null && self::inteiro(Context::get('rede_id')) === $rede) {
+            $empresa = self::inteiro(Context::get('empresa_id'));
+        }
+
+        if (! $this->rede_id) {
+            $this->rede_id = $rede;
+        }
+
+        if (! $this->empresa_id && $this->rede_id !== null && $this->rede_id === $rede) {
+            $this->empresa_id = $empresa;
+        }
+    }
+
+    /** @return array{0: int|null, 1: int|null} [rede, empresa] */
+    private function tenantDoRegistroAfetado(): array
+    {
+        $sujeito = $this->relacionado('subject');
+
+        if ($sujeito === null) {
+            return [null, null];
+        }
+
+        if ($sujeito instanceof Rede) {
+            return [self::inteiro($sujeito->getKey()), null];
+        }
+
+        $atributos = $sujeito->getAttributes();
+        $rede = self::inteiro($atributos['rede_id'] ?? null);
+
+        if ($rede === null) {
+            return [null, null];
+        }
+
+        $empresa = $sujeito instanceof Empresa ? $sujeito->getKey() : ($atributos['empresa_id'] ?? null);
+
+        return [$rede, self::inteiro($empresa)];
+    }
+
+    /**
+     * Origem da acao: ip e navegador so de uma requisicao HTTP de verdade; o nome do causer
+     * como foto do momento; o `request_id` do Context (tambem em jobs despachados por ela).
+     */
+    private function preencherOrigem(): void
+    {
+        $requisicao = self::requisicaoHttp();
+
+        if ($requisicao !== null) {
+            $this->ip ??= $requisicao->ip();
+            $this->navegador ??= self::texto($requisicao->userAgent());
+        }
+
+        $this->causer_nome ??= self::texto($this->relacionado('causer')?->getAttributes()['nome'] ?? null);
+
+        $requestId = Context::get('request_id');
+
+        if (is_string($requestId) && $requestId !== '') {
+            $propriedades = $this->properties instanceof Collection ? $this->properties : new Collection;
+
+            if (! $propriedades->has('request_id')) {
+                $this->properties = $propriedades->put('request_id', $requestId);
+            }
+        }
+    }
+
+    /**
+     * A relacao so vale com tipo e id preenchidos: `causedByAnonymous()` zera as colunas mas
+     * deixa carregado o usuario que o logger associou antes.
+     */
+    private function relacionado(string $relacao): ?Model
+    {
+        if ($this->getAttribute("{$relacao}_type") === null || $this->getAttribute("{$relacao}_id") === null) {
+            return null;
+        }
+
+        $modelo = $this->getRelationValue($relacao);
+
+        return $modelo instanceof Model ? $modelo : null;
+    }
+
+    /**
+     * O request so conta quando o roteador o esta atendendo. No console (e no worker da
+     * fila) o Laravel instala um Request sintetico — 127.0.0.1, navegador "Symfony" — que
+     * nao e de ninguem e nao pode ir para a trilha.
+     */
+    private static function requisicaoHttp(): ?Request
+    {
+        if (! app()->bound('request')) {
+            return null;
+        }
+
+        $requisicao = app('request');
+
+        return $requisicao->route() !== null ? $requisicao : null;
+    }
+
+    private static function texto(mixed $valor): ?string
+    {
+        return is_string($valor) && $valor !== '' ? mb_substr($valor, 0, self::TAMANHO_TEXTO) : null;
+    }
+
+    private static function inteiro(mixed $valor): ?int
+    {
+        return is_numeric($valor) && (int) $valor > 0 ? (int) $valor : null;
+    }
+}
