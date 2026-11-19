@@ -178,7 +178,7 @@ class CaixaService
             }
         }
 
-        activity()
+        activity('alteracoes')
             ->performedOn($caixa)
             ->causedBy(auth()->user())
             ->withProperties(['motivo' => $motivo])

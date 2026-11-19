@@ -163,6 +163,7 @@ class DiffsEspecificosTest extends TestCase
         $this->assertCount(1, $novas, 'Reabrir o caixa deve gerar exatamente uma linha na trilha.');
         $linha = $novas->first();
         $this->assertSame('Caixa reaberto', $linha->description);
+        $this->assertSame('alteracoes', $linha->log_name, 'Sem categoria a reabertura sumiria do filtro do relatorio.');
         $this->assertSame('Erro de lancamento no fechamento', $linha->properties['motivo']);
         $this->assertSame($caixa->id, $linha->subject_id);
         $this->assertSame($a['usuario']->id, $linha->causer_id);
