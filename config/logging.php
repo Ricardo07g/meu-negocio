@@ -55,7 +55,7 @@ return [
 
         'stack' => [
             'driver' => 'stack',
-            'channels' => explode(',', (string) env('LOG_STACK', 'single')),
+            'channels' => array_values(array_filter(array_map('trim', explode(',', (string) env('LOG_STACK', 'single'))))),
             'ignore_exceptions' => false,
         ],
 
@@ -63,7 +63,8 @@ return [
         // mesmo destino do log normal; em producao pode apontar so para stderr/outro canal.
         'seguranca' => [
             'driver' => 'stack',
-            'channels' => array_values(array_filter(explode(',', (string) env('LOG_SEGURANCA_CANAIS', env('LOG_STACK', 'single'))))),
+            // `?:` (e nao o default do env): variavel presente mas vazia tambem cai no LOG_STACK.
+            'channels' => array_values(array_filter(array_map('trim', explode(',', (string) (env('LOG_SEGURANCA_CANAIS') ?: env('LOG_STACK', 'single')))))),
             'ignore_exceptions' => false,
         ],
 

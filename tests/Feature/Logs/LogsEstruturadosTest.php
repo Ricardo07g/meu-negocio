@@ -8,7 +8,8 @@ use App\Http\Middleware\{CabecalhosSeguranca, IdentificarRequisicao};
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\{Context, Log, Route};
+use Illuminate\Support\Env;
+use Illuminate\Support\Facades\{Auth, Context, Log, Route};
 use Monolog\Formatter\JsonFormatter;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -122,6 +123,65 @@ class LogsEstruturadosTest extends TestCase
         $resposta = $this->get('/__log-teste')->assertOk();
 
         $this->assertSame($resposta->headers->get('X-Request-Id'), JobQueEspia::$requestId);
+    }
+
+    /** @return string[] */
+    private function canaisDe(string $canal, array $env): array
+    {
+        $repo = Env::getRepository();
+        foreach ($env as $k => $v) {
+            $v === null ? $repo->clear($k) : $repo->set($k, $v);
+        }
+
+        try {
+            return (require config_path('logging.php'))['channels'][$canal]['channels'];
+        } finally {
+            foreach (array_keys($env) as $k) {
+                $repo->clear($k);
+            }
+        }
+    }
+
+    public function test_canal_seguranca_com_variavel_vazia_segue_o_log_stack(): void
+    {
+        $this->assertSame(['stderr'], $this->canaisDe('seguranca', ['LOG_SEGURANCA_CANAIS' => '', 'LOG_STACK' => 'stderr']));
+    }
+
+    public function test_canal_seguranca_usa_a_propria_variavel_quando_preenchida(): void
+    {
+        $this->assertSame(['single', 'stderr'], $this->canaisDe('seguranca', ['LOG_SEGURANCA_CANAIS' => 'single,stderr', 'LOG_STACK' => 'daily']));
+    }
+
+    public function test_nomes_de_canais_sao_aparados_no_stack_e_no_seguranca(): void
+    {
+        $this->assertSame(['stderr', 'single'], $this->canaisDe('seguranca', ['LOG_SEGURANCA_CANAIS' => ' stderr , single ']));
+        $this->assertSame(['stderr', 'single'], $this->canaisDe('stack', ['LOG_STACK' => 'stderr, single']));
+    }
+
+    public function test_contexto_nao_guarda_email_nem_nome(): void
+    {
+        ['usuario' => $usuario] = $this->criarRedeAutenticada();
+
+        $this->get('/__log-teste')->assertOk();
+
+        $this->assertArrayNotHasKey('email', Context::all());
+        $this->assertArrayNotHasKey('nome', Context::all());
+        $json = json_encode(Context::all());
+        $this->assertStringNotContainsString((string) $usuario->email, $json);
+        $this->assertStringNotContainsString((string) $usuario->nome, $json);
+    }
+
+    public function test_logout_limpa_os_ids_do_tenant_do_contexto(): void
+    {
+        $this->criarRedeAutenticada();
+        $this->get('/__log-teste')->assertOk();
+        $this->assertNotNull(Context::get('usuario_id'));
+
+        Auth::guard('web')->logout();
+
+        foreach (['usuario_id', 'rede_id', 'empresa_id'] as $chave) {
+            $this->assertFalse(Context::has($chave), $chave);
+        }
     }
 
     public function test_stderr_usa_json_e_existe_canal_seguranca(): void

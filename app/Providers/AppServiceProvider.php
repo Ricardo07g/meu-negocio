@@ -37,7 +37,7 @@ use App\Modules\Usuario\Policies\UsuarioPolicy;
 use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
 use App\Modules\Venda\Policies\{VendaEtapasPolicy, VendaProdutoPolicy};
 use App\Support\GuardaDeDebug;
-use Illuminate\Auth\Events\Authenticated;
+use Illuminate\Auth\Events\{Authenticated, Logout};
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -108,6 +108,11 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Authenticated::class, function (Authenticated $evento): void {
             Context::add('usuario_id', $evento->user->getAuthIdentifier());
             Context::add('rede_id', $evento->user->rede_id ?? null);
+        });
+
+        // Sair limpa os ids: o resto da requisicao (e jobs) nao herda o tenant de quem saiu.
+        Event::listen(Logout::class, function (): void {
+            Context::forget(['usuario_id', 'rede_id', 'empresa_id']);
         });
 
         // Desafio do 2FA (ADR-0022): balde proprio por IP. O `throttle:5,1` numerico
