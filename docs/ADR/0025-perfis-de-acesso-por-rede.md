@@ -86,8 +86,7 @@ coluna) e reaponta as atribuições, depois remove a coluna e o índice composto
   resolvedores, não o `Role` do Spatie nem o nome solto (o teste de arquitetura avisa).
 - O `Admin` de sistema é uma exceção ao "tudo tem rede": o escopo e as policies precisam tratar o
   `rede_id` nulo.
-- A migração clona perfis compartilhados; após ela, ajustes que antes valiam para todas as redes
-  passam a ser por rede.
+- A migração clona perfis compartilhados; após ela, ajustes de perfil passam a ser feitos por rede.
 
 **Neutras**
 
