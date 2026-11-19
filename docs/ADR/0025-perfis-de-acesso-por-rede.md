@@ -47,13 +47,15 @@ sistema), com `unique (rede_id, name, guard_name)`.
    Spatie.
 4. **Busca por nome sem login só resolve o perfil de sistema.** O ponto único por onde o Spatie
    resolve por nome (`findByParam`) fecha quando não há usuário logado: sem rede para desempatar, só
-   o `Admin` é encontrado; o resto passa pelos resolvedores explícitos acima.
+   o nome `Admin` é resolvido, e só para o perfil de sistema. Qualquer outro nome não é encontrado —
+   inclusive um perfil sem rede que tenha sobrado da migração —; o resto passa pelos resolvedores
+   explícitos acima.
 5. **`Permissao::roles()` sem o escopo de rede.** O cache do Spatie é único (ver Contexto); por isso a
    relação inversa usa um model de permissão (`Permissao`) cujos perfis vêm sem o escopo. O recorte
    por rede acontece onde o perfil é listado ou atribuído, não dentro do cache.
 6. **Criação sempre com a rede.** `PerfilAcesso::create` e o Service preenchem `rede_id` da rede do
-   usuário (ou a explícita, em seeders); a rede de um perfil não muda depois de criado; a unicidade do
-   nome é verificada na rede de destino.
+   usuário (ou a explícita, em seeders); perfil que não é o `Admin` e ficaria sem rede é recusado; a
+   rede de um perfil não muda depois de criado; a unicidade do nome é verificada na rede de destino.
 
 ### Migração
 

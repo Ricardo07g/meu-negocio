@@ -50,6 +50,14 @@ class PerfilAcessoModelTest extends TestCase
         return $perfil;
     }
 
+    /** Perfil sem rede que nao e o Admin: so existe como sobra da migracao (backfill). */
+    private function perfilOrfao(string $nome): int
+    {
+        return DB::table('roles')->insertGetId([
+            'name' => $nome, 'guard_name' => 'web', 'rede_id' => null, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
     /** @param array{rede: Rede, empresa: Empresa, usuario: Usuario} $contexto */
     private function usuarioCom(array $contexto, PerfilAcesso $perfil): Usuario
     {
@@ -68,7 +76,7 @@ class PerfilAcessoModelTest extends TestCase
     {
         $this->perfilDaRede($this->a['rede'], 'Recepcao A');
         $this->perfilDaRede($this->b['rede'], 'Recepcao B');
-        PerfilAcesso::query()->create(['name' => 'Sem Rede', 'guard_name' => 'web']);
+        $this->perfilOrfao('Sem Rede');
 
         $this->actingAs($this->a['usuario']);
 
@@ -319,15 +327,21 @@ class PerfilAcessoModelTest extends TestCase
 
     public function test_perfil_sem_rede_com_nome_repetido_e_recusado(): void
     {
-        PerfilAcesso::query()->create(['name' => 'Sem Rede', 'guard_name' => 'web']);
-
+        // So o Admin nasce sem rede; qualquer outro perfil sem rede e recusado logo na criacao.
         try {
             PerfilAcesso::query()->create(['name' => 'Sem Rede', 'guard_name' => 'web']);
-            $this->fail('Perfil sem rede repetido deveria ser recusado.');
-        } catch (RoleAlreadyExists) {
+            $this->fail('Perfil sem rede que nao e o Admin deveria ser recusado.');
+        } catch (NegocioException $e) {
+            $this->assertStringContainsString('precisa de uma rede', $e->getMessage());
         }
 
-        $this->assertSame(1, DB::table('roles')->whereNull('rede_id')->where('name', 'Sem Rede')->count());
+        try {
+            PerfilAcesso::create(['name' => 'Sem Rede']);
+            $this->fail('Perfil sem rede (via create do Spatie) deveria ser recusado.');
+        } catch (NegocioException) {
+        }
+
+        $this->assertSame(0, DB::table('roles')->where('name', 'Sem Rede')->count());
     }
 
     // ── Resolvedores explicitos ────────────────────────────────────────────
@@ -450,10 +464,42 @@ class PerfilAcessoModelTest extends TestCase
 
     public function test_sem_login_find_or_create_nao_reaproveita_perfil_de_rede(): void
     {
-        $existente = $this->perfilDaRede($this->a['rede'], 'Recepcao');
+        $this->perfilDaRede($this->a['rede'], 'Recepcao');
 
         $this->assertSame(PerfilAcesso::admin()->id, PerfilAcesso::findOrCreate('Admin')->id);
-        $this->assertNotSame($existente->id, PerfilAcesso::findOrCreate('Recepcao')->id);
+
+        // Sem login nao ha rede: nao reaproveita o perfil da rede A nem cria um perfil sem dono.
+        try {
+            PerfilAcesso::findOrCreate('Recepcao');
+            $this->fail('Sem login, findOrCreate de perfil que nao e o Admin deveria ser recusado.');
+        } catch (NegocioException) {
+        }
+
+        $this->assertSame(1, DB::table('roles')->where('name', 'Recepcao')->count());
+        $this->assertSame(0, DB::table('roles')->whereNull('rede_id')->where('name', 'Recepcao')->count());
+    }
+
+    public function test_sem_login_perfil_orfao_nao_e_resolvido_por_nome(): void
+    {
+        $this->perfilOrfao('Orfao');
+        $usuario = UsuarioFactory::new()->create([
+            'rede_id' => $this->a['rede']->id,
+            'empresa_id' => $this->a['empresa']->id,
+        ]);
+
+        try {
+            PerfilAcesso::findByName('Orfao');
+            $this->fail('Sem login, perfil orfao nao deveria ser resolvido por nome.');
+        } catch (RoleDoesNotExist) {
+        }
+
+        try {
+            $usuario->assignRole('Orfao');
+            $this->fail('Sem login, assignRole de perfil orfao deveria ser recusado.');
+        } catch (RoleDoesNotExist) {
+        }
+
+        $this->assertSame(0, DB::table('model_has_roles')->where('model_id', $usuario->id)->count());
     }
 
     public function test_sem_login_assign_role_por_nome_nao_pega_perfil_de_rede(): void

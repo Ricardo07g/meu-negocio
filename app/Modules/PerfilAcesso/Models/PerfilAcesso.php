@@ -26,7 +26,8 @@ use Spatie\Permission\Models\Role;
  * reservado a ele.
  *
  * Fora do contexto de um usuario logado, resolva perfis pelos metodos explicitos
- * `admin()` e `daRede()`: sem login, uma busca por nome nao sabe de qual rede e o perfil.
+ * `admin()` e `daRede()`: sem login, uma busca por nome nao sabe de qual rede e o perfil
+ * e so resolve o Admin. Pelo mesmo motivo, so o Admin nasce sem rede.
  *
  * @property int $id
  * @property int|null $rede_id
@@ -57,6 +58,12 @@ class PerfilAcesso extends Role
                 $perfil->rede_id = self::redePadraoPara((string) $perfil->name);
             } elseif (PerfilDaRedeScope::haUsuarioLogado() && $perfil->rede_id !== PerfilDaRedeScope::redeDoUsuarioLogado()) {
                 throw new NegocioException('Não é possível criar perfil de acesso em outra rede.');
+            }
+
+            // So o Admin e de sistema: sem rede (sem login e sem rede explicita), o perfil nao nasce.
+            // O backfill da migracao usa query builder e nao passa por aqui.
+            if ($perfil->rede_id === null && $perfil->name !== self::ADMIN) {
+                throw new NegocioException('O perfil de acesso precisa de uma rede.');
             }
 
             $perfil->garantirRegrasDeNome();
@@ -172,14 +179,19 @@ class PerfilAcesso extends Role
     /**
      * Ponto unico por onde o Spatie resolve perfil por NOME (findByName, findOrCreate,
      * assignRole('X'), syncRoles(['X'])). Sem usuario logado nao ha rede para desempatar:
-     * a busca por nome fecha e so enxerga o perfil de sistema; o resto passa por `daRede()`.
-     * Busca por id nao e afetada.
+     * a busca por nome fecha e so resolve o perfil de sistema (`Admin`, rede nula) — nem
+     * perfil de rede, nem perfil sem rede de outro nome (sobra do backfill). O resto passa
+     * por `daRede()`. Busca por id nao e afetada.
      *
      * @return RoleContract|Role|null
      */
     protected static function findByParam(array $params = []): ?RoleContract
     {
         if (isset($params['name']) && ! PerfilDaRedeScope::haUsuarioLogado()) {
+            if ($params['name'] !== self::ADMIN) {
+                return null;
+            }
+
             return static::query()
                 ->whereNull('rede_id')
                 ->where($params)
@@ -202,8 +214,9 @@ class PerfilAcesso extends Role
     }
 
     /**
-     * "admin" (qualquer caixa) so existe como o perfil de sistema, e perfil sem rede nao
-     * se repete: o unique (rede_id, name, guard_name) nao barra duplicata com rede nula.
+     * "admin" (qualquer caixa) so existe como o perfil de sistema, e o perfil sem rede (o
+     * Admin) nao se repete: o unique (rede_id, name, guard_name) nao barra duplicata com
+     * rede nula.
      */
     private function garantirRegrasDeNome(): void
     {
