@@ -282,12 +282,6 @@ class DesenvolvimentoSeeder extends Seeder
     }
 
     /**
-     * Perfis de acesso de exemplo (somente para a demo) + 1 usuario por perfil,
-     * para testar os niveis de permissao. Em producao os papeis nao-Admin sao
-     * criados pelo Admin via /perfis-acesso; aqui ja semeamos prontos para teste.
-     * Cada usuario e vinculado as 3 empresas da rede (pivot empresa_usuario).
-     */
-    /**
      * Cria (ou atualiza) os perfis de demonstracao na rede informada. Idempotente.
      * O seeder roda sem usuario logado: a rede entra explicita e a busca passa por `daRede()`.
      *
@@ -313,6 +307,12 @@ class DesenvolvimentoSeeder extends Seeder
         return $perfis;
     }
 
+    /**
+     * Perfis de acesso de exemplo (somente para a demo) + 1 usuario por perfil,
+     * para testar os niveis de permissao. Em producao os papeis nao-Admin sao
+     * criados pelo Admin via /perfis-acesso; aqui ja semeamos prontos para teste.
+     * Cada usuario e vinculado as 3 empresas da rede (pivot empresa_usuario).
+     */
     private function criarPerfisDeAcessoDemo(): void
     {
         $perfis = self::PERFIS_DEMO;

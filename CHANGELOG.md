@@ -19,6 +19,9 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 - Screenshots reais da UI no README.
 
 ### Corrigido
+- Perfis de acesso pertencem à rede: cada rede vê, edita e atribui só os próprios perfis; o `Admin` é o
+  único perfil de sistema. Migration reparte os perfis existentes por rede. Ver
+  [ADR-0025](docs/ADR/0025-perfis-de-acesso-por-rede.md).
 - Resíduos do refactor `pacote → etapas` que quebravam telas em runtime (escapavam de testes/PHPStan):
   `vendaPacote` → `vendaEtapas` em Contas a Receber/recibo/views; `isPacote()` → `isEtapas()` e a
   coluna `vendas_etapas.data` (NOT NULL) na criação de venda em etapas; `venda_pacote_id` no seeder.

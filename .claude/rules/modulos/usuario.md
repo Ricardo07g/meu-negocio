@@ -21,7 +21,7 @@ CRUD de usuarios da rede (admin) + "Meu Perfil" self-service. Usuario e a entida
 - `UsuarioController` — CRUD admin; `index/create/store/edit/update/destroy` (NAO ha `show` — sempre edicao). `authorize(...)` em cada metodo.
 - `PerfilController` — self-service "Meu Perfil": `index`, `atualizar` (nome/email), `atualizarSenha`.
 - `UsuarioService` — `listar` (paginate 20), `buscar`, `criar` (delega Action), `atualizar`, `excluir` (soft delete).
-- `CriarUsuarioAction` — valida plano (`ValidarPlanoAction->executar($rede, 'usuario')`), cria, `assignRole`, sincroniza pivot.
+- `CriarUsuarioAction` — valida plano (`ValidarPlanoAction->executar($rede, 'usuario')`), cria, atribui o perfil por `PerfilAcesso::atribuivelNaRede($rede->id, $papel)` (nunca `assignRole` com nome solto), sincroniza pivot.
 - `UsuarioData` (DTO unico criar/editar): `nome, email, ?password, ?empresa_id, ?papel, ?ativo, ?atende, ?empresas[]`.
 - `SalvarUsuarioRequest` (`isMethod('post')` decide criar/editar). `AtualizarPerfilRequest`, `AtualizarSenhaPerfilRequest` (self-service).
 - `UsuarioPolicy` — `viewAny/create` por permissao `usuario.*`; `update` exige mesma `rede_id` +
@@ -38,7 +38,7 @@ CRUD de usuarios da rede (admin) + "Meu Perfil" self-service. Usuario e a entida
 - `SalvarUsuarioRequest`: nao-admin exige `empresas` array com `min:1`; Admin nao precisa de pivot (acessa tudo). `empresas.*` validados como pertencentes a propria `rede_id`.
 - Ao sincronizar pivot (Action e Service): o `sync` precisa preencher `rede_id` no pivot — `mapWithKeys(fn($id) => [(int)$id => ['rede_id' => $usuario->rede_id]])`.
 - `CriarUsuarioAction`: `atende` default = `($papel === 'Admin')` quando nao informado; `ativo` sempre true na criacao.
-- `Service::atualizar`: password so atualiza se informado; `syncRoles([papel])` so se papel presente; `empresas` so sincroniza se `!== null`.
+- `Service::atualizar`: password so atualiza se informado; `syncRoles([PerfilAcesso::atribuivelNaRede(...)])` so se papel presente (perfil de outra rede e recusado); `empresas` so sincroniza se `!== null`.
 - `scopeAtendentesDaEmpresa($empresaId)` — `atende=true` E (pivot contem a empresa OU Role `Admin`). Usado por Agenda/Venda.
 - `podeAcessarEmpresa(?int)`: null => false; Admin => true; senao checa pivot. Usado por TODAS as Policies.
 - Migration original cria `conta_id` (FK `contas`); renomeado para `rede_id`/`redes` por `Tenant/.../2026_03_22_300001_rename_contas_to_redes`. Cria tambem `password_reset_tokens` e `sessions`.
@@ -50,4 +50,4 @@ CRUD de usuarios da rede (admin) + "Meu Perfil" self-service. Usuario e a entida
 
 ## Veja tambem
 - `.claude/rules/multi-tenant-seguranca.md` — RedeTrait, pivot `empresa_usuario`, `podeAcessarEmpresa`, camadas de autorizacao, Policies.
-- `.claude/rules/modulos/perfilacesso.md` — papeis/permissoes Spatie (slug `papel.*`).
+- `.claude/rules/modulos/perfilacesso.md` — perfis de acesso por rede (ADR-0025) e permissoes Spatie (slug `papel.*`).

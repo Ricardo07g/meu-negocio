@@ -86,9 +86,18 @@ Single DB + colunas de tenant, em dois niveis:
    removida junto com `max_empresas`.
 
 ### Permissoes (spatie/laravel-permission)
-- Roles/permissions sao GLOBAIS (`teams => false`), nao tenant-scoped.
-- Apenas o role **`Admin`** e seedado (com todas as permissoes); demais perfis sao criados pela UI
-  (`/perfis-acesso`). O Admin e somente-leitura na UI — novas permissoes entram via seed, nao pela tela.
+- **Permissoes** (catalogo) sao globais e vem de seed. **Perfis de acesso (roles) pertencem a uma rede**
+  (`roles.rede_id`, ADR-0025): model `App\Modules\PerfilAcesso\Models\PerfilAcesso` + `PerfilDaRedeScope`.
+  `teams => false` continua (nao usamos o recurso `teams` do Spatie).
+- **`Admin` e o unico perfil de sistema** (`rede_id` nulo, somente-leitura na UI, nome reservado em
+  qualquer caixa). Por isso `hasRole('Admin')` (comparacao pelo nome) e seguro. Novas permissoes entram
+  via seed, nao pela tela.
+- **Nunca importe `Spatie\Permission\Models\Role`/`Permission` em `app/`** (teste de arquitetura
+  barra). Resolva perfis por `PerfilAcesso::admin()`, `PerfilAcesso::daRede($redeId, $nome)` e, ao
+  atribuir a usuario, `PerfilAcesso::atribuivelNaRede($redeId, $nome)`. Nunca passe nome solto de perfil
+  ao `assignRole`/`syncRoles` vindo de input.
+- Criar perfil sempre com a rede (`rede_id`); ela nao muda depois. Sem usuario logado (seeders,
+  comandos, cron) a busca por nome so acha o `Admin`: informe a rede e use `daRede()`.
 - Slugs no formato `recurso.acao` (`cliente.ver`, `pagamento.editar`, ...). O modulo foi renomeado de
   Papel -> PerfilAcesso, mas o slug **`papel.*`** foi mantido por compatibilidade.
 - `usuarios.atende` (flag operacional de atendente) e **independente** do Role — nao e autorizacao.
