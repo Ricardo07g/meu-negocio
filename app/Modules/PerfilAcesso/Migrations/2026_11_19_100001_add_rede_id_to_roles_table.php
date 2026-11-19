@@ -10,16 +10,30 @@ use Spatie\Permission\PermissionRegistrar;
 
 return new class extends Migration
 {
+    /**
+     * Re-executavel: em producao o entrypoint roda `migrate || echo`, e DDL nao e transacional
+     * no MySQL. Se uma execucao cair no meio, a proxima pula o que ja foi feito e continua
+     * (o backfill e idempotente).
+     */
     public function up(): void
     {
-        Schema::table('roles', function (Blueprint $table): void {
-            $table->foreignId('rede_id')->nullable()->after('id')->constrained('redes')->cascadeOnDelete();
-        });
+        if (! Schema::hasColumn('roles', 'rede_id')) {
+            Schema::table('roles', function (Blueprint $table): void {
+                $table->foreignId('rede_id')->nullable()->after('id')->constrained('redes')->cascadeOnDelete();
+            });
+        }
 
-        Schema::table('roles', function (Blueprint $table): void {
-            $table->dropUnique(['name', 'guard_name']);
-            $table->unique(['rede_id', 'name', 'guard_name']);
-        });
+        if (Schema::hasIndex('roles', ['name', 'guard_name'], 'unique')) {
+            Schema::table('roles', function (Blueprint $table): void {
+                $table->dropUnique(['name', 'guard_name']);
+            });
+        }
+
+        if (! Schema::hasIndex('roles', ['rede_id', 'name', 'guard_name'], 'unique')) {
+            Schema::table('roles', function (Blueprint $table): void {
+                $table->unique(['rede_id', 'name', 'guard_name']);
+            });
+        }
 
         (new RepartirPerfisPorRede)();
 
@@ -49,19 +63,34 @@ return new class extends Migration
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
-    /** Volta a um perfil por (name, guard_name): o de menor id absorve usuarios e permissoes dos clones. */
+    /**
+     * Volta a um perfil por (name, guard_name): o de menor id absorve usuarios e permissoes dos
+     * clones. O agrupamento e do banco (GROUP BY / `=`), nao do PHP: assim segue a collation da
+     * coluna — a mesma do unique (name, guard_name) recriado no down(). No MySQL
+     * (utf8mb4_unicode_ci) "Recepcao" e "recepcao" colidem no indice e por isso se fundem aqui.
+     */
     private function fundirClones(): void
     {
         DB::transaction(function (): void {
-            $grupos = DB::table('roles')->orderBy('id')->get()->groupBy(fn ($r) => $r->name."\0".$r->guard_name);
+            $grupos = DB::table('roles')
+                ->select('name', 'guard_name', DB::raw('MIN(id) as mantido'))
+                ->groupBy('name', 'guard_name')
+                ->havingRaw('COUNT(*) > 1')
+                ->get();
 
-            foreach ($grupos as $perfis) {
-                $mantido = $perfis->first();
+            foreach ($grupos as $grupo) {
+                $mantidoId = (int) $grupo->mantido;
+                $clones = DB::table('roles')
+                    ->where('name', $grupo->name)
+                    ->where('guard_name', $grupo->guard_name)
+                    ->where('id', '!=', $mantidoId)
+                    ->orderBy('id')
+                    ->get();
 
-                foreach ($perfis->skip(1) as $clone) {
+                foreach ($clones as $clone) {
                     foreach (DB::table('model_has_roles')->where('role_id', $clone->id)->get() as $vinculo) {
                         $existe = DB::table('model_has_roles')->where([
-                            'role_id' => $mantido->id,
+                            'role_id' => $mantidoId,
                             'model_type' => $vinculo->model_type,
                             'model_id' => $vinculo->model_id,
                         ])->exists();
@@ -71,15 +100,15 @@ return new class extends Migration
                                 'role_id' => $clone->id,
                                 'model_type' => $vinculo->model_type,
                                 'model_id' => $vinculo->model_id,
-                            ])->update(['role_id' => $mantido->id]);
+                            ])->update(['role_id' => $mantidoId]);
                         }
                     }
                     DB::table('model_has_roles')->where('role_id', $clone->id)->delete();
 
-                    $ja = DB::table('role_has_permissions')->where('role_id', $mantido->id)->pluck('permission_id')->all();
+                    $ja = DB::table('role_has_permissions')->where('role_id', $mantidoId)->pluck('permission_id')->all();
                     $novas = DB::table('role_has_permissions')->where('role_id', $clone->id)
                         ->whereNotIn('permission_id', $ja)->pluck('permission_id')
-                        ->map(fn ($p) => ['permission_id' => $p, 'role_id' => $mantido->id])->all();
+                        ->map(fn ($p) => ['permission_id' => $p, 'role_id' => $mantidoId])->all();
                     if ($novas !== []) {
                         DB::table('role_has_permissions')->insert($novas);
                     }
