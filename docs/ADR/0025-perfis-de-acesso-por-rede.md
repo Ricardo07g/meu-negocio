@@ -35,7 +35,7 @@ sistema), com `unique (rede_id, name, guard_name)`.
    registrado como o model de role em `config/permission.php`. Um escopo global
    (`PerfilDaRedeScope`) recorta por `rede_id` da rede do usuário logado, no mesmo espírito do
    `RedeTrait`. O código de aplicação não importa `Spatie\Permission\Models\Role`/`Permission`: um
-   teste de arquitetura barra o import em `app/`.
+   teste de arquitetura barra o import em `app/`, `database/` e `routes/`.
 2. **`Admin` é o único perfil de sistema.** `rede_id` nulo, visível a todas as redes, somente leitura
    pela UI e com nome **reservado** em qualquer grafia (caixa, acento, espaços, caracteres invisíveis —
    `PerfilAcesso::nomeReservado`). Como o sistema decide acesso total por `hasRole('Admin')` —

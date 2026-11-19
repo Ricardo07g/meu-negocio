@@ -54,7 +54,8 @@ Tudo em portugues: tabelas, models, controllers, campos, permissoes, rotas.
   `Usuario` = Authenticatable rede-level. Caixa/Conta/Lancamento = BaseModel + EmpresaTrait.
 - **Perfis de acesso por rede (ADR-0025)**: `roles.rede_id` — cada rede ve/edita/atribui so os seus; o
   `Admin` e o unico perfil de sistema (global, somente leitura, nome reservado). Model `PerfilAcesso`
-  (nunca `Spatie\...\Role` em `app/`); resolva por `admin()`/`daRede()`/`atribuivelNaRede()`.
+  (nunca `Spatie\...\Role` em `app/`/`database/`/`routes/`); resolva por
+  `admin()`/`daRede()`/`atribuivelNaRede()`.
 
 ### Padroes de codigo (resumo — detalhe na skill `padroes-projeto`)
 - **Controller fino**: request/response + `$this->authorize(...)`, delega a Service/Action;

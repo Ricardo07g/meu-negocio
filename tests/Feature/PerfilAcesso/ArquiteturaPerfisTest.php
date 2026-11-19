@@ -7,7 +7,8 @@ namespace Tests\Feature\PerfilAcesso;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Perfis e permissoes passam pelos models do modulo, nunca pelos do Spatie.
+ * Perfis e permissoes passam pelos models do modulo, nunca pelos do Spatie — em app/,
+ * database/ (seeders, factories, migrations) e routes/.
  *
  * - `Role` base nao tem o escopo de rede: listaria, acharia e atribuiria perfis de
  *   qualquer rede.
@@ -17,6 +18,8 @@ use PHPUnit\Framework\TestCase;
  */
 class ArquiteturaPerfisTest extends TestCase
 {
+    private const PASTAS_VARRIDAS = ['app', 'database', 'routes'];
+
     private const CLASSES_PROIBIDAS = [
         'Role' => 'app/Modules/PerfilAcesso/Models/PerfilAcesso.php',
         'Permission' => 'app/Modules/PerfilAcesso/Models/Permissao.php',
@@ -33,12 +36,23 @@ class ArquiteturaPerfisTest extends TestCase
         $this->assertDoesNotMatchRegularExpression($padrao, 'use Spatie\Permission\Contracts\Role;');
     }
 
-    public function test_app_nao_referencia_o_role_do_spatie_fora_do_perfil_acesso(): void
+    /** Seeders, factories, migrations e rotas tambem resolvem perfis: entram na varredura. */
+    public function test_varredura_cobre_app_database_e_routes(): void
+    {
+        $varridos = self::arquivosVarridos();
+
+        $this->assertContains('app/Modules/PerfilAcesso/Models/PerfilAcesso.php', $varridos);
+        $this->assertContains('database/seeders/PermissaoSeeder.php', $varridos);
+        $this->assertContains('database/factories/UsuarioFactory.php', $varridos);
+        $this->assertContains('routes/web.php', $varridos);
+    }
+
+    public function test_codigo_nao_referencia_o_role_do_spatie_fora_do_perfil_acesso(): void
     {
         $this->assertSame([], $this->arquivosQueReferenciam('Role'));
     }
 
-    public function test_app_nao_referencia_o_permission_do_spatie_fora_da_permissao(): void
+    public function test_codigo_nao_referencia_o_permission_do_spatie_fora_da_permissao(): void
     {
         $this->assertSame([], $this->arquivosQueReferenciam('Permission'));
     }
@@ -48,21 +62,29 @@ class ArquiteturaPerfisTest extends TestCase
     {
         $raiz = dirname(__DIR__, 3);
         $permitido = self::CLASSES_PROIBIDAS[$classe];
+
+        return array_values(array_filter(
+            self::arquivosVarridos(),
+            fn (string $relativo) => $relativo !== $permitido
+                && preg_match(self::padrao($classe), (string) file_get_contents($raiz.'/'.$relativo)) === 1,
+        ));
+    }
+
+    /** @return list<string> todo .php das pastas varridas, relativo a raiz do projeto */
+    private static function arquivosVarridos(): array
+    {
+        $raiz = dirname(__DIR__, 3);
         $encontrados = [];
 
-        $arquivos = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($raiz.'/app', \FilesystemIterator::SKIP_DOTS)
-        );
+        foreach (self::PASTAS_VARRIDAS as $pasta) {
+            $arquivos = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($raiz.'/'.$pasta, \FilesystemIterator::SKIP_DOTS)
+            );
 
-        foreach ($arquivos as $arquivo) {
-            if (! str_ends_with($arquivo->getFilename(), '.php')) {
-                continue;
-            }
-
-            $relativo = str_replace($raiz.'/', '', $arquivo->getPathname());
-
-            if ($relativo !== $permitido && preg_match(self::padrao($classe), (string) file_get_contents($arquivo->getPathname()))) {
-                $encontrados[] = $relativo;
+            foreach ($arquivos as $arquivo) {
+                if (str_ends_with($arquivo->getFilename(), '.php')) {
+                    $encontrados[] = str_replace($raiz.'/', '', $arquivo->getPathname());
+                }
             }
         }
 

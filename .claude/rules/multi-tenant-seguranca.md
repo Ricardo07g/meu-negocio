@@ -92,10 +92,11 @@ Single DB + colunas de tenant, em dois niveis:
 - **`Admin` e o unico perfil de sistema** (`rede_id` nulo, somente-leitura na UI, nome reservado em
   qualquer grafia — `PerfilAcesso::nomeReservado`). Por isso `hasRole('Admin')` (comparacao pelo
   nome) e seguro. Novas permissoes entram via seed, nao pela tela.
-- **Nunca importe `Spatie\Permission\Models\Role`/`Permission` em `app/`** (teste de arquitetura
-  barra). Resolva perfis por `PerfilAcesso::admin()`, `PerfilAcesso::daRede($redeId, $nome)` e, ao
-  atribuir a usuario, `PerfilAcesso::atribuivelNaRede($redeId, $nome)`. Nunca passe nome solto de perfil
-  ao `assignRole`/`syncRoles` vindo de input.
+- **Nunca importe `Spatie\Permission\Models\Role`/`Permission` em `app/`, `database/` ou `routes/`**
+  (teste de arquitetura barra). Resolva perfis por `PerfilAcesso::admin()`,
+  `PerfilAcesso::daRede($redeId, $nome)` e, ao atribuir a usuario,
+  `PerfilAcesso::atribuivelNaRede($redeId, $nome)`. Nunca passe nome solto de perfil ao
+  `assignRole`/`syncRoles` vindo de input.
 - Criar perfil sempre com a rede (`rede_id`); ela nao muda depois. Sem usuario logado (seeders,
   comandos, cron) a busca por nome so acha o `Admin`: informe a rede e use `daRede()`.
 - Slugs no formato `recurso.acao` (`cliente.ver`, `pagamento.editar`, ...). O modulo foi renomeado de

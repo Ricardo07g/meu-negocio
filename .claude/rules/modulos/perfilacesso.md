@@ -12,7 +12,8 @@ CRUD de perfis de acesso (papeis) e suas permissoes, sobre o `spatie/laravel-per
 - Model `PerfilAcesso` (extende o `Role` do Spatie; registrado em `config/permission.php`, guard `web`)
   com `rede_id` e `PerfilDaRedeScope` (recorta pela rede do usuario logado). `Permissao` e o model de
   permissao: sua relacao `roles()` e **sem o escopo de rede** (o cache do Spatie e unico).
-- **Nunca importe `Spatie\Permission\Models\Role`/`Permission` em `app/`** — teste de arquitetura barra.
+- **Nunca importe `Spatie\Permission\Models\Role`/`Permission` em `app/`, `database/` ou `routes/`** —
+  teste de arquitetura barra.
 - `config/permission.php` -> `teams => false` (o recurso `teams` foi descartado, ADR-0025).
 - Resolvedores: `PerfilAcesso::admin()` (perfil de sistema), `daRede($redeId, $nome)` e
   `atribuivelNaRede($redeId, $nome)` (usado ao atribuir a usuario; confere a posse). Sem usuario logado,
