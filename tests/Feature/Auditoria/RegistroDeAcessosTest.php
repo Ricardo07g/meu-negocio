@@ -6,10 +6,12 @@ namespace Tests\Feature\Auditoria;
 
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auth\Services\DoisFatoresService;
+use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{DB, Log, Password, URL};
+use Monolog\Handler\TestHandler;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\Concerns\CriaTenant;
 use Tests\TestCase;
@@ -124,17 +126,18 @@ class RegistroDeAcessosTest extends TestCase
     public function test_email_inexistente_nao_entra_na_auditoria_e_vai_ao_canal_seguranca_sem_o_email(): void
     {
         $this->garantirSeedsBase();
-        $capturado = [];
-        Log::shouldReceive('channel')->with('seguranca')->andReturnSelf();
-        Log::shouldReceive('warning')->andReturnUsing(function (...$args) use (&$capturado): void {
-            $capturado[] = $args;
-        });
+        // O canal `seguranca` de verdade, com um handler de teste: outras chamadas de Log
+        // durante a requisicao seguem o fluxo normal e nao quebram o teste.
+        config(['logging.channels.seguranca' => ['driver' => 'monolog', 'handler' => TestHandler::class]]);
+        Log::forgetChannel('seguranca');
+        $handler = Log::channel('seguranca')->getLogger()->getHandlers()[0];
+        $this->assertInstanceOf(TestHandler::class, $handler);
 
         $this->post('/login', ['email' => 'fantasma@exemplo.com', 'password' => 'qualquer-senha-123']);
 
         $this->assertSame(0, Atividade::withoutGlobalScopes()->where('log_name', 'acessos')->count());
-        $this->assertNotEmpty($capturado);
-        $texto = json_encode($capturado);
+        $this->assertTrue($handler->hasWarningRecords(), 'Esperava um aviso no canal seguranca.');
+        $texto = json_encode(array_map(fn ($r) => [$r->message, $r->context], $handler->getRecords()));
         $this->assertStringNotContainsString('fantasma@exemplo.com', $texto);
         $this->assertStringNotContainsString('qualquer-senha-123', $texto);
         $this->assertStringContainsString(hash_hmac('sha256', 'fantasma@exemplo.com', (string) config('app.key')), $texto);
@@ -153,6 +156,63 @@ class RegistroDeAcessosTest extends TestCase
         $this->assertSame($a['usuario']->id, $linha->subject_id);
         $this->assertNull($linha->causer_id);
         $this->assertStringNotContainsString('000000', json_encode($linha->getAttributes()));
+    }
+
+    public function test_codigo_de_recuperacao_errado_registra_tentativa_do_usuario_pendente(): void
+    {
+        $a = $this->criarRede('a');
+        $this->comDoisFatores($a['usuario']);
+
+        $this->post('/login', ['email' => $a['usuario']->email, 'password' => 'password']);
+        $this->post('/login/dois-fatores', ['codigo_recuperacao' => 'ERRADO-9999']);
+
+        $linha = $this->umAcesso('Código de verificação incorreto');
+        $this->assertSame($a['rede']->id, $linha->rede_id);
+        $this->assertSame($a['usuario']->id, $linha->subject_id);
+        $this->assertNull($linha->causer_id);
+        $this->assertStringNotContainsString('ERRADO-9999', json_encode($linha->getAttributes()));
+        $this->assertGuest();
+    }
+
+    public function test_redefinicao_pelo_suporte_registra_sem_causer_com_motivo_e_operador(): void
+    {
+        $a = $this->criarRede('a');
+        $this->comDoisFatores($a['usuario']);
+
+        app(DoisFatoresService::class)->redefinirPeloSuporte($a['usuario']->fresh(), 'Perdeu o aparelho', 'operador-suporte');
+
+        $linha = $this->umAcesso('Verificação em duas etapas redefinida pelo suporte');
+        $this->assertSame($a['rede']->id, $linha->rede_id);
+        $this->assertSame($a['usuario']->id, $linha->subject_id);
+        $this->assertNull($linha->causer_id);
+        $this->assertSame('Perdeu o aparelho', $linha->properties['motivo']);
+        $this->assertSame('operador-suporte', $linha->properties['operador']);
+        $this->assertNull($a['usuario']->fresh()->two_factor_secret);
+    }
+
+    public function test_exigir_dois_fatores_na_rede_registra_quem_mudou_e_a_rede(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $service = app(DoisFatoresService::class);
+
+        $service->definirExigencia($a['rede'], true);
+        $service->definirExigencia($a['rede']->fresh(), false);
+
+        $exige = $this->umAcesso('Rede passou a exigir verificação em duas etapas');
+        $this->assertSame($a['rede']->id, $exige->rede_id);
+        $this->assertSame($a['usuario']->id, $exige->causer_id);
+        $this->assertSame(Rede::class, $exige->subject_type);
+        $deixou = $this->umAcesso('Rede deixou de exigir verificação em duas etapas');
+        $this->assertSame($a['rede']->id, $deixou->rede_id);
+    }
+
+    public function test_exigencia_inalterada_nao_registra_nada(): void
+    {
+        $a = $this->criarRedeAutenticada();
+
+        app(DoisFatoresService::class)->definirExigencia($a['rede']->fresh(), false);
+
+        $this->assertSame(0, Atividade::withoutGlobalScopes()->where('description', 'like', 'Rede % verificação em duas etapas')->count());
     }
 
     public function test_redefinir_senha_registra_redefiniu_a_senha(): void
