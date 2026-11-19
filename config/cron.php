@@ -67,6 +67,11 @@ return [
 
         // Testes gratuitos vencidos: a unidade cai do Pro para o Gratis — diario.
         'assinaturas:expirar-trial' => '0 0 * * *',
+
+        // Poda da trilha de auditoria alem da retencao (config/auditoria.php) — diario, 03:30 UTC
+        // (madrugada no Brasil, baixo movimento). Delete em massa, sem usuario logado: a poda
+        // varre todas as redes.
+        'activitylog:clean --force' => '30 3 * * *',
     ],
 
 ];
