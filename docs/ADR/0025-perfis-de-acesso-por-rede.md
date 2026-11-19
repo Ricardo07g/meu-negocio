@@ -2,22 +2,18 @@
 
 ## Status
 
-Aceito — novembro/2026. Estende o modelo de tenancy do ADR-0001 (single-DB com `rede_id`) aos perfis
-de acesso, que até aqui eram o único cadastro editável sem dono.
+Aceito — novembro/2026. Estende o modelo de tenancy do ADR-0001 aos perfis de acesso.
 
 ## Contexto
 
 O catálogo de permissões (`permissions`) é fixo e vem de seed. Já os **perfis de acesso** (`roles`)
 são cadastro do cliente: cada rede cria os seus em `/perfis-acesso`, com o conjunto de permissões que
-faz sentido para o seu negócio. Mesmo assim a tabela `roles` não tinha `rede_id`: o pacote
-`spatie/laravel-permission` rodava com `teams => false` e os perfis eram um espaço único,
-compartilhado por todas as redes.
+faz sentido para o seu negócio.
 
-O resto do sistema segue a regra "toda linha de cadastro tem dono" (`RedeTrait`, ADR-0004). Perfil de
-acesso era a exceção — e a exceção pedia convenções informais: nomes de perfil únicos no banco todo,
-listagem e edição sem recorte de rede, atribuição de perfil por nome solto.
+A tabela `roles` não tinha `rede_id` (`teams => false`). Esta decisão aplica aos perfis a regra "toda
+linha de cadastro tem dono" (`RedeTrait`, ADR-0004).
 
-O pacote ainda traz duas particularidades que condicionam o desenho:
+O pacote `spatie/laravel-permission` traz duas particularidades que condicionam o desenho:
 
 - as relações `Permission::roles()` e o cache de permissões do Spatie são **únicos para o processo**:
   o cache guarda "permissão → perfis" sem distinguir rede, então não pode ser montado com um escopo
@@ -67,10 +63,12 @@ models/escopos/cache):
 - cada perfil usado por usuários de **uma** rede passa a pertencer a ela;
 - perfil usado por **mais de uma** rede é clonado (com as permissões): cada rede fica com o seu e os
   usuários são reapontados;
-- perfil sem nenhum usuário fica sem rede — invisível para todas as redes, e não é apagado.
+- perfil sem nenhum usuário fica sem rede — invisível para todas as redes, e não é apagado; quem
+  precisar dele recria o perfil na própria rede.
 
-O `down()` funde de volta: remove a coluna e o índice composto, reunificando os perfis homônimos num
-só e reapontando as atribuições.
+O `up()` pode rodar de novo se uma execução parar no meio: pula a coluna e os índices que já existem.
+O `down()` funde de volta: reunifica os perfis homônimos num só (agrupando no banco, pela collation da
+coluna) e reaponta as atribuições, depois remove a coluna e o índice composto.
 
 ## Consequências
 
