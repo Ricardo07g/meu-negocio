@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Usuario\Policies;
 
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Auth\Access\Response;
 
@@ -14,16 +15,27 @@ class UsuarioPolicy
         return $usuario->can('usuario.ver');
     }
 
-    public function create(Usuario $usuario): bool
+    /** `$papel`: o perfil escolhido no cadastro — o Admin so um Admin atribui. */
+    public function create(Usuario $usuario, ?string $papel = null): bool
     {
-        return $usuario->can('usuario.criar');
+        return $usuario->can('usuario.criar') && $this->podeAtribuir($usuario, $papel);
     }
 
     public function update(Usuario $usuario, Usuario $alvo): bool
     {
         return $usuario->rede_id === $alvo->rede_id
             && $usuario->can('usuario.editar')
-            && $this->alcanca($usuario, $alvo);
+            && $this->alcanca($usuario, $alvo)
+            && $this->podeMexerEm($usuario, $alvo);
+    }
+
+    /**
+     * O perfil Admin da acesso total a rede: so quem ja e Admin o entrega (ao criar ou
+     * ao editar). Tambem decide se o formulario oferece a opcao.
+     */
+    public function atribuirAdmin(Usuario $usuario): bool
+    {
+        return $usuario->hasRole(PerfilAcesso::ADMIN);
     }
 
     /**
@@ -47,7 +59,7 @@ class UsuarioPolicy
      */
     private function alcanca(Usuario $usuario, Usuario $alvo): bool
     {
-        if ($usuario->hasRole('Admin')) {
+        if ($usuario->hasRole(PerfilAcesso::ADMIN)) {
             return true;
         }
 
@@ -83,6 +95,10 @@ class UsuarioPolicy
      */
     public function alterarPapel(Usuario $usuario, Usuario $alvo, string $novoPapel): Response
     {
+        if (! $this->podeAtribuir($usuario, $novoPapel) || ! $this->podeMexerEm($usuario, $alvo)) {
+            return Response::deny('Somente um administrador atribui ou altera o perfil Admin.');
+        }
+
         $rebaixaAdminProtegido = $usuario->id !== $alvo->id
             && $novoPapel !== 'Admin'
             && $alvo->hasRole('Admin')
@@ -93,9 +109,26 @@ class UsuarioPolicy
             : Response::allow();
     }
 
+    /** Mesma alcada da edicao: so colegas de unidade, e um Admin so por outro Admin. */
     public function delete(Usuario $usuario, Usuario $alvo): bool
     {
         return $usuario->rede_id === $alvo->rede_id
-            && $usuario->can('usuario.excluir');
+            && $usuario->can('usuario.excluir')
+            && $this->alcanca($usuario, $alvo)
+            && $this->podeMexerEm($usuario, $alvo);
+    }
+
+    private function podeAtribuir(Usuario $usuario, ?string $papel): bool
+    {
+        return $papel !== PerfilAcesso::ADMIN || $this->atribuirAdmin($usuario);
+    }
+
+    /**
+     * Um Admin (dados, senha, perfil ou exclusao) so e alcancado por outro Admin: a conta de
+     * quem tem acesso total a rede fica na alcada de quem tem o mesmo acesso.
+     */
+    private function podeMexerEm(Usuario $usuario, Usuario $alvo): bool
+    {
+        return ! $alvo->hasRole(PerfilAcesso::ADMIN) || $usuario->hasRole(PerfilAcesso::ADMIN);
     }
 }
