@@ -172,14 +172,15 @@ class AtividadeTest extends TestCase
         $semRede = activity()->log('sem rede');
 
         // Sem login (console, fila, poda) o escopo nao filtra.
-        $this->assertEqualsCanonicalizing([$daA->id, $daB->id, $semRede->id], Atividade::pluck('id')->all());
+        $ids = [$daA->id, $daB->id, $semRede->id];
+        $this->assertEqualsCanonicalizing($ids, Atividade::whereIn('id', $ids)->pluck('id')->all());
 
         $this->actingAs($a['usuario']);
 
-        $this->assertSame([$daA->id], Atividade::pluck('id')->all());
+        $this->assertSame([$daA->id], Atividade::whereIn('id', $ids)->pluck('id')->all());
         $this->assertNull(Atividade::find($daB->id));
         $this->assertNull(Atividade::find($semRede->id));
-        $this->assertSame(1, Atividade::count());
+        $this->assertFalse(Atividade::whereIn('id', $ids)->where('rede_id', '!=', $a['rede']->id)->exists());
     }
 
     // --- imutabilidade -----------------------------------------------------------------

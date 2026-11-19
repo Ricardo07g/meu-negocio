@@ -7,7 +7,7 @@ namespace App\Modules\Produto\Models;
 use App\Models\BaseModel;
 use App\Modules\Arquivo\Contracts\PossuiArquivos;
 use App\Modules\Estoque\Models\MovimentoEstoque;
-use App\Traits\TemArquivos;
+use App\Traits\{RegistraAtividade, TemArquivos};
 use Illuminate\Database\Eloquent\{Collection, SoftDeletes};
 use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany};
 use Illuminate\Support\Carbon;
@@ -35,10 +35,14 @@ use Illuminate\Support\Carbon;
  */
 class Produto extends BaseModel implements PossuiArquivos
 {
+    use RegistraAtividade;
     use SoftDeletes;
     use TemArquivos;
 
     protected $table = 'produtos';
+
+    /** Saldo e derivado dos movimentos de estoque (que ja sao auditados). */
+    protected array $atividadeIgnorar = ['quantidade'];
 
     protected $fillable = [
         'rede_id',

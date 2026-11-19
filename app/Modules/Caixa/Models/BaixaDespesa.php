@@ -8,7 +8,7 @@ use App\Models\BaseModel;
 use App\Modules\Conta\Models\Conta;
 use App\Modules\Despesa\Models\ParcelaDespesa;
 use App\Modules\FormaPagamento\Models\FormaPagamento;
-use App\Traits\EmpresaTrait;
+use App\Traits\{EmpresaTrait, RegistraAtividade};
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
@@ -39,6 +39,7 @@ use Illuminate\Support\Carbon;
 class BaixaDespesa extends BaseModel
 {
     use EmpresaTrait, SoftDeletes;
+    use RegistraAtividade;
 
     protected $table = 'baixas_despesa';
 

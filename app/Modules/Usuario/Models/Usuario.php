@@ -8,7 +8,7 @@ use App\Modules\Arquivo\Contracts\PossuiArquivos;
 use App\Modules\Auth\Mail\{RecuperacaoSenhaMailable, VerificacaoEmailMailable};
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Models\{Empresa, Rede};
-use App\Traits\{RedeTrait, TemArquivos};
+use App\Traits\{RedeTrait, RegistraAtividade, TemArquivos};
 use Illuminate\Auth\MustVerifyEmail as VerificaEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\{Builder, Collection, SoftDeletes};
@@ -44,6 +44,7 @@ use Spatie\Permission\Traits\HasRoles;
 class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
 {
     use HasRoles, Notifiable, RedeTrait, SoftDeletes, TemArquivos, VerificaEmail;
+    use RegistraAtividade;
 
     protected $table = 'usuarios';
 

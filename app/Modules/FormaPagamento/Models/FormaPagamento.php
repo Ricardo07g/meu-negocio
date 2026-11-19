@@ -7,7 +7,7 @@ namespace App\Modules\FormaPagamento\Models;
 use App\Enums\TipoFormaPagamento;
 use App\Models\BaseModel;
 use App\Modules\Conta\Models\Conta;
-use App\Traits\EmpresaTrait;
+use App\Traits\{EmpresaTrait, RegistraAtividade};
 use Illuminate\Database\Eloquent\{Builder, Collection, SoftDeletes};
 use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany};
 use Illuminate\Support\Carbon;
@@ -40,6 +40,7 @@ use Illuminate\Support\Carbon;
 class FormaPagamento extends BaseModel
 {
     use EmpresaTrait;
+    use RegistraAtividade;
     use SoftDeletes;
 
     protected $table = 'formas_pagamento';
