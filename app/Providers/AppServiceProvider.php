@@ -6,6 +6,8 @@ namespace App\Providers;
 
 use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Agenda\Policies\AgendamentoPolicy;
+use App\Modules\Auditoria\Models\Atividade;
+use App\Modules\Auditoria\Policies\AtividadePolicy;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Caixa\Models\Caixa;
 use App\Modules\Caixa\Policies\CaixaPolicy;
@@ -54,6 +56,7 @@ class AppServiceProvider extends ServiceProvider
     protected array $policies = [
         Agendamento::class => AgendamentoPolicy::class,
         AnaliseIa::class => AnaliseIaPolicy::class,
+        Atividade::class => AtividadePolicy::class,
         Caixa::class => CaixaPolicy::class,
         CategoriaDespesa::class => CategoriaDespesaPolicy::class,
         CategoriaProduto::class => CategoriaProdutoPolicy::class,
