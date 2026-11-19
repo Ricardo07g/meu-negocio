@@ -6,7 +6,7 @@ namespace Tests\Feature\Auditoria;
 
 use App\Enums\{StatusAgendamento, StatusDespesa, StatusPagamento};
 use App\Modules\Auditoria\DTOs\{FiltrosAuditoria, PontoDeAtencao, ResumoDoDia};
-use App\Modules\Auditoria\Enums\{CategoriaAuditoria, ModuloAuditoria, TipoPontoDeAtencao};
+use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Services\AuditoriaService;
 use App\Modules\Auth\Services\DoisFatoresService;
@@ -586,6 +586,33 @@ class RelatorioAuditoriaTest extends TestCase
 
         $resumo = $this->resumo($a['rede']);
         $this->assertSame(2, $resumo->pontosPorTipo[TipoPontoDeAtencao::DoisFatoresDesligado->value], 'desativar e deixar de exigir; passar a exigir nao');
+    }
+
+    public function test_dois_fatores_redefinido_pelo_administrador_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $pessoa = $this->criarUsuarioComum($a['rede'], $a['empresa'], 'Recepcao');
+        $this->ativarDoisFatores($pessoa);
+        $this->ontemAs('10:00');
+
+        app(DoisFatoresService::class)->redefinir($pessoa->fresh());
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(1, $resumo->pontosPorTipo[TipoPontoDeAtencao::DoisFatoresDesligado->value]);
+        $this->assertSame(DescricaoAtividade::DoisFatoresRedefinidoPeloAdministrador->value, $resumo->pontos->first()->atividade->description);
+    }
+
+    public function test_dois_fatores_redefinido_pelo_suporte_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRede('a');
+        $this->ativarDoisFatores($a['usuario']);
+        $this->ontemAs('10:00');
+
+        app(DoisFatoresService::class)->redefinirPeloSuporte($a['usuario']->fresh(), 'Perdeu o aparelho', 'operador');
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(1, $resumo->pontosPorTipo[TipoPontoDeAtencao::DoisFatoresDesligado->value]);
+        $this->assertSame(DescricaoAtividade::DoisFatoresRedefinidoPeloSuporte->value, $resumo->pontos->first()->atividade->description);
     }
 
     public function test_tentativa_de_entrada_falha_e_ponto_de_atencao(): void

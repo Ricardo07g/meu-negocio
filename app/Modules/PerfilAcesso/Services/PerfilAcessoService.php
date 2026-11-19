@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\PerfilAcesso\Services;
 
 use App\Exceptions\NegocioException;
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\PerfilAcesso\Models\{PerfilAcesso, Permissao};
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
@@ -106,7 +107,7 @@ class PerfilAcessoService
             ->performedOn($perfil)
             ->causedBy(auth()->user())
             ->withProperties(['nome' => $perfil->name, 'permissoes' => $this->nomesDasPermissoes($perfil)])
-            ->log('Criou o perfil de acesso');
+            ->log(DescricaoAtividade::CriouPerfilDeAcesso->value);
 
         return $perfil;
     }
@@ -141,7 +142,7 @@ class PerfilAcessoService
                     'permissoes_adicionadas' => $adicionadas,
                     'permissoes_removidas' => $removidas,
                 ])
-                ->log('Alterou o perfil de acesso');
+                ->log(DescricaoAtividade::AlterouPerfilDeAcesso->value);
         }
 
         return $perfil->fresh();
@@ -165,7 +166,7 @@ class PerfilAcessoService
             ->performedOn($perfil)
             ->causedBy(auth()->user())
             ->withProperties($propriedades)
-            ->log('Excluiu o perfil de acesso');
+            ->log(DescricaoAtividade::ExcluiuPerfilDeAcesso->value);
     }
 
     /** @return list<string> */

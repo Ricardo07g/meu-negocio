@@ -6,6 +6,7 @@ namespace Tests\Feature\Auditoria;
 
 use App\Enums\{FormatoExportacao, StatusCaixa};
 use App\Enums\StatusExportacao;
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Caixa\Services\CaixaService;
 use App\Modules\Conta\Models\Conta;
@@ -195,11 +196,15 @@ class DiffsEspecificosTest extends TestCase
 
         app(ExportacaoService::class)->solicitar($conta, FormatoExportacao::Csv, '2026-07-01', '2026-07-31', $a['usuario']->id);
 
+        // A descricao e a constante compartilhada com quem le; os detalhes vao nas propriedades.
         $linha = $this->linhas('exportacoes')->sole();
-        $this->assertSame("Exportou o extrato de {$conta->nome} de 01/07/2026 a 31/07/2026 em CSV", $linha->description);
+        $this->assertSame(DescricaoAtividade::ExportouExtrato->value, $linha->description);
         $this->assertSame($a['usuario']->id, $linha->causer_id);
         $this->assertSame($a['rede']->id, $linha->rede_id);
         $this->assertSame($a['empresa']->id, $linha->empresa_id);
+        $this->assertSame($conta->id, $linha->properties['conta_id']);
+        $this->assertSame('01/07/2026', $linha->properties['periodo_inicio']);
+        $this->assertSame('31/07/2026', $linha->properties['periodo_fim']);
         $this->assertSame('csv', $linha->properties['formato']);
     }
 
@@ -214,7 +219,7 @@ class DiffsEspecificosTest extends TestCase
 
         $this->get(route('contas.exportacoes.baixar', ['conta' => $conta, 'exportacao' => $exportacao]))->assertNotFound();
 
-        $this->assertCount(0, $this->linhas('exportacoes', "Baixou o extrato de {$conta->nome} de 01/07/2026 a 31/07/2026 em Excel (XLSX)"));
+        $this->assertCount(0, $this->linhas('exportacoes', DescricaoAtividade::BaixouExtrato->value));
     }
 
     public function test_reabrir_caixa_respeita_o_log_desligado_na_instancia(): void
@@ -242,8 +247,10 @@ class DiffsEspecificosTest extends TestCase
 
         $this->get(route('contas.exportacoes.baixar', ['conta' => $conta, 'exportacao' => $exportacao]))->assertOk();
 
-        $linha = $this->linhas('exportacoes', "Baixou o extrato de {$conta->nome} de 01/07/2026 a 31/07/2026 em Excel (XLSX)")->sole();
+        $linha = $this->linhas('exportacoes', DescricaoAtividade::BaixouExtrato->value)->sole();
         $this->assertSame($a['usuario']->id, $linha->causer_id);
         $this->assertSame($a['rede']->id, $linha->rede_id);
+        $this->assertSame($conta->id, $linha->properties['conta_id']);
+        $this->assertSame('xlsx', $linha->properties['formato']);
     }
 }

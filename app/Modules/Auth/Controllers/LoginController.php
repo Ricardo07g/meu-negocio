@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Auth\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Auth\Requests\LoginRequest;
 use App\Modules\Auth\Support\PendenciaDoisFatores;
@@ -41,7 +42,7 @@ class LoginController extends Controller
                 $existente = Auth::getLastAttempted();
 
                 if ($existente instanceof Usuario) {
-                    RegistroDeAcessos::tentativa($existente, 'Tentativa de entrada com senha incorreta');
+                    RegistroDeAcessos::tentativa($existente, DescricaoAtividade::SenhaIncorreta);
                 } else {
                     RegistroDeAcessos::emailInexistente((string) $request->input('email'));
                 }
@@ -53,7 +54,7 @@ class LoginController extends Controller
             $usuario = Auth::getLastAttempted();
 
             if (! $usuario->ativo) {
-                RegistroDeAcessos::tentativa($usuario, 'Tentativa de entrada em conta inativa');
+                RegistroDeAcessos::tentativa($usuario, DescricaoAtividade::ContaInativa);
 
                 return back()->withErrors(['email' => 'Sua conta está desativada.']);
             }

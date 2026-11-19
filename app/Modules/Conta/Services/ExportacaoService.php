@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Conta\Services;
 
 use App\Enums\{FormatoExportacao, StatusExportacao};
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Conta\Jobs\GerarExportacaoExtrato;
 use App\Modules\Conta\Models\{Conta, Exportacao};
 use Illuminate\Support\Carbon;
@@ -29,7 +30,7 @@ class ExportacaoService
             'status' => StatusExportacao::Processando,
         ]);
 
-        $this->registrar($exportacao, $conta, 'Exportou');
+        $this->registrar($exportacao, $conta, DescricaoAtividade::ExportouExtrato);
 
         GerarExportacaoExtrato::dispatch($exportacao->id);
 
@@ -39,19 +40,21 @@ class ExportacaoService
     /** Download do arquivo pronto, na trilha (log `exportacoes`). */
     public function registrarDownload(Exportacao $exportacao, Conta $conta): void
     {
-        $this->registrar($exportacao, $conta, 'Baixou');
+        $this->registrar($exportacao, $conta, DescricaoAtividade::BaixouExtrato);
     }
 
-    private function registrar(Exportacao $exportacao, Conta $conta, string $verbo): void
+    /** A descricao e a constante (quem le reconhece por ela); conta, periodo e formato vao nas propriedades. */
+    private function registrar(Exportacao $exportacao, Conta $conta, DescricaoAtividade $acao): void
     {
-        $formato = $exportacao->formato;
-        $de = Carbon::parse($exportacao->periodo_inicio)->format('d/m/Y');
-        $ate = Carbon::parse($exportacao->periodo_fim)->format('d/m/Y');
-
         activity('exportacoes')
             ->performedOn($exportacao)
             ->causedBy(auth()->user())
-            ->withProperties(['conta_id' => $conta->id, 'periodo_inicio' => $de, 'periodo_fim' => $ate, 'formato' => $formato->value])
-            ->log("{$verbo} o extrato de {$conta->nome} de {$de} a {$ate} em {$formato->label()}");
+            ->withProperties([
+                'conta_id' => $conta->id,
+                'periodo_inicio' => Carbon::parse($exportacao->periodo_inicio)->format('d/m/Y'),
+                'periodo_fim' => Carbon::parse($exportacao->periodo_fim)->format('d/m/Y'),
+                'formato' => $exportacao->formato->value,
+            ])
+            ->log($acao->value);
     }
 }

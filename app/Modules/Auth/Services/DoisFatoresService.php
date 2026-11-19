@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Auth\Services;
 
 use App\Exceptions\NegocioException;
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Models\Usuario;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
@@ -74,7 +75,7 @@ class DoisFatoresService
             'two_factor_recovery_codes' => array_map($this->hash(...), $codigos),
         ])->save();
 
-        $this->registrar($usuario, 'Verificação em duas etapas ativada');
+        $this->registrar($usuario, DescricaoAtividade::DoisFatoresAtivado);
 
         return $codigos;
     }
@@ -134,7 +135,7 @@ class DoisFatoresService
         });
 
         if ($usado) {
-            $this->registrar($usuario, 'Código de recuperação usado no login');
+            $this->registrar($usuario, DescricaoAtividade::CodigoDeRecuperacaoUsado);
         }
 
         return $usado;
@@ -172,7 +173,7 @@ class DoisFatoresService
         $codigos = $this->novosCodigos();
         $usuario->forceFill(['two_factor_recovery_codes' => array_map($this->hash(...), $codigos)])->save();
 
-        $this->registrar($usuario, 'Códigos de recuperação regenerados');
+        $this->registrar($usuario, DescricaoAtividade::CodigosDeRecuperacaoRegenerados);
 
         return $codigos;
     }
@@ -185,7 +186,7 @@ class DoisFatoresService
         }
 
         $this->limpar($usuario);
-        $this->registrar($usuario, 'Verificação em duas etapas desativada');
+        $this->registrar($usuario, DescricaoAtividade::DoisFatoresDesativado);
     }
 
     /**
@@ -197,7 +198,7 @@ class DoisFatoresService
     public function redefinir(Usuario $alvo): void
     {
         $this->limpar($alvo);
-        $this->registrar($alvo, 'Verificação em duas etapas redefinida pelo administrador');
+        $this->registrar($alvo, DescricaoAtividade::DoisFatoresRedefinidoPeloAdministrador);
     }
 
     /**
@@ -213,7 +214,7 @@ class DoisFatoresService
             ->performedOn($alvo)
             ->causedByAnonymous()
             ->withProperties(['motivo' => $motivo, 'operador' => $operador])
-            ->log('Verificação em duas etapas redefinida pelo suporte');
+            ->log(DescricaoAtividade::DoisFatoresRedefinidoPeloSuporte->value);
     }
 
     /** Politica da rede, ligada/desligada pelo Admin (autorizado no controller). */
@@ -229,7 +230,7 @@ class DoisFatoresService
         activity('acessos')
             ->performedOn($rede)
             ->causedBy(auth()->user())
-            ->log($exigir ? 'Rede passou a exigir verificação em duas etapas' : 'Rede deixou de exigir verificação em duas etapas');
+            ->log(($exigir ? DescricaoAtividade::RedePassouAExigirDoisFatores : DescricaoAtividade::RedeDeixouDeExigirDoisFatores)->value);
     }
 
     public function qrCodeSvg(Usuario $usuario): string
@@ -278,11 +279,11 @@ class DoisFatoresService
         return hash('sha256', Str::upper(preg_replace('/[^A-Za-z0-9]/', '', $codigo) ?? ''));
     }
 
-    private function registrar(Usuario $usuario, string $descricao): void
+    private function registrar(Usuario $usuario, DescricaoAtividade $descricao): void
     {
         activity('acessos')
             ->performedOn($usuario)
             ->causedBy(auth()->user() ?? $usuario)
-            ->log($descricao);
+            ->log($descricao->value);
     }
 }

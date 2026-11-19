@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Usuario\Actions;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Actions\ValidarPlanoAction;
 use App\Modules\Tenant\Models\Rede;
@@ -44,7 +45,7 @@ class CriarUsuarioAction
             ->performedOn($usuario)
             ->causedBy(auth()->user())
             ->withProperties(['perfil' => ['antes' => null, 'depois' => $perfil->name]])
-            ->log('Atribuiu o perfil ao usuário');
+            ->log(DescricaoAtividade::AtribuiuPerfilAoUsuario->value);
 
         if ($data->empresas !== null) {
             // Pivot empresa_usuario tem rede_id obrigatorio.

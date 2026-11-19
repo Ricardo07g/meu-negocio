@@ -6,6 +6,7 @@ namespace App\Modules\Caixa\Services;
 
 use App\Enums\{StatusCaixa, StatusPagamento, StatusParcela, TipoConta, TipoLancamento};
 use App\Exceptions\NegocioException;
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Caixa\Models\{BaixaDespesa, BaixaPagamento, Caixa};
 use App\Modules\Conta\Models\{Conta, Lancamento};
 use App\Modules\Despesa\Models\ParcelaDespesa;
@@ -182,7 +183,7 @@ class CaixaService
             ->performedOn($caixa)
             ->causedBy(auth()->user())
             ->withProperties(['motivo' => $motivo])
-            ->log('Caixa reaberto');
+            ->log(DescricaoAtividade::CaixaReaberto->value);
 
         return $caixa->fresh();
     }

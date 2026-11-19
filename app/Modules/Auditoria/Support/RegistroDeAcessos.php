@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auditoria\Support;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Auth\Events\{Login, Logout, PasswordReset, Verified};
 use Illuminate\Support\Facades\Log;
@@ -35,7 +36,7 @@ class RegistroDeAcessos
                 'via' => $via === 'senha+2fa' ? 'senha+2fa' : 'senha',
                 'lembrar_me' => (bool) $evento->remember,
             ])
-            ->log('Entrou');
+            ->log(DescricaoAtividade::Entrou->value);
     }
 
     public static function saiu(Logout $evento): void
@@ -44,7 +45,7 @@ class RegistroDeAcessos
             return;
         }
 
-        activity('acessos')->performedOn($evento->user)->causedBy($evento->user)->log('Saiu');
+        activity('acessos')->performedOn($evento->user)->causedBy($evento->user)->log(DescricaoAtividade::Saiu->value);
     }
 
     public static function redefiniuASenha(PasswordReset $evento): void
@@ -53,7 +54,7 @@ class RegistroDeAcessos
             return;
         }
 
-        activity('acessos')->performedOn($evento->user)->causedBy($evento->user)->log('Redefiniu a senha');
+        activity('acessos')->performedOn($evento->user)->causedBy($evento->user)->log(DescricaoAtividade::RedefiniuASenha->value);
     }
 
     public static function confirmouOEmail(Verified $evento): void
@@ -62,13 +63,17 @@ class RegistroDeAcessos
             return;
         }
 
-        activity('acessos')->performedOn($evento->user)->causedBy($evento->user)->log('Confirmou o e-mail');
+        activity('acessos')->performedOn($evento->user)->causedBy($evento->user)->log(DescricaoAtividade::ConfirmouOEmail->value);
     }
 
     /** Tentativa que nao entrou: sem causer (ninguem se autenticou), com o usuario como alvo. */
-    public static function tentativa(Usuario $usuario, string $descricao): void
+    public static function tentativa(Usuario $usuario, DescricaoAtividade $tentativa): void
     {
-        activity('acessos')->performedOn($usuario)->causedByAnonymous()->log($descricao);
+        if (! $tentativa->ehTentativaDeEntrada()) {
+            throw new \InvalidArgumentException("\"{$tentativa->value}\" nao e uma tentativa de entrada.");
+        }
+
+        activity('acessos')->performedOn($usuario)->causedByAnonymous()->log($tentativa->value);
     }
 
     /** E-mail sem conta: so o canal `seguranca`, com um hash (nunca o e-mail em claro). */

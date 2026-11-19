@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Auditoria;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Auditoria\Models\Atividade;
+use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Models\Usuario;
@@ -282,5 +284,18 @@ class RegistroDeAcessosTest extends TestCase
         $this->actingAs($b['usuario']);
 
         $this->assertSame(0, Atividade::where('log_name', 'acessos')->count());
+    }
+
+    /** Tentativa sem login e sem causer: so as tres falhas de entrada podem ser gravadas assim. */
+    public function test_tentativa_recusa_uma_descricao_que_nao_e_falha_de_entrada(): void
+    {
+        $a = $this->criarRede('a');
+
+        try {
+            RegistroDeAcessos::tentativa($a['usuario'], DescricaoAtividade::Entrou);
+            $this->fail('Uma entrada bem-sucedida nao pode ser gravada como tentativa anonima.');
+        } catch (\InvalidArgumentException) {
+            $this->assertSame(0, Atividade::withoutGlobalScopes()->where('log_name', 'acessos')->count());
+        }
     }
 }

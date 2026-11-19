@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Usuario\Services;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Actions\CriarUsuarioAction;
@@ -77,7 +78,7 @@ class UsuarioService
                     ->performedOn($usuario)
                     ->causedBy(auth()->user())
                     ->withProperties(['perfil' => ['antes' => $perfilAntes, 'depois' => $perfil->name]])
-                    ->log('Alterou o perfil do usuário');
+                    ->log(DescricaoAtividade::AlterouPerfilDoUsuario->value);
             }
         }
 

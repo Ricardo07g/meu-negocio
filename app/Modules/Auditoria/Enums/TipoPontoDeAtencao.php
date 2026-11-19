@@ -16,8 +16,9 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * As regras leem o que os registros gravam de verdade: o trait RegistraAtividade grava
  * `event` = created/updated/deleted e, no updated, so os campos que mudaram em
- * `properties.attributes` (enum pelo valor, ex.: "cancelado"); os registros manuais usam as
- * descricoes abaixo. Os testes do relatorio exercitam cada regra pelo fluxo real.
+ * `properties.attributes` (enum pelo valor, ex.: "cancelado"); os registros manuais sao
+ * reconhecidos pela DescricaoAtividade — a mesma constante que quem grava usa. Os testes do
+ * relatorio exercitam cada regra pelo fluxo real.
  */
 enum TipoPontoDeAtencao: string
 {
@@ -44,21 +45,6 @@ enum TipoPontoDeAtencao: string
      */
     private const CAMPOS_DE_VALOR = [
         'valor', 'valor_total', 'valor_venda', 'valor_custo', 'subtotal', 'desconto', 'acrescimo', 'multa', 'juros',
-    ];
-
-    /** DoisFatoresService: o usuario desligou, o Admin/suporte zerou ou a rede deixou de exigir. */
-    private const DOIS_FATORES_DESLIGADO = [
-        'Verificação em duas etapas desativada',
-        'Verificação em duas etapas redefinida pelo administrador',
-        'Verificação em duas etapas redefinida pelo suporte',
-        'Rede deixou de exigir verificação em duas etapas',
-    ];
-
-    /** RegistroDeAcessos::tentativa (LoginController e DesafioDoisFatoresController). */
-    private const ENTRADA_FALHA = [
-        'Tentativa de entrada com senha incorreta',
-        'Tentativa de entrada em conta inativa',
-        'Código de verificação incorreto',
     ];
 
     public function label(): string
@@ -99,7 +85,7 @@ enum TipoPontoDeAtencao: string
 
             self::CaixaReaberto => $consulta
                 ->where('subject_type', (new Caixa)->getMorphClass())
-                ->where('description', 'Caixa reaberto'),
+                ->where('description', DescricaoAtividade::CaixaReaberto->value),
 
             self::AlteracaoDeValor => $consulta
                 ->where('event', 'updated')
@@ -118,11 +104,11 @@ enum TipoPontoDeAtencao: string
 
             self::DoisFatoresDesligado => $consulta
                 ->where('log_name', CategoriaAuditoria::Acessos->value)
-                ->whereIn('description', self::DOIS_FATORES_DESLIGADO),
+                ->whereIn('description', DescricaoAtividade::valores(DescricaoAtividade::doisFatoresDesligado())),
 
             self::EntradaFalha => $consulta
                 ->where('log_name', CategoriaAuditoria::Acessos->value)
-                ->whereIn('description', self::ENTRADA_FALHA),
+                ->whereIn('description', DescricaoAtividade::valores(DescricaoAtividade::tentativasDeEntrada())),
         };
     }
 }
