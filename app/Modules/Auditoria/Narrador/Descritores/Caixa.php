@@ -29,9 +29,9 @@ final class Caixa extends Descritor
             'saldo_fechamento' => 'o saldo de fechamento',
             'status' => 'a situação',
             'observacao' => 'a observação',
-            'fechado_em' => 'fechado em',
-            'fechado_por' => 'fechado por',
-            'usuario_id' => 'aberto por',
+            'fechado_em' => 'o horário do fechamento',
+            'fechado_por' => 'o responsável pelo fechamento',
+            'usuario_id' => 'o responsável pela abertura',
             'conta_id' => 'a conta',
         ];
     }

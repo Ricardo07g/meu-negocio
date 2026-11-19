@@ -30,8 +30,9 @@ abstract class Descritor
     }
 
     /**
-     * Rotulos dos campos que o dono le, com o artigo ("o preço"). Campo fora daqui nao entra
-     * nas frases, mas aparece no detalhe com o nome da coluna humanizado.
+     * Rotulos dos campos que o dono le, com o artigo ("o preço") — sem artigo ("permite
+     * parcelar") a frase de um campo so diz `o campo «Permite parcelar»`. Campo fora daqui nao
+     * entra nas frases, mas aparece no detalhe com o nome da coluna humanizado.
      *
      * @return array<string, string>
      */

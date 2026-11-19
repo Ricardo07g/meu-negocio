@@ -343,7 +343,8 @@ final class Narrador
             $antes = $formatador->formatar($descritor, $campo, $antigos[$campo] ?? null) ?? '(vazio)';
             $depois = $formatador->formatar($descritor, $campo, $novos[$campo]) ?? '(vazio)';
 
-            return "{$quem} alterou {$descritor->campos()[$campo]} ".self::de($descritor->entidade())." {$identificacao} de {$antes} para {$depois}";
+            return "{$quem} alterou ".self::campoNaFrase($descritor->campos()[$campo]).' '
+                .self::de($descritor->entidade())." {$identificacao} de {$antes} para {$depois}";
         }
 
         if (count($rotulados) > 1) {
@@ -409,6 +410,15 @@ final class Narrador
 
             return $principal[1]->comSubItens(array_map(fn (array $item): LinhaAuditoria => $item[1], $itens));
         });
+    }
+
+    /**
+     * Rotulo com artigo entra como e ("o preço"); sem artigo ("atende clientes", "permite
+     * parcelar") nao cabe em "alterou X do ..." e vira `o campo «Atende clientes»`.
+     */
+    private static function campoNaFrase(string $rotulo): string
+    {
+        return preg_match('/^(o|a|os|as) /u', $rotulo) === 1 ? $rotulo : 'o campo «'.Str::ucfirst($rotulo).'»';
     }
 
     /** "o serviço" -> "do serviço"; "a despesa" -> "da despesa". */

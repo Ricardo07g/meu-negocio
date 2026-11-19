@@ -242,9 +242,25 @@ class NarradorTest extends TestCase
         $service->fechar($caixa, 100.00);
 
         $linha = $this->ultimaLinha();
-        $this->assertSame([null, '18/11/2026 22:30'], $this->mudancas($linha)['Fechado em']);
+        $this->assertSame([null, '18/11/2026 22:30'], $this->mudancas($linha)['Horário do fechamento']);
         $this->assertSame('22:30', $linha->hora);
         $this->assertSame('Maria fechou o caixa de 18/11/2026 — R$ 100,00', $linha->frase);
+    }
+
+    /** Rotulo sem artigo nao cabe em "alterou X do ...": vira "o campo «X»". */
+    public function test_um_campo_com_rotulo_sem_artigo_le_naturalmente(): void
+    {
+        $joana = $this->pessoaDaRede('Joana');
+        $joana->fresh()->update(['atende' => false]);
+        $this->assertSame("Maria alterou o campo «Atende clientes» do usuário 'Joana' de Sim para Não", $this->ultimaLinha()->frase);
+
+        $forma = $this->formaPagamento($this->a['rede'], TipoFormaPagamento::CartaoCredito);
+        $forma->fresh()->update(['permite_parcelas' => false]);
+        $this->assertSame("Maria alterou o campo «Permite parcelar» da forma de pagamento '{$forma->nome}' de Sim para Não", $this->ultimaLinha()->frase);
+
+        $caixa = app(CaixaService::class)->abrir(100.00, '2026-11-18');
+        $caixa->fresh()->update(['fechado_por' => $joana->id]);
+        $this->assertSame('Maria alterou o responsável pelo fechamento do caixa de 18/11/2026 de (vazio) para Joana', $this->ultimaLinha()->frase);
     }
 
     public function test_percentual_dia_da_semana_e_plano_saem_legiveis(): void
