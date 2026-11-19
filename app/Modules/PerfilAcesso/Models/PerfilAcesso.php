@@ -135,7 +135,7 @@ class PerfilAcesso extends Role
 
         $doSistema = $perfil->rede_id === null && $perfil->name === self::ADMIN;
 
-        if (! $doSistema && $perfil->rede_id !== $redeId) {
+        if (! $doSistema && (int) $perfil->rede_id !== $redeId) {
             throw new NegocioException('Perfil de acesso inválido para esta rede.');
         }
 

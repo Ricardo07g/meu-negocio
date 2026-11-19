@@ -15,6 +15,7 @@ use App\Modules\Estoque\Models\MovimentoEstoque;
 use App\Modules\FormaPagamento\Models\FormaPagamento as FormaPagamentoModel;
 use App\Modules\FormaPagamento\Services\FormaPagamentoService;
 use App\Modules\Pagamento\Models\{Pagamento, ParcelaPagamento};
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Produto\Models\{CategoriaProduto, Produto};
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Tenant\Models\{Empresa, Plano, Rede};
@@ -22,9 +23,9 @@ use App\Modules\Usuario\Models\Usuario;
 use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
 use Carbon\Carbon;
 use Faker\Factory as FakerFactory;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -58,6 +59,40 @@ class DesenvolvimentoSeeder extends Seeder
 
     private const DIAS_FUTURO = 30;
 
+    private const PERFIS_DEMO = [
+        'Recepcao' => [
+            'email' => 'recepcao@teste.com',
+            'nome' => 'Recepção Demo',
+            'permissoes' => [
+                'cliente.ver', 'cliente.criar', 'cliente.editar',
+                'agendamento.ver', 'agendamento.criar', 'agendamento.editar', 'agendamento.cancelar',
+                'servico.ver',
+                'produto.ver',
+            ],
+        ],
+        'Profissional' => [
+            'email' => 'profissional@teste.com',
+            'nome' => 'Profissional Demo',
+            'permissoes' => [
+                'agendamento.ver', 'agendamento.editar', 'agendamento.cancelar',
+                'cliente.ver',
+                'servico.ver',
+                'produto.ver',
+            ],
+        ],
+        'Financeiro' => [
+            'email' => 'financeiro@teste.com',
+            'nome' => 'Financeiro Demo',
+            'permissoes' => [
+                'financeiro.ver', 'financeiro.relatorio',
+                'pagamento.ver', 'pagamento.criar', 'pagamento.editar',
+                'despesa.ver', 'despesa.criar', 'despesa.editar',
+                'categoria_despesa.ver', 'categoria_despesa.criar', 'categoria_despesa.editar',
+                'cliente.ver',
+            ],
+        ],
+    ];
+
     private $faker;
 
     private Rede $rede;
@@ -71,6 +106,9 @@ class DesenvolvimentoSeeder extends Seeder
 
     /** @var Usuario[] */
     private array $atendentes = [];
+
+    /** @var array<string, PerfilAcesso> */
+    private array $perfisDemo = [];
 
     /** @var CategoriaProduto[] */
     private array $categoriasProduto = [];
@@ -178,7 +216,7 @@ class DesenvolvimentoSeeder extends Seeder
 
     private function criarUsuarios(): void
     {
-        $adminRole = Role::where('name', 'Admin')->firstOrFail();
+        $adminRole = PerfilAcesso::admin();
 
         $this->admin = Usuario::firstOrCreate(
             ['email' => 'admin@teste.com'],
@@ -249,41 +287,37 @@ class DesenvolvimentoSeeder extends Seeder
      * criados pelo Admin via /perfis-acesso; aqui ja semeamos prontos para teste.
      * Cada usuario e vinculado as 3 empresas da rede (pivot empresa_usuario).
      */
+    /**
+     * Cria (ou atualiza) os perfis de demonstracao na rede informada. Idempotente.
+     * O seeder roda sem usuario logado: a rede entra explicita e a busca passa por `daRede()`.
+     *
+     * @return array<string, PerfilAcesso>
+     */
+    public function semearPerfisDemo(int $redeId): array
+    {
+        $perfis = [];
+
+        foreach (self::PERFIS_DEMO as $nome => $dados) {
+            try {
+                $perfil = PerfilAcesso::daRede($redeId, $nome);
+            } catch (ModelNotFoundException) {
+                $perfil = PerfilAcesso::create(['name' => $nome, 'guard_name' => 'web', 'rede_id' => $redeId]);
+            }
+
+            $perfil->syncPermissions($dados['permissoes']);
+            $perfis[$nome] = $perfil;
+        }
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return $perfis;
+    }
+
     private function criarPerfisDeAcessoDemo(): void
     {
-        $perfis = [
-            'Recepcao' => [
-                'email' => 'recepcao@teste.com',
-                'nome' => 'Recepção Demo',
-                'permissoes' => [
-                    'cliente.ver', 'cliente.criar', 'cliente.editar',
-                    'agendamento.ver', 'agendamento.criar', 'agendamento.editar', 'agendamento.cancelar',
-                    'servico.ver',
-                    'produto.ver',
-                ],
-            ],
-            'Profissional' => [
-                'email' => 'profissional@teste.com',
-                'nome' => 'Profissional Demo',
-                'permissoes' => [
-                    'agendamento.ver', 'agendamento.editar', 'agendamento.cancelar',
-                    'cliente.ver',
-                    'servico.ver',
-                    'produto.ver',
-                ],
-            ],
-            'Financeiro' => [
-                'email' => 'financeiro@teste.com',
-                'nome' => 'Financeiro Demo',
-                'permissoes' => [
-                    'financeiro.ver', 'financeiro.relatorio',
-                    'pagamento.ver', 'pagamento.criar', 'pagamento.editar',
-                    'despesa.ver', 'despesa.criar', 'despesa.editar',
-                    'categoria_despesa.ver', 'categoria_despesa.criar', 'categoria_despesa.editar',
-                    'cliente.ver',
-                ],
-            ],
-        ];
+        $perfis = self::PERFIS_DEMO;
+
+        $this->perfisDemo = $this->semearPerfisDemo($this->rede->id);
 
         $todasEmpresas = array_merge([$this->empresa], $this->empresasExtras);
         $pivot = collect($todasEmpresas)
@@ -291,8 +325,7 @@ class DesenvolvimentoSeeder extends Seeder
             ->all();
 
         foreach ($perfis as $papel => $dados) {
-            $role = Role::firstOrCreate(['name' => $papel, 'guard_name' => 'web']);
-            $role->syncPermissions($dados['permissoes']);
+            $role = $this->perfisDemo[$papel];
 
             $usuario = Usuario::firstOrCreate(
                 ['email' => $dados['email']],

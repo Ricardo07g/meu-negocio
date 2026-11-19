@@ -231,7 +231,6 @@ class PerfilDoUsuarioPorRedeTest extends TestCase
         $this->perfil($this->a['rede'], self::EXCLUSIVO_A);
         $antes = Usuario::withoutGlobalScopes()->count();
 
-        $recusou = false;
         try {
             app(CriarUsuarioAction::class)->executar($this->b['rede'], new UsuarioData(
                 nome: 'Intruso',
@@ -240,11 +239,11 @@ class PerfilDoUsuarioPorRedeTest extends TestCase
                 empresa_id: $this->b['empresa']->id,
                 papel: self::EXCLUSIVO_A,
             ));
+            $this->fail('Perfil de outra rede deveria ser recusado.');
         } catch (NegocioException $e) {
-            $recusou = true;
+            $this->assertSame('Perfil de acesso inválido para esta rede.', $e->getMessage());
         }
 
-        $this->assertTrue($recusou, 'Perfil de outra rede deveria ser recusado.');
         $this->assertSame($antes, Usuario::withoutGlobalScopes()->count(), 'Nenhum usuario pode ficar criado sem perfil.');
     }
 
@@ -254,18 +253,17 @@ class PerfilDoUsuarioPorRedeTest extends TestCase
         $perfilB = $this->perfil($this->b['rede'], 'Perfil da Rede B');
         $funcionario = $this->funcionario($this->b, $perfilB);
 
-        $recusou = false;
         try {
             app(UsuarioService::class)->atualizar($funcionario, new UsuarioData(
                 nome: $funcionario->nome,
                 email: $funcionario->email,
                 papel: self::EXCLUSIVO_A,
             ));
+            $this->fail('Perfil de outra rede deveria ser recusado.');
         } catch (NegocioException $e) {
-            $recusou = true;
+            $this->assertSame('Perfil de acesso inválido para esta rede.', $e->getMessage());
         }
 
-        $this->assertTrue($recusou, 'Perfil de outra rede deveria ser recusado.');
         $this->assertSame(['Perfil da Rede B'], $funcionario->fresh()->roles()->withoutGlobalScopes()->pluck('name')->all());
     }
 }
