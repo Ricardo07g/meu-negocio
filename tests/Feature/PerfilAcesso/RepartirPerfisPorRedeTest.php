@@ -70,7 +70,7 @@ class RepartirPerfisPorRedeTest extends TestCase
         $this->assertSame(1, DB::table('roles')->where('name', 'Recepcao')->count());
     }
 
-    public function test_perfil_usado_por_duas_redes_e_clonado_para_a_maior(): void
+    public function test_perfil_usado_por_duas_redes_fica_na_menor_e_clona_para_a_outra(): void
     {
         $a = $this->criarRede('a');
         $b = $this->criarRede('b');
@@ -187,5 +187,31 @@ class RepartirPerfisPorRedeTest extends TestCase
 
         $this->expectException(QueryException::class);
         $this->criarPerfil('Gerente', $a['rede']->id);
+    }
+
+    public function test_perfil_usado_por_tres_redes_gera_um_clone_por_rede_extra(): void
+    {
+        $a = $this->criarRede('a');
+        $b = $this->criarRede('b');
+        $c = $this->criarRede('c');
+        $perfil = $this->criarPerfil('Recepcao', null, ['clientes.ver']);
+        foreach ([$a, $b, $c] as $r) {
+            $this->vincular($perfil, $r['usuario']);
+        }
+
+        (new RepartirPerfisPorRede)();
+
+        $this->assertSame(3, DB::table('roles')->where('name', 'Recepcao')->count());
+        foreach ([$a, $b, $c] as $r) {
+            $doPerfil = DB::table('roles')->where('name', 'Recepcao')->where('rede_id', $r['rede']->id)->value('id');
+            $this->assertNotNull($doPerfil);
+            $vinculados = DB::table('model_has_roles')
+                ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+                ->where('model_has_roles.model_id', $r['usuario']->id)
+                ->where('roles.name', 'Recepcao')
+                ->pluck('roles.id')->map(fn ($i) => (int) $i)->all();
+            $this->assertSame([(int) $doPerfil], $vinculados);
+            $this->assertSame(1, DB::table('role_has_permissions')->where('role_id', $doPerfil)->count());
+        }
     }
 }

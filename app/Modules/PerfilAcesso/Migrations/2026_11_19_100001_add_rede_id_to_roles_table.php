@@ -30,17 +30,20 @@ return new class extends Migration
     {
         $this->fundirClones();
 
-        Schema::table('roles', function (Blueprint $table): void {
-            $table->dropForeign(['rede_id']);
-        });
+        // Sem checagem de FK: no SQLite, alterar `roles` recria a tabela e cascatearia o pivot.
+        Schema::withoutForeignKeyConstraints(function (): void {
+            Schema::table('roles', function (Blueprint $table): void {
+                $table->dropForeign(['rede_id']);
+            });
 
-        Schema::table('roles', function (Blueprint $table): void {
-            $table->dropUnique(['rede_id', 'name', 'guard_name']);
-        });
+            Schema::table('roles', function (Blueprint $table): void {
+                $table->dropUnique(['rede_id', 'name', 'guard_name']);
+            });
 
-        Schema::table('roles', function (Blueprint $table): void {
-            $table->dropColumn('rede_id');
-            $table->unique(['name', 'guard_name']);
+            Schema::table('roles', function (Blueprint $table): void {
+                $table->dropColumn('rede_id');
+                $table->unique(['name', 'guard_name']);
+            });
         });
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
