@@ -280,6 +280,31 @@ class NarradorTest extends TestCase
         $this->assertSame("Maria alterou o plano da unidade 'Matriz Centro' de Pro para Grátis", $this->ultimaLinha()->frase);
     }
 
+    /**
+     * Defesa em profundidade: mesmo que um segredo chegue as propriedades (linha antiga,
+     * registro manual descuidado), o detalhe nunca o mostra — a lista e a mesma do RegistraAtividade.
+     */
+    public function test_segredo_que_chegue_a_trilha_nunca_e_mostrado(): void
+    {
+        $joana = $this->pessoaDaRede('Joana');
+        activity('alteracoes')->performedOn($joana)->causedBy($this->a['usuario'])->event('updated')
+            ->withProperties([
+                'attributes' => [
+                    'nome' => 'Joana Lima', 'password' => 'hash-novo', 'remember_token' => 'token-novo',
+                    'two_factor_secret' => 'segredo-novo', 'two_factor_recovery_codes' => ['codigo-novo'],
+                ],
+                'old' => ['nome' => 'Joana', 'password' => 'hash-velho', 'two_factor_secret' => 'segredo-velho'],
+            ])
+            ->log('updated');
+
+        $linha = $this->ultimaLinha();
+        $this->assertSame(['Nome' => ['Joana', 'Joana Lima']], $this->mudancas($linha));
+        $tudo = $linha->frase.json_encode($linha->mudancas);
+        foreach (['hash', 'token', 'segredo', 'codigo-novo', 'Password', 'Two factor'] as $proibido) {
+            $this->assertStringNotContainsString($proibido, $tudo);
+        }
+    }
+
     /** Coluna nova que ninguem rotulou ainda: fora da frase, no detalhe com o nome humanizado. */
     public function test_campo_sem_rotulo_fica_fora_da_frase_mas_aparece_humanizado_no_detalhe(): void
     {

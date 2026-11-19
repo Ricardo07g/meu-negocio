@@ -10,6 +10,7 @@ use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Descritores\Generico;
 use App\Modules\Tenant\Models\Empresa;
 use App\Modules\Usuario\Models\Usuario;
+use App\Support\CamposForaDaTrilha;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\{Builder, Model};
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -31,8 +32,11 @@ use Illuminate\Support\{Collection, Str};
  */
 final class Narrador
 {
-    /** Nunca no detalhe: chaves, tenant (a unidade ja vem a parte) e carimbos. */
-    private const OCULTOS = ['id', 'rede_id', 'empresa_id', 'created_at', 'updated_at', 'deleted_at'];
+    /**
+     * Nunca no detalhe: chaves, tenant (a unidade ja vem a parte) e tudo que nunca vai para a
+     * trilha (carimbos e segredos — defesa em profundidade, se um dia chegarem as propriedades).
+     */
+    private const OCULTOS = ['id', 'rede_id', 'empresa_id', 'deleted_at', ...CamposForaDaTrilha::SEMPRE];
 
     private const EVENTOS = ['created', 'updated', 'deleted'];
 
