@@ -30,7 +30,7 @@ final class PerfilDaRedeScope implements Scope
         }
 
         // Logado sem rede (nao deveria existir): fecha em vez de abrir — so o Admin de sistema.
-        $redeId = $usuario instanceof Usuario ? $usuario->rede_id : null;
+        $redeId = self::redeDe($usuario);
         $tabela = $model->getTable();
 
         $builder->where(function (Builder $visiveis) use ($tabela, $redeId): void {
@@ -47,9 +47,22 @@ final class PerfilDaRedeScope implements Scope
     /** Rede de quem esta logado, ou null sem usuario autenticado. */
     public static function redeDoUsuarioLogado(): ?int
     {
-        $usuario = self::usuarioAutenticado();
+        return self::redeDe(self::usuarioAutenticado());
+    }
 
-        return $usuario instanceof Usuario ? $usuario->rede_id : null;
+    /** Ha alguem logado? (a rede dele pode ser nula: usuario sem rede ou nao-Usuario). */
+    public static function haUsuarioLogado(): bool
+    {
+        return self::usuarioAutenticado() !== null;
+    }
+
+    private static function redeDe(?Authenticatable $usuario): ?int
+    {
+        if (! $usuario instanceof Usuario || ! $usuario->rede_id) {
+            return null;
+        }
+
+        return (int) $usuario->rede_id;
     }
 
     /** Mesma protecao do RedeTrait contra recursao enquanto o guard resolve o usuario. */

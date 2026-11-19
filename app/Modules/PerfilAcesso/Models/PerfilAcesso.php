@@ -50,14 +50,23 @@ class PerfilAcesso extends Role
         // `saving` dispara ANTES do `creating`: na criacao, as regras rodam depois de
         // preencher a rede; na edicao, no `updating`.
         static::creating(function (self $perfil): void {
-            if ($perfil->rede_id === null) {
+            // Mesma semantica do RedeTrait: rede vazia (null/0) e "nao informada".
+            if (! $perfil->rede_id) {
                 $perfil->rede_id = self::redePadraoPara((string) $perfil->name);
+            } elseif (PerfilDaRedeScope::haUsuarioLogado() && $perfil->rede_id !== PerfilDaRedeScope::redeDoUsuarioLogado()) {
+                throw new NegocioException('Não é possível criar perfil de acesso em outra rede.');
             }
 
             $perfil->garantirRegrasDeNome();
         });
 
-        static::updating(fn (self $perfil) => $perfil->garantirRegrasDeNome());
+        static::updating(function (self $perfil): void {
+            if ($perfil->isDirty('rede_id')) {
+                throw new NegocioException('A rede de um perfil de acesso não pode ser alterada.');
+            }
+
+            $perfil->garantirRegrasDeNome();
+        });
     }
 
     protected function casts(): array
@@ -119,7 +128,7 @@ class PerfilAcesso extends Role
     public static function create(array $attributes = [])
     {
         $attributes['guard_name'] ??= Guard::getDefaultName(static::class);
-        $redeId = $attributes['rede_id'] ?? self::redePadraoPara((string) $attributes['name']);
+        $redeId = ($attributes['rede_id'] ?? null) ?: self::redePadraoPara((string) $attributes['name']);
 
         $existe = self::deTodasAsRedes()
             ->where('rede_id', $redeId)

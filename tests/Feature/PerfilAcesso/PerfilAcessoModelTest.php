@@ -6,9 +6,11 @@ namespace Tests\Feature\PerfilAcesso;
 
 use App\Exceptions\NegocioException;
 use App\Modules\PerfilAcesso\Models\{PerfilAcesso, Permissao};
+use App\Modules\PerfilAcesso\Scopes\PerfilDaRedeScope;
 use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Modules\Usuario\Models\Usuario;
 use Database\Factories\UsuarioFactory;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -138,6 +140,98 @@ class PerfilAcessoModelTest extends TestCase
         $this->expectException(RoleAlreadyExists::class);
 
         PerfilAcesso::create(['name' => 'Gerente', 'rede_id' => $this->a['rede']->id]);
+    }
+
+    // ── rede_id: imutavel e restrito ao dono ───────────────────────────────
+
+    public function test_rede_do_perfil_nao_pode_ser_alterada(): void
+    {
+        $perfil = $this->perfilDaRede($this->a['rede'], 'Gerente');
+
+        foreach ([$this->b['rede']->id, null] as $novaRede) {
+            try {
+                $perfil->update(['rede_id' => $novaRede]);
+                $this->fail('Trocar a rede de um perfil deveria ser recusado.');
+            } catch (NegocioException) {
+            }
+        }
+
+        $this->assertDatabaseHas('roles', ['id' => $perfil->id, 'rede_id' => $this->a['rede']->id]);
+    }
+
+    public function test_atualizar_perfil_sem_mexer_na_rede_continua_permitido(): void
+    {
+        $perfil = $this->perfilDaRede($this->a['rede'], 'Gerente');
+
+        $perfil->update(['name' => 'Gerente Geral']);
+
+        $this->assertDatabaseHas('roles', ['id' => $perfil->id, 'name' => 'Gerente Geral', 'rede_id' => $this->a['rede']->id]);
+    }
+
+    public function test_logado_nao_cria_perfil_em_outra_rede(): void
+    {
+        $this->actingAs($this->a['usuario']);
+
+        try {
+            PerfilAcesso::create(['name' => 'Gerente', 'rede_id' => $this->b['rede']->id]);
+            $this->fail('Criar perfil em outra rede deveria ser recusado.');
+        } catch (NegocioException) {
+        }
+
+        try {
+            PerfilAcesso::query()->create(['name' => 'Gerente', 'guard_name' => 'web', 'rede_id' => $this->b['rede']->id]);
+            $this->fail('Criar perfil em outra rede (create do builder) deveria ser recusado.');
+        } catch (NegocioException) {
+        }
+
+        $this->assertSame(0, DB::table('roles')->where('name', 'Gerente')->count());
+    }
+
+    public function test_logado_cria_perfil_na_propria_rede_com_rede_explicita(): void
+    {
+        $this->actingAs($this->a['usuario']);
+
+        $perfil = PerfilAcesso::create(['name' => 'Gerente', 'rede_id' => $this->a['rede']->id]);
+
+        $this->assertSame($this->a['rede']->id, $perfil->rede_id);
+    }
+
+    public function test_rede_zero_preenche_a_rede_do_usuario_logado(): void
+    {
+        $this->actingAs($this->a['usuario']);
+
+        $perfil = PerfilAcesso::query()->create(['name' => 'Gerente', 'guard_name' => 'web', 'rede_id' => 0]);
+
+        $this->assertSame($this->a['rede']->id, $perfil->rede_id);
+    }
+
+    // ── Escopo: fecha quando nao ha rede para comparar ─────────────────────
+
+    public function test_usuario_logado_sem_rede_ve_somente_o_admin_de_sistema(): void
+    {
+        $this->perfilDaRede($this->a['rede'], 'Recepcao A');
+
+        $this->actingAs(new Usuario(['nome' => 'Sem rede']));
+
+        $this->assertSame(['Admin'], PerfilAcesso::pluck('name')->all());
+    }
+
+    public function test_autenticavel_que_nao_e_usuario_ve_somente_o_admin_de_sistema(): void
+    {
+        $this->perfilDaRede($this->a['rede'], 'Recepcao A');
+
+        $this->actingAs(new GenericUser(['id' => 1, 'rede_id' => $this->a['rede']->id]));
+
+        $this->assertSame(['Admin'], PerfilAcesso::pluck('name')->all());
+    }
+
+    public function test_rede_do_usuario_logado_e_convertida_para_inteiro(): void
+    {
+        $usuario = new Usuario;
+        $usuario->setRawAttributes(['rede_id' => (string) $this->a['rede']->id]);
+        $this->actingAs($usuario);
+
+        $this->assertSame($this->a['rede']->id, PerfilDaRedeScope::redeDoUsuarioLogado());
     }
 
     // ── Nome reservado ─────────────────────────────────────────────────────
