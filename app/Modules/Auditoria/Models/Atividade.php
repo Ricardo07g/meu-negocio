@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auditoria\Models;
 
+use App\Modules\Auditoria\Builders\AtividadeBuilder;
 use App\Modules\Auditoria\Exceptions\AtividadeImutavelException;
 use App\Modules\Auditoria\Scopes\AtividadeDaRedeScope;
 use App\Modules\Tenant\Models\{Empresa, Rede};
@@ -52,6 +53,12 @@ class Atividade extends Activity
 
         static::updating(fn () => throw AtividadeImutavelException::alteracao());
         static::deleting(fn () => throw AtividadeImutavelException::exclusao());
+    }
+
+    /** @param \Illuminate\Database\Query\Builder $query */
+    public function newEloquentBuilder($query): AtividadeBuilder
+    {
+        return new AtividadeBuilder($query);
     }
 
     protected function casts(): array
@@ -119,6 +126,12 @@ class Atividade extends Activity
 
         if (! $this->rede_id) {
             $this->rede_id = $rede;
+        }
+
+        // Empresa explicita so vale se for da rede resolvida (query crua, sem o escopo de tenant).
+        if ($this->empresa_id && ! Empresa::withoutGlobalScopes()
+            ->whereKey($this->empresa_id)->where('rede_id', $this->rede_id)->exists()) {
+            $this->empresa_id = null;
         }
 
         if (! $this->empresa_id && $this->rede_id !== null && $this->rede_id === $rede) {

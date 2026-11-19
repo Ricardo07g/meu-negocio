@@ -9,6 +9,7 @@ use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Conta\Models\Conta;
 use App\Modules\Tenant\Models\Empresa;
 use Database\Factories\ClienteFactory;
+use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\{Context, DB, Route};
@@ -232,6 +233,83 @@ class AtividadeTest extends TestCase
         }
 
         $this->assertSame('original', DB::table('activity_log')->where('id', $atividade->id)->value('description'));
+    }
+
+    /** Update/increment/upsert em massa nao passam pelo model: o builder recusa. */
+    public function test_escrita_em_massa_e_recusada_mas_o_delete_em_massa_continua(): void
+    {
+        $a = $this->criarRede('a');
+        $atividade = activity()->performedOn($a['rede'])->log('original');
+
+        foreach ([
+            fn () => Atividade::query()->update(['description' => 'adulterada']),
+            fn () => Atividade::query()->where('id', $atividade->id)->increment('id'),
+            fn () => Atividade::query()->where('id', $atividade->id)->decrement('id'),
+            fn () => Atividade::query()->upsert([['id' => $atividade->id, 'description' => 'x']], ['id'], ['description']),
+        ] as $tentativa) {
+            try {
+                $tentativa();
+                $this->fail('A trilha de auditoria aceitou uma escrita em massa.');
+            } catch (AtividadeImutavelException) {
+                // esperado
+            }
+        }
+
+        $this->assertSame('original', DB::table('activity_log')->where('id', $atividade->id)->value('description'));
+
+        Atividade::query()->where('id', $atividade->id)->delete();
+        $this->assertFalse(DB::table('activity_log')->where('id', $atividade->id)->exists());
+    }
+
+    // --- escopo: recusa -------------------------------------------------------------------
+
+    public function test_logado_sem_rede_nao_le_nenhuma_atividade(): void
+    {
+        $a = $this->criarRede('a');
+        activity()->performedOn($a['rede'])->log('da rede a');
+
+        $semRede = $a['usuario']->replicate();
+        $semRede->rede_id = null;
+        $this->actingAs($semRede);
+
+        $this->assertSame(0, Atividade::count());
+    }
+
+    public function test_autenticavel_que_nao_e_usuario_nao_le_nenhuma_atividade(): void
+    {
+        $a = $this->criarRede('a');
+        activity()->performedOn($a['rede'])->log('da rede a');
+
+        $this->actingAs(new User);
+
+        $this->assertSame(0, Atividade::count());
+    }
+
+    public function test_empresa_explicita_de_outra_rede_e_descartada(): void
+    {
+        $a = $this->criarRede('a');
+        $b = $this->criarRede('b');
+
+        $atividade = new Atividade;
+        $atividade->forceFill([
+            'log_name' => 'default',
+            'description' => 'x',
+            'rede_id' => $a['rede']->id,
+            'empresa_id' => $b['empresa']->id,
+        ])->save();
+
+        $this->assertSame($a['rede']->id, $atividade->rede_id);
+        $this->assertNull($atividade->empresa_id);
+
+        $propria = new Atividade;
+        $propria->forceFill([
+            'log_name' => 'default',
+            'description' => 'y',
+            'rede_id' => $a['rede']->id,
+            'empresa_id' => $a['empresa']->id,
+        ])->save();
+
+        $this->assertSame($a['empresa']->id, $propria->empresa_id);
     }
 
     // --- retencao -----------------------------------------------------------------------
