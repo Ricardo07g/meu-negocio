@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace App\Modules\Auditoria\Services;
 
-use App\Modules\Auditoria\DTOs\FiltrosAuditoria;
-use App\Modules\Auditoria\Enums\{CategoriaAuditoria, ModuloAuditoria};
+use App\Modules\Auditoria\DTOs\{FiltrosAuditoria, PontoDeAtencao, ResumoDoDia};
+use App\Modules\Auditoria\Enums\{CategoriaAuditoria, ModuloAuditoria, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Models\Usuario;
 use App\Support\DiaLocal;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as Consulta;
+use Illuminate\Support\Collection;
 
 /**
  * Leitura da trilha de auditoria para o relatorio diario do dono da rede.
@@ -20,10 +22,16 @@ use Illuminate\Database\Eloquent\Builder;
  * ha usuario logado (no console, na fila e no cron ele nao filtra nada). O dia e o do fuso
  * da auditoria, convertido para um intervalo UTC — nunca `whereDate`, que cortaria o dia as
  * 21h de Brasilia.
+ *
+ * Uma operacao e um lote (`batch_uuid`, uma requisicao de escrita); linha sem lote (console,
+ * download por GET) e uma operacao sozinha.
  */
 class AuditoriaService
 {
     public const POR_PAGINA = 50;
+
+    /** Itens da lista curta de pontos de atencao. */
+    public const LIMITE_PONTOS = 10;
 
     /**
      * Atividades do dia, mais recentes primeiro, paginadas por cursor.
@@ -37,6 +45,29 @@ class AuditoriaService
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->cursorPaginate(self::POR_PAGINA, ['*'], 'cursor', $cursor);
+    }
+
+    /** Totais, o que cada pessoa fez e os pontos de atencao do dia (com os mesmos filtros). */
+    public function resumoDoDia(Rede|int $rede, string $dia, FiltrosAuditoria $filtros): ResumoDoDia
+    {
+        $redeId = $this->redeId($rede);
+        $base = $this->consultaDoDia($redeId, $dia, $filtros);
+        $operacao = $this->operacao();
+
+        $totais = (clone $base)->toBase()
+            ->selectRaw("count(*) as atividades, count(distinct {$operacao}) as operacoes")
+            ->first();
+
+        [$totalPontos, $pontosPorTipo] = $this->contarPontos($base);
+
+        return new ResumoDoDia(
+            atividades: (int) ($totais->atividades ?? 0),
+            operacoes: (int) ($totais->operacoes ?? 0),
+            porPessoa: $this->porPessoa($base, $redeId),
+            totalPontos: $totalPontos,
+            pontosPorTipo: $pontosPorTipo,
+            pontos: $totalPontos > 0 ? $this->listarPontos($base, $redeId) : new Collection,
+        );
     }
 
     /** @return Builder<Atividade> */
@@ -54,6 +85,165 @@ class AuditoriaService
             ->when($filtros->unidade, fn (Builder $q, int $unidade) => $q->where('empresa_id', $unidade))
             ->when($filtros->categoria, fn (Builder $q, CategoriaAuditoria $categoria) => $q->where('log_name', $categoria->value))
             ->when($filtros->modulo, fn (Builder $q, ModuloAuditoria $modulo) => $q->whereIn('subject_type', $modulo->tiposDeRegistro()));
+    }
+
+    /**
+     * @param  Builder<Atividade>  $base
+     * @return Collection<int, array{id: int, nome: string, atividades: int, operacoes: int}>
+     */
+    private function porPessoa(Builder $base, int $redeId): Collection
+    {
+        $operacao = $this->operacao();
+
+        $linhas = (clone $base)
+            ->where('causer_type', (new Usuario)->getMorphClass())
+            ->whereNotNull('causer_id')
+            ->toBase()
+            ->select('causer_id')
+            ->selectRaw("max(causer_nome) as causer_nome, count(*) as atividades, count(distinct {$operacao}) as operacoes")
+            ->groupBy('causer_id')
+            ->get();
+
+        // Nome atual (a pessoa pode ter sido renomeada). Sem os escopos globais porque o
+        // SoftDeletes esconderia quem ja saiu da equipe e, sem login, o escopo de rede nao
+        // filtra — a rede vai explicita.
+        $nomes = Usuario::withoutGlobalScopes()
+            ->where('rede_id', $redeId)
+            ->whereIn('id', $linhas->pluck('causer_id'))
+            ->pluck('nome', 'id');
+
+        return $linhas
+            ->map(fn (object $linha): array => [
+                'id' => (int) $linha->causer_id,
+                'nome' => (string) ($nomes[$linha->causer_id] ?? $linha->causer_nome ?? "Usuário #{$linha->causer_id}"),
+                'atividades' => (int) $linha->atividades,
+                'operacoes' => (int) $linha->operacoes,
+            ])
+            ->sortBy([['atividades', 'desc'], ['nome', 'asc']])
+            ->values();
+    }
+
+    /**
+     * Operacoes por tipo de ponto de atencao e o total de operacoes com algum ponto (uma
+     * operacao com dois tipos conta uma vez no total), numa consulta so.
+     *
+     * @param  Builder<Atividade>  $base
+     * @return array{0: int, 1: array<string, int>}
+     */
+    private function contarPontos(Builder $base): array
+    {
+        $operacao = $this->operacao();
+
+        $partes = array_map(
+            fn (TipoPontoDeAtencao $tipo): Consulta => $this->doTipo($base, $tipo)->toBase()
+                ->selectRaw("? as tipo, count(distinct {$operacao}) as total", [$tipo->value]),
+            TipoPontoDeAtencao::cases(),
+        );
+
+        $partes[] = (clone $base)
+            ->where(function (Builder $algum): void {
+                foreach (TipoPontoDeAtencao::cases() as $tipo) {
+                    $algum->orWhere(fn (Builder $q) => $tipo->restringir($q));
+                }
+            })
+            ->toBase()
+            ->selectRaw("? as tipo, count(distinct {$operacao}) as total", ['*']);
+
+        $totais = $this->unirTodas($partes)->pluck('total', 'tipo')->map(fn (mixed $n): int => (int) $n);
+
+        $porTipo = [];
+        foreach (TipoPontoDeAtencao::cases() as $tipo) {
+            $porTipo[$tipo->value] = $totais[$tipo->value] ?? 0;
+        }
+
+        return [$totais['*'] ?? 0, $porTipo];
+    }
+
+    /**
+     * As LIMITE_PONTOS operacoes mais recentes com ponto de atencao. Cada parte da consulta
+     * devolve uma linha por (tipo, operacao); juntar os tipos de uma mesma operacao e feito
+     * aqui. O teto cobre o pior caso (uma operacao em todos os tipos).
+     *
+     * @param  Builder<Atividade>  $base
+     * @return Collection<int, PontoDeAtencao>
+     */
+    private function listarPontos(Builder $base, int $redeId): Collection
+    {
+        $tabela = (new Atividade)->getTable();
+        $operacao = $this->operacao();
+        $tipos = TipoPontoDeAtencao::cases();
+
+        $partes = array_map(
+            fn (TipoPontoDeAtencao $tipo): Consulta => $this->doTipo($base, $tipo)->toBase()
+                ->selectRaw(
+                    "max({$tabela}.id) as atividade_id, max({$tabela}.created_at) as momento, ? as tipo, {$operacao} as operacao",
+                    [$tipo->value],
+                )
+                ->groupByRaw($operacao),
+            $tipos,
+        );
+
+        $linhas = $this->unirTodas($partes)
+            ->orderByDesc('momento')
+            ->orderByDesc('atividade_id')
+            ->limit(self::LIMITE_PONTOS * count($tipos))
+            ->get();
+
+        /** @var array<string, array{id: int, tipos: array<string, true>}> $operacoes */
+        $operacoes = [];
+        foreach ($linhas as $linha) {
+            $chave = (string) $linha->operacao;
+            $operacoes[$chave]['id'] = max($operacoes[$chave]['id'] ?? 0, (int) $linha->atividade_id);
+            $operacoes[$chave]['tipos'][(string) $linha->tipo] = true;
+        }
+        $operacoes = array_slice($operacoes, 0, self::LIMITE_PONTOS);
+
+        $atividades = Atividade::query()
+            ->where('rede_id', $redeId)
+            ->whereIn('id', array_column($operacoes, 'id'))
+            ->with('causer')
+            ->get()
+            ->keyBy('id');
+
+        return collect($operacoes)
+            ->filter(fn (array $op): bool => $atividades->has($op['id']))
+            ->map(fn (array $op): PontoDeAtencao => new PontoDeAtencao(
+                $atividades[$op['id']],
+                array_values(array_filter($tipos, fn (TipoPontoDeAtencao $t): bool => isset($op['tipos'][$t->value]))),
+            ))
+            ->values();
+    }
+
+    /**
+     * @param  Builder<Atividade>  $base
+     * @return Builder<Atividade>
+     */
+    private function doTipo(Builder $base, TipoPontoDeAtencao $tipo): Builder
+    {
+        return (clone $base)->where(fn (Builder $q) => $tipo->restringir($q));
+    }
+
+    /** @param non-empty-list<Consulta> $partes */
+    private function unirTodas(array $partes): Consulta
+    {
+        $primeira = array_shift($partes);
+
+        foreach ($partes as $parte) {
+            $primeira->unionAll($parte);
+        }
+
+        return $primeira;
+    }
+
+    /**
+     * Chave da operacao em SQL: o lote, ou a propria linha quando nao ha lote. `cast(... as
+     * char)` funciona igual no MySQL e no SQLite (afinidade de texto).
+     */
+    private function operacao(): string
+    {
+        $tabela = (new Atividade)->getTable();
+
+        return "coalesce({$tabela}.batch_uuid, cast({$tabela}.id as char))";
     }
 
     private function redeId(Rede|int $rede): int

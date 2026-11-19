@@ -32,8 +32,9 @@ class AuditoriaController extends Controller
             $filtros = $request->filtros();
 
             $atividades = $this->service->doDia($rede, $dia, $filtros, $request->cursor())->withQueryString();
+            $resumo = $this->service->resumoDoDia($rede, $dia, $filtros);
 
-            return view('auditoria::index', compact('dia', 'filtros', 'atividades'));
+            return view('auditoria::index', compact('dia', 'filtros', 'atividades', 'resumo'));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar a auditoria');
         }

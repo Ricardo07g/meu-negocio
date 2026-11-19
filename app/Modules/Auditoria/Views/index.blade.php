@@ -10,10 +10,14 @@
      e timeline — vem na proxima etapa do relatorio. --}}
 @section('content')
     <div class="card stretch stretch-full">
-        <div class="card-header">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h5 class="card-title mb-0">
                 {{ \Carbon\CarbonImmutable::createFromFormat('!Y-m-d', $dia)->format('d/m/Y') }}
             </h5>
+            <span class="text-muted small">
+                {{ $resumo->operacoes }} {{ $resumo->operacoes === 1 ? 'ação' : 'ações' }}
+                · {{ $resumo->totalPontos }} {{ $resumo->totalPontos === 1 ? 'ponto de atenção' : 'pontos de atenção' }}
+            </span>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">

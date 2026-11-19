@@ -4,21 +4,28 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Auditoria;
 
-use App\Modules\Auditoria\DTOs\FiltrosAuditoria;
-use App\Modules\Auditoria\Enums\{CategoriaAuditoria, ModuloAuditoria};
+use App\Enums\{StatusAgendamento, StatusDespesa, StatusPagamento};
+use App\Modules\Auditoria\DTOs\{FiltrosAuditoria, PontoDeAtencao, ResumoDoDia};
+use App\Modules\Auditoria\Enums\{CategoriaAuditoria, ModuloAuditoria, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Services\AuditoriaService;
+use App\Modules\Auth\Services\DoisFatoresService;
+use App\Modules\Caixa\Services\CaixaService;
 use App\Modules\Conta\Models\Exportacao;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
+use App\Modules\PerfilAcesso\Services\PerfilAcessoService;
 use App\Modules\Tenant\Models\{Empresa, Rede};
+use App\Modules\Usuario\DTOs\UsuarioData;
 use App\Modules\Usuario\Models\Usuario;
+use App\Modules\Usuario\Services\UsuarioService;
 use App\Traits\RegistraAtividade;
 use Carbon\CarbonImmutable;
-use Database\Factories\ClienteFactory;
+use Database\Factories\{AgendamentoFactory, BaixaPagamentoFactory, ClienteFactory, DespesaFactory, PagamentoFactory, ParcelaPagamentoFactory, ProdutoFactory, ServicoFactory};
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{File, Gate};
+use Spatie\Activitylog\Facades\LogBatch;
 use Tests\Concerns\CriaTenant;
 use Tests\TestCase;
 
@@ -81,6 +88,35 @@ class RelatorioAuditoriaTest extends TestCase
     private function descricoes(CursorPaginator $pagina): array
     {
         return collect($pagina->items())->pluck('description')->all();
+    }
+
+    private function resumo(Rede|int $rede, ?FiltrosAuditoria $filtros = null, string $dia = self::ONTEM): ResumoDoDia
+    {
+        return app(AuditoriaService::class)->resumoDoDia($rede, $dia, $filtros ?? new FiltrosAuditoria);
+    }
+
+    /** Leva o relogio para um momento de ONTEM em Sao Paulo: o que for feito agora cai no dia consultado. */
+    private function ontemAs(string $hora): void
+    {
+        $this->travelTo(CarbonImmutable::parse(self::ONTEM.' '.$hora, self::SP));
+    }
+
+    /** Uma operacao (um lote), como o middleware faz numa requisicao de escrita. */
+    private function numaOperacao(callable $acao): void
+    {
+        LogBatch::startBatch();
+
+        try {
+            $acao();
+        } finally {
+            LogBatch::endBatch();
+        }
+    }
+
+    /** @return list<TipoPontoDeAtencao> tipos do primeiro ponto da lista */
+    private function tiposDoPrimeiroPonto(ResumoDoDia $resumo): array
+    {
+        return $resumo->pontos->first()?->tipos ?? [];
     }
 
     // ── Acesso ────────────────────────────────────────────────────────────
@@ -311,6 +347,297 @@ class RelatorioAuditoriaTest extends TestCase
         $this->get(route('auditoria.index', ['dia' => self::ONTEM, 'cursor' => $cursor]))
             ->assertOk()
             ->assertViewHas('atividades', fn (CursorPaginator $p) => $this->descricoes($p) === ['Registro 0']);
+    }
+
+    // ── Resumo do dia ─────────────────────────────────────────────────────
+
+    public function test_resumo_conta_atividades_operacoes_e_o_que_cada_pessoa_fez(): void
+    {
+        $a = $this->criarRede('a');
+        $b = $this->criarRede('b');
+        $recepcao = $this->criarUsuarioComum($a['rede'], $a['empresa'], 'Recepcao');
+
+        $this->numaOperacao(function () use ($a): void {
+            $this->registrar(self::ONTEM.' 10:00', $a['empresa'], $a['usuario']);
+            $this->registrar(self::ONTEM.' 10:00', $a['empresa'], $a['usuario']);
+        });
+        $this->registrar(self::ONTEM.' 11:00', $a['empresa'], $a['usuario']);
+        $this->registrar(self::ONTEM.' 12:00', $a['empresa'], $recepcao);
+        $this->registrar(self::ONTEM.' 13:00', $a['usuario'], null, 'acessos', 'Tentativa de entrada com senha incorreta');
+        // Fora da conta: outro dia e outra rede.
+        $this->registrar('2026-11-17 12:00', $a['empresa'], $a['usuario']);
+        $this->registrar(self::ONTEM.' 12:00', $b['empresa'], $b['usuario']);
+
+        $resumo = $this->resumo($a['rede']);
+
+        $this->assertSame(5, $resumo->atividades);
+        $this->assertSame(4, $resumo->operacoes, 'as duas linhas do mesmo lote sao uma operacao');
+        $this->assertSame([
+            ['id' => $a['usuario']->id, 'nome' => $a['usuario']->nome, 'atividades' => 3, 'operacoes' => 2],
+            ['id' => $recepcao->id, 'nome' => $recepcao->nome, 'atividades' => 1, 'operacoes' => 1],
+        ], $resumo->porPessoa->all());
+    }
+
+    public function test_por_pessoa_traz_o_nome_atual_e_quem_ja_saiu_da_equipe(): void
+    {
+        $a = $this->criarRede('a');
+        $renomeada = $this->criarUsuarioComum($a['rede'], $a['empresa'], 'Recepcao');
+        $removida = $this->criarUsuarioComum($a['rede'], $a['empresa'], 'Recepcao');
+        $this->registrar(self::ONTEM.' 10:00', $a['empresa'], $renomeada);
+        $this->registrar(self::ONTEM.' 11:00', $a['empresa'], $removida);
+
+        $renomeada->update(['nome' => 'Maria Atual']);
+        $removida->delete();
+
+        $nomes = $this->resumo($a['rede'])->porPessoa->pluck('nome', 'id');
+
+        $this->assertSame('Maria Atual', $nomes[$renomeada->id]);
+        $this->assertSame($removida->nome, $nomes[$removida->id]);
+    }
+
+    public function test_resumo_sem_login_e_com_filtro_fica_na_rede_e_no_recorte(): void
+    {
+        $a = $this->criarRede('a');
+        $b = $this->criarRede('b');
+        $filial = $this->criarEmpresaExtra($a['rede']->id, 'Filial');
+        $this->registrar(self::ONTEM.' 10:00', $a['empresa'], $a['usuario']);
+        $this->registrar(self::ONTEM.' 11:00', $filial, $a['usuario']);
+        $this->registrar(self::ONTEM.' 12:00', $b['empresa'], $b['usuario']);
+
+        $this->assertGuest();
+        $this->assertSame(2, $this->resumo($a['rede'])->atividades);
+        $this->assertSame(1, $this->resumo($b['rede']->id)->atividades);
+        $this->assertSame(1, $this->resumo($a['rede'], new FiltrosAuditoria(unidade: $filial->id))->atividades);
+    }
+
+    public function test_resumo_chega_na_tela(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $this->registrar(self::ONTEM.' 10:00', $a['empresa'], $a['usuario']);
+
+        $this->get(route('auditoria.index', ['dia' => self::ONTEM]))
+            ->assertOk()
+            ->assertViewHas('resumo', fn (ResumoDoDia $r) => $r->atividades === 1);
+    }
+
+    // ── Pontos de atencao: um teste por tipo ──────────────────────────────
+
+    public function test_atividade_rotineira_nao_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $servico = ServicoFactory::new()->create(['rede_id' => $a['rede']->id, 'valor' => 50]);
+        $agendamento = AgendamentoFactory::new()->create(['empresa_id' => $a['empresa']->id]);
+        $this->ontemAs('10:00');
+
+        ClienteFactory::new()->create(['rede_id' => $a['rede']->id]);
+        $servico->update(['nome' => 'Corte renomeado']);
+        $agendamento->update(['status' => StatusAgendamento::Confirmado]);
+        $this->registrar(self::ONTEM.' 11:00', $a['usuario'], $a['usuario'], 'acessos', 'Entrou');
+
+        $resumo = $this->resumo($a['rede']);
+
+        $this->assertSame(4, $resumo->atividades);
+        $this->assertSame(0, $resumo->totalPontos);
+        $this->assertSame(0, array_sum($resumo->pontosPorTipo));
+        $this->assertCount(0, $resumo->pontos);
+    }
+
+    public function test_exclusao_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $cliente = ClienteFactory::new()->create(['rede_id' => $a['rede']->id]);
+        $this->ontemAs('10:00');
+
+        $cliente->delete();
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(1, $resumo->pontosPorTipo[TipoPontoDeAtencao::Exclusao->value]);
+        $this->assertSame(1, $resumo->totalPontos);
+        $this->assertSame([TipoPontoDeAtencao::Exclusao], $this->tiposDoPrimeiroPonto($resumo));
+        $this->assertSame($cliente->id, $resumo->pontos->first()->atividade->subject_id);
+    }
+
+    public function test_cancelamento_e_ponto_de_atencao_no_masculino_e_no_feminino(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $agendamento = AgendamentoFactory::new()->create(['empresa_id' => $a['empresa']->id]);
+        $despesa = DespesaFactory::new()->create(['empresa_id' => $a['empresa']->id]);
+        $this->ontemAs('10:00');
+
+        $agendamento->update(['status' => StatusAgendamento::Cancelado]);
+        $despesa->update(['status' => StatusDespesa::Cancelada]);
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(2, $resumo->pontosPorTipo[TipoPontoDeAtencao::Cancelamento->value]);
+        $this->assertSame([TipoPontoDeAtencao::Cancelamento], $this->tiposDoPrimeiroPonto($resumo));
+    }
+
+    /** O estorno marca a baixa, cancela parcelas e estorna o titulo — tudo uma operacao so. */
+    public function test_estorno_e_um_ponto_de_atencao_por_operacao(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $pagamento = PagamentoFactory::new()->create(['empresa_id' => $a['empresa']->id, 'valor_total' => 200]);
+        $paga = ParcelaPagamentoFactory::new()->paga()->create(['pagamento_id' => $pagamento->id, 'numero' => 1, 'total' => 2, 'valor' => 100]);
+        ParcelaPagamentoFactory::new()->create(['pagamento_id' => $pagamento->id, 'numero' => 2, 'total' => 2, 'valor' => 100]);
+        BaixaPagamentoFactory::new()->create(['parcela_pagamento_id' => $paga->id, 'valor' => 100]);
+        $this->ontemAs('10:00');
+
+        $this->numaOperacao(fn () => app(CaixaService::class)->estornarPagamento($pagamento->fresh()));
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(StatusPagamento::Estornado, $pagamento->fresh()->status);
+        $this->assertSame(1, $resumo->pontosPorTipo[TipoPontoDeAtencao::Estorno->value]);
+        $this->assertSame(1, $resumo->pontosPorTipo[TipoPontoDeAtencao::Cancelamento->value], 'a parcela pendente cancelada');
+        $this->assertSame(1, $resumo->totalPontos);
+        $this->assertCount(1, $resumo->pontos);
+        $this->assertSame([TipoPontoDeAtencao::Cancelamento, TipoPontoDeAtencao::Estorno], $this->tiposDoPrimeiroPonto($resumo));
+        // O titulo (ultimo a ser gravado na operacao) representa o estorno.
+        $this->assertSame($pagamento->id, $resumo->pontos->first()->atividade->subject_id);
+    }
+
+    public function test_caixa_reaberto_e_ponto_de_atencao_e_fica_nas_alteracoes(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $this->ontemAs('08:00');
+        $service = app(CaixaService::class);
+        $caixa = $service->abrir(100.00, self::ONTEM);
+        $service->fechar($caixa, 100.00);
+
+        $service->reabrir($caixa->fresh(), 'Erro de lancamento no fechamento');
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(1, $resumo->pontosPorTipo[TipoPontoDeAtencao::CaixaReaberto->value]);
+        $this->assertSame([TipoPontoDeAtencao::CaixaReaberto], $this->tiposDoPrimeiroPonto($resumo));
+        $this->assertContains(
+            'Caixa reaberto',
+            $this->descricoes($this->doDia($a['rede'], new FiltrosAuditoria(categoria: CategoriaAuditoria::Alteracoes))),
+        );
+    }
+
+    public function test_alteracao_de_valor_ou_preco_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $servico = ServicoFactory::new()->create(['rede_id' => $a['rede']->id, 'valor' => 50]);
+        $produto = ProdutoFactory::new()->create(['rede_id' => $a['rede']->id, 'valor_venda' => 30]);
+        $despesa = DespesaFactory::new()->create(['empresa_id' => $a['empresa']->id, 'valor_total' => 900]);
+        $this->ontemAs('10:00');
+
+        $servico->update(['valor' => 60]);
+        $produto->update(['valor_venda' => 35]);
+        $despesa->update(['valor_total' => 1000]);
+        $servico->update(['nome' => 'Sem mudar o preco']);
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(3, $resumo->pontosPorTipo[TipoPontoDeAtencao::AlteracaoDeValor->value]);
+        $this->assertSame(3, $resumo->totalPontos);
+    }
+
+    public function test_mudanca_de_perfil_ou_de_permissoes_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $perfis = app(PerfilAcessoService::class);
+        $perfil = $perfis->criar($a['rede']->id, 'Caixa', ['cliente.ver']);
+        $this->garantirRole('Recepcao', $a['rede']);
+        $pessoa = $this->criarUsuarioComum($a['rede'], $a['empresa'], 'Profissional');
+        $this->ontemAs('10:00');
+
+        $perfis->atualizar($perfil, 'Caixa', ['cliente.ver', 'financeiro.ver']);
+        app(UsuarioService::class)->atualizar($pessoa, new UsuarioData(nome: $pessoa->nome, email: $pessoa->email, papel: 'Recepcao'));
+        $pessoa->fresh()->update(['nome' => 'Sem mudar o perfil']);
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(2, $resumo->pontosPorTipo[TipoPontoDeAtencao::PerfilOuPermissao->value]);
+        $this->assertSame([TipoPontoDeAtencao::PerfilOuPermissao], $this->tiposDoPrimeiroPonto($resumo));
+    }
+
+    public function test_dois_fatores_desligado_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $doisFatores = app(DoisFatoresService::class);
+        $this->ontemAs('10:00');
+
+        $doisFatores->desativar($a['usuario']);
+        $doisFatores->definirExigencia($a['rede'], true);
+        $doisFatores->definirExigencia($a['rede']->fresh(), false);
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(2, $resumo->pontosPorTipo[TipoPontoDeAtencao::DoisFatoresDesligado->value], 'desativar e deixar de exigir; passar a exigir nao');
+    }
+
+    public function test_tentativa_de_entrada_falha_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRede('a');
+        $inativo = $this->criarUsuarioComum($a['rede'], $a['empresa'], 'Recepcao');
+        $inativo->update(['ativo' => false]);
+        $this->ontemAs('10:00');
+
+        $this->post(route('login'), ['email' => $a['usuario']->email, 'password' => 'senha-errada']);
+        $this->post(route('login'), ['email' => $inativo->email, 'password' => 'password']);
+        $this->post(route('login'), ['email' => $a['usuario']->email, 'password' => 'password']);
+        $this->assertAuthenticatedAs($a['usuario']);
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(2, $resumo->pontosPorTipo[TipoPontoDeAtencao::EntradaFalha->value], 'a entrada que deu certo nao conta');
+        $this->assertSame([TipoPontoDeAtencao::EntradaFalha], $this->tiposDoPrimeiroPonto($resumo));
+    }
+
+    // ── Pontos de atencao: lista curta e operacoes ────────────────────────
+
+    public function test_operacao_com_pontos_de_tipos_diferentes_vira_um_item_so(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $cliente = ClienteFactory::new()->create(['rede_id' => $a['rede']->id]);
+        $servico = ServicoFactory::new()->create(['rede_id' => $a['rede']->id, 'valor' => 50]);
+        $this->ontemAs('10:00');
+
+        $this->numaOperacao(function () use ($cliente, $servico): void {
+            $cliente->delete();
+            $servico->update(['valor' => 70]);
+        });
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(1, $resumo->totalPontos);
+        $this->assertSame(1, $resumo->pontosPorTipo[TipoPontoDeAtencao::Exclusao->value]);
+        $this->assertSame(1, $resumo->pontosPorTipo[TipoPontoDeAtencao::AlteracaoDeValor->value]);
+        $this->assertCount(1, $resumo->pontos);
+        $this->assertSame([TipoPontoDeAtencao::Exclusao, TipoPontoDeAtencao::AlteracaoDeValor], $this->tiposDoPrimeiroPonto($resumo));
+    }
+
+    public function test_lista_de_pontos_e_curta_mas_a_contagem_e_completa(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $clientes = ClienteFactory::new()->count(12)->create(['rede_id' => $a['rede']->id]);
+
+        foreach ($clientes->values() as $i => $cliente) {
+            $this->ontemAs(sprintf('10:%02d', $i));
+            $cliente->delete();
+        }
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(12, $resumo->pontosPorTipo[TipoPontoDeAtencao::Exclusao->value]);
+        $this->assertSame(12, $resumo->totalPontos);
+        $this->assertCount(AuditoriaService::LIMITE_PONTOS, $resumo->pontos);
+        $this->assertSame($clientes->last()->id, $resumo->pontos->first()->atividade->subject_id, 'mais recentes primeiro');
+        $this->assertContainsOnlyInstancesOf(PontoDeAtencao::class, $resumo->pontos);
+        $this->assertTrue($resumo->pontos->first()->atividade->relationLoaded('causer'));
+    }
+
+    public function test_pontos_de_atencao_ficam_na_rede_e_no_dia(): void
+    {
+        $a = $this->criarRede('a');
+        $b = $this->criarRede('b');
+        $clienteA = ClienteFactory::new()->create(['rede_id' => $a['rede']->id]);
+        $clienteB = ClienteFactory::new()->create(['rede_id' => $b['rede']->id]);
+        $outroDia = ClienteFactory::new()->create(['rede_id' => $a['rede']->id]);
+        $this->ontemAs('10:00');
+        $clienteA->delete();
+        $clienteB->delete();
+        $this->travelTo(CarbonImmutable::parse('2026-11-17 23:59', self::SP));
+        $outroDia->delete();
+
+        $this->assertSame(1, $this->resumo($a['rede'])->totalPontos);
+        $this->assertSame($clienteA->id, $this->resumo($a['rede'])->pontos->first()->atividade->subject_id);
+        $this->assertSame(1, $this->resumo($b['rede'])->totalPontos);
     }
 
     // ── Filtros validados contra a propria rede ───────────────────────────
