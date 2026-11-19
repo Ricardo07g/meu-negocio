@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{File, Gate};
 use Spatie\Activitylog\Facades\LogBatch;
-use Tests\Concerns\CriaTenant;
+use Tests\Concerns\{CriaTenant, DoisFatores};
 use Tests\TestCase;
 
 /**
@@ -36,6 +36,7 @@ use Tests\TestCase;
 class RelatorioAuditoriaTest extends TestCase
 {
     use CriaTenant;
+    use DoisFatores;
     use RefreshDatabase;
 
     private const SP = 'America/Sao_Paulo';
@@ -569,15 +570,19 @@ class RelatorioAuditoriaTest extends TestCase
         $a = $this->criarRede('a');
         $inativo = $this->criarUsuarioComum($a['rede'], $a['empresa'], 'Recepcao');
         $inativo->update(['ativo' => false]);
+        $comDoisFatores = $this->criarUsuarioComum($a['rede'], $a['empresa'], 'Recepcao');
+        $this->ativarDoisFatores($comDoisFatores);
         $this->ontemAs('10:00');
 
         $this->post(route('login'), ['email' => $a['usuario']->email, 'password' => 'senha-errada']);
         $this->post(route('login'), ['email' => $inativo->email, 'password' => 'password']);
+        $this->post(route('login'), ['email' => $comDoisFatores->email, 'password' => 'password']);
+        $this->post('/login/dois-fatores', ['codigo' => '000000']);
         $this->post(route('login'), ['email' => $a['usuario']->email, 'password' => 'password']);
         $this->assertAuthenticatedAs($a['usuario']);
 
         $resumo = $this->resumo($a['rede']);
-        $this->assertSame(2, $resumo->pontosPorTipo[TipoPontoDeAtencao::EntradaFalha->value], 'a entrada que deu certo nao conta');
+        $this->assertSame(3, $resumo->pontosPorTipo[TipoPontoDeAtencao::EntradaFalha->value], 'a entrada que deu certo nao conta');
         $this->assertSame([TipoPontoDeAtencao::EntradaFalha], $this->tiposDoPrimeiroPonto($resumo));
     }
 
