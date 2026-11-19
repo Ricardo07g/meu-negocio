@@ -15,6 +15,13 @@ namespace App\Modules\Auditoria\Enums;
  */
 enum DescricaoAtividade: string
 {
+    /**
+     * `properties.origem` da linha "Atribuiu o perfil ao usuario" gravada no CADASTRO de uma rede
+     * nova (o dono recebe o Admin): marca explicita para os pontos de atencao nao alertarem o
+     * nascimento da rede — sem depender de "ninguem logado", que tambem vale para console e job.
+     */
+    public const ORIGEM_CADASTRO_DA_REDE = 'cadastro';
+
     // ── Acessos (log `acessos`) ───────────────────────────────────────────
     case Entrou = 'Entrou';
     case Saiu = 'Saiu';

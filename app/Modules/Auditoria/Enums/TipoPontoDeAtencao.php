@@ -96,8 +96,9 @@ enum TipoPontoDeAtencao: string
                 }),
 
             // Perfil de acesso criado/alterado/excluido; o perfil de um usuario trocado; ou o
-            // Admin dado a uma pessoa nova por alguem logado. Contratar com perfil comum e
-            // rotina, e o dono que cadastra a rede recebe o Admin sem ninguem logado.
+            // Admin dado a uma pessoa nova. Contratar com perfil comum e rotina, e o dono que
+            // cadastra a rede recebe o Admin — essa linha vem marcada (`properties.origem`) e
+            // fica de fora; um Admin criado por console ou job, sem a marca, continua contando.
             self::PerfilOuPermissao => $consulta->where(fn (Builder $ou) => $ou
                 ->where('subject_type', (new PerfilAcesso)->getMorphClass())
                 ->orWhere(fn (Builder $troca) => $troca
@@ -107,7 +108,9 @@ enum TipoPontoDeAtencao: string
                     ->where('subject_type', (new Usuario)->getMorphClass())
                     ->where('description', DescricaoAtividade::AtribuiuPerfilAoUsuario->value)
                     ->where('properties->perfil->depois', PerfilAcesso::ADMIN)
-                    ->whereNotNull('causer_id'))),
+                    ->where(fn (Builder $semMarca) => $semMarca
+                        ->whereNull('properties->origem')
+                        ->orWhere('properties->origem', '!=', DescricaoAtividade::ORIGEM_CADASTRO_DA_REDE)))),
 
             self::DoisFatoresDesligado => $consulta
                 ->where('log_name', CategoriaAuditoria::Acessos->value)

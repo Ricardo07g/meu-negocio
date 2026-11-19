@@ -15,6 +15,7 @@ use App\Modules\Conta\Models\Exportacao;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\PerfilAcesso\Services\PerfilAcessoService;
 use App\Modules\Tenant\Models\{Empresa, Rede};
+use App\Modules\Usuario\Actions\CriarUsuarioAction;
 use App\Modules\Usuario\DTOs\UsuarioData;
 use App\Modules\Usuario\Models\Usuario;
 use App\Modules\Usuario\Services\UsuarioService;
@@ -651,11 +652,31 @@ class RelatorioAuditoriaTest extends TestCase
             'password_confirmation' => 'senha-forte-123', 'empresa' => 'Estudio Novo',
         ])->assertRedirect(route('verificacao.aviso'));
 
-        $rede = Usuario::withoutGlobalScopes()->where('email', 'dona@nova.test')->sole()->rede_id;
-        $resumo = $this->resumo((int) $rede, dia: '2026-11-19');
+        $dona = Usuario::withoutGlobalScopes()->where('email', 'dona@nova.test')->sole();
+        $resumo = $this->resumo((int) $dona->rede_id, dia: '2026-11-19');
         $this->assertGreaterThan(0, $resumo->atividades);
         $this->assertSame(0, $resumo->pontosPorTipo[TipoPontoDeAtencao::PerfilOuPermissao->value]);
         $this->assertSame(0, $resumo->totalPontos);
+
+        // O cadastro se identifica na linha (marca explicita), nao pela falta de quem fez.
+        $atribuiu = Atividade::withoutGlobalScopes()->where('subject_id', $dona->id)
+            ->where('description', DescricaoAtividade::AtribuiuPerfilAoUsuario->value)->sole();
+        $this->assertSame(DescricaoAtividade::ORIGEM_CADASTRO_DA_REDE, $atribuiu->properties['origem']);
+    }
+
+    /** Admin criado sem ninguem logado FORA do cadastro (comando, job) continua chamando atencao. */
+    public function test_admin_criado_sem_ninguem_logado_fora_do_cadastro_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRede('a');
+        $this->ontemAs('10:00');
+
+        app(CriarUsuarioAction::class)->executar($a['rede'], new UsuarioData(
+            nome: 'Admin pelo console', email: 'console@teste.com', password: 'senha-forte-123', papel: PerfilAcesso::ADMIN,
+        ));
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(1, $resumo->pontosPorTipo[TipoPontoDeAtencao::PerfilOuPermissao->value]);
+        $this->assertArrayNotHasKey('origem', $resumo->pontos->first()->atividade->properties->all());
     }
 
     public function test_dois_fatores_desligado_e_ponto_de_atencao(): void

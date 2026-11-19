@@ -17,7 +17,8 @@ class CriarUsuarioAction
         private ValidarPlanoAction $validarPlano,
     ) {}
 
-    public function executar(Rede $rede, UsuarioData $data): Usuario
+    /** @param bool $cadastroDaRede o 1o Admin de uma rede que acabou de se cadastrar (RedeService) */
+    public function executar(Rede $rede, UsuarioData $data, bool $cadastroDaRede = false): Usuario
     {
         $this->validarAssentos($rede, $data);
 
@@ -44,7 +45,8 @@ class CriarUsuarioAction
         activity('alteracoes')
             ->performedOn($usuario)
             ->causedBy(auth()->user())
-            ->withProperties(['perfil' => ['antes' => null, 'depois' => $perfil->name]])
+            ->withProperties(['perfil' => ['antes' => null, 'depois' => $perfil->name]]
+                + ($cadastroDaRede ? ['origem' => DescricaoAtividade::ORIGEM_CADASTRO_DA_REDE] : []))
             ->log(DescricaoAtividade::AtribuiuPerfilAoUsuario->value);
 
         if ($data->empresas !== null) {
