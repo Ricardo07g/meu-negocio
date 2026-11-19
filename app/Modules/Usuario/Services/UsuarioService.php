@@ -101,7 +101,7 @@ class UsuarioService
 
     private function nomeDoPerfil(Usuario $usuario): ?string
     {
-        return $usuario->roles()->pluck('name')->first();
+        return $usuario->roles()->value('name');
     }
 
     public function excluir(Usuario $usuario): void

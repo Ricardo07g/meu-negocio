@@ -44,7 +44,7 @@ class ExportacaoService
 
     private function registrar(Exportacao $exportacao, Conta $conta, string $verbo): void
     {
-        $formato = $exportacao->formato instanceof FormatoExportacao ? $exportacao->formato : FormatoExportacao::from((string) $exportacao->formato);
+        $formato = $exportacao->formato;
         $de = Carbon::parse($exportacao->periodo_inicio)->format('d/m/Y');
         $ate = Carbon::parse($exportacao->periodo_fim)->format('d/m/Y');
 
