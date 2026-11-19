@@ -9,6 +9,7 @@ use App\Modules\PerfilAcesso\Scopes\PerfilDaRedeScope;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Database\Eloquent\{Builder, Collection};
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Spatie\Permission\Contracts\Role as RoleContract;
@@ -115,6 +116,30 @@ class PerfilAcesso extends Role
             ->where('name', $nome)
             ->where('guard_name', self::GUARD)
             ->firstOrFail();
+    }
+
+    /**
+     * O perfil que um usuario da rede informada pode receber: o Admin de sistema ou um
+     * perfil da propria rede. Resolve pelo model (nunca pelo nome solto do Spatie) e confere
+     * a posse antes de devolver.
+     *
+     * @throws NegocioException perfil inexistente ou de outra rede
+     */
+    public static function atribuivelNaRede(int $redeId, string $nome): self
+    {
+        try {
+            $perfil = $nome === self::ADMIN ? self::admin() : self::daRede($redeId, $nome);
+        } catch (ModelNotFoundException) {
+            throw new NegocioException('Perfil de acesso inválido para esta rede.');
+        }
+
+        $doSistema = $perfil->rede_id === null && $perfil->name === self::ADMIN;
+
+        if (! $doSistema && $perfil->rede_id !== $redeId) {
+            throw new NegocioException('Perfil de acesso inválido para esta rede.');
+        }
+
+        return $perfil;
     }
 
     /**
