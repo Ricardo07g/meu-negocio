@@ -18,8 +18,11 @@ CRUD de perfis de acesso (papeis) e suas permissoes, sobre o `spatie/laravel-per
   `atribuivelNaRede($redeId, $nome)` (usado ao atribuir a usuario; confere a posse). Sem usuario logado,
   `findByName`/`assignRole('X')` so resolvem o `Admin`: seeders e comandos usam `daRede()`.
 - Criar perfil **sempre com a rede**; ela nao muda depois. Unicidade do nome e por rede.
-- Backfill/rollback da migration: `Support/RepartirPerfisPorRede` (clona perfil compartilhado entre
-  redes; perfil sem usuario fica sem rede).
+- Backfill da migration (`up()`): `Support/RepartirPerfisPorRede` (clona perfil compartilhado entre
+  redes; perfil sem usuario fica sem rede — e precisa ser recriado pela rede). O `up()` e
+  re-executavel (pula coluna/indices ja criados). Rollback (`down()`): `fundirClones()` na propria
+  migration funde os homonimos (GROUP BY no banco, seguindo a collation) antes de recriar o unique
+  `(name, guard_name)`.
 - Permissoes nomeadas `modulo.acao` (ex.: `cliente.criar`, `usuario.editar`). Catalogo completo em `database/seeders/PermissaoSeeder.php`.
 - **Slug do proprio modulo e `papel.*`** (`papel.ver/criar/editar/excluir`) — mantido por compat com codigo legado, apesar do modulo se chamar PerfilAcesso.
 - Perfil `Admin` e o unico de sistema (`rede_id` nulo), seedado com TODAS as permissoes (`$admin->syncPermissions($permissoes)`). Demais perfis sao criados pelo Admin da rede via `/perfis-acesso`. O nome "Admin" e reservado em qualquer grafia (caixa, acento, espacos, invisiveis): `PerfilAcesso::nomeReservado`.
