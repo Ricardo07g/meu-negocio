@@ -48,8 +48,9 @@ class RelatorioAuditoriaTest extends TestCase
     {
         parent::setUp();
 
-        // "Hoje" fixo: 19/11/2026, 15h em Sao Paulo.
-        $this->travelTo(CarbonImmutable::parse('2026-11-19 15:00:00', self::SP));
+        // "Hoje" fixo: 19/11/2026, 15h em Sao Paulo. O relogio vai sempre em UTC, como o app
+        // roda: num fuso diferente, o Carbon passaria a ler as datas do banco nesse fuso.
+        $this->travelTo(CarbonImmutable::parse('2026-11-19 15:00:00', self::SP)->utc());
     }
 
     /** Usuario da rede com um perfil customizado que tem TODAS as permissoes do sistema. */
@@ -99,7 +100,7 @@ class RelatorioAuditoriaTest extends TestCase
     /** Leva o relogio para um momento de ONTEM em Sao Paulo: o que for feito agora cai no dia consultado. */
     private function ontemAs(string $hora): void
     {
-        $this->travelTo(CarbonImmutable::parse(self::ONTEM.' '.$hora, self::SP));
+        $this->travelTo(CarbonImmutable::parse(self::ONTEM.' '.$hora, self::SP)->utc());
     }
 
     /** Uma operacao (um lote), como o middleware faz numa requisicao de escrita. */
@@ -465,6 +466,21 @@ class RelatorioAuditoriaTest extends TestCase
             ->assertViewHas('resumo', fn (ResumoDoDia $r) => $r->atividades === 1);
     }
 
+    /** A tela mostra as frases do Narrador; tentativa sem login nao e atribuida ao "Sistema". */
+    public function test_a_tela_mostra_as_frases_narradas_e_a_tentativa_sem_autor(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $a['usuario']->forceFill(['nome' => 'Maria'])->saveQuietly();
+        $this->registrar(self::ONTEM.' 10:00', $a['usuario'], null, 'acessos', DescricaoAtividade::SenhaIncorreta->value);
+        $this->registrar(self::ONTEM.' 11:00', $a['usuario'], $a['usuario'], 'acessos', DescricaoAtividade::Saiu->value);
+
+        $this->get(route('auditoria.index', ['dia' => self::ONTEM]))
+            ->assertOk()
+            ->assertViewHas('linhas', fn ($linhas) => $linhas->count() === 2)
+            ->assertSeeInOrder(['11:00', 'Maria saiu do sistema', '10:00', 'Não identificado', 'Tentativa de entrada com senha incorreta na conta de Maria'])
+            ->assertDontSee('Sistema</td>', false);
+    }
+
     // ── Pontos de atencao: um teste por tipo ──────────────────────────────
 
     public function test_atividade_rotineira_nao_e_ponto_de_atencao(): void
@@ -755,7 +771,7 @@ class RelatorioAuditoriaTest extends TestCase
         $this->ontemAs('10:00');
         $clienteA->delete();
         $clienteB->delete();
-        $this->travelTo(CarbonImmutable::parse('2026-11-17 23:59', self::SP));
+        $this->travelTo(CarbonImmutable::parse('2026-11-17 23:59', self::SP)->utc());
         $outroDia->delete();
 
         $this->assertSame(1, $this->resumo($a['rede'])->totalPontos);
@@ -807,7 +823,7 @@ class RelatorioAuditoriaTest extends TestCase
     public function test_amanha_de_sao_paulo_e_recusado_mesmo_quando_ja_e_amanha_em_utc(): void
     {
         $this->criarRedeAutenticada();
-        $this->travelTo(CarbonImmutable::parse('2026-11-19 22:00:00', self::SP));
+        $this->travelTo(CarbonImmutable::parse('2026-11-19 22:00:00', self::SP)->utc());
 
         $this->getJson(route('auditoria.index', ['dia' => '2026-11-20']))
             ->assertUnprocessable()

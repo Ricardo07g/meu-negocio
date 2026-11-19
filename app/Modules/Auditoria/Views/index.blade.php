@@ -6,8 +6,8 @@
     <li class="breadcrumb-item active">Auditoria</li>
 @endsection
 
-{{-- Versao minima (consulta, policy e rota). A tela completa — narrador, filtros, resumo
-     e timeline — vem na proxima etapa do relatorio. --}}
+{{-- Versao minima (consulta, policy, rota e as frases do Narrador). A tela completa —
+     filtros, resumo, pontos de atencao e timeline com o detalhe — vem na proxima etapa. --}}
 @section('content')
     <div class="card stretch stretch-full">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -30,11 +30,11 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse($atividades as $atividade)
+                        @forelse($linhas as $linha)
                             <tr>
-                                <td data-label="Hora">{{ $atividade->created_at?->timezone(config('auditoria.fuso'))->format('H:i') }}</td>
-                                <td data-label="Pessoa">{{ $atividade->causer_nome ?? 'Sistema' }}</td>
-                                <td data-label="O que aconteceu">{{ $atividade->description }}</td>
+                                <td data-label="Hora">{{ $linha->hora }}</td>
+                                <td data-label="Pessoa">{{ $linha->pessoa }}</td>
+                                <td data-label="O que aconteceu">{{ $linha->frase }}</td>
                             </tr>
                         @empty
                             <tr>
