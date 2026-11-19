@@ -118,9 +118,10 @@ class UsuarioPolicy
             && $this->podeMexerEm($usuario, $alvo);
     }
 
+    /** Qualquer grafia de "admin" conta como o perfil Admin (nome reservado, ADR-0025). */
     private function podeAtribuir(Usuario $usuario, ?string $papel): bool
     {
-        return $papel !== PerfilAcesso::ADMIN || $this->atribuirAdmin($usuario);
+        return $papel === null || ! PerfilAcesso::nomeReservado($papel) || $this->atribuirAdmin($usuario);
     }
 
     /**

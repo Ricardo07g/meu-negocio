@@ -255,6 +255,57 @@ class PerfilAcessoModelTest extends TestCase
         return ['Admin' => ['Admin'], 'admin' => ['admin'], 'ADMIN' => ['ADMIN']];
     }
 
+    /**
+     * Grafias que se leem como "admin" na tela: acento, espacos, I turco, caracteres
+     * invisiveis, largura total e letra de outro alfabeto.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function variacoesDoNomeAdmin(): array
+    {
+        return [
+            'acento' => ['Ádmin'],
+            'espacos nas pontas' => [' admin '],
+            'I turco com ponto' => ['ADMİN'],
+            'espaco de largura zero' => ["Ad\u{200B}min"],
+            'espaco inquebravel' => ["Ad\u{00A0}min"],
+            'hifen invisivel' => ["Ad\u{00AD}min"],
+            'acento combinante' => ["A\u{0301}dmin"],
+            'largura total' => ["\u{FF41}\u{FF44}\u{FF4D}\u{FF49}\u{FF4E}"],
+            'A cirilico' => ["\u{0410}dmin"],
+        ];
+    }
+
+    #[DataProvider('variacoesDoNomeAdmin')]
+    public function test_variacao_do_nome_admin_e_reservada(string $nome): void
+    {
+        $this->assertTrue(PerfilAcesso::nomeReservado($nome));
+        $this->actingAs($this->a['usuario']);
+
+        try {
+            PerfilAcesso::create(['name' => $nome]);
+            $this->fail('Perfil de rede com variacao do nome Admin deveria ser recusado.');
+        } catch (NegocioException $e) {
+            $this->assertStringContainsString('reservado', $e->getMessage());
+        }
+
+        $perfil = $this->perfilDaRede($this->a['rede'], 'Gerente');
+
+        try {
+            $perfil->update(['name' => $nome]);
+            $this->fail('Renomear perfil para variacao do nome Admin deveria ser recusado.');
+        } catch (NegocioException) {
+        }
+
+        $this->assertSame(1, DB::table('roles')->whereNotNull('rede_id')->count());
+    }
+
+    public function test_nome_que_so_comeca_com_admin_nao_e_reservado(): void
+    {
+        $this->assertFalse(PerfilAcesso::nomeReservado('Admin Financeiro'));
+        $this->assertFalse(PerfilAcesso::nomeReservado('Administrativo'));
+    }
+
     #[DataProvider('nomesDeAdmin')]
     public function test_perfil_de_rede_chamado_admin_e_recusado(string $nome): void
     {

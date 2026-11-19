@@ -37,9 +37,10 @@ sistema), com `unique (rede_id, name, guard_name)`.
    `RedeTrait`. O código de aplicação não importa `Spatie\Permission\Models\Role`/`Permission`: um
    teste de arquitetura barra o import em `app/`.
 2. **`Admin` é o único perfil de sistema.** `rede_id` nulo, visível a todas as redes, somente leitura
-   pela UI e com nome **reservado** (qualquer variação de caixa). Como o sistema decide acesso total
-   por `hasRole('Admin')` — comparação pelo nome —, reservar o nome é o que torna essa checagem
-   segura: só existe um perfil com ele.
+   pela UI e com nome **reservado** em qualquer grafia (caixa, acento, espaços, caracteres invisíveis —
+   `PerfilAcesso::nomeReservado`). Como o sistema decide acesso total por `hasRole('Admin')` —
+   comparação pelo nome —, reservar o nome é o que torna essa checagem segura: só existe um perfil
+   com ele.
 3. **Resolução explícita.** `PerfilAcesso::admin()` devolve o perfil de sistema;
    `PerfilAcesso::daRede($redeId, $nome)` devolve um perfil de uma rede; e
    `PerfilAcesso::atribuivelNaRede($redeId, $nome)` é o que o cadastro de usuário usa — resolve pelo

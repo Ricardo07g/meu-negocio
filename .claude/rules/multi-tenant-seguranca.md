@@ -90,8 +90,8 @@ Single DB + colunas de tenant, em dois niveis:
   (`roles.rede_id`, ADR-0025): model `App\Modules\PerfilAcesso\Models\PerfilAcesso` + `PerfilDaRedeScope`.
   `teams => false` continua (nao usamos o recurso `teams` do Spatie).
 - **`Admin` e o unico perfil de sistema** (`rede_id` nulo, somente-leitura na UI, nome reservado em
-  qualquer caixa). Por isso `hasRole('Admin')` (comparacao pelo nome) e seguro. Novas permissoes entram
-  via seed, nao pela tela.
+  qualquer grafia — `PerfilAcesso::nomeReservado`). Por isso `hasRole('Admin')` (comparacao pelo
+  nome) e seguro. Novas permissoes entram via seed, nao pela tela.
 - **Nunca importe `Spatie\Permission\Models\Role`/`Permission` em `app/`** (teste de arquitetura
   barra). Resolva perfis por `PerfilAcesso::admin()`, `PerfilAcesso::daRede($redeId, $nome)` e, ao
   atribuir a usuario, `PerfilAcesso::atribuivelNaRede($redeId, $nome)`. Nunca passe nome solto de perfil

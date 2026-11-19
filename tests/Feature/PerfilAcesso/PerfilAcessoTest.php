@@ -8,6 +8,7 @@ use App\Modules\PerfilAcesso\Models\{PerfilAcesso, Permissao};
 use App\Modules\PerfilAcesso\Scopes\PerfilDaRedeScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
@@ -174,6 +175,31 @@ class PerfilAcessoTest extends TestCase
         $response->assertSessionHasErrors('name');
         // Continua havendo apenas um role "Admin".
         $this->assertSame(1, $this->perfisDeTodasAsRedes()->where('name', 'Admin')->count());
+    }
+
+    /** @return array<string, array{string}> */
+    public static function variacoesDoNomeAdmin(): array
+    {
+        return [
+            'acento' => ['Ádmin'],
+            'espacos nas pontas' => [' admin '],
+            'I turco com ponto' => ['ADMİN'],
+            'espaco de largura zero' => ["Ad\u{200B}min"],
+            'hifen invisivel' => ["Ad\u{00AD}min"],
+            'largura total' => ["\u{FF41}\u{FF44}\u{FF4D}\u{FF49}\u{FF4E}"],
+        ];
+    }
+
+    #[DataProvider('variacoesDoNomeAdmin')]
+    public function test_variacao_do_nome_admin_e_rejeitada_na_validacao(string $nome): void
+    {
+        $contexto = $this->criarRedeAutenticada();
+
+        $this->from(route('perfis-acesso.create'))
+            ->post(route('perfis-acesso.store'), ['name' => $nome, 'permissoes' => []])
+            ->assertSessionHasErrors(['name' => 'O nome "Admin" é reservado ao perfil de sistema.']);
+
+        $this->assertSame(0, $this->perfisDeTodasAsRedes()->where('rede_id', $contexto['rede']->id)->count());
     }
 
     public function test_nome_duplicado_e_rejeitado_na_edicao(): void

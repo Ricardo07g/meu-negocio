@@ -11,7 +11,7 @@ use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Database\Eloquent\{Builder, Collection};
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Carbon;
+use Illuminate\Support\{Carbon, Str};
 use Spatie\Permission\Contracts\Role as RoleContract;
 use Spatie\Permission\Exceptions\RoleAlreadyExists;
 use Spatie\Permission\Guard;
@@ -201,6 +201,19 @@ class PerfilAcesso extends Role
         return parent::findByParam($params);
     }
 
+    /**
+     * "admin" e reservado ao perfil de sistema em qualquer grafia que se leia assim na tela:
+     * caixa, acento, espacos, caracteres invisiveis (largura zero, hifen suave), largura
+     * total ou letra de outro alfabeto que vira "admin" em ASCII.
+     */
+    public static function nomeReservado(string $nome): bool
+    {
+        $compativel = \Normalizer::normalize($nome, \Normalizer::FORM_KC) ?: $nome;
+        $semInvisiveis = preg_replace('/[\s\p{Z}\p{Cf}]+/u', '', $compativel) ?? $compativel;
+
+        return mb_strtolower(Str::ascii($semInvisiveis)) === mb_strtolower(self::ADMIN);
+    }
+
     /** @return Builder<static> */
     private static function deTodasAsRedes(): Builder
     {
@@ -214,16 +227,16 @@ class PerfilAcesso extends Role
     }
 
     /**
-     * "admin" (qualquer caixa) so existe como o perfil de sistema, e o perfil sem rede (o
-     * Admin) nao se repete: o unique (rede_id, name, guard_name) nao barra duplicata com
-     * rede nula.
+     * "admin" (qualquer grafia, ver `nomeReservado`) so existe como o perfil de sistema, e
+     * o perfil sem rede (o Admin) nao se repete: o unique (rede_id, name, guard_name) nao
+     * barra duplicata com rede nula.
      */
     private function garantirRegrasDeNome(): void
     {
         $nome = (string) $this->name;
         $sistema = $this->rede_id === null && $nome === self::ADMIN;
 
-        if (! $sistema && mb_strtolower(trim($nome)) === mb_strtolower(self::ADMIN)) {
+        if (! $sistema && self::nomeReservado($nome)) {
             throw new NegocioException('O nome "Admin" é reservado ao perfil de sistema.');
         }
 

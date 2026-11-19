@@ -22,7 +22,7 @@ CRUD de perfis de acesso (papeis) e suas permissoes, sobre o `spatie/laravel-per
   redes; perfil sem usuario fica sem rede).
 - Permissoes nomeadas `modulo.acao` (ex.: `cliente.criar`, `usuario.editar`). Catalogo completo em `database/seeders/PermissaoSeeder.php`.
 - **Slug do proprio modulo e `papel.*`** (`papel.ver/criar/editar/excluir`) — mantido por compat com codigo legado, apesar do modulo se chamar PerfilAcesso.
-- Perfil `Admin` e o unico de sistema (`rede_id` nulo), seedado com TODAS as permissoes (`$admin->syncPermissions($permissoes)`). Demais perfis sao criados pelo Admin da rede via `/perfis-acesso`. O nome "Admin" e reservado (qualquer caixa).
+- Perfil `Admin` e o unico de sistema (`rede_id` nulo), seedado com TODAS as permissoes (`$admin->syncPermissions($permissoes)`). Demais perfis sao criados pelo Admin da rede via `/perfis-acesso`. O nome "Admin" e reservado em qualquer grafia (caixa, acento, espacos, invisiveis): `PerfilAcesso::nomeReservado`.
 
 ## Camadas-chave
 - `PerfilAcessoController` — `index/create/store/show/edit/update/destroy`. Tem `show`. Type-hint `PerfilAcesso $perfilAcesso` (route-model binding, ja recortado pela rede).

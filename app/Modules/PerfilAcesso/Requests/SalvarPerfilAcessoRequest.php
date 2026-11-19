@@ -31,8 +31,8 @@ class SalvarPerfilAcessoRequest extends FormRequest
                 'required',
                 'string',
                 'max:50',
-                // "admin" (qualquer caixa) e o perfil de sistema: nenhuma rede o cria nem o reaproveita.
-                fn (string $atributo, mixed $valor, \Closure $falhar) => mb_strtolower(trim((string) $valor)) === mb_strtolower(PerfilAcesso::ADMIN)
+                // "admin" (qualquer grafia) e o perfil de sistema: nenhuma rede o cria nem o reaproveita.
+                fn (string $atributo, mixed $valor, \Closure $falhar) => PerfilAcesso::nomeReservado((string) $valor)
                     ? $falhar('O nome "Admin" é reservado ao perfil de sistema.')
                     : null,
                 // Unico POR REDE: a validacao nunca enxerga (nem revela) perfis de outras redes.

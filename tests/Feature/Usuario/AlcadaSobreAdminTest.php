@@ -162,6 +162,17 @@ class AlcadaSobreAdminTest extends TestCase
         $this->assertNotSoftDeleted('usuarios', ['id' => $this->admin()->id]);
     }
 
+    public function test_policy_trata_qualquer_grafia_de_admin_como_o_perfil_admin(): void
+    {
+        foreach (['admin', 'ADMIN', 'Ádmin', "Ad\u{200B}min"] as $grafia) {
+            $this->assertFalse($this->gerente->can('create', [Usuario::class, $grafia]), $grafia);
+            $this->assertFalse($this->gerente->can('alterarPapel', [$this->recepcionista, $grafia]), $grafia);
+            $this->assertTrue($this->admin()->can('create', [Usuario::class, $grafia]), $grafia);
+        }
+
+        $this->assertTrue($this->gerente->can('create', [Usuario::class, 'Recepcao']));
+    }
+
     public function test_formulario_de_nao_admin_nao_oferece_o_perfil_admin(): void
     {
         $this->logarComo($this->gerente);
