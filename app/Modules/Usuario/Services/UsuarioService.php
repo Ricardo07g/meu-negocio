@@ -69,7 +69,16 @@ class UsuarioService
         $usuario->revalidarEmailSeAlterado();
 
         if ($perfil !== null) {
+            $perfilAntes = $this->nomeDoPerfil($usuario);
             $usuario->syncRoles([$perfil]);
+
+            if ($perfilAntes !== $perfil->name) {
+                activity('alteracoes')
+                    ->performedOn($usuario)
+                    ->causedBy(auth()->user())
+                    ->withProperties(['perfil' => ['antes' => $perfilAntes, 'depois' => $perfil->name]])
+                    ->log('Alterou o perfil do usuário');
+            }
         }
 
         if ($data->empresas !== null) {
@@ -88,6 +97,11 @@ class UsuarioService
         }
 
         return $usuario->fresh();
+    }
+
+    private function nomeDoPerfil(Usuario $usuario): ?string
+    {
+        return $usuario->roles()->pluck('name')->first();
     }
 
     public function excluir(Usuario $usuario): void

@@ -174,6 +174,8 @@ class ContaController extends Controller
         abort_unless($exportacao->conta_id === $conta->id, 404);
         abort_unless($exportacao->estaPronta(), 404);
 
+        $this->exportacaoService->registrarDownload($exportacao, $conta);
+
         return Storage::disk((string) $exportacao->disco)
             ->download((string) $exportacao->caminho, $exportacao->nome_arquivo);
     }

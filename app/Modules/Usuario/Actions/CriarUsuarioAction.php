@@ -40,6 +40,12 @@ class CriarUsuarioAction
         // O model, nao o nome: por nome, o Spatie escolheria o perfil de qualquer rede.
         $usuario->assignRole($perfil);
 
+        activity('alteracoes')
+            ->performedOn($usuario)
+            ->causedBy(auth()->user())
+            ->withProperties(['perfil' => ['antes' => null, 'depois' => $perfil->name]])
+            ->log('Atribuiu o perfil ao usuário');
+
         if ($data->empresas !== null) {
             // Pivot empresa_usuario tem rede_id obrigatorio.
             $sync = collect($data->empresas)

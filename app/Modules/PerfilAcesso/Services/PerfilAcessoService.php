@@ -102,6 +102,12 @@ class PerfilAcessoService
         $perfil = PerfilAcesso::create(['name' => $nome, 'guard_name' => 'web', 'rede_id' => $redeId]);
         $perfil->syncPermissions($permissoes);
 
+        activity('alteracoes')
+            ->performedOn($perfil)
+            ->causedBy(auth()->user())
+            ->withProperties(['nome' => $perfil->name, 'permissoes' => $this->nomesDasPermissoes($perfil)])
+            ->log('Criou o perfil de acesso');
+
         return $perfil;
     }
 
@@ -111,8 +117,32 @@ class PerfilAcessoService
             throw new NegocioException('O perfil Admin não pode ser editado.');
         }
 
+        $nomeAntes = $perfil->name;
+        $antes = $this->nomesDasPermissoes($perfil);
+
         $perfil->update(['name' => $nome]);
         $perfil->syncPermissions($permissoes);
+
+        $depois = $this->nomesDasPermissoes($perfil->refresh());
+        $adicionadas = array_values(array_diff($depois, $antes));
+        $removidas = array_values(array_diff($antes, $depois));
+
+        if ($nomeAntes !== $perfil->name || $adicionadas !== [] || $removidas !== []) {
+            $propriedades = [];
+
+            if ($nomeAntes !== $perfil->name) {
+                $propriedades['nome'] = ['antes' => $nomeAntes, 'depois' => $perfil->name];
+            }
+
+            activity('alteracoes')
+                ->performedOn($perfil)
+                ->causedBy(auth()->user())
+                ->withProperties($propriedades + [
+                    'permissoes_adicionadas' => $adicionadas,
+                    'permissoes_removidas' => $removidas,
+                ])
+                ->log('Alterou o perfil de acesso');
+        }
 
         return $perfil->fresh();
     }
@@ -127,6 +157,20 @@ class PerfilAcessoService
             throw new NegocioException('Este perfil possui usuários vinculados. Remova-os antes de excluir.');
         }
 
+        $propriedades = ['nome' => $perfil->name, 'permissoes' => $this->nomesDasPermissoes($perfil)];
+
         $perfil->delete();
+
+        activity('alteracoes')
+            ->performedOn($perfil)
+            ->causedBy(auth()->user())
+            ->withProperties($propriedades)
+            ->log('Excluiu o perfil de acesso');
+    }
+
+    /** @return list<string> */
+    private function nomesDasPermissoes(PerfilAcesso $perfil): array
+    {
+        return $perfil->permissions()->pluck('name')->sort()->values()->all();
     }
 }

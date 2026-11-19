@@ -159,13 +159,21 @@ class CaixaService
             ? $caixa->observacao."\n".$registro
             : $registro;
 
-        $caixa->update([
-            'status' => StatusCaixa::Aberto,
-            'saldo_fechamento' => null,
-            'fechado_em' => null,
-            'fechado_por' => null,
-            'observacao' => $observacao,
-        ]);
+        // Uma linha so na trilha: a automatica do trait (um diff cru de status/observacao) e
+        // suprimida e a manual leva o motivo — a razao da reabertura e o que o dono quer ler.
+        $caixa->disableLogging();
+
+        try {
+            $caixa->update([
+                'status' => StatusCaixa::Aberto,
+                'saldo_fechamento' => null,
+                'fechado_em' => null,
+                'fechado_por' => null,
+                'observacao' => $observacao,
+            ]);
+        } finally {
+            $caixa->enableLogging();
+        }
 
         activity()
             ->performedOn($caixa)
