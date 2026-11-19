@@ -7,7 +7,6 @@ namespace Tests\Feature\Produto;
 use App\Modules\Produto\Models\Produto;
 use Database\Factories\ProdutoFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
@@ -202,7 +201,7 @@ class ProdutoTest extends TestCase
         $contexto = $this->criarRedeAutenticada();
 
         // Papel Recepcao apenas com leitura, sem produto.criar.
-        $papel = Role::firstOrCreate(['name' => 'Recepcao', 'guard_name' => 'web']);
+        $papel = $this->garantirRole('Recepcao', $contexto['rede']);
         $papel->syncPermissions(['produto.ver']);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 

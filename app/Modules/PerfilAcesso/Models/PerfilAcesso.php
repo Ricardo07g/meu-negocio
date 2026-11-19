@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\PerfilAcesso\Models;
+
+use App\Exceptions\NegocioException;
+use App\Modules\PerfilAcesso\Scopes\PerfilDaRedeScope;
+use App\Modules\Tenant\Models\Rede;
+use App\Modules\Usuario\Models\Usuario;
+use Illuminate\Database\Eloquent\{Builder, Collection};
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+use Spatie\Permission\Exceptions\RoleAlreadyExists;
+use Spatie\Permission\Guard;
+use Spatie\Permission\Models\Role;
+
+/**
+ * Perfil de acesso (role do Spatie) com dono: a rede.
+ *
+ * Cada rede ve, edita e atribui so os proprios perfis (PerfilDaRedeScope). O "Admin" e o
+ * perfil de SISTEMA: rede_id nulo, compartilhado por todas as redes e somente leitura.
+ * Como o app autoriza por `hasRole('Admin')` PELO NOME, "admin" em qualquer caixa e
+ * reservado a ele.
+ *
+ * Fora do contexto de um usuario logado, resolva perfis pelos metodos explicitos
+ * `admin()` e `daRede()`: sem login, uma busca por nome nao sabe de qual rede e o perfil.
+ *
+ * @property int $id
+ * @property int|null $rede_id
+ * @property string $name
+ * @property string $guard_name
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read Rede|null $rede
+ * @property-read Collection<int, Permissao> $permissions
+ * @property-read Collection<int, Usuario> $users
+ */
+class PerfilAcesso extends Role
+{
+    /** Nome do perfil de sistema (rede_id nulo), dono de todas as permissoes. */
+    public const ADMIN = 'Admin';
+
+    private const GUARD = 'web';
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope(new PerfilDaRedeScope);
+
+        // `saving` dispara ANTES do `creating`: na criacao, as regras rodam depois de
+        // preencher a rede; na edicao, no `updating`.
+        static::creating(function (self $perfil): void {
+            if ($perfil->rede_id === null) {
+                $perfil->rede_id = self::redePadraoPara((string) $perfil->name);
+            }
+
+            $perfil->garantirRegrasDeNome();
+        });
+
+        static::updating(fn (self $perfil) => $perfil->garantirRegrasDeNome());
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'rede_id' => 'integer',
+        ];
+    }
+
+    // ██████╗ ███████╗██╗      █████╗ ████████╗██╗ ██████╗ ███╗   ██╗███████╗
+    // ██╔══██╗██╔════╝██║     ██╔══██╗╚══██╔══╝██║██╔═══██╗████╗  ██║██╔════╝
+    // ██████╔╝█████╗  ██║     ███████║   ██║   ██║██║   ██║██╔██╗ ██║███████╗
+    // ██╔══██╗██╔══╝  ██║     ██╔══██║   ██║   ██║██║   ██║██║╚██╗██║╚════██║
+    // ██║  ██║███████╗███████╗██║  ██║   ██║   ██║╚██████╔╝██║ ╚████║███████║
+    // ╚═╝  ╚═╝╚══════╝╚══════╝╚═╝  ╚═╝   ╚═╝   ╚═╝ ╚═════╝ ╚═╝  ╚═══╝╚══════╝
+
+    /** @return BelongsTo<Rede, $this> */
+    public function rede(): BelongsTo
+    {
+        return $this->belongsTo(Rede::class, 'rede_id');
+    }
+
+    // ███╗   ███╗███████╗████████╗██╗  ██╗ ██████╗ ██████╗ ███████╗
+    // ████╗ ████║██╔════╝╚══██╔══╝██║  ██║██╔═══██╗██╔══██╗██╔════╝
+    // ██╔████╔██║█████╗     ██║   ███████║██║   ██║██║  ██║███████╗
+    // ██║╚██╔╝██║██╔══╝     ██║   ██╔══██║██║   ██║██║  ██║╚════██║
+    // ██║ ╚═╝ ██║███████╗   ██║   ██║  ██║╚██████╔╝██████╔╝███████║
+    // ╚═╝     ╚═╝╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝
+
+    /** O perfil de sistema, independente de quem esta logado. */
+    public static function admin(): self
+    {
+        return self::deTodasAsRedes()
+            ->whereNull('rede_id')
+            ->where('name', self::ADMIN)
+            ->where('guard_name', self::GUARD)
+            ->firstOrFail();
+    }
+
+    /** O perfil `$nome` da rede informada, independente de quem esta logado. */
+    public static function daRede(int $redeId, string $nome): self
+    {
+        return self::deTodasAsRedes()
+            ->where('rede_id', $redeId)
+            ->where('name', $nome)
+            ->where('guard_name', self::GUARD)
+            ->firstOrFail();
+    }
+
+    /**
+     * Mesmo contrato do Spatie, mas a duplicata e checada na rede de destino. O original
+     * checa so (name, guard) pelo escopo de quem esta logado: com rede explicita (ou sem
+     * login) acusaria o perfil homonimo de outra rede.
+     *
+     * @return static
+     *
+     * @throws RoleAlreadyExists
+     */
+    public static function create(array $attributes = [])
+    {
+        $attributes['guard_name'] ??= Guard::getDefaultName(static::class);
+        $redeId = $attributes['rede_id'] ?? self::redePadraoPara((string) $attributes['name']);
+
+        $existe = self::deTodasAsRedes()
+            ->where('rede_id', $redeId)
+            ->where('name', $attributes['name'])
+            ->where('guard_name', $attributes['guard_name'])
+            ->exists();
+
+        if ($existe) {
+            throw RoleAlreadyExists::create($attributes['name'], $attributes['guard_name']);
+        }
+
+        return static::query()->create($attributes);
+    }
+
+    /** @return Builder<static> */
+    private static function deTodasAsRedes(): Builder
+    {
+        return static::query()->withoutGlobalScope(PerfilDaRedeScope::class);
+    }
+
+    /** O Admin nasce sem rede; os demais, na rede de quem esta logado (se houver). */
+    private static function redePadraoPara(string $nome): ?int
+    {
+        return $nome === self::ADMIN ? null : PerfilDaRedeScope::redeDoUsuarioLogado();
+    }
+
+    /**
+     * "admin" (qualquer caixa) so existe como o perfil de sistema, e perfil sem rede nao
+     * se repete: o unique (rede_id, name, guard_name) nao barra duplicata com rede nula.
+     */
+    private function garantirRegrasDeNome(): void
+    {
+        $nome = (string) $this->name;
+        $sistema = $this->rede_id === null && $nome === self::ADMIN;
+
+        if (! $sistema && mb_strtolower(trim($nome)) === mb_strtolower(self::ADMIN)) {
+            throw new NegocioException('O nome "Admin" é reservado ao perfil de sistema.');
+        }
+
+        if ($this->rede_id !== null) {
+            return;
+        }
+
+        $repetido = self::deTodasAsRedes()
+            ->whereNull('rede_id')
+            ->where('name', $this->name)
+            ->where('guard_name', $this->guard_name)
+            ->when($this->exists, fn (Builder $q) => $q->whereKeyNot($this->getKey()))
+            ->exists();
+
+        if ($repetido) {
+            throw RoleAlreadyExists::create($this->name, $this->guard_name);
+        }
+    }
+}

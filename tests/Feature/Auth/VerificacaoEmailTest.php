@@ -191,7 +191,7 @@ class VerificacaoEmailTest extends TestCase
     {
         Mail::fake();
         $contexto = $this->criarRedeAutenticada();
-        $this->garantirRole('Recepcao');
+        $this->garantirRole('Recepcao', $contexto['rede']);
 
         $this->post(route('usuarios.store'), [
             'nome' => 'Atendente Novo',

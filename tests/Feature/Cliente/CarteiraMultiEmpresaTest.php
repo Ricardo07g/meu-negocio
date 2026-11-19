@@ -9,11 +9,11 @@ use App\Modules\Cliente\Services\SegmentacaoRfmService;
 use App\Modules\Ia\Drivers\FakeIa;
 use App\Modules\Ia\Models\AnaliseIa;
 use App\Modules\Ia\Services\AnaliseService;
+use App\Modules\PerfilAcesso\Models\Permissao;
 use App\Modules\Tenant\Models\{Empresa, Plano};
 use App\Modules\Venda\Models\VendaProduto;
 use Database\Factories\ClienteFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\{Permission, Role};
 use Tests\Concerns\CriaTenant;
 use Tests\TestCase;
 
@@ -157,9 +157,8 @@ class CarteiraMultiEmpresaTest extends TestCase
 
         // Perfil que enxerga clientes mas nao tem `ia.ver`: le a segmentacao, que e SQL,
         // e nao o texto do modelo (ADR-0021 separa consultar de mandar rodar).
-        $this->garantirRole('Recepcao');
-        Role::where('name', 'Recepcao')->firstOrFail()->syncPermissions([
-            Permission::firstOrCreate(['name' => 'cliente.ver', 'guard_name' => 'web']),
+        $this->garantirRole('Recepcao', $this->contexto['rede'])->syncPermissions([
+            Permissao::firstOrCreate(['name' => 'cliente.ver', 'guard_name' => 'web']),
         ]);
 
         $recepcao = $this->criarUsuarioComum($this->contexto['rede'], $this->contexto['empresa'], 'Recepcao');

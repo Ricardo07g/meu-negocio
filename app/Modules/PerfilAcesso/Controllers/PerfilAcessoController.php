@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\PerfilAcesso\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\PerfilAcesso\Requests\SalvarPerfilAcessoRequest;
 use App\Modules\PerfilAcesso\Services\PerfilAcessoService;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
-use Spatie\Permission\Models\Role;
 
 class PerfilAcessoController extends Controller
 {
@@ -23,7 +23,7 @@ class PerfilAcessoController extends Controller
     public function index(): View|RedirectResponse
     {
         try {
-            $this->authorize('viewAny', Role::class);
+            $this->authorize('viewAny', PerfilAcesso::class);
             $perfis = $this->service->listar();
 
             return view('perfilacesso::index', compact('perfis'));
@@ -35,7 +35,7 @@ class PerfilAcessoController extends Controller
     public function create(): View|RedirectResponse
     {
         try {
-            $this->authorize('create', Role::class);
+            $this->authorize('create', PerfilAcesso::class);
             $permissoes = $this->service->permissoesAgrupadas();
 
             return view('perfilacesso::create', compact('permissoes'));
@@ -58,7 +58,7 @@ class PerfilAcessoController extends Controller
         }
     }
 
-    public function show(Role $perfilAcesso): View|RedirectResponse
+    public function show(PerfilAcesso $perfilAcesso): View|RedirectResponse
     {
         try {
             $this->authorize('view', $perfilAcesso);
@@ -70,7 +70,7 @@ class PerfilAcessoController extends Controller
         }
     }
 
-    public function edit(Role $perfilAcesso): View|RedirectResponse
+    public function edit(PerfilAcesso $perfilAcesso): View|RedirectResponse
     {
         try {
             $this->authorize('update', $perfilAcesso);
@@ -83,7 +83,7 @@ class PerfilAcessoController extends Controller
         }
     }
 
-    public function update(SalvarPerfilAcessoRequest $request, Role $perfilAcesso): RedirectResponse
+    public function update(SalvarPerfilAcessoRequest $request, PerfilAcesso $perfilAcesso): RedirectResponse
     {
         try {
             $this->authorize('update', $perfilAcesso);
@@ -99,7 +99,7 @@ class PerfilAcessoController extends Controller
         }
     }
 
-    public function destroy(Role $perfilAcesso): RedirectResponse
+    public function destroy(PerfilAcesso $perfilAcesso): RedirectResponse
     {
         try {
             $this->authorize('delete', $perfilAcesso);

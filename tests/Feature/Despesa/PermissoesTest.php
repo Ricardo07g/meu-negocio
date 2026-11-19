@@ -8,7 +8,6 @@ use App\Enums\TipoFormaPagamento;
 use App\Modules\Despesa\Models\Despesa;
 use Database\Factories\{CaixaFactory, DespesaFactory, ParcelaDespesaFactory};
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
@@ -28,7 +27,7 @@ class PermissoesTest extends TestCase
         $contexto = $this->criarRedeAutenticada();
 
         // Papel Recepcao so com leitura de despesa (sem despesa.editar).
-        $papel = Role::firstOrCreate(['name' => 'Recepcao', 'guard_name' => 'web']);
+        $papel = $this->garantirRole('Recepcao', $contexto['rede']);
         $papel->syncPermissions(['despesa.ver']);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
@@ -71,7 +70,7 @@ class PermissoesTest extends TestCase
     {
         $contexto = $this->criarRedeAutenticada();
 
-        $papel = Role::firstOrCreate(['name' => 'Recepcao', 'guard_name' => 'web']);
+        $papel = $this->garantirRole('Recepcao', $contexto['rede']);
         $papel->syncPermissions(['despesa.ver']);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 

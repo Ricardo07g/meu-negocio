@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Usuario\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Models\Empresa;
 use App\Modules\Usuario\DTOs\UsuarioData;
 use App\Modules\Usuario\Models\Usuario;
@@ -14,7 +15,6 @@ use App\Support\PlanoVigente;
 use App\Traits\{SincronizaImagemUnica, TratamentoErros};
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
-use Spatie\Permission\Models\Role;
 
 class UsuarioController extends Controller
 {
@@ -48,7 +48,7 @@ class UsuarioController extends Controller
     {
         try {
             $this->authorize('create', Usuario::class);
-            $papeis = Role::orderBy('name')->pluck('name');
+            $papeis = PerfilAcesso::orderBy('name')->pluck('name');
             $empresas = Empresa::orderBy('nome')->get(['id', 'nome']);
 
             return view('usuario::create', compact('papeis', 'empresas'));
@@ -74,7 +74,7 @@ class UsuarioController extends Controller
     {
         try {
             $this->authorize('update', $usuario);
-            $papeis = Role::orderBy('name')->pluck('name');
+            $papeis = PerfilAcesso::orderBy('name')->pluck('name');
             $empresas = Empresa::orderBy('nome')->get(['id', 'nome']);
             $empresasSelecionadas = $usuario->empresas()->pluck('empresas.id')->all();
 

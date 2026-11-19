@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Feature\PerfilAcesso;
 
+use App\Modules\PerfilAcesso\Models\{PerfilAcesso, Permissao};
+use App\Modules\PerfilAcesso\Scopes\PerfilDaRedeScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\{Permission, Role};
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 /**
- * Cobre o modulo PerfilAcesso (CRUD de Spatie\Role + atribuicao de
+ * Cobre o modulo PerfilAcesso (CRUD de PerfilAcesso + atribuicao de
  * permissoes), exercitando os endpoints reais `perfis-acesso.*`.
  *
  * Admin (criarRedeAutenticada) tem todas as permissoes via PermissaoSeeder,
@@ -24,6 +26,12 @@ class PerfilAcessoTest extends TestCase
     private function esquecerCachePermissoes(): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    /** Perfis de todas as redes: para afirmar que algo NAO existe em lugar nenhum. */
+    private function perfisDeTodasAsRedes(): Builder
+    {
+        return PerfilAcesso::withoutGlobalScope(PerfilDaRedeScope::class);
     }
 
     public function test_admin_lista_perfis(): void
@@ -53,7 +61,7 @@ class PerfilAcessoTest extends TestCase
 
         $this->esquecerCachePermissoes();
 
-        $perfil = Role::where('name', 'Atendente Loja')->first();
+        $perfil = PerfilAcesso::where('name', 'Atendente Loja')->first();
         $this->assertNotNull($perfil);
         $this->assertEqualsCanonicalizing(
             $permissoes,
@@ -72,7 +80,7 @@ class PerfilAcessoTest extends TestCase
         $response->assertRedirect(route('perfis-acesso.index'));
 
         $this->esquecerCachePermissoes();
-        $perfil = Role::where('name', 'Perfil Vazio')->first();
+        $perfil = PerfilAcesso::where('name', 'Perfil Vazio')->first();
         $this->assertNotNull($perfil);
         $this->assertCount(0, $perfil->permissions);
     }
@@ -81,7 +89,7 @@ class PerfilAcessoTest extends TestCase
     {
         $this->criarRedeAutenticada();
 
-        $perfil = Role::create(['name' => 'Recepcao Teste', 'guard_name' => 'web']);
+        $perfil = PerfilAcesso::create(['name' => 'Recepcao Teste', 'guard_name' => 'web']);
         $perfil->syncPermissions(['cliente.ver']);
         $this->esquecerCachePermissoes();
 
@@ -106,7 +114,7 @@ class PerfilAcessoTest extends TestCase
     {
         $this->criarRedeAutenticada();
 
-        $perfil = Role::create(['name' => 'Nome Antigo', 'guard_name' => 'web']);
+        $perfil = PerfilAcesso::create(['name' => 'Nome Antigo', 'guard_name' => 'web']);
         $this->esquecerCachePermissoes();
 
         $response = $this->put(route('perfis-acesso.update', $perfil), [
@@ -121,7 +129,7 @@ class PerfilAcessoTest extends TestCase
     public function test_perfil_admin_nao_pode_ser_editado(): void
     {
         $this->criarRedeAutenticada();
-        $admin = Role::where('name', 'Admin')->firstOrFail();
+        $admin = PerfilAcesso::admin();
 
         $response = $this->get(route('perfis-acesso.edit', $admin));
 
@@ -131,7 +139,7 @@ class PerfilAcessoTest extends TestCase
     public function test_perfil_admin_nao_pode_ser_atualizado(): void
     {
         $this->criarRedeAutenticada();
-        $admin = Role::where('name', 'Admin')->firstOrFail();
+        $admin = PerfilAcesso::admin();
 
         $response = $this->put(route('perfis-acesso.update', $admin), [
             'name' => 'Admin',
@@ -144,7 +152,7 @@ class PerfilAcessoTest extends TestCase
     public function test_perfil_admin_nao_pode_ser_excluido(): void
     {
         $this->criarRedeAutenticada();
-        $admin = Role::where('name', 'Admin')->firstOrFail();
+        $admin = PerfilAcesso::admin();
 
         $response = $this->delete(route('perfis-acesso.destroy', $admin));
 
@@ -165,15 +173,15 @@ class PerfilAcessoTest extends TestCase
 
         $response->assertSessionHasErrors('name');
         // Continua havendo apenas um role "Admin".
-        $this->assertSame(1, Role::where('name', 'Admin')->count());
+        $this->assertSame(1, $this->perfisDeTodasAsRedes()->where('name', 'Admin')->count());
     }
 
     public function test_nome_duplicado_e_rejeitado_na_edicao(): void
     {
         $this->criarRedeAutenticada();
 
-        $existente = Role::create(['name' => 'Financeiro Teste', 'guard_name' => 'web']);
-        $outro = Role::create(['name' => 'Marketing Teste', 'guard_name' => 'web']);
+        $existente = PerfilAcesso::create(['name' => 'Financeiro Teste', 'guard_name' => 'web']);
+        $outro = PerfilAcesso::create(['name' => 'Marketing Teste', 'guard_name' => 'web']);
         $this->esquecerCachePermissoes();
 
         // Tentar renomear "Marketing Teste" para um nome ja usado.
@@ -191,7 +199,7 @@ class PerfilAcessoTest extends TestCase
     {
         $this->criarRedeAutenticada();
 
-        $perfil = Role::create(['name' => 'Estoquista', 'guard_name' => 'web']);
+        $perfil = PerfilAcesso::create(['name' => 'Estoquista', 'guard_name' => 'web']);
         $perfil->syncPermissions(['estoque.ver']);
         $this->esquecerCachePermissoes();
 
@@ -216,7 +224,7 @@ class PerfilAcessoTest extends TestCase
             ]);
 
         $response->assertSessionHasErrors('permissoes.0');
-        $this->assertNull(Role::where('name', 'Perfil Invalido')->first());
+        $this->assertNull($this->perfisDeTodasAsRedes()->where('name', 'Perfil Invalido')->first());
     }
 
     public function test_usuario_sem_permissao_recebe_403_ao_listar(): void
@@ -224,7 +232,7 @@ class PerfilAcessoTest extends TestCase
         $contexto = $this->criarRedeAutenticada();
 
         // Papel comum sem `papel.*`.
-        $papel = Role::firstOrCreate(['name' => 'Profissional', 'guard_name' => 'web']);
+        $papel = $this->garantirRole('Profissional', $contexto['rede']);
         $papel->syncPermissions(['cliente.ver']);
         $this->esquecerCachePermissoes();
 
@@ -240,7 +248,7 @@ class PerfilAcessoTest extends TestCase
     {
         $contexto = $this->criarRedeAutenticada();
 
-        $papel = Role::firstOrCreate(['name' => 'Profissional', 'guard_name' => 'web']);
+        $papel = $this->garantirRole('Profissional', $contexto['rede']);
         $papel->syncPermissions(['cliente.ver']);
         $this->esquecerCachePermissoes();
 
@@ -255,7 +263,7 @@ class PerfilAcessoTest extends TestCase
         ]);
 
         $response->assertForbidden();
-        $this->assertNull(Role::where('name', 'Tentativa Indevida')->first());
+        $this->assertNull($this->perfisDeTodasAsRedes()->where('name', 'Tentativa Indevida')->first());
     }
 
     public function test_permissoes_agrupadas_disponiveis_no_create(): void
@@ -263,7 +271,7 @@ class PerfilAcessoTest extends TestCase
         $this->criarRedeAutenticada();
 
         // Garante que ha permissoes seedadas para agrupar.
-        $this->assertGreaterThan(0, Permission::count());
+        $this->assertGreaterThan(0, Permissao::count());
 
         $response = $this->get(route('perfis-acesso.create'));
 
