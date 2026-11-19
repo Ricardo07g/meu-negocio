@@ -163,18 +163,22 @@ class PerfilAcessoTest extends TestCase
 
     public function test_nome_duplicado_e_rejeitado_na_criacao(): void
     {
-        $this->criarRedeAutenticada();
+        $contexto = $this->criarRedeAutenticada();
+        PerfilAcesso::create(['name' => 'Financeiro Teste', 'guard_name' => 'web']);
 
-        // "Admin" ja existe (seed). Tentar recriar deve falhar na validacao unique.
+        // Mesmo nome na MESMA rede: a regra unique (por rede) barra antes de chegar ao banco.
+        // (O nome "Admin" e outro caso — nome reservado —, coberto nos testes de variacao.)
         $response = $this->from(route('perfis-acesso.create'))
             ->post(route('perfis-acesso.store'), [
-                'name' => 'Admin',
+                'name' => 'Financeiro Teste',
                 'permissoes' => [],
             ]);
 
-        $response->assertSessionHasErrors('name');
-        // Continua havendo apenas um role "Admin".
-        $this->assertSame(1, $this->perfisDeTodasAsRedes()->where('name', 'Admin')->count());
+        $response->assertSessionHasErrors(['name' => __('validation.unique', ['attribute' => 'name'])]);
+        $this->assertSame(1, $this->perfisDeTodasAsRedes()
+            ->where('rede_id', $contexto['rede']->id)
+            ->where('name', 'Financeiro Teste')
+            ->count());
     }
 
     /** @return array<string, array{string}> */
