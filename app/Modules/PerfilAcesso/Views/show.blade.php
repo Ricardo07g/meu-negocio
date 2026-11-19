@@ -9,7 +9,7 @@
 
 @section('content')
     @php
-        $ehAdmin = $perfilAcesso->name === 'Admin';
+        $ehAdmin = $perfilAcesso->rede_id === null;
         $permissoesAgrupadas = $perfilAcesso->permissions
             ->groupBy(fn ($p) => explode('.', $p->name)[0])
             ->sortKeys();

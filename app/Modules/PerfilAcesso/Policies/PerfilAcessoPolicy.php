@@ -16,7 +16,9 @@ class PerfilAcessoPolicy
 
     public function view(Usuario $usuario, PerfilAcesso $perfil): bool
     {
-        return $usuario->can('papel.ver');
+        // Defesa em profundidade alem do escopo: so o perfil da propria rede ou o Admin de sistema.
+        return $usuario->can('papel.ver')
+            && ($this->daRedeDoUsuario($usuario, $perfil) || $this->ehAdminDeSistema($perfil));
     }
 
     public function create(Usuario $usuario): bool
@@ -26,13 +28,23 @@ class PerfilAcessoPolicy
 
     public function update(Usuario $usuario, PerfilAcesso $perfil): bool
     {
-        // O perfil "Admin" e do sistema: somente leitura (nao editavel pela UI).
-        return $usuario->can('papel.editar') && $perfil->name !== 'Admin';
+        // Perfil de sistema (Admin) e somente leitura; perfil de outra rede nunca e editavel.
+        return $usuario->can('papel.editar') && $this->daRedeDoUsuario($usuario, $perfil);
     }
 
     public function delete(Usuario $usuario, PerfilAcesso $perfil): bool
     {
-        // O perfil "Admin" nao pode ser excluido.
-        return $usuario->can('papel.excluir') && $perfil->name !== 'Admin';
+        // Perfil de sistema (Admin) nunca e excluido; perfil de outra rede tampouco.
+        return $usuario->can('papel.excluir') && $this->daRedeDoUsuario($usuario, $perfil);
+    }
+
+    private function daRedeDoUsuario(Usuario $usuario, PerfilAcesso $perfil): bool
+    {
+        return $perfil->rede_id !== null && $perfil->rede_id === $usuario->rede_id;
+    }
+
+    private function ehAdminDeSistema(PerfilAcesso $perfil): bool
+    {
+        return $perfil->rede_id === null && $perfil->name === PerfilAcesso::ADMIN;
     }
 }

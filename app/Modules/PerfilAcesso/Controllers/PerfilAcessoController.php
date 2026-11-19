@@ -48,6 +48,7 @@ class PerfilAcessoController extends Controller
     {
         try {
             $this->service->criar(
+                $request->user()->rede_id,
                 $request->validated('name'),
                 $request->validated('permissoes') ?? [],
             );

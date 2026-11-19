@@ -96,9 +96,10 @@ class PerfilAcessoService
             });
     }
 
-    public function criar(string $nome, array $permissoes = []): PerfilAcesso
+    /** O perfil nasce na rede informada (a do usuario logado, resolvida pelo controller). */
+    public function criar(int $redeId, string $nome, array $permissoes = []): PerfilAcesso
     {
-        $perfil = PerfilAcesso::create(['name' => $nome, 'guard_name' => 'web']);
+        $perfil = PerfilAcesso::create(['name' => $nome, 'guard_name' => 'web', 'rede_id' => $redeId]);
         $perfil->syncPermissions($permissoes);
 
         return $perfil;
@@ -106,7 +107,7 @@ class PerfilAcessoService
 
     public function atualizar(PerfilAcesso $perfil, string $nome, array $permissoes = []): PerfilAcesso
     {
-        if ($perfil->name === 'Admin') {
+        if ($perfil->rede_id === null) {
             throw new NegocioException('O perfil Admin não pode ser editado.');
         }
 
@@ -118,7 +119,7 @@ class PerfilAcessoService
 
     public function excluir(PerfilAcesso $perfil): void
     {
-        if ($perfil->name === 'Admin') {
+        if ($perfil->rede_id === null) {
             throw new NegocioException('O perfil Admin não pode ser excluído.');
         }
 

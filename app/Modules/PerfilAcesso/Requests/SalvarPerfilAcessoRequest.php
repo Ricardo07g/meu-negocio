@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\PerfilAcesso\Requests;
 
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -11,14 +12,18 @@ class SalvarPerfilAcessoRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->can(
-            $this->isMethod('post') ? 'papel.criar' : 'papel.editar'
-        );
+        if ($this->isMethod('post')) {
+            return $this->user()->can('papel.criar');
+        }
+
+        // Na edicao a policy decide ANTES da validacao: perfil de sistema e 403, nao erro de campo.
+        return $this->user()->can('update', $this->route('perfil_acesso'));
     }
 
     public function rules(): array
     {
         $criando = $this->isMethod('post');
+        $redeId = $this->user()->rede_id;
         $perfilId = $this->route('perfil_acesso')?->id ?? null;
 
         return [
@@ -26,9 +31,14 @@ class SalvarPerfilAcessoRequest extends FormRequest
                 'required',
                 'string',
                 'max:50',
+                // "admin" (qualquer caixa) e o perfil de sistema: nenhuma rede o cria nem o reaproveita.
+                fn (string $atributo, mixed $valor, \Closure $falhar) => mb_strtolower(trim((string) $valor)) === mb_strtolower(PerfilAcesso::ADMIN)
+                    ? $falhar('O nome "Admin" é reservado ao perfil de sistema.')
+                    : null,
+                // Unico POR REDE: a validacao nunca enxerga (nem revela) perfis de outras redes.
                 $criando
-                    ? Rule::unique('roles', 'name')
-                    : Rule::unique('roles', 'name')->ignore($perfilId),
+                    ? Rule::unique('roles', 'name')->where('rede_id', $redeId)
+                    : Rule::unique('roles', 'name')->where('rede_id', $redeId)->ignore($perfilId),
             ],
             'permissoes' => ['nullable', 'array'],
             'permissoes.*' => ['string', 'exists:permissions,name'],
