@@ -97,12 +97,15 @@ class DiaLocalTest extends TestCase
         $this->assertSame(23, (int) $inicio->diffInHours($fim));
     }
 
-    public function test_sem_fuso_usa_o_de_sao_paulo(): void
+    /**
+     * O fuso e sempre de quem chama (`ia.fuso`, `auditoria.fuso`): um padrao aqui seria uma
+     * segunda fonte da verdade, que ficaria para tras quando a configuracao mudasse.
+     */
+    public function test_o_fuso_e_obrigatorio_e_nao_ha_padrao_escondido(): void
     {
-        $this->assertEquals(
-            DiaLocal::intervaloUtc('2026-11-19', self::SP),
-            DiaLocal::intervaloUtc('2026-11-19'),
-        );
+        $this->expectException(\ArgumentCountError::class);
+
+        DiaLocal::intervaloUtc('2026-11-19'); // @phpstan-ignore arguments.count
     }
 
     public function test_dia_em_texto_fora_do_formato_ano_mes_dia_e_recusado(): void

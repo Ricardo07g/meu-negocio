@@ -13,23 +13,22 @@ use Carbon\{CarbonImmutable, CarbonInterface};
  *
  * O intervalo e semiaberto: [inicio, fim) — `>= inicio` e `< fim`. Num fuso com horario
  * de verao o dia pode ter 23 ou 25 horas, e o calculo acompanha.
+ *
+ * O fuso e obrigatorio e vem sempre da configuracao de quem chama (`ia.fuso`,
+ * `auditoria.fuso`): nao ha padrao aqui, para nao existir uma segunda fonte da verdade.
  */
 final class DiaLocal
 {
-    /** O fuso dos lojistas (mesmo padrao de `ia.fuso` e `auditoria.fuso`). */
-    public const FUSO_PADRAO = 'America/Sao_Paulo';
-
     /**
      * @param  CarbonInterface|string  $dia  um instante (vale o dia em que ele cai no fuso) ou
      *                                       uma data `Y-m-d` (o dia do calendario no fuso)
+     * @param  string  $fuso  o fuso configurado de quem chama
      * @return array{0: CarbonImmutable, 1: CarbonImmutable} [inicio, inicio do dia seguinte), em UTC
      *
      * @throws \InvalidArgumentException data em texto fora do formato `Y-m-d` ou inexistente
      */
-    public static function intervaloUtc(CarbonInterface|string $dia, ?string $fuso = null): array
+    public static function intervaloUtc(CarbonInterface|string $dia, string $fuso): array
     {
-        $fuso ??= self::FUSO_PADRAO;
-
         $local = $dia instanceof CarbonInterface
             ? CarbonImmutable::instance($dia)->setTimezone($fuso)
             : self::data($dia, $fuso);

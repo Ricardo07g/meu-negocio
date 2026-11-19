@@ -212,6 +212,18 @@ class RelatorioAuditoriaTest extends TestCase
         $this->assertSame(['Ontem 23h59', 'Ontem 00h00'], $this->descricoes($this->doDia($a['rede'])));
     }
 
+    /** O fuso do dia e o da configuracao (`auditoria.fuso`), sem um segundo padrao escondido. */
+    public function test_o_dia_segue_o_fuso_configurado_da_auditoria(): void
+    {
+        config(['auditoria.fuso' => 'Asia/Tokyo']);
+        $a = $this->criarRede('a');
+        // 18/11 23h em Sao Paulo = 19/11 11h em Toquio; 18/11 10h em Sao Paulo = 18/11 22h em Toquio.
+        $this->registrar(self::ONTEM.' 23:00:00', $a['empresa'], $a['usuario'], descricao: 'Ja e 19 em Toquio');
+        $this->registrar(self::ONTEM.' 10:00:00', $a['empresa'], $a['usuario'], descricao: 'Ainda 18 em Toquio');
+
+        $this->assertSame(['Ainda 18 em Toquio'], $this->descricoes($this->doDia($a['rede'])));
+    }
+
     public function test_no_mesmo_segundo_a_ultima_gravada_vem_primeiro(): void
     {
         $a = $this->criarRede('a');
