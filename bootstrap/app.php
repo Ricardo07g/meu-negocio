@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Exceptions\{ConflitoAgendamentoException, EmpresaNaoEncontradaException, NegocioException, PlanoLimiteException, TenantNaoEncontradoException};
-use App\Http\Middleware\{AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ExigirDoisFatores, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede, VerificarTurnstile};
+use App\Http\Middleware\{AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ExigirDoisFatores, IdentificarRequisicao, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede, VerificarTurnstile};
 use App\Modules\Arquivo\Console\LimparRascunhosArquivo;
 use App\Modules\Auth\Console\RedefinirDoisFatores;
 use App\Modules\Conta\Console\LimparExportacoes;
@@ -40,6 +40,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Cabecalhos de seguranca + CSP com nonce (ADR-0023). `prepend` = o mais externo
         // de todos: ate o 400 de uma URL malformada (ValidatePathEncoding) sai com eles.
         $middleware->prepend(CabecalhosSeguranca::class);
+
+        // Id da requisicao no Context e no X-Request-Id. Prepend depois = ainda mais externo.
+        $middleware->prepend(IdentificarRequisicao::class);
 
         // CSRF sem o cookie XSRF-TOKEN (legivel por JS e sem uso aqui) — ver VerificarCsrf.
         $middleware->web(replace: [PreventRequestForgery::class => VerificarCsrf::class]);

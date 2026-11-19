@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Monolog\Formatter\JsonFormatter;
 use Monolog\Handler\{NullHandler, StreamHandler, SyslogUdpHandler};
 use Monolog\Processor\PsrLogMessageProcessor;
 
@@ -58,6 +59,14 @@ return [
             'ignore_exceptions' => false,
         ],
 
+        // Eventos de seguranca (login recusado, 2FA, acesso negado). Por padrao vai para o
+        // mesmo destino do log normal; em producao pode apontar so para stderr/outro canal.
+        'seguranca' => [
+            'driver' => 'stack',
+            'channels' => array_values(array_filter(explode(',', (string) env('LOG_SEGURANCA_CANAIS', env('LOG_STACK', 'single'))))),
+            'ignore_exceptions' => false,
+        ],
+
         'single' => [
             'driver' => 'single',
             'path' => storage_path('logs/laravel.log'),
@@ -101,7 +110,7 @@ return [
             'handler_with' => [
                 'stream' => 'php://stderr',
             ],
-            'formatter' => env('LOG_STDERR_FORMATTER'),
+            'formatter' => env('LOG_STDERR_FORMATTER', JsonFormatter::class),
             'processors' => [PsrLogMessageProcessor::class],
         ],
 
