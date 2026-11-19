@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Exceptions\{ConflitoAgendamentoException, EmpresaNaoEncontradaException, NegocioException, PlanoLimiteException, TenantNaoEncontradoException};
-use App\Http\Middleware\{AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ExigirDoisFatores, IdentificarRequisicao, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede, VerificarTurnstile};
+use App\Http\Middleware\{AgruparAtividadesDaRequisicao, AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ExigirDoisFatores, IdentificarRequisicao, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede, VerificarTurnstile};
 use App\Modules\Arquivo\Console\LimparRascunhosArquivo;
 use App\Modules\Auth\Console\RedefinirDoisFatores;
 use App\Modules\Conta\Console\LimparExportacoes;
@@ -46,6 +46,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // CSRF sem o cookie XSRF-TOKEN (legivel por JS e sem uso aqui) — ver VerificarCsrf.
         $middleware->web(replace: [PreventRequestForgery::class => VerificarCsrf::class]);
+
+        // Uma operacao = um lote na trilha de auditoria (so requests de escrita).
+        $middleware->web(append: [AgruparAtividadesDaRequisicao::class]);
 
         $middleware->alias([
             'cron.auth' => AutenticarCron::class,
