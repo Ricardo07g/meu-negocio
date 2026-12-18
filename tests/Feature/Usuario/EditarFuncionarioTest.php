@@ -6,7 +6,6 @@ namespace Tests\Feature\Usuario;
 
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Concerns\CriaTenant;
 use Tests\TestCase;
@@ -92,7 +91,7 @@ class EditarFuncionarioTest extends TestCase
         $contexto = $this->criarRedeAutenticada();
 
         // Perfis nao-Admin sao criados pela UI de perfis de acesso; aqui basta existir.
-        Role::findOrCreate('Recepcao', 'web');
+        $this->garantirRole('Recepcao', $contexto['rede']);
 
         $this->post(route('usuarios.store'), [
             'nome' => 'Funcionario Novo',

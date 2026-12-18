@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Usuario\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Models\Empresa;
 use App\Modules\Usuario\DTOs\UsuarioData;
 use App\Modules\Usuario\Models\Usuario;
@@ -13,8 +14,8 @@ use App\Modules\Usuario\Services\UsuarioService;
 use App\Support\PlanoVigente;
 use App\Traits\{SincronizaImagemUnica, TratamentoErros};
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
-use Spatie\Permission\Models\Role;
 
 class UsuarioController extends Controller
 {
@@ -48,7 +49,7 @@ class UsuarioController extends Controller
     {
         try {
             $this->authorize('create', Usuario::class);
-            $papeis = Role::orderBy('name')->pluck('name');
+            $papeis = $this->papeisAtribuiveis();
             $empresas = Empresa::orderBy('nome')->get(['id', 'nome']);
 
             return view('usuario::create', compact('papeis', 'empresas'));
@@ -60,6 +61,8 @@ class UsuarioController extends Controller
     public function store(SalvarUsuarioRequest $request): RedirectResponse
     {
         try {
+            // O perfil escolhido tambem passa pela policy: o Admin so um Admin atribui.
+            $this->authorize('create', [Usuario::class, (string) $request->validated('papel')]);
             $rede = $request->user()->rede;
             $usuario = $this->service->criar($rede, UsuarioData::from($request->validated()));
             $this->sincronizarImagem($usuario, $request);
@@ -74,7 +77,7 @@ class UsuarioController extends Controller
     {
         try {
             $this->authorize('update', $usuario);
-            $papeis = Role::orderBy('name')->pluck('name');
+            $papeis = $this->papeisAtribuiveis();
             $empresas = Empresa::orderBy('nome')->get(['id', 'nome']);
             $empresasSelecionadas = $usuario->empresas()->pluck('empresas.id')->all();
 
@@ -110,5 +113,20 @@ class UsuarioController extends Controller
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao excluir usuário');
         }
+    }
+
+    /**
+     * Perfis visiveis a rede (escopo) que quem esta logado pode entregar: sem ser Admin,
+     * o Admin nao aparece (a policy recusaria).
+     *
+     * @return Collection<int, string>
+     */
+    private function papeisAtribuiveis(): Collection
+    {
+        $papeis = PerfilAcesso::orderBy('name')->pluck('name');
+
+        return request()->user()->can('atribuirAdmin', Usuario::class)
+            ? $papeis
+            : $papeis->reject(fn (string $nome) => $nome === PerfilAcesso::ADMIN)->values();
     }
 }

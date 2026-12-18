@@ -10,6 +10,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
+ * Item de uma venda de produto.
+ *
+ * Invariante de tenancy: Model direto, sem `rede_id`/`empresa_id` nem escopo global. O
+ * isolamento vem da venda dona do item: so e lido pela relacao `VendaProduto::itens()`
+ * (escopada por rede e empresa) e so e criado pelo `CriarVendaProdutoAction`, para a venda
+ * que ele acabou de criar. Nunca e resolvido por rota, route-model binding nem consulta
+ * propria (`VendaProdutoItem::find/where`): se um dia precisar, ganha as colunas de tenant
+ * e passa a estender `BaseModel` (com `EmpresaTrait`).
+ *
  * @property int $id
  * @property int $venda_produto_id
  * @property int $produto_id

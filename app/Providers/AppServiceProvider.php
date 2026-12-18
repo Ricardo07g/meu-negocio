@@ -24,6 +24,7 @@ use App\Modules\Ia\Models\AnaliseIa;
 use App\Modules\Ia\Policies\AnaliseIaPolicy;
 use App\Modules\Pagamento\Models\Pagamento;
 use App\Modules\Pagamento\Policies\PagamentoPolicy;
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\PerfilAcesso\Policies\PerfilAcessoPolicy;
 use App\Modules\Produto\Models\{CategoriaProduto, Produto};
 use App\Modules\Produto\Policies\{CategoriaProdutoPolicy, ProdutoPolicy};
@@ -41,7 +42,6 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\{Blade, Gate, RateLimiter, Route};
 use Illuminate\Support\ServiceProvider;
-use Spatie\Permission\Models\Role;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -63,9 +63,9 @@ class AppServiceProvider extends ServiceProvider
         FormaPagamento::class => FormaPagamentoPolicy::class,
         MovimentoEstoque::class => MovimentoEstoquePolicy::class,
         Pagamento::class => PagamentoPolicy::class,
+        PerfilAcesso::class => PerfilAcessoPolicy::class,
         Produto::class => ProdutoPolicy::class,
         Rede::class => RedePolicy::class,
-        Role::class => PerfilAcessoPolicy::class,
         Servico::class => ServicoPolicy::class,
         Usuario::class => UsuarioPolicy::class,
         VendaEtapas::class => VendaEtapasPolicy::class,

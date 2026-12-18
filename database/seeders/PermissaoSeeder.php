@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use App\Modules\PerfilAcesso\Models\{PerfilAcesso, Permissao};
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Seeder;
-use Spatie\Permission\Models\{Permission, Role};
 use Spatie\Permission\PermissionRegistrar;
 
 class PermissaoSeeder extends Seeder
@@ -59,12 +60,17 @@ class PermissaoSeeder extends Seeder
         ];
 
         foreach ($permissoes as $permissao) {
-            Permission::firstOrCreate(['name' => $permissao, 'guard_name' => 'web']);
+            Permissao::firstOrCreate(['name' => $permissao, 'guard_name' => 'web']);
         }
 
-        // Apenas o perfil Admin master e seedado, com todas as permissoes.
-        // Demais perfis sao criados pelo Admin via /perfis-acesso na UI.
-        $admin = Role::firstOrCreate(['name' => 'Admin', 'guard_name' => 'web']);
+        // Apenas o perfil Admin de sistema (rede_id nulo, compartilhado) e seedado, com todas
+        // as permissoes. Demais perfis sao criados por cada rede via /perfis-acesso na UI.
+        try {
+            $admin = PerfilAcesso::admin();
+        } catch (ModelNotFoundException) {
+            $admin = PerfilAcesso::create(['name' => PerfilAcesso::ADMIN, 'guard_name' => 'web']);
+        }
+
         $admin->syncPermissions($permissoes);
 
         // Limpar cache para que mudancas em Permissions/Roles sejam refletidas

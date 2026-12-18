@@ -6,6 +6,7 @@ namespace App\Modules\Usuario\Models;
 
 use App\Modules\Arquivo\Contracts\PossuiArquivos;
 use App\Modules\Auth\Mail\{RecuperacaoSenhaMailable, VerificacaoEmailMailable};
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Traits\{RedeTrait, TemArquivos};
 use Illuminate\Auth\MustVerifyEmail as VerificaEmail;
@@ -180,7 +181,7 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
         return $query->where('atende', true)
             ->where(function (Builder $q) use ($empresaId) {
                 $q->whereHas('empresas', fn (Builder $qq) => $qq->where('empresas.id', $empresaId))
-                    ->orWhereHas('roles', fn (Builder $qq) => $qq->where('name', 'Admin'));
+                    ->orWhereHas('roles', fn (Builder $qq) => $qq->whereNull('roles.rede_id')->where('roles.name', PerfilAcesso::ADMIN));
             });
     }
 
