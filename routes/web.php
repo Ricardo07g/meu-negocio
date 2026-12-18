@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Agenda\Controllers\AgendaController;
+use App\Modules\Auditoria\Controllers\AuditoriaController;
 use App\Modules\Auth\Controllers\{DesafioDoisFatoresController, EsqueciSenhaController, LoginController, RedefinirSenhaController, RegistrarController, VerificacaoEmailController};
 use App\Modules\Caixa\Controllers\CaixaController;
 use App\Modules\Cliente\Controllers\{CarteiraController, ClienteController};
@@ -208,5 +209,9 @@ Route::middleware(['auth', 'auth.session', 'verified:verificacao.aviso', 'verifi
         Route::get('minha-assinatura', [AssinaturaController::class, 'index'])->name('assinatura.index');
         Route::post('minha-assinatura/transicionar', [AssinaturaController::class, 'transicionar'])->name('assinatura.transicionar');
         Route::post('minha-assinatura/renovar-teste', [AssinaturaController::class, 'renovarTeste'])->name('assinatura.renovar-teste');
+        // Auditoria: so leitura (a trilha e imutavel — nao ha rota de editar ou excluir).
+        Route::get('auditoria', [AuditoriaController::class, 'index'])->name('auditoria.index');
+        Route::get('auditoria/exportar', [AuditoriaController::class, 'exportar'])->name('auditoria.exportar');
+        Route::get('auditoria/pdf', [AuditoriaController::class, 'pdf'])->name('auditoria.pdf');
     });
 });

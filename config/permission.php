@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Modules\PerfilAcesso\Models\{PerfilAcesso, Permissao};
 use Spatie\Permission\DefaultTeamResolver;
-use Spatie\Permission\Models\{Permission, Role};
 
 return [
 
@@ -18,7 +18,7 @@ return [
          * `Spatie\Permission\Contracts\Permission` contract.
          */
 
-        'permission' => Permission::class,
+        'permission' => Permissao::class,
 
         /*
          * When using the "HasRoles" trait from this package, we need to know which
@@ -29,7 +29,7 @@ return [
          * `Spatie\Permission\Contracts\Role` contract.
          */
 
-        'role' => Role::class,
+        'role' => PerfilAcesso::class,
 
     ],
 

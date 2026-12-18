@@ -6,6 +6,7 @@ namespace App\Modules\Tenant\Services;
 
 use App\Enums\StatusRede;
 use App\Modules\Cliente\Models\Cliente;
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Produto\Models\{CategoriaProduto, Produto};
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Tenant\Actions\CriarEmpresaAction;
@@ -44,8 +45,9 @@ class RedeService
                     email: $usuarioData->email,
                     password: $usuarioData->password,
                     empresa_id: $empresa->id,
-                    papel: 'Admin',
-                )
+                    papel: PerfilAcesso::ADMIN,
+                ),
+                cadastroDaRede: true,
             );
 
             $this->semearExemplos($rede);

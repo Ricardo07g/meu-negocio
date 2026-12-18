@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Cadastro;
 
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use Database\Factories\{ClienteFactory, ProdutoFactory, ServicoFactory};
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\Role;
 use Tests\Concerns\CriaTenant;
 use Tests\TestCase;
 
@@ -71,7 +71,7 @@ class ShowSmokeTest extends TestCase
     public function test_show_de_perfil_acesso(): void
     {
         $this->criarRedeAutenticada();
-        $perfil = Role::where('name', 'Admin')->firstOrFail();
+        $perfil = PerfilAcesso::admin();
 
         $resp = $this->get(route('perfis-acesso.show', $perfil));
 

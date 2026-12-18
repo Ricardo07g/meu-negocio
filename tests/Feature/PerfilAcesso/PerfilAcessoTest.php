@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Feature\PerfilAcesso;
 
+use App\Modules\PerfilAcesso\Models\{PerfilAcesso, Permissao};
+use App\Modules\PerfilAcesso\Scopes\PerfilDaRedeScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\{Permission, Role};
+use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 /**
- * Cobre o modulo PerfilAcesso (CRUD de Spatie\Role + atribuicao de
+ * Cobre o modulo PerfilAcesso (CRUD de PerfilAcesso + atribuicao de
  * permissoes), exercitando os endpoints reais `perfis-acesso.*`.
  *
  * Admin (criarRedeAutenticada) tem todas as permissoes via PermissaoSeeder,
@@ -24,6 +27,12 @@ class PerfilAcessoTest extends TestCase
     private function esquecerCachePermissoes(): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    /** Perfis de todas as redes: para afirmar que algo NAO existe em lugar nenhum. */
+    private function perfisDeTodasAsRedes(): Builder
+    {
+        return PerfilAcesso::withoutGlobalScope(PerfilDaRedeScope::class);
     }
 
     public function test_admin_lista_perfis(): void
@@ -53,7 +62,7 @@ class PerfilAcessoTest extends TestCase
 
         $this->esquecerCachePermissoes();
 
-        $perfil = Role::where('name', 'Atendente Loja')->first();
+        $perfil = PerfilAcesso::where('name', 'Atendente Loja')->first();
         $this->assertNotNull($perfil);
         $this->assertEqualsCanonicalizing(
             $permissoes,
@@ -72,7 +81,7 @@ class PerfilAcessoTest extends TestCase
         $response->assertRedirect(route('perfis-acesso.index'));
 
         $this->esquecerCachePermissoes();
-        $perfil = Role::where('name', 'Perfil Vazio')->first();
+        $perfil = PerfilAcesso::where('name', 'Perfil Vazio')->first();
         $this->assertNotNull($perfil);
         $this->assertCount(0, $perfil->permissions);
     }
@@ -81,7 +90,7 @@ class PerfilAcessoTest extends TestCase
     {
         $this->criarRedeAutenticada();
 
-        $perfil = Role::create(['name' => 'Recepcao Teste', 'guard_name' => 'web']);
+        $perfil = PerfilAcesso::create(['name' => 'Recepcao Teste', 'guard_name' => 'web']);
         $perfil->syncPermissions(['cliente.ver']);
         $this->esquecerCachePermissoes();
 
@@ -106,7 +115,7 @@ class PerfilAcessoTest extends TestCase
     {
         $this->criarRedeAutenticada();
 
-        $perfil = Role::create(['name' => 'Nome Antigo', 'guard_name' => 'web']);
+        $perfil = PerfilAcesso::create(['name' => 'Nome Antigo', 'guard_name' => 'web']);
         $this->esquecerCachePermissoes();
 
         $response = $this->put(route('perfis-acesso.update', $perfil), [
@@ -121,7 +130,7 @@ class PerfilAcessoTest extends TestCase
     public function test_perfil_admin_nao_pode_ser_editado(): void
     {
         $this->criarRedeAutenticada();
-        $admin = Role::where('name', 'Admin')->firstOrFail();
+        $admin = PerfilAcesso::admin();
 
         $response = $this->get(route('perfis-acesso.edit', $admin));
 
@@ -131,7 +140,7 @@ class PerfilAcessoTest extends TestCase
     public function test_perfil_admin_nao_pode_ser_atualizado(): void
     {
         $this->criarRedeAutenticada();
-        $admin = Role::where('name', 'Admin')->firstOrFail();
+        $admin = PerfilAcesso::admin();
 
         $response = $this->put(route('perfis-acesso.update', $admin), [
             'name' => 'Admin',
@@ -144,7 +153,7 @@ class PerfilAcessoTest extends TestCase
     public function test_perfil_admin_nao_pode_ser_excluido(): void
     {
         $this->criarRedeAutenticada();
-        $admin = Role::where('name', 'Admin')->firstOrFail();
+        $admin = PerfilAcesso::admin();
 
         $response = $this->delete(route('perfis-acesso.destroy', $admin));
 
@@ -154,26 +163,73 @@ class PerfilAcessoTest extends TestCase
 
     public function test_nome_duplicado_e_rejeitado_na_criacao(): void
     {
-        $this->criarRedeAutenticada();
+        $contexto = $this->criarRedeAutenticada();
+        PerfilAcesso::create(['name' => 'Financeiro Teste', 'guard_name' => 'web']);
 
-        // "Admin" ja existe (seed). Tentar recriar deve falhar na validacao unique.
+        // Mesmo nome na MESMA rede: a regra unique (por rede) barra antes de chegar ao banco.
+        // (O nome "Admin" e outro caso — nome reservado —, coberto nos testes de variacao.)
         $response = $this->from(route('perfis-acesso.create'))
             ->post(route('perfis-acesso.store'), [
-                'name' => 'Admin',
+                'name' => 'Financeiro Teste',
                 'permissoes' => [],
             ]);
 
-        $response->assertSessionHasErrors('name');
-        // Continua havendo apenas um role "Admin".
-        $this->assertSame(1, Role::where('name', 'Admin')->count());
+        $response->assertSessionHasErrors(['name' => __('validation.unique', ['attribute' => 'name'])]);
+        $this->assertSame(1, $this->perfisDeTodasAsRedes()
+            ->where('rede_id', $contexto['rede']->id)
+            ->where('name', 'Financeiro Teste')
+            ->count());
+    }
+
+    /** @return array<string, array{string}> */
+    public static function variacoesDoNomeAdmin(): array
+    {
+        return [
+            'acento' => ['Ádmin'],
+            'espacos nas pontas' => [' admin '],
+            'I turco com ponto' => ['ADMİN'],
+            'espaco de largura zero' => ["Ad\u{200B}min"],
+            'hifen invisivel' => ["Ad\u{00AD}min"],
+            'largura total' => ["\u{FF41}\u{FF44}\u{FF4D}\u{FF49}\u{FF4E}"],
+        ];
+    }
+
+    #[DataProvider('variacoesDoNomeAdmin')]
+    public function test_variacao_do_nome_admin_e_rejeitada_na_validacao(string $nome): void
+    {
+        $contexto = $this->criarRedeAutenticada();
+
+        $this->from(route('perfis-acesso.create'))
+            ->post(route('perfis-acesso.store'), ['name' => $nome, 'permissoes' => []])
+            ->assertSessionHasErrors(['name' => 'O nome "Admin" é reservado ao perfil de sistema.']);
+
+        $this->assertSame(0, $this->perfisDeTodasAsRedes()->where('rede_id', $contexto['rede']->id)->count());
+    }
+
+    public function test_nome_enviado_como_lista_e_erro_de_validacao_e_nao_500(): void
+    {
+        $this->criarRedeAutenticada();
+        $perfil = PerfilAcesso::create(['name' => 'Recepcao Lista', 'guard_name' => 'web']);
+
+        $this->from(route('perfis-acesso.create'))
+            ->post(route('perfis-acesso.store'), ['name' => ['x'], 'permissoes' => []])
+            ->assertRedirect(route('perfis-acesso.create'))
+            ->assertSessionHasErrors('name');
+
+        $this->from(route('perfis-acesso.edit', $perfil))
+            ->put(route('perfis-acesso.update', $perfil), ['name' => ['x']])
+            ->assertRedirect(route('perfis-acesso.edit', $perfil))
+            ->assertSessionHasErrors('name');
+
+        $this->assertDatabaseHas('roles', ['id' => $perfil->id, 'name' => 'Recepcao Lista']);
     }
 
     public function test_nome_duplicado_e_rejeitado_na_edicao(): void
     {
         $this->criarRedeAutenticada();
 
-        $existente = Role::create(['name' => 'Financeiro Teste', 'guard_name' => 'web']);
-        $outro = Role::create(['name' => 'Marketing Teste', 'guard_name' => 'web']);
+        $existente = PerfilAcesso::create(['name' => 'Financeiro Teste', 'guard_name' => 'web']);
+        $outro = PerfilAcesso::create(['name' => 'Marketing Teste', 'guard_name' => 'web']);
         $this->esquecerCachePermissoes();
 
         // Tentar renomear "Marketing Teste" para um nome ja usado.
@@ -191,7 +247,7 @@ class PerfilAcessoTest extends TestCase
     {
         $this->criarRedeAutenticada();
 
-        $perfil = Role::create(['name' => 'Estoquista', 'guard_name' => 'web']);
+        $perfil = PerfilAcesso::create(['name' => 'Estoquista', 'guard_name' => 'web']);
         $perfil->syncPermissions(['estoque.ver']);
         $this->esquecerCachePermissoes();
 
@@ -216,7 +272,7 @@ class PerfilAcessoTest extends TestCase
             ]);
 
         $response->assertSessionHasErrors('permissoes.0');
-        $this->assertNull(Role::where('name', 'Perfil Invalido')->first());
+        $this->assertNull($this->perfisDeTodasAsRedes()->where('name', 'Perfil Invalido')->first());
     }
 
     public function test_usuario_sem_permissao_recebe_403_ao_listar(): void
@@ -224,7 +280,7 @@ class PerfilAcessoTest extends TestCase
         $contexto = $this->criarRedeAutenticada();
 
         // Papel comum sem `papel.*`.
-        $papel = Role::firstOrCreate(['name' => 'Profissional', 'guard_name' => 'web']);
+        $papel = $this->garantirRole('Profissional', $contexto['rede']);
         $papel->syncPermissions(['cliente.ver']);
         $this->esquecerCachePermissoes();
 
@@ -240,7 +296,7 @@ class PerfilAcessoTest extends TestCase
     {
         $contexto = $this->criarRedeAutenticada();
 
-        $papel = Role::firstOrCreate(['name' => 'Profissional', 'guard_name' => 'web']);
+        $papel = $this->garantirRole('Profissional', $contexto['rede']);
         $papel->syncPermissions(['cliente.ver']);
         $this->esquecerCachePermissoes();
 
@@ -255,7 +311,7 @@ class PerfilAcessoTest extends TestCase
         ]);
 
         $response->assertForbidden();
-        $this->assertNull(Role::where('name', 'Tentativa Indevida')->first());
+        $this->assertNull($this->perfisDeTodasAsRedes()->where('name', 'Tentativa Indevida')->first());
     }
 
     public function test_permissoes_agrupadas_disponiveis_no_create(): void
@@ -263,7 +319,7 @@ class PerfilAcessoTest extends TestCase
         $this->criarRedeAutenticada();
 
         // Garante que ha permissoes seedadas para agrupar.
-        $this->assertGreaterThan(0, Permission::count());
+        $this->assertGreaterThan(0, Permissao::count());
 
         $response = $this->get(route('perfis-acesso.create'));
 

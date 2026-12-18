@@ -26,7 +26,7 @@
                         <tr>
                             <td data-label="Nome">
                                 {{ $perfil->name }}
-                                @if($perfil->name === 'Admin')
+                                @if($perfil->rede_id === null)
                                 <span class="badge bg-primary ms-1">Sistema</span>
                                 @endif
                             </td>

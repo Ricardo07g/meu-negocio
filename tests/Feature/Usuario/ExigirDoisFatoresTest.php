@@ -181,7 +181,7 @@ class ExigirDoisFatoresTest extends TestCase
         $contexto = $this->criarRedeAutenticada();
         $outroAdmin = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], 'Admin');
         $this->ativarDoisFatores($outroAdmin);
-        $this->garantirRole('Recepcao');
+        $this->garantirRole('Recepcao', $contexto['rede']);
 
         return [$outroAdmin, $contexto];
     }
@@ -219,7 +219,7 @@ class ExigirDoisFatoresTest extends TestCase
     {
         $contexto = $this->criarRedeAutenticada();
         $outroAdmin = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], 'Admin');
-        $this->garantirRole('Recepcao');
+        $this->garantirRole('Recepcao', $contexto['rede']);
 
         $this->put(route('usuarios.update', $outroAdmin), [
             'nome' => $outroAdmin->nome,

@@ -255,6 +255,8 @@ alguns pontos, e os segredos vivem só nas variáveis da plataforma — nunca no
 | `MAIL_MAILER` | `resend` — a API HTTPS, não SMTP. Voltar para `log` desliga o envio sem deploy. |
 | `RESEND_API_KEY` | Chave do provedor de e-mail. |
 | `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | Remetente, num domínio **verificado** no provedor (DKIM + SPF + MX de return-path). |
+| `LOG_STACK` | `stderr` — logs em JSON (uma linha por evento, com `request_id`, `usuario_id`, `rede_id` e `empresa_id` em `extra`) direto para o log da plataforma. O mesmo `request_id` volta no cabeçalho `X-Request-Id`. |
+| `LOG_SEGURANCA_CANAIS` | Canais do log de segurança (login recusado, 2FA etc.), separados por vírgula. Vazio, segue o `LOG_STACK`. |
 | `R2_*` | Bucket, credenciais e URL pública do Cloudflare R2 ([ADR-0008](docs/ADR/0008-armazenamento-de-arquivos-r2.md)). |
 | `CRON_TOKEN` | Segredo compartilhado com o gatilho do agendador HTTP. Vazio, o endpoint responde 404. |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | Anti-bot nos formulários públicos. Vazias, o recurso se desliga por inteiro. |

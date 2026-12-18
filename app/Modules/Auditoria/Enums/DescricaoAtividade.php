@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Auditoria\Enums;
+
+/**
+ * Descricao dos registros MANUAIS da trilha (os do trait RegistraAtividade usam o evento:
+ * created/updated/deleted). Uma fonte so para quem grava e para quem le: os services e
+ * controllers gravam `->log(Caso->value)`; os pontos de atencao e o Narrador reconhecem o
+ * registro por este enum. O valor e o texto gravado em `description` — mudar um valor
+ * deixa de reconhecer as linhas antigas, entao so acrescente casos.
+ *
+ * Detalhe que varia (conta, periodo, motivo, perfil) vai nas propriedades, nunca no texto.
+ */
+enum DescricaoAtividade: string
+{
+    /**
+     * `properties.origem` da linha "Atribuiu o perfil ao usuario" gravada no CADASTRO de uma rede
+     * nova (o dono recebe o Admin): marca explicita para os pontos de atencao nao alertarem o
+     * nascimento da rede — sem depender de "ninguem logado", que tambem vale para console e job.
+     */
+    public const ORIGEM_CADASTRO_DA_REDE = 'cadastro';
+
+    // ── Acessos (log `acessos`) ───────────────────────────────────────────
+    case Entrou = 'Entrou';
+    case Saiu = 'Saiu';
+    case RedefiniuASenha = 'Redefiniu a senha';
+    case ConfirmouOEmail = 'Confirmou o e-mail';
+
+    /** Tentativas que nao entraram: sem causer, o usuario como registro afetado. */
+    case SenhaIncorreta = 'Tentativa de entrada com senha incorreta';
+    case ContaInativa = 'Tentativa de entrada em conta inativa';
+    case CodigoIncorreto = 'Código de verificação incorreto';
+
+    case DoisFatoresAtivado = 'Verificação em duas etapas ativada';
+    case DoisFatoresDesativado = 'Verificação em duas etapas desativada';
+    case DoisFatoresRedefinidoPeloAdministrador = 'Verificação em duas etapas redefinida pelo administrador';
+    case DoisFatoresRedefinidoPeloSuporte = 'Verificação em duas etapas redefinida pelo suporte';
+    case CodigoDeRecuperacaoUsado = 'Código de recuperação usado no login';
+    case CodigosDeRecuperacaoRegenerados = 'Códigos de recuperação regenerados';
+    case RedePassouAExigirDoisFatores = 'Rede passou a exigir verificação em duas etapas';
+    case RedeDeixouDeExigirDoisFatores = 'Rede deixou de exigir verificação em duas etapas';
+
+    // ── Alteracoes com diff proprio (log `alteracoes`) ────────────────────
+    case CaixaReaberto = 'Caixa reaberto';
+    case CriouPerfilDeAcesso = 'Criou o perfil de acesso';
+    case AlterouPerfilDeAcesso = 'Alterou o perfil de acesso';
+    case ExcluiuPerfilDeAcesso = 'Excluiu o perfil de acesso';
+    case AtribuiuPerfilAoUsuario = 'Atribuiu o perfil ao usuário';
+    case AlterouPerfilDoUsuario = 'Alterou o perfil do usuário';
+
+    // ── Exportacoes (log `exportacoes`) ───────────────────────────────────
+    case ExportouExtrato = 'Exportou o extrato';
+    case BaixouExtrato = 'Baixou o extrato';
+
+    /** @return list<self> tentativas de entrada que falharam */
+    public static function tentativasDeEntrada(): array
+    {
+        return [self::SenhaIncorreta, self::ContaInativa, self::CodigoIncorreto];
+    }
+
+    /** @return list<self> o 2FA de alguem (ou a exigencia da rede) deixou de valer */
+    public static function doisFatoresDesligado(): array
+    {
+        return [
+            self::DoisFatoresDesativado,
+            self::DoisFatoresRedefinidoPeloAdministrador,
+            self::DoisFatoresRedefinidoPeloSuporte,
+            self::RedeDeixouDeExigirDoisFatores,
+        ];
+    }
+
+    /**
+     * @param  list<self>  $casos
+     * @return list<string> os textos gravados
+     */
+    public static function valores(array $casos): array
+    {
+        return array_map(fn (self $caso): string => $caso->value, $casos);
+    }
+
+    public function ehTentativaDeEntrada(): bool
+    {
+        return in_array($this, self::tentativasDeEntrada(), true);
+    }
+}

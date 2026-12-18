@@ -8,7 +8,6 @@ use App\Enums\TipoServico;
 use App\Modules\Servico\Models\Servico;
 use Database\Factories\ServicoFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
@@ -229,7 +228,7 @@ class ServicoTest extends TestCase
     {
         $contexto = $this->criarRedeAutenticada();
 
-        $papel = Role::firstOrCreate(['name' => 'Financeiro', 'guard_name' => 'web']);
+        $papel = $this->garantirRole('Financeiro', $contexto['rede']);
         $papel->syncPermissions(['servico.ver']);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 

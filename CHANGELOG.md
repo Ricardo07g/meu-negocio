@@ -19,12 +19,19 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 - Screenshots reais da UI no README.
 
 ### Corrigido
+- Perfis de acesso pertencem à rede: cada rede vê, edita e atribui só os próprios perfis; o `Admin` é o
+  único perfil de sistema. Migration reparte os perfis existentes por rede. Ver
+  [ADR-0025](docs/ADR/0025-perfis-de-acesso-por-rede.md).
+  **Nota operacional:** perfis sem usuários vinculados ficam sem rede após a migração e precisam ser
+  recriados pela rede.
 - Resíduos do refactor `pacote → etapas` que quebravam telas em runtime (escapavam de testes/PHPStan):
   `vendaPacote` → `vendaEtapas` em Contas a Receber/recibo/views; `isPacote()` → `isEtapas()` e a
   coluna `vendas_etapas.data` (NOT NULL) na criação de venda em etapas; `venda_pacote_id` no seeder.
 - Agenda: endpoints JSON retornam **403** (não 500) ao negar permissão.
 
 ### Alterado
+- Só o Admin atribui ou altera o perfil Admin, e só o Admin edita ou exclui um usuário Admin. A exclusão
+  de usuários segue a mesma alçada da edição (colegas da mesma unidade).
 - Suíte de testes ampliada de 26 → **137** testes Feature (cobertura dos 7 módulos antes sem teste +
   caminhos HTTP de risco: store/recibo/show).
 - JS inline da tela de criar venda (~730 linhas) extraído para módulo Vite (`resources/js/venda-create.js`).

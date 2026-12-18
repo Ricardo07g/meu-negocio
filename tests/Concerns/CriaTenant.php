@@ -8,11 +8,12 @@ use App\Enums\{StatusRede, TipoFormaPagamento};
 use App\Modules\Conta\Services\ContaService;
 use App\Modules\FormaPagamento\Models\FormaPagamento;
 use App\Modules\FormaPagamento\Services\FormaPagamentoService;
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
+use App\Modules\PerfilAcesso\Scopes\PerfilDaRedeScope;
 use App\Modules\Tenant\Models\{Empresa, Plano, Rede};
 use App\Modules\Usuario\Models\Usuario;
 use Database\Seeders\{PermissaoSeeder, PlanoSeeder};
 use Illuminate\Support\Facades\Hash;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -85,7 +86,7 @@ trait CriaTenant
 
         // Fora do $fillable de proposito: verificacao nao e dado de formulario.
         $usuario->markEmailAsVerified();
-        $usuario->assignRole('Admin');
+        $usuario->assignRole(PerfilAcesso::admin());
 
         // Contas financeiras padrão da empresa (Caixa + Banco) — antes das formas,
         // que ligam cartão/pix à conta bancária (espelha CriarEmpresaAction).
@@ -130,11 +131,12 @@ trait CriaTenant
     }
 
     /**
-     * Cria um usuario nao-admin com role e empresa vinculada via pivot.
+     * Cria um usuario com o perfil `$papel` DA REDE (o Admin e o de sistema) e a empresa
+     * vinculada via pivot.
      */
     protected function criarUsuarioComum(Rede $rede, Empresa $empresa, string $papel = 'Profissional'): Usuario
     {
-        $this->garantirRole($papel);
+        $perfil = $this->garantirRole($papel, $rede);
 
         $usuario = Usuario::create([
             'rede_id' => $rede->id,
@@ -147,7 +149,8 @@ trait CriaTenant
         ]);
 
         $usuario->markEmailAsVerified();
-        $usuario->assignRole($papel);
+        // O model, nao o nome: por nome, o perfil sairia do escopo de quem esta logado.
+        $usuario->assignRole($perfil);
         $usuario->empresas()->sync([$empresa->id => ['rede_id' => $rede->id]]);
 
         return $usuario;
@@ -163,19 +166,38 @@ trait CriaTenant
             $this->seed(PlanoSeeder::class);
         }
 
-        if (Role::where('name', 'Admin')->doesntExist()) {
+        $temAdmin = PerfilAcesso::withoutGlobalScope(PerfilDaRedeScope::class)
+            ->whereNull('rede_id')
+            ->where('name', PerfilAcesso::ADMIN)
+            ->exists();
+
+        if (! $temAdmin) {
             $this->seed(PermissaoSeeder::class);
         }
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
-    protected function garantirRole(string $nome): void
+    /**
+     * Perfil `$nome` pronto para atribuir (atribua o model devolvido, nao o nome).
+     * "Admin" e sempre o de sistema, sem rede; os demais sao da rede informada.
+     */
+    protected function garantirRole(string $nome, ?Rede $rede = null): PerfilAcesso
     {
         $this->garantirSeedsBase();
 
-        if (Role::where('name', $nome)->doesntExist()) {
-            Role::create(['name' => $nome, 'guard_name' => 'web']);
+        if ($nome === PerfilAcesso::ADMIN) {
+            return PerfilAcesso::admin();
         }
+
+        if ($rede === null) {
+            throw new \LogicException("Informe a rede do perfil \"{$nome}\": so o Admin e global.");
+        }
+
+        return PerfilAcesso::withoutGlobalScope(PerfilDaRedeScope::class)->firstOrCreate([
+            'rede_id' => $rede->id,
+            'name' => $nome,
+            'guard_name' => 'web',
+        ]);
     }
 }
