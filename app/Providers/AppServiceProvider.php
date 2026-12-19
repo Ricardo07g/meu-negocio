@@ -8,7 +8,7 @@ use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Agenda\Policies\AgendamentoPolicy;
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Policies\AtividadePolicy;
-use App\Modules\Auditoria\Support\RegistroDeAcessos;
+use App\Modules\Auditoria\Support\{RegistroDeAcessos, RegistroDeNegacoes};
 use App\Modules\Caixa\Models\Caixa;
 use App\Modules\Caixa\Policies\CaixaPolicy;
 use App\Modules\Cliente\Models\Cliente;
@@ -42,10 +42,12 @@ use App\Modules\Venda\Policies\{VendaEtapasPolicy, VendaProdutoPolicy};
 use App\Support\GuardaDeDebug;
 use Illuminate\Auth\Events\{Authenticated, Login, Logout, PasswordReset, Verified};
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\{Blade, Context, Event, Gate, RateLimiter, Route};
 use Illuminate\Support\ServiceProvider;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -125,6 +127,15 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Logout::class, [RegistroDeAcessos::class, 'saiu']);
         Event::listen(PasswordReset::class, [RegistroDeAcessos::class, 'redefiniuASenha']);
         Event::listen(Verified::class, [RegistroDeAcessos::class, 'confirmouOEmail']);
+
+        // Acao negada (403 de Policy/Gate de quem esta logado) na trilha. Callback que devolve
+        // null deixa o Handler seguir com a resposta de sempre (ADR-0026). Aqui e nao em
+        // bootstrap/app.php: o arquivo conflita com a main.
+        $this->app->make(ExceptionHandler::class)->renderable(function (HttpException $e, Request $request): null {
+            RegistroDeNegacoes::registrar($e, $request);
+
+            return null;
+        });
 
         // Desafio do 2FA (ADR-0022): balde proprio por IP. O `throttle:5,1` numerico
         // e compartilhado entre rotas, entao login + 4 codigos errados davam 429 antes

@@ -85,7 +85,44 @@ final class FrasesManuais
             DescricaoAtividade::ExportouExtrato => $this->extrato('exportou', $quem, $p, $referencias),
             DescricaoAtividade::BaixouExtrato => $this->extrato('baixou', $quem, $p, $referencias),
             DescricaoAtividade::ExportouAuditoria => $this->auditoria($quem, $p, $this->filtrosExportados($atividade), $referencias),
+            DescricaoAtividade::AcaoNegada => [$this->acaoNegada($quem, $atividade, $registro, $p), []],
         };
+    }
+
+    /** Verbo pelo sufixo do nome da rota; o que nao se reconhece vira "acessar". */
+    private const VERBOS_DA_ROTA = [
+        'index' => 'abrir', 'show' => 'ver', 'create' => 'criar', 'store' => 'criar',
+        'edit' => 'editar', 'update' => 'alterar', 'destroy' => 'excluir',
+    ];
+
+    /** Telas que se citam com artigo; as demais aparecem pelo nome da rota, humanizado. */
+    private const TELAS = ['auditoria' => 'a auditoria'];
+
+    /**
+     * "Colega tentou excluir o produto 'X', sem permissao" / "tentou abrir a auditoria, sem permissao".
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function acaoNegada(string $quem, Atividade $atividade, Registro $registro, array $p): string
+    {
+        $rota = is_string($p['rota'] ?? null) ? $p['rota'] : '';
+        $partes = $rota === '' ? [] : explode('.', $rota);
+        $sufixo = $partes === [] ? '' : array_pop($partes);
+        $verbo = self::VERBOS_DA_ROTA[$sufixo] ?? null;
+        $legivel = trim(str_replace(['.', '_', '-'], ' ', $rota));
+
+        if ($verbo === null) {
+            return trim("{$quem} tentou acessar {$legivel}, sem permissão", ' ');
+        }
+
+        $recurso = $partes[0] ?? '';
+        $alvo = match (true) {
+            $atividade->subject_type !== null && is_numeric($atividade->subject_id) => $registro->alvo(),
+            isset(self::TELAS[$recurso]) => self::TELAS[$recurso],
+            default => trim(str_replace(['.', '_', '-'], ' ', implode('.', $partes))),
+        };
+
+        return trim("{$quem} tentou {$verbo} {$alvo}", ' ').', sem permissão';
     }
 
     /**

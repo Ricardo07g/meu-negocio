@@ -48,6 +48,9 @@ enum DescricaoAtividade: string
     case RedePassouAExigirDoisFatores = 'Rede passou a exigir verificação em duas etapas';
     case RedeDeixouDeExigirDoisFatores = 'Rede deixou de exigir verificação em duas etapas';
 
+    /** Usuario logado recebeu 403 de uma Policy/Gate (rota e metodo nas propriedades; nunca o payload). */
+    case AcaoNegada = 'Ação negada por falta de permissão';
+
     // ── Alteracoes com diff proprio (log `alteracoes`) ────────────────────
     case CaixaReaberto = 'Caixa reaberto';
     case CriouPerfilDeAcesso = 'Criou o perfil de acesso';
@@ -99,7 +102,8 @@ enum DescricaoAtividade: string
             self::DoisFatoresAtivado, self::DoisFatoresDesativado,
             self::DoisFatoresRedefinidoPeloAdministrador, self::DoisFatoresRedefinidoPeloSuporte,
             self::CodigoDeRecuperacaoUsado, self::CodigosDeRecuperacaoRegenerados,
-            self::RedePassouAExigirDoisFatores, self::RedeDeixouDeExigirDoisFatores => CategoriaAuditoria::Acessos,
+            self::RedePassouAExigirDoisFatores, self::RedeDeixouDeExigirDoisFatores,
+            self::AcaoNegada => CategoriaAuditoria::Acessos,
 
             self::CaixaReaberto, self::CriouPerfilDeAcesso, self::AlterouPerfilDeAcesso,
             self::ExcluiuPerfilDeAcesso, self::AtribuiuPerfilAoUsuario, self::AlterouPerfilDoUsuario => CategoriaAuditoria::Alteracoes,

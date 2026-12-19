@@ -53,8 +53,15 @@ dia. Sobre o `spatie/laravel-activitylog` — ADR-0026.
   `observacao`) entra so como fato — o `tapActivity` do trait grava `VALOR_OCULTO` no lugar do valor
   (vazio continua vazio) e o Formatador mostra "valor oculto" (inclusive em linha antiga com o
   valor). Campo pessoal novo num model auditado: acrescente a lista.
+- **Acao negada** (`Support/RegistroDeNegacoes`, gancho `renderable` no `AppServiceProvider`): 403 de
+  Policy/Gate de usuario logado, **qualquer metodo** (GET negado tambem). Nao grava: `abort(403)`
+  generico, plano, 404, visitante, sem rede. So `rota` e `metodo` — nunca payload/query/mensagem.
+  Dedup por pessoa+rota+alvo (10 min) e teto de 30/hora por pessoa (constantes da classe).
 - **Nao registre navegacao** (tela aberta). **E-mail inexistente no login** vai so para o canal de log
   `seguranca`, nunca para a trilha.
+- **Juncao na leitura** (`Narrador::narrar(..., juntar: true)`): linhas do mesmo registro na mesma
+  operacao viram uma (tela e PDF). A planilha chama com `juntar: false` — 1:1 com o banco. Exclusao e
+  manual nao se juntam; tipos de atencao = uniao. Cobranca do atendimento: frase "cobrou o atendimento".
 - Uma requisicao de escrita = um lote (`AgruparAtividadesDaRequisicao`); nao abra outro por fora.
 
 ## Como o Narrador acha os rotulos

@@ -65,6 +65,16 @@ em UTC, mas o "dia" que o dono consulta é o de São Paulo.
   própria senha e senha definida por outra pessoa (só o fato, nunca o valor), confirmação de e-mail,
   tentativas recusadas (senha, conta inativa, código errado) e mudanças do 2FA. Senha e códigos nunca
   entram.
+- **Ação negada** (`acessos`, "Ação negada por falta de permissão"): usuário **logado** que recebe 403
+  de Policy/Gate (`AuthorizationException`). Vale para **qualquer método, GET inclusive**: negação não é
+  navegação, é uma tentativa de passar do limite — abrir a auditoria sem ser Admin é o caso típico.
+  Fora: `abort(403)` genérico, limite de plano (nem é 403), 404 (registro de outra rede), visitante e
+  usuário sem rede. Grava só o nome da rota e o método — **nunca o payload, a query string ou a
+  mensagem da exceção** — e, como registro afetado, o primeiro parâmetro de rota que for um model da
+  mesma rede de quem tentou. Anti-enxurrada: a mesma pessoa + rota + alvo grava uma vez a cada 10
+  minutos e cada pessoa no máximo 30 negações por hora (cache `add`/`increment`); falhar ao gravar nunca
+  vira 500 (capturado e reportado). O gancho é um `renderable` do Handler registrado no
+  `AppServiceProvider`. É ponto de atenção (`acao_negada`).
 - **Exportações** (`exportacoes`): extrato e a própria auditoria — a auditoria da auditoria.
 - Registros manuais com diff próprio (perfil de acesso criado/alterado/excluído, perfil atribuído ou
   alterado no usuário, caixa reaberto) usam as descrições constantes de `DescricaoAtividade`.
@@ -73,6 +83,13 @@ em UTC, mas o "dia" que o dono consulta é o de São Paulo.
   rede para ler.
 - **Uma operação = um lote.** Um middleware abre um `LogBatch` por requisição de escrita (e fecha num
   `finally`); a tela agrupa as atividades do lote numa linha só.
+- **Junção na leitura.** Na tela e no PDF, as linhas do **mesmo registro** na mesma operação viram uma
+  (criado + alterações = um criado com os valores finais; alterações = uma, com o primeiro "antes" e o
+  último "depois"; o campo que volta ao início some). Exclusão e registro manual não se juntam, e os
+  pontos de atenção da linha juntada são a união dos originais. **Só leitura:** o banco guarda tudo, o
+  KPI "registros" conta o banco e a planilha CSV/XLSX continua uma linha por registro da trilha.
+  A cobrança do atendimento (agendamento finalizado + título criado para ele) é narrada como
+  "cobrou o atendimento … — R$ valor", com o valor da própria trilha.
 
 ### Relatório
 
@@ -83,7 +100,7 @@ em UTC, mas o "dia" que o dono consulta é o de São Paulo.
   em `Narrador/Descritores`, achado pelo nome.
 - **Pontos de atenção** no topo do dia (exclusões, cancelamentos, estornos, caixa reaberto, valores
   alterados, perfis e permissões, 2FA desligado, senha de outra pessoa redefinida — a mesma família
-  do 2FA redefinido pelo administrador —, tentativas de entrada falhas), pela mesma regra SQL do
+  do 2FA redefinido pelo administrador —, tentativas de entrada falhas, ações negadas por falta de permissão), pela mesma regra SQL do
   resumo. Trocar a própria senha é rotina e não é ponto.
 - Um recorte inválido na tela volta para a **última tela da auditoria que abriu com sucesso**
   (guardada na sessão; sem ela, a tela de hoje sem filtros) — nunca para a URL "anterior", que pode

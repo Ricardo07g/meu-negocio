@@ -31,6 +31,7 @@ enum TipoPontoDeAtencao: string
     case DoisFatoresDesligado = 'dois_fatores_desligado';
     case SenhaDeOutraPessoa = 'senha_de_outra_pessoa';
     case EntradaFalha = 'entrada_falha';
+    case AcaoNegada = 'acao_negada';
 
     /**
      * Status de cancelamento dos models auditados (agendamento, venda, titulo, parcela,
@@ -60,6 +61,7 @@ enum TipoPontoDeAtencao: string
             self::DoisFatoresDesligado => 'Verificação em duas etapas desligada',
             self::SenhaDeOutraPessoa => 'Senha de outra pessoa redefinida',
             self::EntradaFalha => 'Tentativa de entrada',
+            self::AcaoNegada => 'Ação negada',
         };
     }
 
@@ -67,7 +69,7 @@ enum TipoPontoDeAtencao: string
     public function cor(): string
     {
         return match ($this) {
-            self::Exclusao, self::PerfilOuPermissao, self::DoisFatoresDesligado, self::SenhaDeOutraPessoa, self::EntradaFalha => 'danger',
+            self::Exclusao, self::PerfilOuPermissao, self::DoisFatoresDesligado, self::SenhaDeOutraPessoa, self::EntradaFalha, self::AcaoNegada => 'danger',
             self::Cancelamento, self::Estorno, self::CaixaReaberto, self::AlteracaoDeValor => 'warning',
         };
     }
@@ -85,6 +87,7 @@ enum TipoPontoDeAtencao: string
             self::DoisFatoresDesligado => 'feather-shield-off',
             self::SenhaDeOutraPessoa => 'feather-key',
             self::EntradaFalha => 'feather-alert-octagon',
+            self::AcaoNegada => 'feather-slash',
         };
     }
 
@@ -152,6 +155,11 @@ enum TipoPontoDeAtencao: string
             self::EntradaFalha => $consulta
                 ->where('log_name', CategoriaAuditoria::Acessos->value)
                 ->whereIn('description', DescricaoAtividade::valores(DescricaoAtividade::tentativasDeEntrada())),
+
+            // Usuario logado barrado por Policy/Gate (RegistroDeNegacoes).
+            self::AcaoNegada => $consulta
+                ->where('log_name', CategoriaAuditoria::Acessos->value)
+                ->where('description', DescricaoAtividade::AcaoNegada->value),
         };
     }
 }

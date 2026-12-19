@@ -35,4 +35,10 @@ final class Registro
     {
         return '#'.($this->id ?? '?');
     }
+
+    /** "o produto 'Corte'": a entidade e a identificacao, como a frase cita o registro. */
+    public function alvo(): string
+    {
+        return $this->descritor->entidade().' '.$this->descritor->identificacao($this);
+    }
 }
