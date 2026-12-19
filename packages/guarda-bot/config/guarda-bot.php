@@ -84,6 +84,8 @@ return [
         'armadilha_ausente' => 40,
         'armadilha_invalida' => 40,
         'envio_rapido' => 40,
+        'carimbo_vencido' => 40,
+        'carimbo_de_outra_sessao' => 40,
     ],
 
     /*
@@ -95,6 +97,7 @@ return [
     | `campo_tempo` carrega a hora de renderizacao do formulario, criptografada;
     | envio mais rapido que `tempo_minimo_ms` vira sinal (nunca bloqueia sozinho:
     | gerenciador de senha preenche o login em menos de um segundo).
+    | O carimbo tambem leva o vinculo com a sessao e vence apos `validade_minutos`.
     |
     */
 
@@ -102,6 +105,7 @@ return [
         'campo' => 'website',
         'campo_tempo' => 'guarda_bot_t',
         'tempo_minimo_ms' => (int) env('GUARDA_BOT_TEMPO_MINIMO_MS', 1500),
+        'validade_minutos' => (int) env('GUARDA_BOT_CARIMBO_VALIDADE_MIN', 120),
     ],
 
     /*

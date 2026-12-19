@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Ricardo07g\GuardaBot\Tests;
 
 use Illuminate\Http\Request;
+use Illuminate\Session\{ArraySessionHandler, Store};
 use Orchestra\Testbench\TestCase as Orchestra;
 use Ricardo07g\GuardaBot\Detectores\Armadilha;
 use Ricardo07g\GuardaBot\GuardaBotServiceProvider;
 
 abstract class TestCase extends Orchestra
 {
+    protected const TOKEN = 'token-de-teste';
+
     protected const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
 
     protected function getPackageProviders($app): array
@@ -45,12 +48,12 @@ abstract class TestCase extends Orchestra
      *
      * @return array<string, string>
      */
-    protected function armadilha(int $segundosAtras = 30, string $honeypot = ''): array
+    protected function armadilha(int $segundosAtras = 30, string $honeypot = '', ?string $token = self::TOKEN): array
     {
         return [
             (string) config('guarda-bot.armadilha.campo') => $honeypot,
             (string) config('guarda-bot.armadilha.campo_tempo') => app(Armadilha::class)
-                ->carimbo(now()->subSeconds($segundosAtras)->getTimestampMs()),
+                ->carimbo(now()->subSeconds($segundosAtras)->getTimestampMs(), $token ?? ''),
         ];
     }
 
@@ -60,7 +63,7 @@ abstract class TestCase extends Orchestra
      * @param  array<string, string>  $cabecalhos
      * @param  array<string, string>  $dados
      */
-    protected function requisicao(array $cabecalhos, array $dados = [], string $metodo = 'POST', bool $https = true): Request
+    protected function requisicao(array $cabecalhos, array $dados = [], string $metodo = 'POST', bool $https = true, ?string $tokenDaSessao = null): Request
     {
         $server = $https ? ['HTTPS' => 'on'] : [];
 
@@ -76,6 +79,12 @@ abstract class TestCase extends Orchestra
             if (! array_key_exists($padrao, $cabecalhos)) {
                 $request->headers->remove($padrao);
             }
+        }
+
+        if ($tokenDaSessao !== null) {
+            $sessao = new Store('teste', new ArraySessionHandler(120));
+            $sessao->put('_token', $tokenDaSessao);
+            $request->setLaravelSession($sessao);
         }
 
         return $request;

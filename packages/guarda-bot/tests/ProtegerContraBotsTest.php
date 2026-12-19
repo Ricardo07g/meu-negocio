@@ -96,7 +96,8 @@ class ProtegerContraBotsTest extends TestCase
         config(['guarda-bot.modo' => 'ativo']);
         $log = $this->espiarLog();
 
-        $this->withHeaders($this->cabecalhosDeNavegador())
+        $this->withSession(['_token' => self::TOKEN])
+            ->withHeaders($this->cabecalhosDeNavegador())
             ->post('/formulario', ['email' => 'a@b.c'] + $this->armadilha())
             ->assertOk()
             ->assertExactJson(['email' => 'a@b.c']);
@@ -109,7 +110,8 @@ class ProtegerContraBotsTest extends TestCase
         config(['guarda-bot.modo' => 'ativo']);
         $this->espiarLog();
 
-        $this->withHeaders($this->cabecalhosDeNavegador())
+        $this->withSession(['_token' => self::TOKEN])
+            ->withHeaders($this->cabecalhosDeNavegador())
             ->post('/formulario', $this->armadilha(segundosAtras: 0))
             ->assertOk();
     }

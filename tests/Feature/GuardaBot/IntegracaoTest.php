@@ -23,6 +23,8 @@ class IntegracaoTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const TOKEN = 'token-integracao';
+
     private const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
 
     /**
@@ -47,7 +49,7 @@ class IntegracaoTest extends TestCase
     {
         return [
             'website' => '',
-            'guarda_bot_t' => app(Armadilha::class)->carimbo(now()->subSeconds(10)->getTimestampMs()),
+            'guarda_bot_t' => app(Armadilha::class)->carimbo(now()->subSeconds(10)->getTimestampMs(), self::TOKEN),
         ];
     }
 
@@ -93,7 +95,8 @@ class IntegracaoTest extends TestCase
         config(['guarda-bot.modo' => 'ativo']);
         $contexto = $this->criarRede();
 
-        $this->from(route('login'))
+        $this->withSession(['_token' => self::TOKEN])
+            ->from(route('login'))
             ->withHeaders(['User-Agent' => 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/142.0.0.0 Safari/537.36'])
             ->post(route('login'), ['email' => $contexto['usuario']->email, 'password' => 'password'] + $this->armadilha())
             ->assertRedirect(route('login'))
@@ -106,7 +109,8 @@ class IntegracaoTest extends TestCase
     {
         config(['guarda-bot.modo' => 'ativo']);
 
-        $this->from(route('registrar'))
+        $this->withSession(['_token' => self::TOKEN])
+            ->from(route('registrar'))
             ->withHeaders($this->navegador())
             ->post(route('registrar'), ['website' => 'https://spam.example'] + $this->armadilha())
             ->assertRedirect(route('registrar'))
@@ -118,7 +122,8 @@ class IntegracaoTest extends TestCase
         config(['guarda-bot.modo' => 'ativo']);
         $contexto = $this->criarRede();
 
-        $this->withHeaders($this->navegador())
+        $this->withSession(['_token' => self::TOKEN])
+            ->withHeaders($this->navegador())
             ->post(route('login'), ['email' => $contexto['usuario']->email, 'password' => 'password'] + $this->armadilha())
             ->assertRedirect(route('dashboard'));
 

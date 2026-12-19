@@ -26,6 +26,7 @@ class GuardaBotServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(__DIR__.'/../config/guarda-bot.php', 'guarda-bot');
 
         $this->app->singleton(AvaliadorDeRisco::class);
+        $this->app->singleton(Carimbo::class);
     }
 
     public function boot(Router $router): void
