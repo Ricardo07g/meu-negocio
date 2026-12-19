@@ -237,9 +237,12 @@
         return;
       }
 
+      // Formulario com carimbo usa o proprio. Sem ele (telas da area logada),
+      // usa o desafio da pagina, mas so em POST: num GET o campo iria para a URL.
       const carimbo = campoDoFormulario(form, campoTempo);
+      const desafio = carimbo ? carimbo.value : desafioDaPagina;
 
-      if (!carimbo) {
+      if (!carimbo && (!desafioDaPagina || (form.method || '').toLowerCase() !== 'post')) {
         return;
       }
 
@@ -252,10 +255,10 @@
         form.appendChild(oculto);
       }
 
-      oculto.value = carga(carimbo.value, form);
+      oculto.value = carga(desafio, form);
 
       // Se a prova ainda nao estava pronta, fica para um reenvio.
-      preparar(carimbo.value);
+      preparar(desafio);
     } catch (erro) {
       // Erro aqui nunca impede o envio: o servidor ve a falta da prova.
     }
