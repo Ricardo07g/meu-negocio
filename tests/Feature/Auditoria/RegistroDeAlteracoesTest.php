@@ -208,6 +208,34 @@ class RegistroDeAlteracoesTest extends TestCase
         $this->assertSame($antes, Atividade::count());
     }
 
+    /** Confirmar o e-mail ja vira "Confirmou o e-mail" nos acessos: nao e alteracao do cadastro. */
+    public function test_confirmacao_do_email_nao_vira_alteracao_do_usuario(): void
+    {
+        $a = $this->criarRede('a');
+        $usuario = $a['usuario'];
+        $usuario->forceFill(['email_verified_at' => null])->saveQuietly();
+        $antes = $this->atividadesDe($usuario, 'updated')->count();
+
+        $usuario->markEmailAsVerified();
+
+        $this->assertSame($antes, $this->atividadesDe($usuario, 'updated')->count());
+    }
+
+    /** Trocar o e-mail zera a confirmacao: a linha fala do e-mail, nao do carimbo da confirmacao. */
+    public function test_trocar_o_email_registra_so_o_email(): void
+    {
+        $a = $this->criarRede('a');
+        $usuario = $a['usuario'];
+        $antes = $this->atividadesDe($usuario, 'updated')->count();
+
+        $usuario->update(['email' => 'novo-endereco@exemplo.com']);
+        $usuario->revalidarEmailSeAlterado();
+
+        $linhas = $this->atividadesDe($usuario, 'updated')->orderBy('id')->get()->slice($antes)->values();
+        $this->assertCount(1, $linhas);
+        $this->assertSame(['email'], array_keys($linhas->first()->properties['attributes']));
+    }
+
     public function test_quantidade_do_produto_alterada_vira_alteracao_do_produto(): void
     {
         $a = $this->criarRede('a');

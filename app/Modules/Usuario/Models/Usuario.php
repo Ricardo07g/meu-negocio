@@ -65,6 +65,14 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
         'two_factor_recovery_codes',
     ];
 
+    /**
+     * Fora da trilha de alteracoes: confirmar o e-mail ja e o acesso "Confirmou o e-mail", e
+     * trocar o e-mail ja aparece como mudanca do e-mail (zerar a confirmacao e consequencia).
+     *
+     * @var list<string>
+     */
+    protected array $atividadeIgnorar = ['email_verified_at'];
+
     protected function casts(): array
     {
         return [
