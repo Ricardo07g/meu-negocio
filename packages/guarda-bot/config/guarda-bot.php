@@ -25,6 +25,29 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Modo por capacidade
+    |--------------------------------------------------------------------------
+    |
+    | Cada capacidade nova tem o proprio interruptor (desligado | observar |
+    | ativo), independente do `modo` geral. Em `observar` os motivos aparecem no
+    | log com peso 0; valor desconhecido cai em `observar`.
+    |
+    */
+
+    'sinais_navegador' => [
+        'modo' => env('GUARDA_BOT_SINAIS_MODO', 'observar'),
+    ],
+
+    'volume' => [
+        'modo' => env('GUARDA_BOT_VOLUME_MODO', 'observar'),
+    ],
+
+    'area_logada' => [
+        'modo' => env('GUARDA_BOT_AREA_LOGADA_MODO', 'observar'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Limiar de bloqueio (0 a 100)
     |--------------------------------------------------------------------------
     |

@@ -7,7 +7,7 @@ namespace Ricardo07g\GuardaBot;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
-use Ricardo07g\GuardaBot\Contratos\Detector;
+use Ricardo07g\GuardaBot\Contratos\{Detector, TemModoProprio};
 
 /**
  * Roda os detectores configurados e transforma os sinais num veredito.
@@ -19,14 +19,25 @@ class AvaliadorDeRisco
 {
     public function __construct(private readonly Container $container) {}
 
-    public function avaliar(Request $request): Veredito
+    /**
+     * @param  list<class-string<Detector>>|null  $detectores  null usa `guarda-bot.detectores`
+     */
+    public function avaliar(Request $request, ?array $detectores = null): Veredito
     {
         $pesos = (array) config('guarda-bot.pesos', []);
         $motivos = [];
 
-        foreach ($this->detectores() as $detector) {
+        foreach ($this->detectores($detectores ?? (array) config('guarda-bot.detectores', [])) as $detector) {
+            $modo = $detector instanceof TemModoProprio ? Modo::de($detector->chaveDoModo()) : Modo::Ativo;
+
+            if ($modo === Modo::Desligado) {
+                continue;
+            }
+
             foreach ($detector->avaliar($request) as $sinal) {
-                $motivos[$sinal->motivo] = max(0, (int) ($pesos[$sinal->motivo] ?? $sinal->peso ?? 0));
+                $motivos[$sinal->motivo] = $modo === Modo::Observar && $detector instanceof TemModoProprio
+                    ? 0
+                    : max(0, (int) ($pesos[$sinal->motivo] ?? $sinal->peso ?? 0));
             }
         }
 
@@ -38,13 +49,14 @@ class AvaliadorDeRisco
     }
 
     /**
+     * @param  array<int, string>  $classes
      * @return list<Detector>
      */
-    private function detectores(): array
+    private function detectores(array $classes): array
     {
         $detectores = [];
 
-        foreach ((array) config('guarda-bot.detectores', []) as $classe) {
+        foreach ($classes as $classe) {
             $detector = $this->container->make($classe);
 
             if (! $detector instanceof Detector) {

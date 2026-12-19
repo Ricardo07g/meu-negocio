@@ -7,7 +7,7 @@ namespace Ricardo07g\GuardaBot\Tests;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
 use Ricardo07g\GuardaBot\{AvaliadorDeRisco, Sinal};
-use Ricardo07g\GuardaBot\Contratos\Detector;
+use Ricardo07g\GuardaBot\Contratos\{Detector, TemModoProprio};
 use Ricardo07g\GuardaBot\Veredito;
 use stdClass;
 
@@ -75,6 +75,40 @@ class AvaliadorDeRiscoTest extends TestCase
         $this->assertSame(['sinal_de_teste' => 55], $this->avaliar($this->requisicao([]))->motivos);
     }
 
+    public function test_detector_com_modo_proprio_em_observar_registra_o_motivo_com_peso_zero(): void
+    {
+        config(['guarda-bot.detectores' => [DetectorComModoProprio::class], 'guarda-bot.sinais_navegador.modo' => 'observar']);
+
+        $veredito = $this->avaliar($this->requisicao([]));
+
+        $this->assertSame(['x' => 0], $veredito->motivos);
+        $this->assertSame(0, $veredito->score);
+        $this->assertFalse($veredito->limpo());
+    }
+
+    public function test_detector_com_modo_proprio_desligado_nao_roda(): void
+    {
+        config(['guarda-bot.detectores' => [DetectorComModoProprio::class], 'guarda-bot.sinais_navegador.modo' => 'desligado']);
+
+        $this->assertSame([], $this->avaliar($this->requisicao([]))->motivos);
+    }
+
+    public function test_detector_com_modo_proprio_ativo_usa_o_peso(): void
+    {
+        config(['guarda-bot.detectores' => [DetectorComModoProprio::class], 'guarda-bot.sinais_navegador.modo' => 'ativo']);
+
+        $this->assertSame(['x' => 50], $this->avaliar($this->requisicao([]))->motivos);
+    }
+
+    public function test_lista_de_detectores_pode_ser_passada_na_chamada(): void
+    {
+        config(['guarda-bot.detectores' => [DetectorDeTeste::class], 'guarda-bot.sinais_navegador.modo' => 'ativo']);
+
+        $veredito = app(AvaliadorDeRisco::class)->avaliar($this->requisicao([]), [DetectorComModoProprio::class]);
+
+        $this->assertSame(['x' => 50], $veredito->motivos);
+    }
+
     public function test_classe_que_nao_e_detector_e_recusada(): void
     {
         config(['guarda-bot.detectores' => [stdClass::class]]);
@@ -90,5 +124,18 @@ class DetectorDeTeste implements Detector
     public function avaliar(Request $request): array
     {
         return [new Sinal('sinal_de_teste', 55)];
+    }
+}
+
+class DetectorComModoProprio implements Detector, TemModoProprio
+{
+    public function chaveDoModo(): string
+    {
+        return 'sinais_navegador.modo';
+    }
+
+    public function avaliar(Request $request): array
+    {
+        return [new Sinal('x', 50)];
     }
 }

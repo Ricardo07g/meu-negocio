@@ -19,6 +19,15 @@ enum Modo: string
      */
     public static function atual(): self
     {
-        return self::tryFrom((string) config('guarda-bot.modo')) ?? self::Observar;
+        return self::de('modo');
+    }
+
+    /**
+     * Le o modo de uma capacidade (`volume.modo`, `sinais_navegador.modo`...).
+     * Mesma regra: valor desconhecido vira `observar`.
+     */
+    public static function de(string $chave): self
+    {
+        return self::tryFrom((string) config("guarda-bot.{$chave}")) ?? self::Observar;
     }
 }
