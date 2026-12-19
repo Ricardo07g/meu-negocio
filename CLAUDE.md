@@ -17,6 +17,12 @@ Projeto de portfolio, preparado para open source.
   `config/cron.php`** (comando => expressao cron) e tem dois consumidores: `routes/console.php`
   (`schedule:work`) e o endpoint `POST /cron/executar` — o caminho de producao, acionado por um Cron
   Trigger do Cloudflare Workers, onde nao ha processo de scheduler (ADR-0016).
+- **Banco de producao: SQLite ate a troca (ADR-0027).** Ate la, SQL e migrations precisam funcionar em
+  SQLite **e** em Postgres: nada de `ilike` cru, `::`, `->>` nem funcao de um banco so (use o query builder:
+  `whereLike`, `whereBetween`); o CI so roda Postgres, entao SQL so de Postgres passa nele e da 500 em
+  producao. Coluna de tipo fora de `ImportadorDoSqlite::TIPOS` faz o importador recusar e trava o deploy da
+  troca. Ordem no deploy: `migrate` -> importacao (`banco:importar-sqlite`, so com `DB_CONNECTION=pgsql` e
+  `DB_IMPORT_SQLITE`) -> `db:seed`; a variavel sai logo depois da troca confirmada.
 - **Producao** (Railway) roda o `Dockerfile` da raiz: **FrankenPHP** (Caddy + PHP embarcado) servindo
   `public/`, com a politica de cache dos estaticos em `docker/railway/Caddyfile` — ADR-0017. Nao e o
   mesmo runtime do dev (nginx + php-fpm no compose); ao mexer em servidor/estaticos, lembre dos dois.
@@ -174,7 +180,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **1200 testes** (3833 asserts) no app + **62** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **1266 testes** (4303 asserts) no app + **62** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -204,7 +210,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (24 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (25 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 
 ---
