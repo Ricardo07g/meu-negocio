@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Auditoria;
 
 use App\Modules\Auditoria\DTOs\ResumoDoPeriodo;
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Requests\RecorteAuditoriaRequest;
 use App\Modules\Auditoria\Support\PeriodoAuditoria;
@@ -621,6 +622,31 @@ class TelaAuditoriaTest extends TestCase
         $this->assertNaMesmaTag($resposta, 'data-pessoa-nome="João Lima"', $this->href($this->periodo(self::ONTEM, self::ONTEM, ['categoria' => 'alteracoes'])));
         $this->assertNaMesmaTag($resposta, 'data-pessoa-todas', $this->href($this->periodo(self::ONTEM, self::ONTEM, ['categoria' => 'alteracoes'])));
         $this->assertNaoNaMesmaTag($resposta, 'data-pessoa-todas', 'aria-current');
+    }
+
+    /**
+     * Filtrar alguem que nao agiu logado no escopo (so houve tentativas de entrar na conta dela):
+     * a linha dela aparece na coluna, marcada, com 0 acoes — senao nada ficaria marcado.
+     */
+    public function test_pessoa_filtrada_sem_acao_aparece_marcada_na_coluna(): void
+    {
+        $joana = $this->pessoa('Joana Prado');
+        $this->registrar(self::ONTEM.' 10:00', $this->a['empresa'], $this->a['usuario'], 'Feito pela Maria');
+        $this->registrar(self::ONTEM.' 13:00', $joana, null, DescricaoAtividade::SenhaIncorreta->value, 'acessos');
+
+        $resposta = $this->get($this->periodo(self::ONTEM, self::ONTEM, ['pessoa' => $joana->id]))
+            ->assertOk()
+            ->assertSee('Tentativa de entrada com senha incorreta na conta de Joana Prado')
+            ->assertDontSee('Feito pela Maria')
+            ->assertSeeInOrder(['data-pessoa-nome="Joana Prado"', 'Joana Prado', '0 ações'], false)
+            ->assertSee('data-total-pessoas>1<', false);
+
+        $this->assertNaMesmaTag($resposta, 'data-pessoa-nome="Joana Prado"', 'aria-current="true"');
+        $this->assertNaMesmaTag($resposta, 'data-pessoa-nome="Joana Prado"', $this->href($this->periodo(self::ONTEM, self::ONTEM)));
+        $this->assertNaoNaMesmaTag($resposta, 'data-pessoa-todas', 'aria-current');
+
+        // Sem filtro, ela nao aparece: so quem agiu logado entra na coluna.
+        $this->get($this->periodo(self::ONTEM, self::ONTEM))->assertOk()->assertDontSee('data-pessoa-nome="Joana Prado"', false);
     }
 
     // ── Detalhe de uma acao ───────────────────────────────────────────────

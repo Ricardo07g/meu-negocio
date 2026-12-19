@@ -7,7 +7,9 @@
      de acoes — NUNCA a soma dos tipos: um estorno tambem e cancelamento e contaria duas vezes.
 
      Pessoas: quem agiu logado, de quem fez mais para quem fez menos, com busca (o JS da tela
-     filtra a lista) e rolagem propria. Cada linha liga/desliga o filtro `pessoa`.
+     filtra a lista) e rolagem propria. Cada linha liga/desliga o filtro `pessoa`. A pessoa
+     filtrada que nao agiu logado no escopo (so tentativas de entrar na conta dela, por exemplo)
+     ganha uma linha marcada com 0 acoes logo abaixo de "Todas" — o nome vem das pessoas da rede.
 
      Abaixo de 992px a coluna vira gaveta (offcanvas), aberta pelo botao "Resumo" da barra. --}}
 @php
@@ -16,6 +18,9 @@
     $gruposDePontos = ['danger' => 'Graves', 'warning' => 'Para conferir'];
     $maisAcoes = max(1, (int) $resumo->porPessoa->max('operacoes'));
     $acoes = fn (int $n): string => $n.' '.($n === 1 ? 'ação' : 'ações');
+    $filtradaSemAcao = $filtros->pessoa !== null && ! $resumo->porPessoa->contains('id', $filtros->pessoa)
+        ? $pessoas->firstWhere('id', $filtros->pessoa)
+        : null;
 @endphp
 <aside id="aud-resumo" class="offcanvas-lg offcanvas-start aud-lateral" tabindex="-1" aria-labelledby="aud-resumo-titulo">
     <div class="offcanvas-header border-bottom">
@@ -89,6 +94,17 @@
                         <span class="aud-lin-sub">{{ $acoes($totaisDoEscopo['operacoes']) }}</span>
                     </span>
                 </a>
+
+                @if($filtradaSemAcao)
+                    <a href="{{ $urlTela(['pessoa' => null]) }}" class="aud-lin" data-pessoa-nome="{{ $filtradaSemAcao->nome }}"
+                       title="Nenhuma ação logada {{ $noPeriodo }}" aria-current="true">
+                        @include('auditoria::_avatar', ['pessoaId' => $filtradaSemAcao->id, 'nome' => $filtradaSemAcao->nome, 'tamanho' => 'sm'])
+                        <span class="aud-lin-info">
+                            <span class="aud-lin-nome">{{ $filtradaSemAcao->nome }}</span>
+                            <span class="aud-lin-sub">{{ $acoes(0) }}</span>
+                        </span>
+                    </a>
+                @endif
 
                 @foreach($resumo->porPessoa as $quem)
                     @php $ativa = $filtros->pessoa === $quem['id']; @endphp
