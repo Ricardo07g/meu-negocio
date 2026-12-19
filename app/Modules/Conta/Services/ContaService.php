@@ -8,6 +8,7 @@ use App\Enums\TipoConta;
 use App\Exceptions\NegocioException;
 use App\Modules\Conta\DTOs\ContaData;
 use App\Modules\Conta\Models\Conta;
+use App\Support\Busca;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -21,7 +22,7 @@ class ContaService
         $query = Conta::with('empresa:id,nome')->orderByDesc('eh_caixa_padrao')->orderBy('nome');
 
         if (! empty($filtros['q'])) {
-            $query->where('nome', 'like', '%'.$filtros['q'].'%');
+            $query->whereLike('nome', Busca::termo($filtros['q']));
         }
 
         if (isset($filtros['ativo']) && $filtros['ativo'] !== '') {

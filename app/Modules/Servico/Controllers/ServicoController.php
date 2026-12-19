@@ -9,6 +9,7 @@ use App\Modules\Servico\DTOs\ServicoData;
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Servico\Requests\SalvarServicoRequest;
 use App\Modules\Servico\Services\ServicoService;
+use App\Support\Busca;
 use App\Traits\{SincronizaImagemUnica, TratamentoErros};
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
 use Illuminate\View\View;
@@ -122,7 +123,7 @@ class ServicoController extends Controller
             return response()->json([]);
         }
 
-        $servicos = Servico::where('nome', 'like', "%{$q}%")
+        $servicos = Servico::whereLike('nome', Busca::termo($q))
             ->with('arquivoPrincipal')
             ->limit(10)
             ->get(['id', 'nome', 'tipo', 'duracao', 'valor', 'qtd_etapas'])

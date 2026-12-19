@@ -8,6 +8,7 @@ use App\Enums\TipoMovimentoEstoque;
 use App\Modules\Estoque\DTOs\RegistrarMovimentoData;
 use App\Modules\Estoque\Models\MovimentoEstoque;
 use App\Modules\Produto\Models\Produto;
+use App\Support\Busca;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -49,8 +50,8 @@ class EstoqueService
         if (! empty($filtros['q'])) {
             $q = $filtros['q'];
             $query->whereHas('produto', function ($sub) use ($q) {
-                $sub->where('nome', 'like', "%{$q}%")
-                    ->orWhere('codigo', 'like', "%{$q}%");
+                $sub->whereLike('nome', Busca::termo($q))
+                    ->orWhereLike('codigo', Busca::termo($q));
             });
         }
 

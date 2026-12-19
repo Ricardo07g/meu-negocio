@@ -6,6 +6,7 @@ namespace App\Modules\Servico\Services;
 
 use App\Modules\Servico\DTOs\ServicoData;
 use App\Modules\Servico\Models\Servico;
+use App\Support\Busca;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class ServicoService
@@ -17,8 +18,8 @@ class ServicoService
         if (! empty($filtros['q'])) {
             $q = $filtros['q'];
             $query->where(function ($sub) use ($q) {
-                $sub->where('nome', 'like', "%{$q}%")
-                    ->orWhere('descricao', 'like', "%{$q}%");
+                $sub->whereLike('nome', Busca::termo($q))
+                    ->orWhereLike('descricao', Busca::termo($q));
             });
         }
 

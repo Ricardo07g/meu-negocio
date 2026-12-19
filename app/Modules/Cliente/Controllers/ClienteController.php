@@ -9,6 +9,7 @@ use App\Modules\Cliente\DTOs\ClienteData;
 use App\Modules\Cliente\Models\Cliente;
 use App\Modules\Cliente\Requests\SalvarClienteRequest;
 use App\Modules\Cliente\Services\ClienteService;
+use App\Support\Busca;
 use App\Traits\{SincronizaImagemUnica, TratamentoErros};
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
 use Illuminate\View\View;
@@ -118,8 +119,8 @@ class ClienteController extends Controller
             return response()->json([]);
         }
 
-        $clientes = Cliente::where('nome', 'like', "%{$q}%")
-            ->orWhere('telefone', 'like', "%{$q}%")
+        $clientes = Cliente::whereLike('nome', Busca::termo($q))
+            ->orWhereLike('telefone', Busca::termo($q))
             ->with('arquivoPrincipal')
             ->limit(10)
             ->get()

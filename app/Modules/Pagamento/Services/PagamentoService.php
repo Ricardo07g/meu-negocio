@@ -8,6 +8,7 @@ use App\Enums\StatusParcela;
 use App\Exceptions\NegocioException;
 use App\Modules\Pagamento\DTOs\RenegociarParcelaData;
 use App\Modules\Pagamento\Models\{Pagamento, ParcelaPagamento};
+use App\Support\Busca;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +34,7 @@ class PagamentoService
             $q = $filtros['q'];
             $query->where(function ($sub) use ($q) {
                 $sub->where('id', $q)
-                    ->orWhereHas('cliente', fn ($c) => $c->where('nome', 'like', "%{$q}%"));
+                    ->orWhereHas('cliente', fn ($c) => $c->whereLike('nome', Busca::termo($q)));
             });
         }
 

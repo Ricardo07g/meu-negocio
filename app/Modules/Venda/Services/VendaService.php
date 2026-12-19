@@ -19,6 +19,7 @@ use App\Modules\Servico\Models\Servico;
 use App\Modules\Venda\Actions\{CriarVendaProdutoAction, VenderEtapasAction};
 use App\Modules\Venda\DTOs\{RecebimentoData, VenderEtapasData};
 use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
+use App\Support\Busca;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -196,8 +197,8 @@ class VendaService
         }
         $query->where(function ($sub) use ($q) {
             $sub->where('id', $q)
-                ->orWhereHas('cliente', fn ($r) => $r->where('nome', 'like', "%{$q}%"))
-                ->orWhereHas('servico', fn ($r) => $r->where('nome', 'like', "%{$q}%"));
+                ->orWhereHas('cliente', fn ($r) => $r->whereLike('nome', Busca::termo($q)))
+                ->orWhereHas('servico', fn ($r) => $r->whereLike('nome', Busca::termo($q)));
         });
     }
 
@@ -208,8 +209,8 @@ class VendaService
         }
         $query->where(function ($sub) use ($q) {
             $sub->where('id', $q)
-                ->orWhereHas('cliente', fn ($r) => $r->where('nome', 'like', "%{$q}%"))
-                ->orWhereHas('servico', fn ($r) => $r->where('nome', 'like', "%{$q}%"));
+                ->orWhereHas('cliente', fn ($r) => $r->whereLike('nome', Busca::termo($q)))
+                ->orWhereHas('servico', fn ($r) => $r->whereLike('nome', Busca::termo($q)));
         });
     }
 
@@ -220,8 +221,8 @@ class VendaService
         }
         $query->where(function ($sub) use ($q) {
             $sub->where('id', $q)
-                ->orWhereHas('cliente', fn ($r) => $r->where('nome', 'like', "%{$q}%"))
-                ->orWhereHas('itens', fn ($r) => $r->where('descricao', 'like', "%{$q}%"));
+                ->orWhereHas('cliente', fn ($r) => $r->whereLike('nome', Busca::termo($q)))
+                ->orWhereHas('itens', fn ($r) => $r->whereLike('descricao', Busca::termo($q)));
         });
     }
 

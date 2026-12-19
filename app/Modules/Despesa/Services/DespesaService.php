@@ -9,6 +9,7 @@ use App\Exceptions\NegocioException;
 use App\Modules\Despesa\Actions\CriarDespesaComParcelasAction;
 use App\Modules\Despesa\DTOs\CriarDespesaData;
 use App\Modules\Despesa\Models\{Despesa, ParcelaDespesa};
+use App\Support\Busca;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -40,9 +41,9 @@ class DespesaService
             $q = $filtros['q'];
             $query->where(function ($sub) use ($q) {
                 $sub->where('id', $q)
-                    ->orWhere('nome', 'like', "%{$q}%")
-                    ->orWhere('fornecedor_nome', 'like', "%{$q}%")
-                    ->orWhere('documento', 'like', "%{$q}%");
+                    ->orWhereLike('nome', Busca::termo($q))
+                    ->orWhereLike('fornecedor_nome', Busca::termo($q))
+                    ->orWhereLike('documento', Busca::termo($q));
             });
         }
 

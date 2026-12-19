@@ -8,6 +8,7 @@ use App\Enums\TipoFormaPagamento;
 use App\Modules\Conta\Models\Conta;
 use App\Modules\FormaPagamento\DTOs\FormaPagamentoData;
 use App\Modules\FormaPagamento\Models\FormaPagamento;
+use App\Support\Busca;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -21,7 +22,7 @@ class FormaPagamentoService
         $query = FormaPagamento::withCount('taxas')->with('empresa:id,nome')->orderBy('nome');
 
         if (! empty($filtros['q'])) {
-            $query->where('nome', 'like', '%'.$filtros['q'].'%');
+            $query->whereLike('nome', Busca::termo($filtros['q']));
         }
 
         if (isset($filtros['ativo']) && $filtros['ativo'] !== '') {
