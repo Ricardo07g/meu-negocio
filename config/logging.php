@@ -59,8 +59,9 @@ return [
             'ignore_exceptions' => false,
         ],
 
-        // Eventos de seguranca (login recusado, 2FA, acesso negado). Por padrao vai para o
-        // mesmo destino do log normal; em producao pode apontar so para stderr/outro canal.
+        // Log de seguranca: hoje so a tentativa de entrada com e-mail sem conta (com um hash do
+        // e-mail; senha errada e 2FA vao para a trilha de auditoria). Por padrao vai para o
+        // mesmo destino do log normal (LOG_STACK); LOG_SEGURANCA_CANAIS aponta outro.
         'seguranca' => [
             'driver' => 'stack',
             // `?:` (e nao o default do env): variavel presente mas vazia tambem cai no LOG_STACK.
