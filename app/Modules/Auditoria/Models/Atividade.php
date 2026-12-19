@@ -29,7 +29,9 @@ use Spatie\Activitylog\Models\Activity;
  *  3. o usuario logado (so a rede);
  *  4. o Context da requisicao/job (`rede_id`, `empresa_id`).
  * A empresa so acompanha a rede resolvida: a do Context entra apenas se o Context for da
- * MESMA rede. Nenhuma fonte = rede nula (a linha existe, mas nenhum usuario logado a le).
+ * MESMA rede e o registro afetado nao for de nivel de rede (catalogo, rede, perfil, usuario
+ * — esses nunca tem unidade). Nenhuma fonte = rede nula (a linha existe, mas nenhum usuario
+ * logado a le).
  *
  * @property int|null $rede_id
  * @property int|null $empresa_id
@@ -132,9 +134,10 @@ class Atividade extends Activity
         $rede ??= AtividadeDaRedeScope::redeDoUsuarioLogado();
         $rede ??= self::inteiro(Context::get('rede_id'));
 
-        // Usuario e rede-level: `usuarios.empresa_id` e so a preferencia de login, e a empresa
-        // do Context idem — so entra se quem chama a informar.
-        $redeLevel = $this->relacionado('subject') instanceof Usuario;
+        // Registro de nivel de rede (sem `empresa_id`: catalogo, rede, perfil — e o Usuario,
+        // cujo `empresa_id` e so a preferencia de login) nao e de nenhuma unidade: a do
+        // Context (a tela aberta) nao entra; so a que quem chama informar.
+        $redeLevel = self::deNivelDeRede($this->relacionado('subject'));
 
         if (! $redeLevel && $empresa === null && $rede !== null && self::inteiro(Context::get('rede_id')) === $rede) {
             $empresa = self::inteiro(Context::get('empresa_id'));
@@ -182,6 +185,14 @@ class Atividade extends Activity
         $empresa = $sujeito instanceof Empresa ? $sujeito->getKey() : ($atributos['empresa_id'] ?? null);
 
         return [$rede, self::inteiro($empresa)];
+    }
+
+    /** Registro afetado sem unidade: Rede, Usuario ou um model sem a coluna `empresa_id`. */
+    private static function deNivelDeRede(?Model $sujeito): bool
+    {
+        return $sujeito instanceof Rede
+            || $sujeito instanceof Usuario
+            || ($sujeito !== null && ! $sujeito instanceof Empresa && ! array_key_exists('empresa_id', $sujeito->getAttributes()));
     }
 
     /**

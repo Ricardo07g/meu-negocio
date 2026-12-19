@@ -129,6 +129,31 @@ class AtividadeTest extends TestCase
         $this->assertNull($atividade->causer_nome);
     }
 
+    /**
+     * Registro de nivel de rede (sem `empresa_id`: catalogo, rede, perfil, usuario) nao e de
+     * nenhuma unidade: a do Context (a tela aberta) nao entra, como no Usuario.
+     */
+    public function test_registro_afetado_de_nivel_de_rede_nao_herda_a_unidade_do_contexto(): void
+    {
+        $a = $this->criarRede('a');
+        Context::add('rede_id', $a['rede']->id);
+        Context::add('empresa_id', $a['empresa']->id);
+
+        foreach ([
+            'cliente' => ClienteFactory::new()->create(['rede_id' => $a['rede']->id]),
+            'rede' => $a['rede'],
+            'perfil' => $this->garantirRole('Recepcao', $a['rede']),
+        ] as $tipo => $sujeito) {
+            $atividade = activity()->performedOn($sujeito)->causedBy($a['usuario'])->log("alterou {$tipo}");
+
+            $this->assertSame($a['rede']->id, $atividade->rede_id, $tipo);
+            $this->assertNull($atividade->empresa_id, "{$tipo} nao e de uma unidade");
+        }
+
+        // Sem registro afetado, a unidade do Context continua valendo.
+        $this->assertSame($a['empresa']->id, activity()->causedBy($a['usuario'])->log('sem registro')->empresa_id);
+    }
+
     public function test_sem_registro_causer_nem_login_a_rede_vem_do_contexto(): void
     {
         $a = $this->criarRede('a');
