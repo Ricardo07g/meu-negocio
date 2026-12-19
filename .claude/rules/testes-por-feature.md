@@ -79,7 +79,7 @@ precisa dizer o que se perdeu, não onde o código mora.
 
 ## Veja também
 
-- Skill `gerar-teste-model` — **como** escrever (`CriaTenant`, factories sem `HasFactory`, SQLite).
+- Skill `gerar-teste-model` — **como** escrever (`CriaTenant`, factories sem `HasFactory`, Postgres).
 - Skill `validar-implementacao` — provar que funciona antes de dizer que está pronto.
 - `.claude/rules/javascript-telas.md` — armadilhas do JS e como validar por clique.
 - `.claude/rules/multi-tenant-seguranca.md` — o que exatamente precisa de isolamento.

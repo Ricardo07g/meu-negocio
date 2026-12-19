@@ -11,6 +11,21 @@ jobs:
     name: Tests + Pint
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: meu_negocio_testes
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -19,7 +34,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mbstring, intl, pdo_sqlite, redis, bcmath, gd
+          extensions: mbstring, intl, pdo_pgsql, pdo_sqlite, redis, bcmath, gd
           coverage: pcov
           tools: composer:v2
 
@@ -51,6 +66,12 @@ jobs:
       # Cobertura via pcov. O --min e um piso conservador contra regressao;
       # eleve conforme a cobertura cresce (mede-se o % real no log deste step).
       - name: Run tests with coverage
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: meu_negocio_testes
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
         run: |
           php artisan config:clear --ansi
           php artisan test --coverage --min=30

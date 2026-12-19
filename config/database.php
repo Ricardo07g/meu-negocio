@@ -34,9 +34,11 @@ return [
 
     'connections' => [
 
+        // Sem `url`: a DB_URL e a do Postgres (ADR-0027). Se a conexao sqlite a lesse, o
+        // Laravel trocaria o driver pelo da URL, e voltar atras na troca de banco
+        // (DB_CONNECTION=sqlite com a DB_URL ainda definida) continuaria no Postgres.
         'sqlite' => [
             'driver' => 'sqlite',
-            'url' => env('DB_URL'),
             'database' => env('DB_DATABASE', database_path('database.sqlite')),
             'prefix' => '',
             'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),

@@ -9,6 +9,7 @@ use App\Modules\Auth\Console\RedefinirDoisFatores;
 use App\Modules\Conta\Console\LimparExportacoes;
 use App\Modules\Ia\Console\TestarIa;
 use App\Modules\Tenant\Console\ExpirarTrial;
+use App\Support\Banco\Console\ImportarSqlite;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\{Exceptions, Middleware};
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -31,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ExpirarTrial::class,
         TestarIa::class,
         RedefinirDoisFatores::class,
+        ImportarSqlite::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
         // Railway (e afins) terminam o TLS no proxy e encaminham via HTTP.

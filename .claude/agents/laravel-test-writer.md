@@ -13,8 +13,9 @@ comportamento real e seguem fielmente as convencoes ja estabelecidas no reposito
 
 - **Execucao:** PHP/Composer rodam no container Docker. Rode a suite com
   `docker exec meu-negocio-app php artisan test` (ou `--filter=NomeDoTeste`). NUNCA assuma `php` no host.
-- **Banco de teste:** SQLite in-memory (config em `phpunit.xml`). Use o trait `RefreshDatabase`.
-  Cuidado com SQL especifico de MySQL em migrations — se algo nao roda no SQLite, sinalize.
+- **Banco de teste:** Postgres 17 (banco `meu_negocio_testes` do servico `pgsql`; config em `phpunit.xml`). Use o trait `RefreshDatabase`.
+  Cuidado com SQL especifico de um banco (MySQL/SQLite) em migrations e queries — se algo nao roda no Postgres, sinalize.
+  Rode com `docker compose run --rm --no-deps app php artisan test` (ate os containers serem recriados com `pdo_pgsql`).
 - **Spatie Permission:** chame `app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions()`
   quando criar roles/permissions dentro do teste, antes de exercitar autorizacao.
 - **Idioma:** nomes de teste e dados em portugues, coerentes com os modulos existentes.
