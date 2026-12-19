@@ -31,12 +31,19 @@ em UTC, mas o "dia" que o dono consulta é o de São Paulo.
    história). O tenant é preenchido no evento `creating` do model — o `tapActivity` do pacote só roda
    para quem usa `LogsActivity`, e os registros manuais precisam do mesmo tratamento. Ordem: o
    registro afetado, o autor, o usuário logado, o `Context`; uma empresa informada só vale se for da
-   rede resolvida.
+   rede resolvida, e um registro afetado **de nível de rede** (cliente, serviço, produto, categorias,
+   rede, perfil, usuário) nunca recebe a unidade do `Context` — não é de unidade nenhuma. Tenant e
+   origem não entram por atribuição em massa; o nome, o IP e o navegador de quem fez só ficam na
+   linha quando essa pessoa é da mesma rede (senão a linha mostra só "Usuário #id"); tarefa rodada
+   pelo agendador HTTP não grava a origem do gatilho.
 2. **Leitura sempre pelo model `Atividade`**, cujo escopo recorta pela rede do usuário logado, e sempre
    com `rede_id` **explícito** em quem lê fora de uma requisição (exportação, comando): sem usuário
    logado o escopo não filtra.
 3. **Imutável.** Não há rota de editar ou excluir; o model recusa `update` e `delete` (inclusive
-   `saveQuietly`/`deleteQuietly`), e o builder recusa `update` em massa. Só a **poda por retenção**
+   `saveQuietly`/`deleteQuietly`), e o builder recusa toda escrita em massa que vira um UPDATE
+   (`update`, `increment`/`decrement` e os `Each`, `touch`, `upsert`, `updateOrInsert`,
+   `updateFrom`). Texto com UTF-8 inválido não derruba a linha: o byte vira o caractere de
+   substituição na gravação das propriedades. Só a **poda por retenção**
    apaga, por `activitylog:clean --force` (delete em massa, sem eventos) agendado em `config/cron.php`
    — vale no `schedule:work` e no cron HTTP de produção (ADR-0016). O `model:prune` não serve: só
    descobre models em `app/Models`.
@@ -47,9 +54,17 @@ em UTC, mas o "dia" que o dono consulta é o de São Paulo.
 
 - **Alterações** (`alteracoes`): criar/alterar/excluir dos models de negócio pelo trait
   `RegistraAtividade`, só os campos que mudaram. Nunca vão para a trilha carimbos, senhas, segredos e
-  estado técnico de 2FA (`CamposForaDaTrilha`, também usada pelo Narrador na leitura).
-- **Acessos** (`acessos`): entrada, saída, redefinição de senha, confirmação de e-mail, tentativas
-  recusadas (senha, conta inativa, código errado) e mudanças do 2FA. Senha e códigos nunca entram.
+  estado técnico de 2FA (`CamposForaDaTrilha::SEMPRE`, também usada pelo Narrador na leitura); a
+  confirmação do e-mail também fica fora (já é um acesso).
+- **Dado pessoal mascarado** (`CamposForaDaTrilha::MASCARAR`): CPF, data de nascimento e observações
+  (texto livre, em qualquer model) entram só como fato — a linha diz "alterou o CPF", mas guarda um
+  marcador fixo no lugar do valor (vazio continua vazio). O relatório, a planilha e o PDF mostram
+  "valor oculto", inclusive numa linha antiga gravada antes da máscara.
+- **Acessos** (`acessos`): entrada (pela senha, pela senha e o 2FA, ou pelo cookie do "manter
+  conectado" — esta sem senha, com frase própria), saída, redefinição de senha pelo link, troca da
+  própria senha e senha definida por outra pessoa (só o fato, nunca o valor), confirmação de e-mail,
+  tentativas recusadas (senha, conta inativa, código errado) e mudanças do 2FA. Senha e códigos nunca
+  entram.
 - **Exportações** (`exportacoes`): extrato e a própria auditoria — a auditoria da auditoria.
 - Registros manuais com diff próprio (perfil de acesso criado/alterado/excluído, perfil atribuído ou
   alterado no usuário, caixa reaberto) usam as descrições constantes de `DescricaoAtividade`.
@@ -67,8 +82,12 @@ em UTC, mas o "dia" que o dono consulta é o de São Paulo.
   um número fixo de consultas por página, sempre dentro da rede. Cada model tem um `Descritor` próprio
   em `Narrador/Descritores`, achado pelo nome.
 - **Pontos de atenção** no topo do dia (exclusões, cancelamentos, estornos, caixa reaberto, valores
-  alterados, perfis e permissões, 2FA desligado, tentativas de entrada falhas), pela mesma regra SQL
-  do resumo.
+  alterados, perfis e permissões, 2FA desligado, senha de outra pessoa redefinida — a mesma família
+  do 2FA redefinido pelo administrador —, tentativas de entrada falhas), pela mesma regra SQL do
+  resumo. Trocar a própria senha é rotina e não é ponto.
+- Um recorte inválido na tela volta para a **última tela da auditoria que abriu com sucesso**
+  (guardada na sessão; sem ela, a tela de hoje sem filtros) — nunca para a URL "anterior", que pode
+  ser outro endereço inválido e fecharia um laço de redirecionamento.
 - **IP e navegador só aparecem para o Admin**, e só da requisição HTTP real (nunca do console ou do
   worker).
 
@@ -79,9 +98,16 @@ Sem fila e sem arquivo guardado — em produção a fila é `sync`, e a trilha n
 - **CSV e XLSX por streaming** (`openspout` em `php://output`), de um período de até 31 dias, lido e
   narrado em lotes de 500; teto de 20 000 linhas com uma linha de aviso ao fim. Células gravadas como
   texto e, no CSV, apóstrofo antes de `=`, `+`, `-`, `@`, tabulação e retorno de carro (proteção contra injeção de fórmula).
-- **PDF do dia**, gerado na hora, com teto de 2 000 linhas e aviso.
+- **PDF do dia**, gerado na hora, com as **90 atividades mais recentes** e aviso no teto. O dompdf
+  monta o documento inteiro na memória e produção roda com o limite padrão do PHP (128 MB): no pior
+  caso medido — 90 cadastros de cliente com todos os campos, IP e navegador — o pico fica perto de
+  90 MB (com 2 mudanças por linha, cerca de 58 MB). O aviso diz que a operação mais antiga da lista
+  pode estar incompleta e manda exportar a planilha para o dia inteiro.
 - Cada exportação aceita grava **uma linha** no log `exportacoes`, com período, formato e filtros. A
   leitura leva `rede_id` explícito.
+- **Limite por pessoa**: planilha e PDF dividem um balde de 10 exportações por minuto por usuário
+  (`throttle` com prefixo próprio); a recusada pelo limite não fica na trilha. As rotas continuam
+  `GET`, como o download do extrato.
 - Os tetos moram em `config/auditoria.php`.
 
 ### Logs estruturados
@@ -94,10 +120,21 @@ Sem fila e sem arquivo guardado — em produção a fila é `sync`, e a trilha n
   da atividade, ligando relato, log e trilha.
 - O canal `seguranca` (`LOG_SEGURANCA_CANAIS`, padrão o `LOG_STACK`) recebe hoje a tentativa de entrada com e-mail sem conta (com hash do e-mail, nunca em claro). Senha errada e 2FA vão para a trilha (`acessos`).
 
-### LGPD
+### LGPD — o que a trilha guarda de dado pessoal
 
-Guarda-se o mínimo: IP e navegador só para o Admin da própria rede, retenção limitada e igual para
-todos, nada de senha, segredo ou código, logs técnicos sem dado pessoal.
+- **Guarda**: nome, contato (telefone, e-mail) e endereço de clientes e da equipe quando eles são
+  criados ou alterados (o diff do campo), o nome de quem fez na época e, de cada ação feita por uma
+  requisição, o **IP e o navegador** — estes só aparecem para o Admin da própria rede.
+- **Mascara**: CPF, data de nascimento e observações (texto livre) — a trilha registra que o campo
+  mudou, nunca o valor.
+- **Nunca guarda**: o valor da senha (só o fato de que ela mudou), segredo e códigos do 2FA, token, e-mail digitado
+  por quem não tem conta (vai só para o canal `seguranca`, com hash). Os logs técnicos levam só ids.
+- **Por quanto tempo**: a linha fica até a retenção (365 dias por padrão, igual para todos os
+  planos), **mesmo depois de o cliente ou a pessoa ser excluído** do cadastro — a exclusão também é
+  uma linha da trilha.
+- **Imutável**: nenhuma tela ou rota edita ou apaga uma linha; só a poda por retenção remove. Um
+  pedido de eliminação de dados de um cliente não apaga as linhas dele na trilha antes da retenção —
+  este documento descreve o comportamento do sistema, não a base legal, que não foi decidida aqui.
 
 ### Exceção à regra 7 do CLAUDE.md
 
@@ -125,6 +162,10 @@ Revisar se isso acontecer.
 - Quem escreve registro novo precisa conhecer `Atividade`, `DescricaoAtividade` e o `Descritor`; sem
   descritor a linha aparece com o nome da coluna humanizado.
 - O teto de 20 000 linhas corta períodos muito movimentados: o aviso manda reduzir o período.
+- O PDF do dia cobre só as 90 atividades mais recentes: num dia movimentado, o dia inteiro vai pela
+  planilha.
+- O dono não vê o valor antigo nem o novo de CPF, nascimento e observações; mostrar exigiria mudar a
+  lista `MASCARAR`.
 - A exceção à regra 7 (acima).
 
 **Neutras**

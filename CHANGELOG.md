@@ -8,9 +8,12 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Adicionado
 - **Auditoria por rede**: trilha imutável de alterações, acessos e exportações na `activity_log` (com
-  `rede_id`), relatório por dia só para o Admin, com pontos de atenção e exportação em CSV/XLSX (streaming) e
-  PDF do dia; poda por `AUDITORIA_RETENCAO_DIAS`. Logs em JSON no stderr com `request_id` e ids do
-  tenant. Ver [ADR-0026](docs/ADR/0026-auditoria-por-rede-e-logs-estruturados.md).
+  `rede_id`), relatório por dia só para o Admin, com pontos de atenção e exportação em CSV/XLSX (streaming,
+  até 31 dias) e PDF do dia (as 90 atividades mais recentes), limitada a 10 exportações por minuto por
+  pessoa; poda por `AUDITORIA_RETENCAO_DIAS`. CPF, data de nascimento e observações entram só como fato
+  ("valor oculto"); a troca de senha fica nos acessos, sem o valor (a de outra pessoa é ponto de
+  atenção). Logs em JSON no stderr com `request_id` e ids do tenant. Ver
+  [ADR-0026](docs/ADR/0026-auditoria-por-rede-e-logs-estruturados.md).
 - Módulo **Assinatura/Faturamento**: tela "Minha Assinatura" (plano, uso × limites, fatura do mês,
   histórico) e troca de plano self-service (Admin) com validação de limites e fatura pró-rata
   (`TransicionarPlanoAction`). Ver [ADR-0007](docs/ADR/0007-assinatura-faturamento.md).
