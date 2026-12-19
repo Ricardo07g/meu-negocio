@@ -53,4 +53,10 @@ return [
      */
     'hsts_max_age' => (int) env('HSTS_MAX_AGE', 31536000),
 
+    /*
+     | Canal de log dos eventos de seguranca (suspensao de conta etc.). Nulo = canal
+     | padrao; aponte para um canal proprio para alimentar alertas.
+     */
+    'log_canal' => env('SEGURANCA_LOG_CANAL'),
+
 ];

@@ -31,6 +31,8 @@ use Spatie\Permission\Traits\HasRoles;
  * @property int|null $two_factor_ultimo_passo
  * @property string $password
  * @property bool $ativo
+ * @property Carbon|null $suspenso_em
+ * @property string|null $motivo_suspensao
  * @property bool $atende
  * @property string|null $remember_token
  * @property Carbon|null $created_at
@@ -63,6 +65,12 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
         'two_factor_recovery_codes',
     ];
 
+    /** Suspensa pela resposta ao GuardaBot (ver SuspensaoDeConta); `ativo` e outra coisa. */
+    public function estaSuspenso(): bool
+    {
+        return $this->suspenso_em !== null;
+    }
+
     protected function casts(): array
     {
         return [
@@ -72,6 +80,7 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
             'two_factor_ultimo_passo' => 'integer',
+            'suspenso_em' => 'datetime',
             'ativo' => 'boolean',
             'atende' => 'boolean',
         ];

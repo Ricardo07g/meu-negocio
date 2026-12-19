@@ -7,6 +7,7 @@ namespace App\Modules\Auth\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Auth\Requests\LoginRequest;
 use App\Modules\Auth\Support\PendenciaDoisFatores;
+use App\Modules\Seguranca\Services\SuspensaoDeConta;
 use App\Modules\Usuario\Models\Usuario;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{RedirectResponse, Request};
@@ -45,6 +46,10 @@ class LoginController extends Controller
 
             if (! $usuario->ativo) {
                 return back()->withErrors(['email' => 'Sua conta está desativada.']);
+            }
+
+            if ($usuario->estaSuspenso()) {
+                return back()->withErrors(['email' => SuspensaoDeConta::MENSAGEM]);
             }
 
             Auth::getProvider()->rehashPasswordIfRequired($usuario, $credentials);

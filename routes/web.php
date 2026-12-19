@@ -66,7 +66,7 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
 // Rotas autenticadas com verificacao de rede (e de e-mail confirmado)
 // `auth.session`: sessao cai quando o hash da senha muda — e o que faz o logoutOtherDevices
 // derrubar os outros aparelhos ao ligar o 2FA (e qualquer troca/redefinicao de senha).
-Route::middleware(['auth', 'auth.session', 'verified:verificacao.aviso', 'verificar.rede', 'exigir.2fa'])->group(function () {
+Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede', 'exigir.2fa'])->group(function () {
 
     // Meu Perfil — self-service (fora do verificar.empresa, perfil nao depende de empresa selecionada)
     Route::get('perfil', [PerfilController::class, 'index'])->name('perfil.index');
