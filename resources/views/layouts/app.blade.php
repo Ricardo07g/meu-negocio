@@ -450,7 +450,11 @@
     <script src="{{ asset('assets/vendors/js/vendors.min.js') }}"></script>
     <script src="{{ asset('assets/js/common-init.min.js') }}"></script>
     <script src="{{ asset('assets/vendors/js/sweetalert2.min.js') }}"></script>
-    {{-- JS proprio do sistema (loading padronizado de submit). Espelha o
+    {{-- Sinais do navegador do GuardaBot (fase B): arquivo da propria origem com `defer`, sem
+         nonce. Preenche os POSTs da area logada e expoe window.GuardaBot, que o mn-admin.js
+         poe nas chamadas AJAX. Nao renderiza nada com os sinais desligados. --}}
+    <x-guarda-bot::sinais />
+    {{-- JS proprio do sistema (loading de submit, helpers das chamadas AJAX). Espelha o
          public/css/mn-admin.css: asset() + ?v=filemtime, fora do Vite. --}}
     <script src="{{ asset('js/mn-admin.js') }}?v={{ filemtime(public_path('js/mn-admin.js')) }}"></script>
     <script @nonce>
@@ -690,11 +694,13 @@
             clearTimeout(timer);
             if (q.length < 2) { dropdown.style.display = 'none'; return; }
             timer = setTimeout(function() {
+                // Cabecalho dos sinais do GuardaBot e 423 ("confirme que e voce"): mn-admin.js.
                 fetch(config.url + '?q=' + encodeURIComponent(q), {
-                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                    headers: MN.cabecalhosAjax({ 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' })
                 })
-                .then(function(r) { return r.json(); })
+                .then(function(r) { return MN.pedirConfirmacaoSeNecessario(r) ? null : r.json(); })
                 .then(function(items) {
+                    if (items === null) return;
                     if (!items.length) {
                         dropdown.innerHTML = '<div style="padding:10px 14px;color:#6c757d;">Nenhum resultado</div>';
                         dropdown.style.display = 'block';

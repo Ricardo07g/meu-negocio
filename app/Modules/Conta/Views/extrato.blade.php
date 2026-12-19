@@ -317,6 +317,9 @@
             async function checar() {
                 try {
                     const resp = await fetch(statusUrl, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+                    // 423 = a sessao pede "confirme que e voce": o mn-admin.js leva para a tela
+                    // e a consulta para (senao seguiria a cada 8 s, sempre recusada).
+                    if (window.MN && MN.pedirConfirmacaoSeNecessario(resp)) { return; }
                     if (!resp.ok) { setTimeout(checar, 8000); return; }
                     const data = await resp.json();
                     tbody.innerHTML = data.exportacoes.map(linha).join('');

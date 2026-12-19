@@ -83,4 +83,16 @@ return [
         'decaimento_segundos' => 600,
     ],
 
+    /*
+     | Limites do GuardaBot (`guarda-bot.volume`) por balde: "suave,duro,janela_segundos", por
+     | usuario. Acima do suave pede "confirme que e voce"; acima do duro recusa (e a politica do
+     | app age). Lidos por routes/web.php ao registrar as rotas: com `route:cache`, mudar a
+     | variavel pede um cache novo das rotas.
+     */
+    'volume' => [
+        'clientes' => env('SEGURANCA_VOLUME_CLIENTES', '150,500,600'),
+        'exportacoes' => env('SEGURANCA_VOLUME_EXPORTACOES', '10,30,3600'),
+        'usuarios' => env('SEGURANCA_VOLUME_USUARIOS', '60,200,600'),
+    ],
+
 ];

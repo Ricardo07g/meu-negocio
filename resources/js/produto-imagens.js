@@ -11,6 +11,11 @@
 
 const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
 
+// Helpers de AJAX do public/js/mn-admin.js (window.MN, carregado antes no layout): cabecalho
+// dos sinais do GuardaBot e 423 ("confirme que e voce" leva para a tela). Sem eles, segue.
+const cabecalhosAjax = (cabecalhos) => (window.MN?.cabecalhosAjax ? window.MN.cabecalhosAjax(cabecalhos) : cabecalhos);
+const pediuConfirmacao = (res) => Boolean(window.MN?.pedirConfirmacaoSeNecessario?.(res));
+
 async function requisitar(method, url, { form, json } = {}) {
     const headers = {
         'X-CSRF-TOKEN': csrf(),
@@ -23,7 +28,11 @@ async function requisitar(method, url, { form, json } = {}) {
         body = JSON.stringify(json);
     }
 
-    const res = await fetch(url, { method, headers, body });
+    const res = await fetch(url, { method, headers: cabecalhosAjax(headers), body });
+    // Indo para a tela de confirmacao: a operacao nao aconteceu (a tela mostra o erro).
+    if (pediuConfirmacao(res)) {
+        throw new Error('Confirme sua identidade para continuar.');
+    }
     if (!res.ok) {
         let msg = 'Não foi possível concluir a operação.';
         try {

@@ -347,17 +347,21 @@ document.addEventListener('DOMContentLoaded', function () {
         botao.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Analisando...';
         caixaErro.classList.add('d-none');
 
+        // Cabecalho dos sinais do GuardaBot e 423 ("confirme que e voce"): mn-admin.js.
         fetch(url, {
             method: 'POST',
-            headers: {
+            headers: MN.cabecalhosAjax({
                 'Content-Type': 'application/json',
                 'X-CSRF-TOKEN': token,
                 'X-Requested-With': 'XMLHttpRequest',
                 'Accept': 'application/json'
-            }
+            })
         })
-        .then(function (r) { return r.json().then(function (d) { return d; }); })
+        .then(function (r) { return MN.pedirConfirmacaoSeNecessario(r) ? null : r.json(); })
         .then(function (dados) {
+            // Indo para a tela de confirmacao: nada a mostrar aqui.
+            if (dados === null) return;
+
             atualizarConsumo(dados.analisesHoje || 0, dados.limite || 0);
 
             if (!dados.ok) {
