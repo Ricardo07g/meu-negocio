@@ -240,4 +240,20 @@ class RegistroDeAlteracoesTest extends TestCase
         $this->assertAuthenticatedAs($usuario);
         $this->assertSame($antes, DB::table('activity_log')->where('log_name', 'alteracoes')->count());
     }
+
+    /**
+     * Texto com byte que nao e UTF-8 valido (o SQLite aceita gravar no registro): a linha da
+     * trilha e gravada mesmo assim, com o byte trocado pelo caractere de substituicao.
+     */
+    public function test_texto_com_utf8_invalido_nao_perde_a_linha_de_alteracao(): void
+    {
+        $a = $this->criarRede('a');
+        $cliente = ClienteFactory::new()->create(['rede_id' => $a['rede']->id, 'nome' => 'Ana']);
+
+        $cliente->update(['nome' => "Ana \xC3 Souza"]);
+
+        $linha = $this->atividadesDe($cliente, 'updated')->latest('id')->firstOrFail();
+        $this->assertSame("Ana \u{FFFD} Souza", $linha->properties['attributes']['nome']);
+        $this->assertSame('Ana', $linha->properties['old']['nome']);
+    }
 }

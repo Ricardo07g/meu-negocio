@@ -84,6 +84,18 @@ class Atividade extends Activity
         ];
     }
 
+    /**
+     * A linha nunca se perde por causa do texto que registra: um byte que nao e UTF-8 valido
+     * (o SQLite aceita grava-lo no registro de origem) vira o caractere de substituicao, em
+     * vez de o `json_encode` das propriedades falhar depois de a alteracao ja estar feita.
+     */
+    protected function getJsonCastFlags($key): int
+    {
+        $flags = (int) parent::getJsonCastFlags($key);
+
+        return $key === 'properties' ? $flags | JSON_INVALID_UTF8_SUBSTITUTE : $flags;
+    }
+
     // ██████╗ ███████╗██╗      █████╗ ████████╗██╗ ██████╗ ███╗   ██╗███████╗
     // ██╔══██╗██╔════╝██║     ██╔══██╗╚══██╔══╝██║██╔═══██╗████╗  ██║██╔════╝
     // ██████╔╝█████╗  ██║     ███████║   ██║   ██║██║   ██║██╔██╗ ██║███████╗
