@@ -149,4 +149,13 @@ class PeriodoAuditoriaTest extends TestCase
         $this->assertTrue($this->p('2026-12-19', '2026-12-19')->umDia());
         $this->assertSame(['de' => '2026-12-14', 'ate' => '2026-12-19'], $periodo->parametros());
     }
+
+    public function test_um_dia_nunca_conta_como_semana_ou_mes_inteiro(): void
+    {
+        $segunda = PeriodoAuditoria::atalhos('2026-12-14')['hoje'];
+        $this->assertSame(['2026-12-13', '2026-12-13'], $this->par($segunda->anterior()));
+
+        $primeiro = PeriodoAuditoria::atalhos('2026-12-01')['hoje'];
+        $this->assertSame(['2026-11-30', '2026-11-30'], $this->par($primeiro->anterior()));
+    }
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auditoria\DTOs;
 
-use App\Modules\Auditoria\Enums\{CategoriaAuditoria, ModuloAuditoria};
+use App\Modules\Auditoria\Enums\{CategoriaAuditoria, ModuloAuditoria, TipoPontoDeAtencao};
 use Spatie\LaravelData\Data;
 
 /**
@@ -22,6 +22,8 @@ class FiltrosAuditoria extends Data
         public ?int $unidade = null,
         public ?CategoriaAuditoria $categoria = null,
         public ?ModuloAuditoria $modulo = null,
+        public ?TipoPontoDeAtencao $ponto = null,
+        public bool $soAtencao = false,
     ) {}
 
     /**
@@ -37,7 +39,15 @@ class FiltrosAuditoria extends Data
             'unidade' => $this->unidade,
             'categoria' => $this->categoria?->value,
             'modulo' => $this->modulo?->value,
+            'ponto' => $this->ponto?->value,
+            'atencao' => $this->soAtencao ? 1 : null,
         ], fn (int|string|null $valor): bool => $valor !== null);
+    }
+
+    /** So a unidade: o recorte da coluna Resumo (periodo + unidade, sem os demais filtros). */
+    public function escopo(): self
+    {
+        return new self(unidade: $this->unidade);
     }
 
     public function algum(): bool

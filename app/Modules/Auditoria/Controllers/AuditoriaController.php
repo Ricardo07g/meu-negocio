@@ -41,9 +41,9 @@ class AuditoriaController extends Controller
             $hoje = $request->hoje();
             $filtros = $request->filtros();
 
-            $atividades = $this->service->doDia($rede, $dia, $filtros, $request->cursor())->withQueryString();
+            $atividades = $this->service->paginaDoPeriodo($rede, $dia, $dia, $filtros, $request->cursor())->withQueryString();
             $linhas = $this->narrador->narrar($atividades->items(), $rede);
-            $partidas = $this->service->operacoesPartidas($rede, $dia, $filtros, $atividades);
+            $partidas = $this->service->operacoesPartidas($rede, $dia, $dia, $filtros, $atividades);
             $resumo = $this->service->resumoDoDia($rede, $dia, $filtros);
             $pontos = $this->narrador->narrarPontos($resumo->pontos, $rede);
             ['pessoas' => $pessoas, 'unidades' => $unidades] = $this->service->opcoesDosFiltros($rede);

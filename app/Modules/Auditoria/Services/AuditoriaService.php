@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auditoria\Services;
 
-use App\Modules\Auditoria\DTOs\{FiltrosAuditoria, PontoDeAtencao, ResumoDoDia};
+use App\Modules\Auditoria\DTOs\{FiltrosAuditoria, PontoDeAtencao, ResumoDoDia, ResumoDoPeriodo};
 use App\Modules\Auditoria\Enums\{CategoriaAuditoria, ModuloAuditoria, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Tenant\Models\{Empresa, Rede};
@@ -36,14 +36,14 @@ class AuditoriaService
     public const LIMITE_PONTOS = 10;
 
     /**
-     * Atividades do dia, mais recentes primeiro, paginadas por cursor. Quem fez nao vem
+     * Atividades do periodo (`$ate` inclusive), mais recentes primeiro, paginadas por cursor. Quem fez nao vem
      * carregado: o Narrador usa as colunas da linha (`causer_nome`, `causer_id`).
      *
      * @return CursorPaginator<int, Atividade>
      */
-    public function doDia(Rede|int $rede, string $dia, FiltrosAuditoria $filtros, ?string $cursor = null): CursorPaginator
+    public function paginaDoPeriodo(Rede|int $rede, string $de, string $ate, FiltrosAuditoria $filtros, ?string $cursor = null): CursorPaginator
     {
-        return $this->consultaDoDia($rede, $dia, $filtros)
+        return $this->consultaDoPeriodo($rede, $de, $ate, $filtros)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->cursorPaginate(self::POR_PAGINA, ['*'], 'cursor', $cursor);
@@ -79,6 +79,43 @@ class AuditoriaService
             ->lazy($pedaco);
     }
 
+    /**
+     * Linhas e operacoes do periodo, com todos os filtros (o cabecalho da linha do tempo).
+     *
+     * @return array{atividades: int, operacoes: int}
+     */
+    public function totais(Rede|int $rede, string $de, string $ate, FiltrosAuditoria $filtros): array
+    {
+        $operacao = $this->operacao();
+
+        $totais = $this->consultaDoPeriodo($rede, $de, $ate, $filtros)->toBase()
+            ->selectRaw("count(*) as atividades, count(distinct {$operacao}) as operacoes")
+            ->first();
+
+        return [
+            'atividades' => (int) ($totais->atividades ?? 0),
+            'operacoes' => (int) ($totais->operacoes ?? 0),
+        ];
+    }
+
+    /**
+     * A coluna Resumo: quem fez o que e os pontos de atencao do periodo. Usa so o ESCOPO
+     * (periodo e unidade) — pessoa, categoria, modulo e ponto nao reduzem a coluna, senao
+     * filtrar uma pessoa faria sumir as outras.
+     */
+    public function resumoDoPeriodo(Rede|int $rede, string $de, string $ate, FiltrosAuditoria $escopo): ResumoDoPeriodo
+    {
+        $redeId = $this->redeId($rede);
+        $base = $this->consultaDoPeriodo($redeId, $de, $ate, $escopo->escopo());
+        [$totalPontos, $pontosPorTipo] = $this->contarPontos($base);
+
+        return new ResumoDoPeriodo(
+            porPessoa: $this->porPessoa($base, $redeId),
+            totalPontos: $totalPontos,
+            pontosPorTipo: $pontosPorTipo,
+        );
+    }
+
     /** Totais, o que cada pessoa fez e os pontos de atencao do dia (com os mesmos filtros). */
     public function resumoDoDia(Rede|int $rede, string $dia, FiltrosAuditoria $filtros): ResumoDoDia
     {
@@ -109,10 +146,10 @@ class AuditoriaService
      * requisicoes simultaneas se intercalam no tempo, e esticar a pagina ate o fim de um lote
      * faria o cursor pular as linhas de outra operacao. A tela so avisa.
      *
-     * @param  CursorPaginator<int, Atividade>  $pagina  uma pagina de `doDia` com o mesmo dia e filtros
+     * @param  CursorPaginator<int, Atividade>  $pagina  uma pagina de `paginaDoPeriodo` com o mesmo periodo e filtros
      * @return array{proxima: list<string>, anterior: list<string>}
      */
-    public function operacoesPartidas(Rede|int $rede, string $dia, FiltrosAuditoria $filtros, CursorPaginator $pagina): array
+    public function operacoesPartidas(Rede|int $rede, string $de, string $ate, FiltrosAuditoria $filtros, CursorPaginator $pagina): array
     {
         /** @var Collection<int, Atividade> $itens */
         $itens = collect($pagina->items());
@@ -124,10 +161,10 @@ class AuditoriaService
 
         return [
             'proxima' => $pagina->nextCursor() !== null
-                ? $this->lotesAlemDe($rede, $dia, $filtros, $lotes, $itens->last(), '<')
+                ? $this->lotesAlemDe($rede, $de, $ate, $filtros, $lotes, $itens->last(), '<')
                 : [],
             'anterior' => $pagina->previousCursor() !== null
-                ? $this->lotesAlemDe($rede, $dia, $filtros, $lotes, $itens->first(), '>')
+                ? $this->lotesAlemDe($rede, $de, $ate, $filtros, $lotes, $itens->first(), '>')
                 : [],
         ];
     }
@@ -180,7 +217,24 @@ class AuditoriaService
             ->when($filtros->pessoa, fn (Builder $q, int $pessoa) => $this->daPessoa($q, $pessoa))
             ->when($filtros->unidade, fn (Builder $q, int $unidade) => $q->where('empresa_id', $unidade))
             ->when($filtros->categoria, fn (Builder $q, CategoriaAuditoria $categoria) => $q->where('log_name', $categoria->value))
-            ->when($filtros->modulo, fn (Builder $q, ModuloAuditoria $modulo) => $q->whereIn('subject_type', $modulo->tiposDeRegistro()));
+            ->when($filtros->modulo, fn (Builder $q, ModuloAuditoria $modulo) => $q->whereIn('subject_type', $modulo->tiposDeRegistro()))
+            ->when($filtros->ponto, fn (Builder $q, TipoPontoDeAtencao $ponto) => $q->where(fn (Builder $ou) => $ponto->restringir($ou)))
+            ->when($filtros->soAtencao, fn (Builder $q) => $this->algumPonto($q));
+    }
+
+    /**
+     * Restringe a consulta as linhas com ALGUM ponto de atencao (OU de todos os tipos).
+     *
+     * @param  Builder<Atividade>  $consulta
+     * @return Builder<Atividade>
+     */
+    private function algumPonto(Builder $consulta): Builder
+    {
+        return $consulta->where(function (Builder $algum): void {
+            foreach (TipoPontoDeAtencao::cases() as $tipo) {
+                $algum->orWhere(fn (Builder $q) => $tipo->restringir($q));
+            }
+        });
     }
 
     /**
@@ -206,7 +260,7 @@ class AuditoriaService
 
     /**
      * @param  Builder<Atividade>  $base
-     * @return Collection<int, array{id: int, nome: string, atividades: int, operacoes: int}>
+     * @return Collection<int, array{id: int, nome: string, atividades: int, operacoes: int, atencao: int}>
      */
     private function porPessoa(Builder $base, int $redeId): Collection
     {
@@ -220,6 +274,16 @@ class AuditoriaService
             ->selectRaw("max(causer_nome) as causer_nome, count(*) as atividades, count(distinct {$operacao}) as operacoes")
             ->groupBy('causer_id')
             ->get();
+
+        // Operacoes de cada pessoa com algum ponto de atencao (uma consulta agrupada a mais).
+        $atencao = $this->algumPonto(clone $base)
+            ->where('causer_type', (new Usuario)->getMorphClass())
+            ->whereNotNull('causer_id')
+            ->toBase()
+            ->select('causer_id')
+            ->selectRaw("count(distinct {$operacao}) as operacoes")
+            ->groupBy('causer_id')
+            ->pluck('operacoes', 'causer_id');
 
         // Nome atual (a pessoa pode ter sido renomeada). Sem os escopos globais porque o
         // SoftDeletes esconderia quem ja saiu da equipe e, sem login, o escopo de rede nao
@@ -235,8 +299,9 @@ class AuditoriaService
                 'nome' => (string) ($nomes[$linha->causer_id] ?? $linha->causer_nome ?? "Usuário #{$linha->causer_id}"),
                 'atividades' => (int) $linha->atividades,
                 'operacoes' => (int) $linha->operacoes,
+                'atencao' => (int) ($atencao[$linha->causer_id] ?? 0),
             ])
-            ->sortBy([['atividades', 'desc'], ['nome', 'asc']])
+            ->sortBy([['operacoes', 'desc'], ['nome', 'asc']])
             ->values();
     }
 
@@ -257,12 +322,7 @@ class AuditoriaService
             TipoPontoDeAtencao::cases(),
         );
 
-        $partes[] = (clone $base)
-            ->where(function (Builder $algum): void {
-                foreach (TipoPontoDeAtencao::cases() as $tipo) {
-                    $algum->orWhere(fn (Builder $q) => $tipo->restringir($q));
-                }
-            })
+        $partes[] = $this->algumPonto(clone $base)
             ->toBase()
             ->selectRaw("? as tipo, count(distinct {$operacao}) as total", ['*']);
 
@@ -337,9 +397,9 @@ class AuditoriaService
      * @param  list<string>  $lotes
      * @return list<string>
      */
-    private function lotesAlemDe(Rede|int $rede, string $dia, FiltrosAuditoria $filtros, array $lotes, Atividade $limite, string $sentido): array
+    private function lotesAlemDe(Rede|int $rede, string $de, string $ate, FiltrosAuditoria $filtros, array $lotes, Atividade $limite, string $sentido): array
     {
-        return $this->consultaDoDia($rede, $dia, $filtros)
+        return $this->consultaDoPeriodo($rede, $de, $ate, $filtros)
             ->whereIn('batch_uuid', $lotes)
             ->where(fn (Builder $alem) => $alem
                 ->where('created_at', $sentido, $limite->created_at)

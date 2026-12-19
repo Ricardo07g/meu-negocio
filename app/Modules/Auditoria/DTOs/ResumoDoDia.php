@@ -19,7 +19,7 @@ final readonly class ResumoDoDia
      * operacoes por TipoPontoDeAtencao (valor => total), com todos os tipos. `pontos`: a
      * lista curta, mais recentes primeiro.
      *
-     * @param  Collection<int, array{id: int, nome: string, atividades: int, operacoes: int}>  $porPessoa
+     * @param  Collection<int, array{id: int, nome: string, atividades: int, operacoes: int, atencao: int}>  $porPessoa
      * @param  array<string, int>  $pontosPorTipo
      * @param  Collection<int, PontoDeAtencao>  $pontos
      */

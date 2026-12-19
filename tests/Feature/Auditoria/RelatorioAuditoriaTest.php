@@ -85,7 +85,7 @@ class RelatorioAuditoriaTest extends TestCase
     /** @return CursorPaginator<int, Atividade> */
     private function doDia(Rede|int $rede, ?FiltrosAuditoria $filtros = null, ?string $cursor = null, string $dia = self::ONTEM): CursorPaginator
     {
-        return app(AuditoriaService::class)->doDia($rede, $dia, $filtros ?? new FiltrosAuditoria, $cursor);
+        return app(AuditoriaService::class)->paginaDoPeriodo($rede, $dia, $dia, $filtros ?? new FiltrosAuditoria, $cursor);
     }
 
     /** @return list<string> */
@@ -160,7 +160,7 @@ class RelatorioAuditoriaTest extends TestCase
     public function test_falha_inesperada_num_pedido_json_responde_json_com_a_mensagem_generica(): void
     {
         $this->criarRedeAutenticada();
-        $this->mock(AuditoriaService::class)->shouldReceive('doDia')->andThrow(new \RuntimeException('falha simulada'));
+        $this->mock(AuditoriaService::class)->shouldReceive('paginaDoPeriodo')->andThrow(new \RuntimeException('falha simulada'));
 
         $this->getJson(route('auditoria.index'))
             ->assertStatus(500)
@@ -439,8 +439,8 @@ class RelatorioAuditoriaTest extends TestCase
         $this->assertSame(5, $resumo->atividades);
         $this->assertSame(4, $resumo->operacoes, 'as duas linhas do mesmo lote sao uma operacao');
         $this->assertSame([
-            ['id' => $a['usuario']->id, 'nome' => $a['usuario']->nome, 'atividades' => 3, 'operacoes' => 2],
-            ['id' => $recepcao->id, 'nome' => $recepcao->nome, 'atividades' => 1, 'operacoes' => 1],
+            ['id' => $a['usuario']->id, 'nome' => $a['usuario']->nome, 'atividades' => 3, 'operacoes' => 2, 'atencao' => 0],
+            ['id' => $recepcao->id, 'nome' => $recepcao->nome, 'atividades' => 1, 'operacoes' => 1, 'atencao' => 0],
         ], $resumo->porPessoa->all());
     }
 

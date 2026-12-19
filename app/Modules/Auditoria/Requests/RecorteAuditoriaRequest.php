@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Auditoria\Requests;
 
 use App\Modules\Auditoria\DTOs\FiltrosAuditoria;
-use App\Modules\Auditoria\Enums\{CategoriaAuditoria, ModuloAuditoria};
+use App\Modules\Auditoria\Enums\{CategoriaAuditoria, ModuloAuditoria, TipoPontoDeAtencao};
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -37,6 +37,8 @@ abstract class RecorteAuditoriaRequest extends FormRequest
             'unidade' => ['nullable', 'integer', $this->daRede('empresas', $redeId)],
             'categoria' => ['nullable', Rule::enum(CategoriaAuditoria::class)],
             'modulo' => ['nullable', Rule::enum(ModuloAuditoria::class)],
+            'ponto' => ['nullable', Rule::enum(TipoPontoDeAtencao::class)],
+            'atencao' => ['nullable', 'in:1'],
         ];
     }
 
@@ -47,6 +49,8 @@ abstract class RecorteAuditoriaRequest extends FormRequest
             'unidade.exists' => 'Unidade inválida ou fora da sua rede.',
             'categoria.enum' => 'Categoria inválida.',
             'modulo.enum' => 'Módulo inválido.',
+            'ponto.enum' => 'Ponto de atenção inválido.',
+            'atencao.in' => 'Filtro de atenção inválido.',
         ];
     }
 
@@ -57,6 +61,8 @@ abstract class RecorteAuditoriaRequest extends FormRequest
             unidade: $this->inteiro('unidade'),
             categoria: CategoriaAuditoria::tryFrom((string) $this->validated('categoria')),
             modulo: ModuloAuditoria::tryFrom((string) $this->validated('modulo')),
+            ponto: TipoPontoDeAtencao::tryFrom((string) $this->validated('ponto')),
+            soAtencao: $this->validated('atencao') !== null && (string) $this->validated('atencao') === '1',
         );
     }
 
