@@ -418,6 +418,24 @@ class TelaAuditoriaTest extends TestCase
             ->assertSee('Pessoas no período');
     }
 
+    /**
+     * O grupo e o DIA LOCAL (Brasilia): 23h30 do ultimo dia do periodo ja e 02h30 UTC do dia
+     * seguinte e continua no grupo do seu dia — nem some do periodo nem vira um grupo novo.
+     */
+    public function test_acao_tarde_da_noite_fica_no_grupo_do_dia_local(): void
+    {
+        $this->registrar(self::ONTEM.' 23:30', $this->a['empresa'], $this->a['usuario'], 'Feito as 23h30 do dia 18');
+        $this->registrar(self::ANTEONTEM.' 22:00', $this->a['empresa'], $this->a['usuario'], 'Feito as 22h do dia 17');
+
+        $this->get($this->periodo(self::ANTEONTEM, self::ONTEM))
+            ->assertOk()
+            ->assertSeeInOrder([
+                'data-grupo="2026-11-18"', 'quarta-feira, 18/11/2026', '23:30', 'Feito as 23h30 do dia 18',
+                'data-grupo="2026-11-17"', 'terça-feira, 17/11/2026', '22:00', 'Feito as 22h do dia 17',
+            ], false)
+            ->assertDontSee('data-grupo="2026-11-19"', false);
+    }
+
     public function test_cabecalho_da_linha_do_tempo_conta_acoes_e_registros_com_os_filtros(): void
     {
         $this->numaOperacao(function (): void {
