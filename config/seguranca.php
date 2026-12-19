@@ -59,4 +59,13 @@ return [
      */
     'log_canal' => env('SEGURANCA_LOG_CANAL'),
 
+    /*
+     | Teto dos avisos por e-mail: ate `teto` avisos por janela (por rede e por usuario);
+     | o seguinte vira um unico resumo e o resto e retido ate a janela acabar.
+     */
+    'avisos' => [
+        'teto' => 10,
+        'janela_minutos' => 60,
+    ],
+
 ];

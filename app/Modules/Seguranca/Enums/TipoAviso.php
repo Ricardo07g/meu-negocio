@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Seguranca\Enums;
+
+/**
+ * Avisos de seguranca por e-mail (GuardaBot parte 2, fase B). Os textos sao
+ * genericos de proposito: dizem o que aconteceu, nunca o motivo tecnico.
+ */
+enum TipoAviso: string
+{
+    case UsuarioCriado = 'usuario_criado';
+    case UsuarioSuspenso = 'usuario_suspenso';
+    case UsuarioReativado = 'usuario_reativado';
+    case PermissaoAlterada = 'permissao_alterada';
+    case ExigenciaDoisFatoresAlterada = 'exigencia_dois_fatores_alterada';
+    case AutomacaoAlta = 'automacao_alta';
+    case EmailAlterado = 'email_alterado';
+    case SenhaAlterada = 'senha_alterada';
+    case DoisFatoresDesligado = 'dois_fatores_desligado';
+    case Resumo = 'resumo';
+
+    public function assunto(): string
+    {
+        return match ($this) {
+            self::UsuarioCriado => 'Novo usuário criado — Meu Negócio',
+            self::UsuarioSuspenso => 'Conta suspensa por segurança — Meu Negócio',
+            self::UsuarioReativado => 'Conta reativada — Meu Negócio',
+            self::PermissaoAlterada => 'Permissões alteradas — Meu Negócio',
+            self::ExigenciaDoisFatoresAlterada => 'Exigência de verificação em duas etapas alterada — Meu Negócio',
+            self::AutomacaoAlta => 'Atividade incomum detectada — Meu Negócio',
+            self::EmailAlterado => 'E-mail da conta alterado — Meu Negócio',
+            self::SenhaAlterada => 'Senha alterada — Meu Negócio',
+            self::DoisFatoresDesligado => 'Verificação em duas etapas desligada — Meu Negócio',
+            self::Resumo => 'Muitos avisos de segurança — Meu Negócio',
+        };
+    }
+
+    public function texto(): string
+    {
+        return match ($this) {
+            self::UsuarioCriado => 'Um novo usuário foi criado na sua rede.',
+            self::UsuarioSuspenso => 'Uma conta da sua rede foi suspensa por segurança.',
+            self::UsuarioReativado => 'Uma conta suspensa da sua rede foi reativada.',
+            self::PermissaoAlterada => 'As permissões de um usuário da sua rede foram alteradas.',
+            self::ExigenciaDoisFatoresAlterada => 'A exigência de verificação em duas etapas da sua rede foi alterada.',
+            self::AutomacaoAlta => 'Detectamos uma atividade incomum em uma conta da sua rede.',
+            self::EmailAlterado => 'O e-mail da sua conta foi alterado.',
+            self::SenhaAlterada => 'A senha da sua conta foi alterada.',
+            self::DoisFatoresDesligado => 'A verificação em duas etapas da sua conta foi desligada.',
+            self::Resumo => 'Houve muitos avisos de segurança em pouco tempo. Os próximos serão retidos por um período; confira o sistema.',
+        };
+    }
+}
