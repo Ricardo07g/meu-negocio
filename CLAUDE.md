@@ -8,8 +8,9 @@ Projeto de portfolio, preparado para open source.
 > escopo) e nas skills em `.claude/skills/`. Veja a secao **Automacao** no fim.
 
 ## Stack
-- PHP ^8.3, Laravel ^13.0 · MySQL 8.0 · Redis
-- Docker Compose (app, nginx:8080, mysql:3306, redis:6379, **queue** = worker `queue:work`,
+- PHP ^8.3, Laravel ^13.0 · **Postgres 17** (testes, CI e `.env.example`; ADR-0027) · MySQL 8.0 (dev
+  legado, sai com a troca do ambiente local) · Redis
+- Docker Compose (app, nginx:8080, mysql:3306, **pgsql:5433**, redis:6379, **queue** = worker `queue:work`,
   **scheduler** = `schedule:work`) — **nao ha PHP no host**; rode tudo via `docker exec meu-negocio-app
   <cmd>`. Fila em driver `database`: jobs assincronos (ex.: exportacao de extrato — ADR-0012) precisam do
   `queue` no ar; tarefas agendadas precisam do `scheduler`. **A lista de tarefas mora em
@@ -184,7 +185,8 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   desligado e segmentacao RFM), e os cabecalhos de seguranca (todo script inline renderizado com o
   nonce do cabecalho, modos de rollout da CSP, debug travado em producao), e o anti-bot (todo POST
   publico protegido, robo barrado em modo ativo, navegador real passando).
-- `composer test` em **SQLite in-memory** (`phpunit.xml`). Models **NAO usam `HasFactory`** —
+- `composer test` em **Postgres 17** (banco `meu_negocio_testes` do servico `pgsql`; `docker compose run
+  --rm --no-deps app php artisan test`; o CI usa um servico postgres) — ADR-0027. Models **NAO usam `HasFactory`** —
   instancie via `XxxFactory::new()->create([...])`. Trait `tests/Concerns/CriaTenant.php`.
 - Skills `gerar-teste-model` (escrever testes/factories) e `validar-implementacao` (validar uma
   feature ponta-a-ponta: testes + pint + phpstan + smoke).
