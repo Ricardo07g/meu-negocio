@@ -847,6 +847,21 @@ class TelaAuditoriaTest extends TestCase
         $this->assertStringNotContainsString('Dia 18 #', $html);
     }
 
+    /**
+     * O mesmo endereco serve a tela e o bloco JSON: sem `Vary: Accept`, o cache do navegador
+     * (voltar/avancar) pode devolver o JSON no lugar da pagina.
+     */
+    public function test_tela_e_bloco_json_avisam_que_variam_pelo_accept(): void
+    {
+        $this->registrar(self::ONTEM.' 10:00', $this->a['empresa'], $this->a['usuario'], 'Rotina do dia');
+
+        $tela = $this->get($this->tela(['dia' => self::ONTEM]))->assertOk();
+        $this->assertContains('Accept', $tela->baseResponse->getVary());
+
+        $bloco = $this->getJson($this->tela(['dia' => self::ONTEM]))->assertOk();
+        $this->assertContains('Accept', $bloco->baseResponse->getVary());
+    }
+
     public function test_json_nao_grava_a_ultima_tela(): void
     {
         $this->getJson($this->tela(['dia' => self::ONTEM]))
