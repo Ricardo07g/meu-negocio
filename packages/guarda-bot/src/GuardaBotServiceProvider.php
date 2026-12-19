@@ -27,6 +27,7 @@ class GuardaBotServiceProvider extends ServiceProvider
 
         $this->app->singleton(AvaliadorDeRisco::class);
         $this->app->singleton(Carimbo::class);
+        $this->app->singleton(RiscoDaSessao::class);
     }
 
     public function boot(Router $router): void

@@ -48,6 +48,40 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Risco da sessao
+    |--------------------------------------------------------------------------
+    |
+    | Os motivos de cada sessao ficam no cache por `janela_minutos` e resumem em
+    | baixo / medio / alto. Alto: algum motivo forte, ou motivo de ambiente
+    | junto com `volume_suave`. Medio: `volume_suave` ou soma dos pesos a partir
+    | de `limiar_atencao`. Sinal de interacao nunca leva ao alto sozinho.
+    | `cache_store` null usa a loja padrao; falha de cache nao derruba a
+    | requisicao.
+    |
+    */
+
+    'cache_store' => env('GUARDA_BOT_CACHE_STORE'),
+
+    'risco' => [
+        'janela_minutos' => 30,
+        'limiar_atencao' => 40,
+        'motivos_fortes' => [
+            'automacao_declarada',
+            'agente_ia_declarado',
+            'client_hint_headless',
+            'armadilha_preenchida',
+            'volume_duro',
+        ],
+        'motivos_de_ambiente' => [
+            'navegador_automatizado',
+            'ambiente_incoerente',
+            'sem_prova_js',
+            'prova_js_invalida',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Limiar de bloqueio (0 a 100)
     |--------------------------------------------------------------------------
     |
