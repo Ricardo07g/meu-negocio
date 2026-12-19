@@ -5,21 +5,39 @@ paths:
 
 # Modulo: PerfilAcesso
 
-CRUD de perfis de acesso (papeis) e suas permissoes. Wrapper sobre o `Role`/`Permission` do
-`spatie/laravel-permission` — **nao tem model proprio**. Renomeado do antigo modulo "Papel".
+CRUD de perfis de acesso (papeis) e suas permissoes, sobre o `spatie/laravel-permission`. Os perfis
+**pertencem a uma rede** — ADR-0025. Renomeado do antigo modulo "Papel".
 
 ## Entidades & status
-- Usa `Spatie\Permission\Models\Role` e `...\Permission` diretamente (guard `web`).
-- `config/permission.php` -> `teams => false`: roles/permissions sao **globais ao DB**, NAO escopados por `rede_id`/`empresa_id`.
+- Model `PerfilAcesso` (extende o `Role` do Spatie; registrado em `config/permission.php`, guard `web`)
+  com `rede_id` e `PerfilDaRedeScope` (recorta pela rede do usuario logado). `Permissao` e o model de
+  permissao: sua relacao `roles()` e **sem o escopo de rede** (o cache do Spatie e unico).
+- **Nunca importe `Spatie\Permission\Models\Role`/`Permission` em `app/`, `database/` ou `routes/`** —
+  teste de arquitetura barra.
+- `config/permission.php` -> `teams => false` (o recurso `teams` foi descartado, ADR-0025).
+- Resolvedores: `PerfilAcesso::admin()` (perfil de sistema), `daRede($redeId, $nome)` e
+  `atribuivelNaRede($redeId, $nome)` (usado ao atribuir a usuario; confere a posse). Sem usuario logado,
+  `findByName`/`assignRole('X')` so resolvem o `Admin`: seeders e comandos usam `daRede()`.
+- Criar perfil **sempre com a rede**; ela nao muda depois. Unicidade do nome e por rede.
+- Backfill da migration (`up()`): `Support/RepartirPerfisPorRede` (clona perfil compartilhado entre
+  redes; perfil sem usuario fica sem rede — e precisa ser recriado pela rede). O `up()` e
+  re-executavel (pula coluna/indices ja criados). Rollback (`down()`): `fundirClones()` na propria
+  migration funde os homonimos (GROUP BY no banco, seguindo a collation) antes de recriar o unique
+  `(name, guard_name)`.
 - Permissoes nomeadas `modulo.acao` (ex.: `cliente.criar`, `usuario.editar`). Catalogo completo em `database/seeders/PermissaoSeeder.php`.
 - **Slug do proprio modulo e `papel.*`** (`papel.ver/criar/editar/excluir`) — mantido por compat com codigo legado, apesar do modulo se chamar PerfilAcesso.
-- Role `Admin` e a unica seedada, com TODAS as permissoes (`$admin->syncPermissions($permissoes)`). Demais perfis sao criados pelo Admin via `/perfis-acesso`.
+- Perfil `Admin` e o unico de sistema (`rede_id` nulo), seedado com TODAS as permissoes (`$admin->syncPermissions($permissoes)`). Demais perfis sao criados pelo Admin da rede via `/perfis-acesso`. O nome "Admin" e reservado em qualquer grafia (caixa, acento, espacos, invisiveis): `PerfilAcesso::nomeReservado`.
+
+## Auditoria
+Mudanca de perfil entra na trilha (ADR-0026) com diff proprio e descricao constante de
+`DescricaoAtividade`: permissoes do perfil (criou/alterou/excluiu o perfil de acesso) e perfil atribuido
+ou alterado no usuario. Ao criar fluxo novo de perfil, registre pelo mesmo caminho — nao use texto solto.
 
 ## Camadas-chave
-- `PerfilAcessoController` — `index/create/store/show/edit/update/destroy`. Tem `show`. Type-hint `Role $perfilAcesso` (route-model binding).
-- `PerfilAcessoService` — `listar` (Role::with('permissions')), `permissoesAgrupadas` (agrupa por prefixo `modulo.` + metadados de UI: icone Feather, rotulo), `criar`, `atualizar`, `excluir`.
-- `PerfilAcessoPolicy` — registrada como `Role::class => PerfilAcessoPolicy::class` no `AppServiceProvider`. Metodos por permissao `papel.*`; `update`/`delete` adicionalmente bloqueiam `name === 'Admin'`.
-- `SalvarPerfilAcessoRequest` (unico, `isMethod('post')`). Valida `name` (unique em `roles`, ignore no edit), `permissoes[]` (`exists:permissions,name`).
+- `PerfilAcessoController` — `index/create/store/show/edit/update/destroy`. Tem `show`. Type-hint `PerfilAcesso $perfilAcesso` (route-model binding, ja recortado pela rede).
+- `PerfilAcessoService` — `listar` (PerfilAcesso::with('permissions')), `permissoesAgrupadas` (agrupa por prefixo `modulo.` + metadados de UI: icone Feather, rotulo), `criar`, `atualizar`, `excluir`.
+- `PerfilAcessoPolicy` — registrada como `PerfilAcesso::class => PerfilAcessoPolicy::class` no `AppServiceProvider`. Metodos por permissao `papel.*`; `update`/`delete` exigem a mesma rede do perfil e bloqueiam o perfil de sistema (`Admin`).
+- `SalvarPerfilAcessoRequest` (unico, `isMethod('post')`). Valida `name` (unico na rede, ignore no edit; "Admin" reservado), `permissoes[]` (`exists:permissions,name`).
 
 ## Regras de negocio / gotchas
 - **Perfil `Admin` e do sistema (read-only via UI)**: nao pode ser editado nem excluido. Defesa em dois pontos:

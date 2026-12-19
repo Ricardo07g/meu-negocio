@@ -26,6 +26,9 @@
         </exclude>
     </source>
     <php>
+        <!-- A suite inteira roda num processo so e o pico ja encosta nos 256M do PHP do
+             container (os testes de PDF, perto do fim, alocam blocos grandes). -->
+        <ini name="memory_limit" value="512M"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

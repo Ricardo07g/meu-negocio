@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Usuario\Actions;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Actions\ValidarPlanoAction;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\DTOs\UsuarioData;
@@ -15,11 +17,14 @@ class CriarUsuarioAction
         private ValidarPlanoAction $validarPlano,
     ) {}
 
-    public function executar(Rede $rede, UsuarioData $data): Usuario
+    /** @param bool $cadastroDaRede o 1o Admin de uma rede que acabou de se cadastrar (RedeService) */
+    public function executar(Rede $rede, UsuarioData $data, bool $cadastroDaRede = false): Usuario
     {
         $this->validarAssentos($rede, $data);
 
         $papel = $data->papel;
+        // Resolvido antes de criar: perfil invalido nao deixa usuario orfao.
+        $perfil = PerfilAcesso::atribuivelNaRede($rede->id, (string) $papel);
 
         $usuario = Usuario::create([
             'rede_id' => $rede->id,
@@ -31,10 +36,18 @@ class CriarUsuarioAction
             'email' => $data->email,
             'password' => $data->password,
             'ativo' => true,
-            'atende' => $data->atende ?? ($papel === 'Admin'),
+            'atende' => $data->atende ?? ($papel === PerfilAcesso::ADMIN),
         ]);
 
-        $usuario->assignRole($papel);
+        // O model, nao o nome: por nome, o Spatie escolheria o perfil de qualquer rede.
+        $usuario->assignRole($perfil);
+
+        activity('alteracoes')
+            ->performedOn($usuario)
+            ->causedBy(auth()->user())
+            ->withProperties(['perfil' => ['antes' => null, 'depois' => $perfil->name]]
+                + ($cadastroDaRede ? ['origem' => DescricaoAtividade::ORIGEM_CADASTRO_DA_REDE] : []))
+            ->log(DescricaoAtividade::AtribuiuPerfilAoUsuario->value);
 
         if ($data->empresas !== null) {
             // Pivot empresa_usuario tem rede_id obrigatorio.

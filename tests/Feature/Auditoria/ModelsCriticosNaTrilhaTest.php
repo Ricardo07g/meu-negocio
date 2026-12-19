@@ -2,25 +2,24 @@
 
 declare(strict_types=1);
 
-namespace Tests\Feature;
+namespace Tests\Feature\Auditoria;
 
 use App\Enums\{CondicaoPagamento, StatusDespesa, StatusVendaProduto, TipoMovimentoEstoque};
+use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Despesa\Models\Despesa;
 use App\Modules\Estoque\Models\MovimentoEstoque;
 use App\Modules\Produto\Models\Produto;
 use App\Modules\Venda\Models\VendaProduto;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
 
 /**
- * Smoke test do Spatie ActivityLog (FECH-013): garante que ao criar
- * um registro nos models criticos transacionais, a tabela activity_log
- * recebe entrada. Sem esta verificacao a trait pode estar aplicada mas
- * desabilitada por config (`activitylog.enabled = false`) sem ninguem
- * notar.
+ * Smoke test da trilha (FECH-013): criar um registro nos models criticos transacionais grava
+ * uma linha na activity_log, lida pelo model Atividade (o da rede de quem esta logado). Sem
+ * esta verificacao o trait pode estar aplicado mas desligado por config
+ * (`activitylog.enabled = false`) sem ninguem notar.
  */
-class AuditoriaTest extends TestCase
+class ModelsCriticosNaTrilhaTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -38,7 +37,7 @@ class AuditoriaTest extends TestCase
         ]);
 
         // 1) Despesa
-        $logsAntes = Activity::count();
+        $logsAntes = Atividade::count();
         $despesa = Despesa::create([
             'rede_id' => $contexto['rede']->id,
             'empresa_id' => $contexto['empresa']->id,
@@ -49,9 +48,9 @@ class AuditoriaTest extends TestCase
             'data_emissao' => now()->toDateString(),
             'status' => StatusDespesa::Pendente,
         ]);
-        $this->assertGreaterThan($logsAntes, Activity::count(), 'Criar Despesa deveria gerar log.');
+        $this->assertGreaterThan($logsAntes, Atividade::count(), 'Criar Despesa deveria gerar log.');
         $this->assertTrue(
-            Activity::where('subject_type', Despesa::class)
+            Atividade::where('subject_type', Despesa::class)
                 ->where('subject_id', $despesa->id)
                 ->exists(),
             'Activity log deveria ter entrada apontando para a Despesa criada.'
@@ -68,7 +67,7 @@ class AuditoriaTest extends TestCase
             'status' => StatusVendaProduto::Ativa,
         ]);
         $this->assertTrue(
-            Activity::where('subject_type', VendaProduto::class)
+            Atividade::where('subject_type', VendaProduto::class)
                 ->where('subject_id', $venda->id)
                 ->exists(),
             'Activity log deveria ter entrada apontando para a VendaProduto criada.'
@@ -83,7 +82,7 @@ class AuditoriaTest extends TestCase
             'quantidade' => 3,
         ]);
         $this->assertTrue(
-            Activity::where('subject_type', MovimentoEstoque::class)
+            Atividade::where('subject_type', MovimentoEstoque::class)
                 ->where('subject_id', $movimento->id)
                 ->exists(),
             'Activity log deveria ter entrada apontando para o MovimentoEstoque criado.'

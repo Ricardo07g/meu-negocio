@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Produto\Models;
 
 use App\Models\BaseModel;
+use App\Traits\RegistraAtividade;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -20,6 +21,8 @@ use Illuminate\Support\Carbon;
  */
 class CategoriaProduto extends BaseModel
 {
+    use RegistraAtividade;
+
     protected $table = 'categorias_produto';
 
     protected $fillable = [

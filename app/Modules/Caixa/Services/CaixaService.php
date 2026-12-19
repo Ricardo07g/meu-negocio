@@ -6,6 +6,7 @@ namespace App\Modules\Caixa\Services;
 
 use App\Enums\{StatusCaixa, StatusPagamento, StatusParcela, TipoConta, TipoLancamento};
 use App\Exceptions\NegocioException;
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Caixa\Models\{BaixaDespesa, BaixaPagamento, Caixa};
 use App\Modules\Conta\Models\{Conta, Lancamento};
 use App\Modules\Despesa\Models\ParcelaDespesa;
@@ -159,19 +160,30 @@ class CaixaService
             ? $caixa->observacao."\n".$registro
             : $registro;
 
-        $caixa->update([
-            'status' => StatusCaixa::Aberto,
-            'saldo_fechamento' => null,
-            'fechado_em' => null,
-            'fechado_por' => null,
-            'observacao' => $observacao,
-        ]);
+        // Uma linha so na trilha: a automatica do trait (um diff cru de status/observacao) e
+        // suprimida e a manual leva o motivo — a razao da reabertura e o que o dono quer ler.
+        $loggingEstava = $caixa->enableLoggingModelsEvents;
+        $caixa->disableLogging();
 
-        activity()
+        try {
+            $caixa->update([
+                'status' => StatusCaixa::Aberto,
+                'saldo_fechamento' => null,
+                'fechado_em' => null,
+                'fechado_por' => null,
+                'observacao' => $observacao,
+            ]);
+        } finally {
+            if ($loggingEstava) {
+                $caixa->enableLogging();
+            }
+        }
+
+        activity('alteracoes')
             ->performedOn($caixa)
             ->causedBy(auth()->user())
             ->withProperties(['motivo' => $motivo])
-            ->log('Caixa reaberto');
+            ->log(DescricaoAtividade::CaixaReaberto->value);
 
         return $caixa->fresh();
     }

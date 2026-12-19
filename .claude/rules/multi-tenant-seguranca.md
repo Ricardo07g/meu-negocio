@@ -86,13 +86,31 @@ Single DB + colunas de tenant, em dois niveis:
    removida junto com `max_empresas`.
 
 ### Permissoes (spatie/laravel-permission)
-- Roles/permissions sao GLOBAIS (`teams => false`), nao tenant-scoped.
-- Apenas o role **`Admin`** e seedado (com todas as permissoes); demais perfis sao criados pela UI
-  (`/perfis-acesso`). O Admin e somente-leitura na UI — novas permissoes entram via seed, nao pela tela.
+- **Permissoes** (catalogo) sao globais e vem de seed. **Perfis de acesso (roles) pertencem a uma rede**
+  (`roles.rede_id`, ADR-0025): model `App\Modules\PerfilAcesso\Models\PerfilAcesso` + `PerfilDaRedeScope`.
+  `teams => false` continua (nao usamos o recurso `teams` do Spatie).
+- **`Admin` e o unico perfil de sistema** (`rede_id` nulo, somente-leitura na UI, nome reservado em
+  qualquer grafia — `PerfilAcesso::nomeReservado`). Por isso `hasRole('Admin')` (comparacao pelo
+  nome) e seguro. Novas permissoes entram via seed, nao pela tela.
+- **Nunca importe `Spatie\Permission\Models\Role`/`Permission` em `app/`, `database/` ou `routes/`**
+  (teste de arquitetura barra). Resolva perfis por `PerfilAcesso::admin()`,
+  `PerfilAcesso::daRede($redeId, $nome)` e, ao atribuir a usuario,
+  `PerfilAcesso::atribuivelNaRede($redeId, $nome)`. Nunca passe nome solto de perfil ao
+  `assignRole`/`syncRoles` vindo de input.
+- Criar perfil sempre com a rede (`rede_id`); ela nao muda depois. Sem usuario logado (seeders,
+  comandos, cron) a busca por nome so acha o `Admin`: informe a rede e use `daRede()`.
 - Slugs no formato `recurso.acao` (`cliente.ver`, `pagamento.editar`, ...). O modulo foi renomeado de
   Papel -> PerfilAcesso, mas o slug **`papel.*`** foi mantido por compatibilidade.
 - `usuarios.atende` (flag operacional de atendente) e **independente** do Role — nao e autorizacao.
 - Toda Policy precisa estar registrada em `app/Providers/AppServiceProvider.php` (`$policies`).
+
+## Auditoria (`activity_log`)
+- A `activity_log` **tem `rede_id`** (e `empresa_id`). **Leia sempre pelo model `Atividade`**
+  (`App\Modules\Auditoria\Models\Atividade`), nunca por `DB::table('activity_log')` nem pelo `Activity`
+  do Spatie.
+- Fora de uma requisicao (exportacao, comando, job) nao ha usuario logado e o escopo nao filtra: filtre
+  `rede_id` **explicitamente**. So o `Admin` consulta (`AtividadePolicy`). Detalhe em
+  `.claude/rules/modulos/auditoria.md`.
 
 ## Isolamento — invioláveis
 - Global scopes filtram `rede_id`/`empresa_id` automaticamente; auto-assign no evento `creating`.

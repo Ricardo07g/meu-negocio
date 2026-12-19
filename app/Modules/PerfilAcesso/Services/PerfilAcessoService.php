@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\PerfilAcesso\Services;
 
 use App\Exceptions\NegocioException;
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\PerfilAcesso\Models\{PerfilAcesso, Permissao};
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
-use Spatie\Permission\Models\{Permission, Role};
 
 class PerfilAcessoService
 {
@@ -64,7 +65,7 @@ class PerfilAcessoService
 
     public function listar(): EloquentCollection
     {
-        return Role::with('permissions')->get();
+        return PerfilAcesso::with('permissions')->get();
     }
 
     /**
@@ -76,14 +77,14 @@ class PerfilAcessoService
      */
     public function permissoesAgrupadas(): Collection
     {
-        return Permission::orderBy('name')->get()
-            ->groupBy(fn (Permission $p) => explode('.', $p->name)[0])
+        return Permissao::orderBy('name')->get()
+            ->groupBy(fn (Permissao $p) => explode('.', $p->name)[0])
             ->map(function ($perms, $modulo) {
                 return [
                     'modulo' => $modulo,
                     'icone' => self::ICONES[$modulo] ?? 'feather-circle',
                     'label' => self::ROTULOS_MODULO[$modulo] ?? ucfirst(str_replace('_', ' ', $modulo)),
-                    'permissoes' => $perms->map(function (Permission $p) {
+                    'permissoes' => $perms->map(function (Permissao $p) {
                         $acao = explode('.', $p->name)[1] ?? $p->name;
 
                         return [
@@ -96,29 +97,60 @@ class PerfilAcessoService
             });
     }
 
-    public function criar(string $nome, array $permissoes = []): Role
+    /** O perfil nasce na rede informada (a do usuario logado, resolvida pelo controller). */
+    public function criar(int $redeId, string $nome, array $permissoes = []): PerfilAcesso
     {
-        $perfil = Role::create(['name' => $nome, 'guard_name' => 'web']);
+        $perfil = PerfilAcesso::create(['name' => $nome, 'guard_name' => 'web', 'rede_id' => $redeId]);
         $perfil->syncPermissions($permissoes);
+
+        activity('alteracoes')
+            ->performedOn($perfil)
+            ->causedBy(auth()->user())
+            ->withProperties(['nome' => $perfil->name, 'permissoes' => $this->nomesDasPermissoes($perfil)])
+            ->log(DescricaoAtividade::CriouPerfilDeAcesso->value);
 
         return $perfil;
     }
 
-    public function atualizar(Role $perfil, string $nome, array $permissoes = []): Role
+    public function atualizar(PerfilAcesso $perfil, string $nome, array $permissoes = []): PerfilAcesso
     {
-        if ($perfil->name === 'Admin') {
+        if ($perfil->rede_id === null) {
             throw new NegocioException('O perfil Admin não pode ser editado.');
         }
+
+        $nomeAntes = $perfil->name;
+        $antes = $this->nomesDasPermissoes($perfil);
 
         $perfil->update(['name' => $nome]);
         $perfil->syncPermissions($permissoes);
 
+        $depois = $this->nomesDasPermissoes($perfil->refresh());
+        $adicionadas = array_values(array_diff($depois, $antes));
+        $removidas = array_values(array_diff($antes, $depois));
+
+        if ($nomeAntes !== $perfil->name || $adicionadas !== [] || $removidas !== []) {
+            $propriedades = [];
+
+            if ($nomeAntes !== $perfil->name) {
+                $propriedades['nome'] = ['antes' => $nomeAntes, 'depois' => $perfil->name];
+            }
+
+            activity('alteracoes')
+                ->performedOn($perfil)
+                ->causedBy(auth()->user())
+                ->withProperties($propriedades + [
+                    'permissoes_adicionadas' => $adicionadas,
+                    'permissoes_removidas' => $removidas,
+                ])
+                ->log(DescricaoAtividade::AlterouPerfilDeAcesso->value);
+        }
+
         return $perfil->fresh();
     }
 
-    public function excluir(Role $perfil): void
+    public function excluir(PerfilAcesso $perfil): void
     {
-        if ($perfil->name === 'Admin') {
+        if ($perfil->rede_id === null) {
             throw new NegocioException('O perfil Admin não pode ser excluído.');
         }
 
@@ -126,6 +158,20 @@ class PerfilAcessoService
             throw new NegocioException('Este perfil possui usuários vinculados. Remova-os antes de excluir.');
         }
 
+        $propriedades = ['nome' => $perfil->name, 'permissoes' => $this->nomesDasPermissoes($perfil)];
+
         $perfil->delete();
+
+        activity('alteracoes')
+            ->performedOn($perfil)
+            ->causedBy(auth()->user())
+            ->withProperties($propriedades)
+            ->log(DescricaoAtividade::ExcluiuPerfilDeAcesso->value);
+    }
+
+    /** @return list<string> */
+    private function nomesDasPermissoes(PerfilAcesso $perfil): array
+    {
+        return $perfil->permissions()->pluck('name')->sort()->values()->all();
     }
 }

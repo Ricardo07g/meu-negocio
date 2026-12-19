@@ -7,6 +7,7 @@ namespace App\Modules\Ia\Models;
 use App\Models\BaseModel;
 use App\Modules\Ia\Enums\{StatusAnalise, TipoAnalise};
 use App\Modules\Usuario\Models\Usuario;
+use App\Support\DiaLocal;
 use App\Traits\EmpresaTrait;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -104,18 +105,14 @@ class AnaliseIa extends BaseModel
      * Analises criadas no dia corrente **do lojista**, nao no dia UTC.
      *
      * O app roda em UTC; contar com `whereDate(created_at, today())` zeraria a cota
-     * as 21h de Brasilia. Aqui as bordas do dia sao calculadas no fuso configurado e
-     * convertidas para UTC, que e como `created_at` esta gravado.
+     * as 21h de Brasilia. As bordas do dia vem do `DiaLocal`, no fuso configurado.
      */
     public function scopeDoDiaCorrente(Builder $query): Builder
     {
         $fuso = (string) config('ia.fuso');
-        $agora = CarbonImmutable::now($fuso);
+        [$inicio, $fim] = DiaLocal::intervaloUtc(CarbonImmutable::now($fuso), $fuso);
 
-        return $query->whereBetween('created_at', [
-            $agora->startOfDay()->utc(),
-            $agora->endOfDay()->utc(),
-        ]);
+        return $query->where('created_at', '>=', $inicio)->where('created_at', '<', $fim);
     }
 
     public function tokensTotais(): int

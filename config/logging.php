@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Monolog\Formatter\JsonFormatter;
 use Monolog\Handler\{NullHandler, StreamHandler, SyslogUdpHandler};
 use Monolog\Processor\PsrLogMessageProcessor;
 
@@ -54,7 +55,17 @@ return [
 
         'stack' => [
             'driver' => 'stack',
-            'channels' => explode(',', (string) env('LOG_STACK', 'single')),
+            'channels' => array_values(array_filter(array_map('trim', explode(',', (string) env('LOG_STACK', 'single'))))),
+            'ignore_exceptions' => false,
+        ],
+
+        // Log de seguranca: hoje so a tentativa de entrada com e-mail sem conta (com um hash do
+        // e-mail; senha errada e 2FA vao para a trilha de auditoria). Por padrao vai para o
+        // mesmo destino do log normal (LOG_STACK); LOG_SEGURANCA_CANAIS aponta outro.
+        'seguranca' => [
+            'driver' => 'stack',
+            // `?:` (e nao o default do env): variavel presente mas vazia tambem cai no LOG_STACK.
+            'channels' => array_values(array_filter(array_map('trim', explode(',', (string) (env('LOG_SEGURANCA_CANAIS') ?: env('LOG_STACK', 'single')))))),
             'ignore_exceptions' => false,
         ],
 
@@ -101,7 +112,7 @@ return [
             'handler_with' => [
                 'stream' => 'php://stderr',
             ],
-            'formatter' => env('LOG_STDERR_FORMATTER'),
+            'formatter' => env('LOG_STDERR_FORMATTER', JsonFormatter::class),
             'processors' => [PsrLogMessageProcessor::class],
         ],
 

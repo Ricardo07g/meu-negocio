@@ -256,6 +256,15 @@
                         </a>
                     </li>
                     @endcan
+                    {{-- Auditoria (so o Admin: traz IP e navegador de toda a equipe) --}}
+                    @can('viewAny', \App\Modules\Auditoria\Models\Atividade::class)
+                    <li class="nxl-item {{ request()->routeIs('auditoria.*') ? 'active' : '' }}">
+                        <a href="{{ route('auditoria.index') }}" class="nxl-link">
+                            <span class="nxl-micon"><i class="feather-activity"></i></span>
+                            <span class="nxl-mtext">Auditoria</span>
+                        </a>
+                    </li>
+                    @endcan
                 </ul>
             </div>
         </div>

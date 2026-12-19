@@ -8,7 +8,7 @@ use App\Enums\StatusParcela;
 use App\Models\BaseModel;
 use App\Modules\Caixa\Models\BaixaPagamento;
 use App\Modules\FormaPagamento\Models\FormaPagamento;
-use App\Traits\EmpresaTrait;
+use App\Traits\{EmpresaTrait, RegistraAtividade};
 use Illuminate\Database\Eloquent\{Collection, SoftDeletes};
 use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany};
 use Illuminate\Support\Carbon;
@@ -38,6 +38,7 @@ use Illuminate\Support\Carbon;
 class ParcelaPagamento extends BaseModel
 {
     use EmpresaTrait, SoftDeletes;
+    use RegistraAtividade;
 
     protected $table = 'parcelas_pagamento';
 
