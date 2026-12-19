@@ -12,7 +12,7 @@ use Spatie\LaravelData\Data;
  *
  * `pessoa`: o que ela fez e os acessos sem login contra a conta dela (tentativas de entrada).
  *
- * `pessoa` e `unidade` chegam validados contra a rede pelo FiltrarAuditoriaRequest; o
+ * `pessoa` e `unidade` chegam validados contra a rede pelo RecorteAuditoriaRequest; o
  * service ainda filtra pela rede, entao um id de outra rede so devolve vazio.
  */
 class FiltrosAuditoria extends Data

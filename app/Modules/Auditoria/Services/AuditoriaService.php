@@ -16,7 +16,8 @@ use Illuminate\Database\Query\Builder as Consulta;
 use Illuminate\Support\Collection;
 
 /**
- * Leitura da trilha de auditoria para o relatorio diario do dono da rede.
+ * Leitura da trilha de auditoria para o relatorio diario do dono da rede e para a exportacao
+ * (planilha de um periodo, PDF do dia) — a mesma consulta para os tres.
  *
  * A rede e SEMPRE filtrada explicitamente: o escopo de leitura do model so restringe quando
  * ha usuario logado (no console, na fila e no cron ele nao filtra nada). O dia e o do fuso
@@ -126,7 +127,20 @@ class AuditoriaService
     /** @return Builder<Atividade> */
     private function consultaDoDia(Rede|int $rede, string $dia, FiltrosAuditoria $filtros): Builder
     {
-        [$inicio, $fim] = DiaLocal::intervaloUtc($dia, (string) config('auditoria.fuso'));
+        return $this->consultaDoPeriodo($rede, $dia, $dia, $filtros);
+    }
+
+    /**
+     * A consulta da tela, do PDF e da planilha: da meia-noite de `$de` a meia-noite seguinte a
+     * `$ate`, no fuso da auditoria, convertidas para UTC.
+     *
+     * @return Builder<Atividade>
+     */
+    private function consultaDoPeriodo(Rede|int $rede, string $de, string $ate, FiltrosAuditoria $filtros): Builder
+    {
+        $fuso = (string) config('auditoria.fuso');
+        [$inicio] = DiaLocal::intervaloUtc($de, $fuso);
+        [, $fim] = DiaLocal::intervaloUtc($ate, $fuso);
 
         return Atividade::query()
             ->where('rede_id', $this->redeId($rede))
