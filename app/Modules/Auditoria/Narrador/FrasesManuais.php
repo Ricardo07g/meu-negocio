@@ -6,7 +6,7 @@ namespace App\Modules\Auditoria\Narrador;
 
 use App\Enums\FormatoExportacao;
 use App\Modules\Auditoria\DTOs\Mudanca;
-use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria};
+use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Conta\Models\Conta;
@@ -236,6 +236,8 @@ final class FrasesManuais
             'Unidade' => $nome(Empresa::class, $filtros['unidade'] ?? null),
             'Categoria' => CategoriaAuditoria::tryFrom((string) ($filtros['categoria'] ?? ''))?->label(),
             'Módulo' => ModuloAuditoria::tryFrom((string) ($filtros['modulo'] ?? ''))?->label(),
+            'Ponto de atenção' => TipoPontoDeAtencao::tryFrom((string) ($filtros['ponto'] ?? ''))?->label(),
+            'Atenção' => ! empty($filtros['atencao']) ? 'só os pontos de atenção' : null,
         ]);
 
         $frase = "{$quem} exportou a auditoria"

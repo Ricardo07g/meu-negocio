@@ -5,10 +5,15 @@
 @php
     $data = \Carbon\CarbonImmutable::createFromFormat('!Y-m-d', $dia)->locale('pt_BR');
     $horario = config('auditoria.fuso') === 'America/Sao_Paulo' ? 'horário de Brasília' : 'fuso '.config('auditoria.fuso');
+    // A unidade tem linha propria no cabecalho; os demais filtros (inclusive o ponto de atencao e
+    // o "so eles", que mudam os numeros do PDF) vao em "Filtros". A mesma lista da frase da trilha
+    // (FrasesManuais::auditoria).
     $recorte = array_filter([
         'Pessoa' => $pessoa,
         'Categoria' => $filtros->categoria?->label(),
         'Módulo' => $filtros->modulo?->label(),
+        'Ponto de atenção' => $filtros->ponto?->label(),
+        'Atenção' => $filtros->soAtencao ? 'só os pontos de atenção' : null,
     ]);
 @endphp
 <!DOCTYPE html>
@@ -94,7 +99,7 @@
             <div class="kpi-rotulo">Por pessoa</div>
             <div class="kpi-nota">
                 @forelse($resumo->porPessoa as $quem)
-                    {{ $quem['nome'] }}: {{ $quem['operacoes'] }} {{ $quem['operacoes'] === 1 ? 'ação' : 'ações' }}<br>
+                    {{ $quem['nome'] }}: {{ $quem['operacoes'] }} {{ $quem['operacoes'] === 1 ? 'ação' : 'ações' }}@if($quem['atencao'] > 0) · {{ $quem['atencao'] }} de atenção @endif<br>
                 @empty
                     Ninguém da equipe agiu logado
                 @endforelse

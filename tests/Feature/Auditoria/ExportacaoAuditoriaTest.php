@@ -651,6 +651,37 @@ class ExportacaoAuditoriaTest extends TestCase
         $this->assertStringContainsString('Categoria: Acessos', $html);
     }
 
+    /** Os numeros de um PDF de "so as exclusoes" sao filtrados: o cabecalho tem de dizer isso. */
+    public function test_pdf_diz_o_ponto_e_o_so_eles_nos_filtros(): void
+    {
+        $comPonto = $this->htmlDoPdf(['dia' => self::ONTEM, 'ponto' => 'exclusao']);
+        $this->assertStringContainsString('Ponto de atenção: Exclusão', $comPonto);
+        $this->assertDoesNotMatchRegularExpression('/Filtros<\/td>\s*<td[^>]*>\s*Nenhum/', $comPonto);
+
+        $soEles = $this->htmlDoPdf(['dia' => self::ONTEM, 'categoria' => 'alteracoes', 'atencao' => 1]);
+        $this->assertStringContainsString('Categoria: Alterações · Atenção: só os pontos de atenção', $soEles);
+
+        $semFiltro = $this->htmlDoPdf(['dia' => self::ONTEM]);
+        $this->assertMatchesRegularExpression('/Filtros<\/td>\s*<td[^>]*>\s*Nenhum/', $semFiltro);
+    }
+
+    public function test_pdf_mostra_quantas_acoes_de_atencao_cada_pessoa_teve(): void
+    {
+        $joao = $this->pessoa('João Lima');
+        $despesa = DespesaFactory::new()->create(['empresa_id' => $this->a['empresa']->id, 'nome' => 'Aluguel', 'valor_total' => 2000]);
+        $this->registrar(self::ONTEM.' 09:15', $this->a['empresa'], $this->a['usuario'], 'Conferiu o caixa da manha');
+        $this->ontemAs('10:40');
+        $this->actingAs($joao);
+        $despesa->delete();
+        $this->actingAs($this->a['usuario']);
+        $this->travelTo(CarbonImmutable::parse(self::HOJE.' 15:00:00', self::SP)->utc());
+
+        $html = $this->htmlDoPdf(['dia' => self::ONTEM]);
+
+        $this->assertStringContainsString('João Lima: 1 ação · 1 de atenção', $html);
+        $this->assertMatchesRegularExpression('/Maria Souza: 1 ação\s*<br>/', $html, 'sem "0 de atencao" para quem nao teve');
+    }
+
     public function test_pdf_com_mais_linhas_que_o_teto_mostra_as_mais_recentes_e_avisa(): void
     {
         config(['auditoria.pdf_max_linhas' => 2]);
