@@ -33,7 +33,7 @@ class PagamentoService
         if (! empty($filtros['q'])) {
             $q = $filtros['q'];
             $query->where(function ($sub) use ($q) {
-                $sub->where('id', $q)
+                $sub->when(ctype_digit($q), fn ($porId) => $porId->where('id', $q))
                     ->orWhereHas('cliente', fn ($c) => $c->whereLike('nome', Busca::termo($q)));
             });
         }

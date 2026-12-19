@@ -40,7 +40,7 @@ class DespesaService
         if (! empty($filtros['q'])) {
             $q = $filtros['q'];
             $query->where(function ($sub) use ($q) {
-                $sub->where('id', $q)
+                $sub->when(ctype_digit($q), fn ($porId) => $porId->where('id', $q))
                     ->orWhereLike('nome', Busca::termo($q))
                     ->orWhereLike('fornecedor_nome', Busca::termo($q))
                     ->orWhereLike('documento', Busca::termo($q));

@@ -26,7 +26,7 @@ class BuscaSemDiferenciarMaiusculaTest extends TestCase
         $this->redeId = $this->criarRedeAutenticada()['rede']->id;
     }
 
-    /** @return array<string, array{0: string, 1: string}> nome da rota => [tipo de resposta, ...] */
+    /** @return array<string, array{0: string, 1: string}> nome do caso => [rota, entidade] */
     public static function buscas(): array
     {
         return [
@@ -82,6 +82,10 @@ class BuscaSemDiferenciarMaiusculaTest extends TestCase
         $this->assertSame(['Érica Lima'], $this->buscar($rota, 'ÉRICA'));
     }
 
+    /**
+     * Vale para Postgres/MySQL (os bancos-alvo): no SQLite, onde o LIKE nao usa `\` como escape,
+     * `%` segue curinga ate a troca de banco (ver `Busca::termo` e o ADR-0027).
+     */
     #[DataProvider('buscas')]
     public function test_curinga_digitado_e_literal(string $rota, string $tipo): void
     {

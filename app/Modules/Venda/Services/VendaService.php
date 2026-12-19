@@ -196,7 +196,7 @@ class VendaService
             return;
         }
         $query->where(function ($sub) use ($q) {
-            $sub->where('id', $q)
+            $sub->when(ctype_digit($q), fn ($porId) => $porId->where('id', $q))
                 ->orWhereHas('cliente', fn ($r) => $r->whereLike('nome', Busca::termo($q)))
                 ->orWhereHas('servico', fn ($r) => $r->whereLike('nome', Busca::termo($q)));
         });
@@ -208,7 +208,7 @@ class VendaService
             return;
         }
         $query->where(function ($sub) use ($q) {
-            $sub->where('id', $q)
+            $sub->when(ctype_digit($q), fn ($porId) => $porId->where('id', $q))
                 ->orWhereHas('cliente', fn ($r) => $r->whereLike('nome', Busca::termo($q)))
                 ->orWhereHas('servico', fn ($r) => $r->whereLike('nome', Busca::termo($q)));
         });
@@ -220,7 +220,7 @@ class VendaService
             return;
         }
         $query->where(function ($sub) use ($q) {
-            $sub->where('id', $q)
+            $sub->when(ctype_digit($q), fn ($porId) => $porId->where('id', $q))
                 ->orWhereHas('cliente', fn ($r) => $r->whereLike('nome', Busca::termo($q)))
                 ->orWhereHas('itens', fn ($r) => $r->whereLike('descricao', Busca::termo($q)));
         });
