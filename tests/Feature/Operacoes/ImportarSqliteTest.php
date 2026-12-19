@@ -375,10 +375,32 @@ class ImportarSqliteTest extends TestCase
         $this->assertSame(0, DB::table('redes')->count());
     }
 
-    public function test_falha_para_arquivo_que_nao_existe(): void
+    public function test_destino_novo_com_arquivo_que_nao_existe_falha(): void
     {
+        // Na troca, o arquivo errado ou ausente derruba o deploy: subir com o banco
+        // vazio receberia cadastros novos e a copia nunca mais rodaria.
+        $planos = $this->planosDoDestino();
+        $this->assertSame(0, DB::table('redes')->count());
+
         $this->assertNotSame(0, Artisan::call('banco:importar-sqlite', ['arquivo' => '/nao/existe.sqlite']));
         $this->assertStringContainsString('não encontrado', Artisan::output());
+
+        $this->assertNadaFoiCopiado($planos);
+    }
+
+    public function test_destino_em_uso_sem_o_arquivo_nao_faz_nada(): void
+    {
+        // Depois da troca o arquivo (ou o volume) do SQLite sai — e a limpeza natural. Com
+        // a variavel ainda definida, o deploy nao pode cair por falta dele: o Postgres ja
+        // esta em uso e nao ha nada a importar.
+        $rede = RedeFactory::new()->create();
+
+        $codigo = Artisan::call('banco:importar-sqlite', ['arquivo' => '/nao/existe.sqlite']);
+        $saida = Artisan::output();
+
+        $this->assertSame(0, $codigo, $saida);
+        $this->assertStringContainsString('nada foi importado', $saida);
+        $this->assertSame([$rede->id], DB::table('redes')->pluck('id')->all());
     }
 
     // =========================================================================

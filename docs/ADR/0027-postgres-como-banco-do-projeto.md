@@ -64,8 +64,9 @@ algoritmo, com as diferenças abaixo. **O schema vem das migrations**; do SQLite
   coluna existe só de um lado, ou se uma coluna tem um tipo que ele não sabe conferir.
 - **"Destino novo" = `redes` e `usuarios` vazias.** Aqui o Postgres da troca nunca está vazio: uma
   migration grava os planos e o seed grava as permissões a cada deploy. Com uma linha em qualquer
-  uma das duas, o comando não faz nada — nem confere as migrations —, então o reinício e os deploys
-  seguintes não duplicam nem apagam nada.
+  uma das duas, o comando não faz nada — nem exige o arquivo, nem confere as migrations —, então um
+  reinício durante a troca não duplica nem apaga nada. Isso não torna a variável inofensiva depois
+  da troca: ver **A variável sai logo depois da troca**, abaixo.
 - **Uma transação só.** Dentro dela: trava `redes` e `usuarios` e confere de novo; esvazia as tabelas
   a copiar (`TRUNCATE ... RESTART IDENTITY CASCADE`, o que tira os planos da migration e o seed de um
   deploy anterior); copia em lotes de 500, na ordem das chaves estrangeiras e sem desligá-las (ciclo
@@ -114,12 +115,29 @@ os da produção (com os ids dela) e só faz o `updateOrCreate`/`firstOrCreate` 
   inacessível → o importador também não conecta e o container cai; migrations pela metade → as
   listas de migrations não batem e o importador recusa; `redes`/`usuarios` ainda nem existem → recusa
   dizendo que as migrations não rodaram. Em todos, nada é gravado e o container não sobe. Depois da
-  troca (`redes` com linhas), um migrate que falha segue como hoje: o importador não faz nada.
+  troca, com o banco no ar, um migrate que falha segue como hoje (o importador vê `redes` com linhas
+  e não faz nada); com o banco fora do ar, o container cai — mais um motivo para tirar a variável.
 - **Com `DB_CONNECTION=sqlite`** o bloco não roda: o deploy deste código não muda nada em produção.
 - **A imagem de produção ganha `pdo_pgsql`** e mantém o `pdo_sqlite`, que lê o arquivo na troca e
   garante a volta.
 - Ao fim da cópia o comando limpa o cache do spatie/permission: os papéis e permissões passam a ser
   os da origem, com os ids dela.
+
+### A variável sai logo depois da troca
+
+`DB_IMPORT_SQLITE` é **removida assim que a troca for confirmada** (o mesmo que o build-os fez). Ela
+existe para o deploy da troca falhar fechado; deixada para trás, o mesmo comportamento vira risco:
+
+- **Postgres inacessível no boot** (instabilidade, manutenção): sem a variável, o entrypoint segue
+  (`migrate`/`seed` com `|| echo`) e o app volta quando o banco volta. Com ela, o importador não
+  conecta, o container cai e entra em loop de restart — e, esgotada a política de restart, fica fora
+  do ar mesmo depois que o banco volta.
+- **`redes` e `usuarios` vazias um dia** (limpeza, `migrate:fresh`, expurgo): o deploy seguinte vê um
+  "destino novo", esvazia as tabelas e **traz de volta o snapshot antigo do SQLite**, inclusive o que
+  alguém quis apagar.
+- **O arquivo ou o volume do SQLite removido** (a limpeza natural depois da troca): esse caso não
+  derruba nada — com o Postgres em uso, o comando sai com sucesso antes de procurar o arquivo
+  (coberto por teste). Só com o destino novo a falta do arquivo é erro.
 
 ### A volta atrás
 

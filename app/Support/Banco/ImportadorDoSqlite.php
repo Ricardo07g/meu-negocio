@@ -119,7 +119,7 @@ final class ImportadorDoSqlite
         // A troca ja foi feita: nada mais a conferir. Um deploy com migration nova roda
         // o migrate so no Postgres, e acusar "migrations diferentes" aqui derrubaria o
         // container enquanto a variavel de importacao existir.
-        if ($this->destinoEmUso()) {
+        if (self::destinoEmUso($this->destino)) {
             return null;
         }
 
@@ -191,10 +191,23 @@ final class ImportadorDoSqlite
         }
     }
 
-    private function destinoEmUso(): bool
+    /**
+     * O destino ja recebeu os dados (uma rede ou um usuario)? Nao precisa da origem: o
+     * comando pergunta isto antes de exigir o arquivo, para que um deploy depois da troca
+     * — com a variavel ainda definida e o arquivo ja removido — nao derrube o container.
+     * Sem as tabelas (migrations que nao rodaram), o destino nao esta em uso; a
+     * importacao recusa adiante, em exigirTabelasEmUso().
+     */
+    public static function destinoEmUso(Connection $destino): bool
     {
+        if ($destino->getDriverName() !== 'pgsql') {
+            throw new RuntimeException('O banco de destino precisa ser Postgres.');
+        }
+
+        $schema = $destino->getSchemaBuilder();
+
         foreach (self::TABELAS_EM_USO as $tabela) {
-            if ($this->destino->table($tabela)->exists()) {
+            if ($schema->hasTable($tabela) && $destino->table($tabela)->exists()) {
                 return true;
             }
         }
@@ -504,7 +517,7 @@ final class ImportadorDoSqlite
 
         $this->destino->statement("lock table {$tabelas} in access exclusive mode");
 
-        if ($this->destinoEmUso()) {
+        if (self::destinoEmUso($this->destino)) {
             throw new RuntimeException('O Postgres recebeu uma rede ou um usuário durante a importação.');
         }
     }

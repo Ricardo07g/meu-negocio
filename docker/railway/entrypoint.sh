@@ -50,9 +50,13 @@ php artisan migrate --force || echo "!! migrate falhou (veja o log acima)"
 # para o Postgres que as migrations acabaram de montar. Entre o migrate e o seed: o
 # seed grava planos e permissoes, e o importador substitui o que achar dessas tabelas
 # pelo que vem do SQLite. Com rede ou usuario no Postgres (a troca ja foi feita), o
-# comando nao faz nada. SEM `|| echo` de proposito: se a copia falhar, o `set -e`
-# derruba o container — no ar com o banco vazio, ele receberia cadastros novos e a
-# copia nunca mais rodaria.
+# comando nao faz nada (nem procura o arquivo). SEM `|| echo` de proposito: se a copia
+# falhar, o `set -e` derruba o container — no ar com o banco vazio, ele receberia
+# cadastros novos e a copia nunca mais rodaria.
+# REMOVA DB_IMPORT_SQLITE assim que a troca for confirmada. Com ela definida, um
+# Postgres fora do ar no boot derruba o container (em vez de subir e esperar o banco),
+# e `redes`/`usuarios` vazias um dia fariam o deploy seguinte esvaziar o Postgres e
+# trazer de volta o SQLite antigo. Ver ADR-0027, "A variavel sai logo depois da troca".
 if [ "${DB_CONNECTION}" = "pgsql" ] && [ -n "${DB_IMPORT_SQLITE}" ]; then
     echo "==> Importando ${DB_IMPORT_SQLITE} para o Postgres..."
     php artisan banco:importar-sqlite "${DB_IMPORT_SQLITE}"

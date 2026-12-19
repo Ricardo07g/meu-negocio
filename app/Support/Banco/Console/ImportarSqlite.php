@@ -32,6 +32,19 @@ class ImportarSqlite extends Command
     {
         $arquivo = (string) $this->argument('arquivo');
 
+        // Primeiro o destino, depois o arquivo: com o Postgres ja em uso (a troca foi
+        // feita), o arquivo antigo pode nem existir mais, e o deploy nao pode cair por isso.
+        try {
+            if (ImportadorDoSqlite::destinoEmUso(DB::connection())) {
+                return $this->nadaImportado();
+            }
+        } catch (Throwable $e) {
+            $this->error('Importação cancelada: nada foi gravado no Postgres.');
+            $this->line($e->getMessage());
+
+            return self::FAILURE;
+        }
+
         if (! is_file($arquivo) || ! is_readable($arquivo)) {
             $this->error("Arquivo SQLite não encontrado: {$arquivo}");
 
@@ -61,9 +74,7 @@ class ImportarSqlite extends Command
         }
 
         if ($contagens === null) {
-            $this->warn('O Postgres já tem redes ou usuários: nada foi importado.');
-
-            return self::SUCCESS;
+            return $this->nadaImportado();
         }
 
         // Os papeis e permissoes agora sao os da origem, com os ids dela.
@@ -71,6 +82,13 @@ class ImportarSqlite extends Command
 
         $this->table(['Tabela', 'Linhas'], collect($contagens)->map(fn (int $linhas, string $tabela) => [$tabela, $linhas])->values()->all());
         $this->info(sprintf('Importadas %d linhas de %d tabelas.', array_sum($contagens), count($contagens)));
+
+        return self::SUCCESS;
+    }
+
+    private function nadaImportado(): int
+    {
+        $this->warn('O Postgres já tem redes ou usuários: nada foi importado.');
 
         return self::SUCCESS;
     }
