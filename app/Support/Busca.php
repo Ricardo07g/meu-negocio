@@ -28,4 +28,14 @@ final class Busca
 
         return '%'.addcslashes($texto, '\\%_').'%';
     }
+
+    /**
+     * O termo pode ser comparado com uma coluna `id` (bigint)? So digitos e ate 18 caracteres,
+     * que sempre cabem num bigint: texto ("ana") ou numero grande (linha digitavel de boleto)
+     * faz o Postgres recusar a consulta.
+     */
+    public static function pareceId(string $texto): bool
+    {
+        return strlen($texto) <= 18 && ctype_digit($texto);
+    }
 }

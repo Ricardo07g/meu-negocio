@@ -49,6 +49,21 @@ class BuscaPorTextoNasListagensFinanceirasTest extends TestCase
         $this->assertTrue($resp->viewData('despesas')->pluck('id')->contains($outra->id));
     }
 
+    public function test_despesas_busca_por_numero_longo_como_a_linha_do_boleto(): void
+    {
+        $linha = '34191790010104351004791020150008291070026000';
+        $linha .= '123';
+        $this->assertSame(47, strlen($linha));
+        $alvo = DespesaFactory::new()->create($this->base() + ['documento' => $linha]);
+        $outra = DespesaFactory::new()->create($this->base() + ['documento' => '999']);
+
+        $resp = $this->get(route('despesas.index', ['q' => $linha]))->assertOk();
+
+        $ids = $resp->viewData('despesas')->pluck('id');
+        $this->assertTrue($ids->contains($alvo->id));
+        $this->assertFalse($ids->contains($outra->id));
+    }
+
     public function test_pagamentos_busca_por_cliente_e_por_id(): void
     {
         $ana = ClienteFactory::new()->create(['rede_id' => $this->ctx['rede']->id, 'nome' => 'Ana Souza']);

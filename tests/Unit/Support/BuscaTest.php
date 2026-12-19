@@ -34,4 +34,13 @@ class BuscaTest extends TestCase
         $this->assertSame('%50%%', Busca::termo('50%', 'sqlite'));
         $this->assertSame('%a_b%', Busca::termo('a_b', 'sqlite'));
     }
+
+    public function test_parece_id_so_com_digitos_que_cabem_num_bigint(): void
+    {
+        $this->assertTrue(Busca::pareceId('42'));
+        $this->assertTrue(Busca::pareceId(str_repeat('9', 18)));
+        foreach (['ana', '', '4 2', '-1', str_repeat('9', 19)] as $nao) {
+            $this->assertFalse(Busca::pareceId($nao), "valor: '{$nao}'");
+        }
+    }
 }
