@@ -35,9 +35,13 @@ class AvaliadorDeRisco
             }
 
             foreach ($detector->avaliar($request) as $sinal) {
-                $motivos[$sinal->motivo] = $modo === Modo::Observar && $detector instanceof TemModoProprio
+                $peso = $modo === Modo::Observar && $detector instanceof TemModoProprio
                     ? 0
                     : max(0, (int) ($pesos[$sinal->motivo] ?? $sinal->peso ?? 0));
+
+                // Motivo repetido conta uma vez, com o maior peso: a ordem dos
+                // detectores nao pode mudar o score.
+                $motivos[$sinal->motivo] = max($motivos[$sinal->motivo] ?? 0, $peso);
             }
         }
 

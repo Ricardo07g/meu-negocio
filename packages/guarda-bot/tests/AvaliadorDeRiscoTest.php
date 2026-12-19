@@ -109,6 +109,18 @@ class AvaliadorDeRiscoTest extends TestCase
         $this->assertSame(['x' => 50], $veredito->motivos);
     }
 
+    public function test_motivo_repetido_mantem_o_maior_peso_independente_da_ordem(): void
+    {
+        config(['guarda-bot.sinais_navegador.modo' => 'observar']);
+
+        foreach ([[DetectorSemModoX::class, DetectorComModoProprio::class], [DetectorComModoProprio::class, DetectorSemModoX::class]] as $ordem) {
+            $veredito = app(AvaliadorDeRisco::class)->avaliar($this->requisicao([]), $ordem);
+
+            $this->assertSame(['x' => 50], $veredito->motivos);
+            $this->assertSame(50, $veredito->score);
+        }
+    }
+
     public function test_classe_que_nao_e_detector_e_recusada(): void
     {
         config(['guarda-bot.detectores' => [stdClass::class]]);
@@ -134,6 +146,14 @@ class DetectorComModoProprio implements Detector, TemModoProprio
         return 'sinais_navegador.modo';
     }
 
+    public function avaliar(Request $request): array
+    {
+        return [new Sinal('x', 50)];
+    }
+}
+
+class DetectorSemModoX implements Detector
+{
     public function avaliar(Request $request): array
     {
         return [new Sinal('x', 50)];
