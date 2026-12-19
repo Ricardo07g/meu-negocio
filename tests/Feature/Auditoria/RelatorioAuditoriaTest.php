@@ -8,6 +8,7 @@ use App\Enums\{StatusAgendamento, StatusDespesa, StatusPagamento};
 use App\Modules\Auditoria\DTOs\{FiltrosAuditoria, PontoDeAtencao, ResumoDoDia};
 use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
+use App\Modules\Auditoria\Narrador\Narrador;
 use App\Modules\Auditoria\Services\AuditoriaService;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Caixa\Services\CaixaService;
@@ -246,15 +247,33 @@ class RelatorioAuditoriaTest extends TestCase
         $this->assertSame(['Segunda', 'Primeira'], $this->descricoes($this->doDia($a['rede'])));
     }
 
-    public function test_quem_fez_vem_carregado_junto(): void
+    /**
+     * Quem fez sai das colunas da propria linha (`causer_nome`, `causer_id`), nao da relacao:
+     * a pagina e os pontos do dia nao carregam o usuario — nem junto, nem linha a linha.
+     */
+    public function test_a_pagina_e_os_pontos_sao_narrados_sem_carregar_quem_fez(): void
     {
         $a = $this->criarRede('a');
-        $this->registrar(self::ONTEM.' 10:00', $a['empresa'], $a['usuario']);
+        $this->registrar(self::ONTEM.' 10:00', $a['empresa'], $a['usuario'], descricao: 'Alterou');
+        activity('alteracoes')->performedOn($a['empresa'])->causedBy($a['usuario'])->event('deleted')
+            ->createdAt(CarbonImmutable::parse(self::ONTEM.' 11:00', self::SP)->utc())->log('deleted');
 
-        $atividade = $this->doDia($a['rede'])->items()[0];
+        Model::preventLazyLoading();
 
-        $this->assertTrue($atividade->relationLoaded('causer'));
-        $this->assertTrue($atividade->causer->is($a['usuario']));
+        try {
+            $pagina = $this->doDia($a['rede']);
+            $resumo = $this->resumo($a['rede']);
+            $narrador = app(Narrador::class);
+            $linhas = $narrador->narrar($pagina->items(), (int) $a['rede']->id);
+            $pontos = $narrador->narrarPontos($resumo->pontos, (int) $a['rede']->id);
+        } finally {
+            Model::preventLazyLoading(false);
+        }
+
+        $this->assertFalse($pagina->items()[0]->relationLoaded('causer'));
+        $this->assertFalse($resumo->pontos->first()->atividade->relationLoaded('causer'));
+        $this->assertSame([$a['usuario']->nome, $a['usuario']->nome], $linhas->pluck('pessoa')->all());
+        $this->assertSame($a['usuario']->nome, $pontos->first()['linha']->pessoa);
     }
 
     // ── Consulta do dia: filtros ──────────────────────────────────────────
@@ -817,7 +836,6 @@ class RelatorioAuditoriaTest extends TestCase
         $this->assertCount(AuditoriaService::LIMITE_PONTOS, $resumo->pontos);
         $this->assertSame($clientes->last()->id, $resumo->pontos->first()->atividade->subject_id, 'mais recentes primeiro');
         $this->assertContainsOnlyInstancesOf(PontoDeAtencao::class, $resumo->pontos);
-        $this->assertTrue($resumo->pontos->first()->atividade->relationLoaded('causer'));
     }
 
     public function test_pontos_de_atencao_ficam_na_rede_e_no_dia(): void

@@ -35,14 +35,14 @@ class AuditoriaService
     public const LIMITE_PONTOS = 10;
 
     /**
-     * Atividades do dia, mais recentes primeiro, paginadas por cursor.
+     * Atividades do dia, mais recentes primeiro, paginadas por cursor. Quem fez nao vem
+     * carregado: o Narrador usa as colunas da linha (`causer_nome`, `causer_id`).
      *
      * @return CursorPaginator<int, Atividade>
      */
     public function doDia(Rede|int $rede, string $dia, FiltrosAuditoria $filtros, ?string $cursor = null): CursorPaginator
     {
         return $this->consultaDoDia($rede, $dia, $filtros)
-            ->with('causer')
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->cursorPaginate(self::POR_PAGINA, ['*'], 'cursor', $cursor);
@@ -317,7 +317,6 @@ class AuditoriaService
         $atividades = Atividade::query()
             ->where('rede_id', $redeId)
             ->whereIn('id', array_column($operacoes, 'id'))
-            ->with('causer')
             ->get()
             ->keyBy('id');
 
