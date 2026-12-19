@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Seguranca;
 
 use App\Exceptions\NegocioException;
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Seguranca\Enums\TipoAviso;
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
@@ -285,6 +287,56 @@ class PoliticaDeRespostaTest extends TestCase
         $this->assertFalse($comum->refresh()->estaSuspenso());
         $this->assertFalse($ctx['usuario']->refresh()->estaSuspenso());
         Mail::assertNothingSent();
+    }
+
+    public function test_falha_na_trilha_nao_cancela_a_suspensao_nem_o_aviso(): void
+    {
+        [$ctx, $comum] = $this->logarComum();
+        Atividade::creating(fn () => throw new \RuntimeException('trilha fora do ar'));
+
+        $this->disparar();
+
+        $this->assertTrue($comum->refresh()->estaSuspenso());
+        $this->assertCount(1, $this->avisos(TipoAviso::UsuarioSuspenso, $ctx['usuario']->email));
+    }
+
+    public function test_falha_na_trilha_nao_cancela_a_confirmacao_exigida_do_admin(): void
+    {
+        $admin = $this->logarAdmin()['usuario'];
+        Atividade::creating(fn () => throw new \RuntimeException('trilha fora do ar'));
+
+        $this->disparar();
+
+        $this->assertTrue($this->confirmacaoExigida());
+        $this->assertFalse($admin->refresh()->estaSuspenso());
+        $this->assertCount(1, $this->avisos(TipoAviso::AutomacaoAlta, $admin->email));
+    }
+
+    public function test_volume_ativo_com_area_logada_em_observar_so_escreve_a_trilha(): void
+    {
+        config(['guarda-bot.volume.modo' => 'ativo', 'guarda-bot.area_logada.modo' => 'observar']);
+        [, $comum] = $this->logarComum();
+
+        $this->disparar();
+
+        $this->assertFalse($comum->refresh()->estaSuspenso());
+        $this->assertSame(1, Atividade::withoutGlobalScopes()->where('description', DescricaoAtividade::AutomacaoDetectada->value)->count());
+
+        $admin = $this->logarAdmin('b')['usuario'];
+        $this->disparar();
+        $this->assertFalse($this->confirmacaoExigida());
+        $this->assertFalse($admin->refresh()->estaSuspenso());
+        Mail::assertNothingSent();
+    }
+
+    public function test_evento_sem_usuario_nao_escreve_trilha(): void
+    {
+        $this->criarRede('a');
+        $antes = Atividade::withoutGlobalScopes()->count();
+
+        $this->disparar();
+
+        $this->assertSame($antes, Atividade::withoutGlobalScopes()->count());
     }
 
     public function test_evento_fora_de_requisicao_nao_exige_confirmacao_nem_quebra(): void

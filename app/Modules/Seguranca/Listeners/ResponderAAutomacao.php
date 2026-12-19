@@ -103,12 +103,18 @@ class ResponderAAutomacao
             return;
         }
 
-        $this->registrarNaTrilha($usuario, $evento);
-
-        if (! $this->areaLogadaAtiva() || $evento->nivel !== NivelDeRisco::Alto) {
-            return;
+        // Protecao primeiro; a trilha vem depois (finally) e nunca cancela a protecao.
+        try {
+            if ($this->areaLogadaAtiva() && $evento->nivel === NivelDeRisco::Alto) {
+                $this->proteger($evento, $usuario);
+            }
+        } finally {
+            $this->registrarNaTrilha($usuario, $evento);
         }
+    }
 
+    private function proteger(AutomacaoSuspeita $evento, Usuario $usuario): void
+    {
         if ($usuario->ehAdminDoSistema()) {
             // So na sessao que subiu de nivel: outra sessao do mesmo Admin nao e marcada daqui.
             if ($this->eDaSessaoAtual($evento->contexto)) {
@@ -187,14 +193,18 @@ class ResponderAAutomacao
     /** Linha do sistema na trilha da rede do usuario: so o nivel e os nomes dos motivos. */
     private function registrarNaTrilha(Usuario $usuario, AutomacaoSuspeita $evento): void
     {
-        activity('acessos')
-            ->performedOn($usuario)
-            ->causedByAnonymous()
-            ->withProperties([
-                'nivel' => $evento->nivel->value,
-                'motivos' => array_map('strval', array_keys($evento->motivos)),
-            ])
-            ->log(DescricaoAtividade::AutomacaoDetectada->value);
+        try {
+            activity('acessos')
+                ->performedOn($usuario)
+                ->causedByAnonymous()
+                ->withProperties([
+                    'nivel' => $evento->nivel->value,
+                    'motivos' => array_map('strval', array_keys($evento->motivos)),
+                ])
+                ->log(DescricaoAtividade::AutomacaoDetectada->value);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     private function suspender(Usuario $usuario, string $motivo): void

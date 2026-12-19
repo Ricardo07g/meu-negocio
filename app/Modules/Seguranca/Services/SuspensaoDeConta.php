@@ -46,18 +46,20 @@ class SuspensaoDeConta
             return false;
         }
 
-        // Quem chamou (e o guard, se for o usuario logado) passa a ver a conta suspensa.
+        // Mantem em dia a instancia de quem chamou (no ouvinte, uma consulta nova; na reativacao,
+        // o model do controller).
         $usuario->forceFill($marcas)->syncOriginalAttributes(array_keys($marcas));
 
         if (config('session.driver') === 'database') {
             DB::table(config('session.table', 'sessions'))->where('user_id', $usuario->getKey())->delete();
         }
 
-        activity('acessos')
+        // A protecao ja valeu: a trilha vem depois e uma falha dela nao desfaz a suspensao.
+        $this->registrarNaTrilha(fn () => activity('acessos')
             ->performedOn($usuario)
             ->causedByAnonymous()
             ->withProperties(['motivo' => $motivo])
-            ->log(DescricaoAtividade::ContaSuspensa->value);
+            ->log(DescricaoAtividade::ContaSuspensa->value));
 
         Log::channel(config('seguranca.log_canal'))->warning('Conta suspensa por segurança', [
             'evento' => 'seguranca.suspensao',
@@ -68,19 +70,46 @@ class SuspensaoDeConta
         return true;
     }
 
-    public function reativar(Usuario $usuario, Usuario $ator): void
+    /**
+     * Devolve true so para a chamada que reativou de fato; conta que nao esta suspensa (ou que
+     * outra requisicao reativou no meio do caminho) nao muda e nao deixa linha na trilha.
+     */
+    public function reativar(Usuario $usuario, Usuario $ator): bool
     {
-        $usuario->forceFill(['suspenso_em' => null, 'motivo_suspensao' => null])->save();
+        $marcas = ['suspenso_em' => null, 'motivo_suspensao' => null];
 
-        activity('acessos')
+        $reativou = Usuario::withoutGlobalScopes()
+            ->whereKey($usuario->getKey())
+            ->whereNotNull('suspenso_em')
+            ->update($marcas) === 1;
+
+        if (! $reativou) {
+            return false;
+        }
+
+        $usuario->forceFill($marcas)->syncOriginalAttributes(array_keys($marcas));
+
+        $this->registrarNaTrilha(fn () => activity('acessos')
             ->performedOn($usuario)
             ->causedBy($ator)
-            ->log(DescricaoAtividade::ContaReativada->value);
+            ->log(DescricaoAtividade::ContaReativada->value));
 
         Log::channel(config('seguranca.log_canal'))->info('Conta reativada', [
             'evento' => 'seguranca.reativacao',
             'usuario_id' => $usuario->getKey(),
             'ator_id' => $ator->getKey(),
         ]);
+
+        return true;
+    }
+
+    /** A trilha nunca desfaz nem impede a acao de seguranca: falha e reportada. */
+    private function registrarNaTrilha(\Closure $escrever): void
+    {
+        try {
+            $escrever();
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 }

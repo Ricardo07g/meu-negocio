@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Seguranca;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Seguranca\Services\SuspensaoDeConta;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -198,5 +199,27 @@ class SuspensaoTest extends TestCase
 
         $this->assertSame(0, DB::table('sessions')->where('user_id', $alvo->id)->count());
         $this->assertSame(1, DB::table('sessions')->where('user_id', $outro->id)->count());
+    }
+
+    public function test_falha_na_trilha_nao_desfaz_a_suspensao(): void
+    {
+        $usuario = $this->criarRede()['usuario'];
+        Atividade::creating(fn () => throw new \RuntimeException('trilha fora do ar'));
+
+        $this->assertTrue($this->servico()->suspender($usuario, 'automacao'));
+
+        $this->assertTrue(Usuario::withoutGlobalScopes()->findOrFail($usuario->id)->estaSuspenso());
+    }
+
+    public function test_falha_na_trilha_nao_desfaz_a_reativacao(): void
+    {
+        ['usuario' => $admin, 'rede' => $rede, 'empresa' => $empresa] = $this->criarRede();
+        $alvo = $this->criarUsuarioComum($rede, $empresa);
+        $this->servico()->suspender($alvo, 'automacao');
+        Atividade::creating(fn () => throw new \RuntimeException('trilha fora do ar'));
+
+        $this->assertTrue($this->servico()->reativar($alvo->refresh(), $admin));
+
+        $this->assertFalse(Usuario::withoutGlobalScopes()->findOrFail($alvo->id)->estaSuspenso());
     }
 }
