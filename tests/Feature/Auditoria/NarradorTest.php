@@ -667,6 +667,37 @@ class NarradorTest extends TestCase
         ], collect($linha->subItens)->pluck('frase')->all());
     }
 
+    /** Lista longa (o PDF do dia): narrada em pedacos, sem partir uma operacao entre dois deles. */
+    public function test_narrar_em_pedacos_nao_parte_uma_operacao(): void
+    {
+        $produto = ProdutoFactory::new()->create(['rede_id' => $this->a['rede']->id, 'nome' => 'Shampoo', 'quantidade' => 10]);
+        $marca = $this->marca();
+
+        ClienteFactory::new()->create(['rede_id' => $this->a['rede']->id, 'nome' => 'Ana']);
+        LogBatch::startBatch();
+        try {
+            VendaProduto::create(['usuario_id' => $this->a['usuario']->id, 'data' => '2026-11-18', 'subtotal' => 30, 'valor_total' => 30, 'status' => StatusVendaProduto::Ativa]);
+            MovimentoEstoque::create(['produto_id' => $produto->id, 'tipo' => TipoMovimentoEstoque::Saida, 'quantidade' => 2]);
+            $produto->update(['quantidade' => 8]);
+        } finally {
+            LogBatch::endBatch();
+        }
+        ClienteFactory::new()->create(['rede_id' => $this->a['rede']->id, 'nome' => 'Bia']);
+
+        $atividades = Atividade::withoutGlobalScopes()->where('rede_id', $this->a['rede']->id)
+            ->where('id', '>', $marca)->orderByDesc('created_at')->orderByDesc('id')->get();
+        $redeId = (int) $this->a['rede']->id;
+        $resumir = fn (Collection $linhas): array => $linhas
+            ->map(fn (LinhaAuditoria $linha): array => [$linha->frase, collect($linha->subItens)->pluck('frase')->all()])
+            ->all();
+
+        // Pedacos de 2 com uma operacao de 3 no meio: so fica inteira se o pedaco nao a partir.
+        $emPedacos = app(Narrador::class)->narrarEmPedacos($atividades, $redeId, 2);
+
+        $this->assertCount(3, $emPedacos, 'Bia, a venda (com 2 sub-itens) e Ana');
+        $this->assertSame($resumir(app(Narrador::class)->narrar($atividades, $redeId)), $resumir($emPedacos));
+    }
+
     /**
      * Os pontos do resumo saem narrados com os tipos da operacao INTEIRA: a linha que
      * representa o estorno (o titulo) so tem "Estorno", mas a operacao tambem cancelou a

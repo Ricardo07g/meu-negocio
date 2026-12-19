@@ -73,6 +73,38 @@ final class Narrador
     }
 
     /**
+     * Lista longa (o PDF do dia), narrada em pedacos de cerca de `$tamanho` atividades: as
+     * consultas em lote crescem com o pedaco, nao com a lista. Uma operacao nunca e partida
+     * entre dois pedacos (passa do tamanho se precisar), entao o resultado e o mesmo de
+     * `narrar()` com a lista inteira.
+     *
+     * @param  iterable<Atividade>  $atividades  na ordem de exibicao
+     * @return Collection<int, LinhaAuditoria> uma por operacao, na ordem recebida
+     */
+    public function narrarEmPedacos(iterable $atividades, int $redeId, int $tamanho = 500): Collection
+    {
+        $pedacos = [];
+        $atual = [];
+
+        foreach (collect($atividades)->groupBy(fn (Atividade $a): string => self::operacaoDe($a)) as $operacao) {
+            if ($atual !== [] && count($atual) + $operacao->count() > $tamanho) {
+                $pedacos[] = $atual;
+                $atual = [];
+            }
+
+            array_push($atual, ...$operacao->all());
+        }
+
+        if ($atual !== []) {
+            $pedacos[] = $atual;
+        }
+
+        return collect($pedacos)
+            ->flatMap(fn (array $pedaco): Collection => $this->narrar($pedaco, $redeId))
+            ->values();
+    }
+
+    /**
      * Os pontos de atencao do resumo do dia, narrados: a frase da linha que representa cada
      * operacao e os tipos da operacao INTEIRA (um estorno e tambem cancelamento, mesmo que a
      * linha que o representa so tenha um dos dois). Mesma ordem recebida.
@@ -429,7 +461,7 @@ final class Narrador
     {
         $operacoes = [];
         foreach ($narradas as $narrada) {
-            $operacoes[$narrada[0]->batch_uuid ?: 'linha:'.$narrada[0]->id][] = $narrada;
+            $operacoes[self::operacaoDe($narrada[0])][] = $narrada;
         }
 
         return collect(array_values($operacoes))->map(function (array $itens): LinhaAuditoria {
@@ -439,6 +471,12 @@ final class Narrador
 
             return $principal[1]->comSubItens(array_map(fn (array $item): LinhaAuditoria => $item[1], $itens));
         });
+    }
+
+    /** A operacao da atividade: o lote, ou a propria linha quando nao ha lote (console, GET). */
+    private static function operacaoDe(Atividade $atividade): string
+    {
+        return $atividade->batch_uuid ?: 'linha:'.$atividade->id;
     }
 
     /**
