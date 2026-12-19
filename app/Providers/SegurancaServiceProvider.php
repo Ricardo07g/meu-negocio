@@ -40,8 +40,8 @@ class SegurancaServiceProvider extends ServiceProvider
         Event::listen(VerificacaoExigida::class, [ResponderAAutomacao::class, 'registrar']);
         Event::listen(RequisicaoRecusada::class, [ResponderAAutomacao::class, 'registrar']);
 
-        // Reativar conta suspensa: Admin da mesma rede, nunca a propria conta.
-        Gate::define('reativar-usuario', fn (Usuario $ator, Usuario $alvo): bool => $ator->hasRole('Admin')
+        // Reativar conta suspensa: Admin (o de sistema) da mesma rede, nunca a propria conta.
+        Gate::define('reativar-usuario', fn (Usuario $ator, Usuario $alvo): bool => $ator->ehAdminDoSistema()
             && (int) $ator->rede_id === (int) $alvo->rede_id
             && ! $ator->is($alvo));
     }

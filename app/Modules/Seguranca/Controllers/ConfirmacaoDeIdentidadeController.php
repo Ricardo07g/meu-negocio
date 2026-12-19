@@ -29,7 +29,7 @@ class ConfirmacaoDeIdentidadeController extends Controller
 
             return view('seguranca::confirmar-identidade', [
                 'metodo' => $this->service->metodo($usuario),
-                'convidarParaDoisFatores' => $usuario->hasRole('Admin') && ! $usuario->temDoisFatoresAtivo(),
+                'convidarParaDoisFatores' => $usuario->ehAdminDoSistema() && ! $usuario->temDoisFatoresAtivo(),
             ]);
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar a confirmação de identidade');

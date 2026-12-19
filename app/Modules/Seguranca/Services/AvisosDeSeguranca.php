@@ -29,7 +29,8 @@ class AvisosDeSeguranca
             ->whereNull('suspenso_em')
             ->whereNull('deleted_at')
             ->when($excetoUsuarioId, fn ($q) => $q->where('id', '!=', $excetoUsuarioId))
-            ->whereHas('roles', fn ($q) => $q->where('name', 'Admin'))
+            // So o Admin de sistema: um perfil de rede com o mesmo nome nunca recebe.
+            ->adminsDoSistema()
             ->pluck('email')
             ->all();
 

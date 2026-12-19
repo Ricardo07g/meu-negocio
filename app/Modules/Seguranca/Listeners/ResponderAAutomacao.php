@@ -29,13 +29,26 @@ use Ricardo07g\GuardaBot\Eventos\{AutomacaoSuspeita, RequisicaoRecusada, Verific
  * auditoria da rede dele (do sistema, com o nivel e so os NOMES dos motivos).
  *
  * Sincrono de proposito: a confirmacao exigida e gravada na sessao da requisicao que
- * disparou o evento. O envio dos e-mails ja sai da requisicao (AvisosDeSeguranca).
+ * disparou o evento. O envio dos e-mails ja sai da requisicao (AvisosDeSeguranca). Uma falha
+ * de infraestrutura na acao (banco, cache, e-mail) e reportada e nunca derruba a requisicao
+ * de quem estava navegando.
+ *
+ * "Admin" aqui e o Admin de SISTEMA (`ehAdminDoSistema`): um perfil de rede com o mesmo nome
+ * nao escapa da suspensao.
  */
 class ResponderAAutomacao
 {
     public const MOTIVO_AUTOMACAO = 'automacao';
 
     public const MOTIVO_CONFIRMACAO_ESTOURADA = 'confirmacao_estourada';
+
+    /** Janela de uma hora por motivo: o aviso da automacao nao silencia o do estouro, e vice-versa. */
+    private const CHAVE_AVISO_AUTOMACAO = 'seguranca:aviso-alto:';
+
+    private const CHAVE_AVISO_ESTOURO = 'seguranca:aviso-confirmacao-estourada:';
+
+    /** Acima do limite duro TODA requisicao e recusada: no log, uma linha por pessoa por minuto. */
+    private const CHAVE_LOG_RECUSA = 'seguranca:log-recusada:';
 
     public function __construct(
         private SuspensaoDeConta $suspensao,
@@ -61,7 +74,30 @@ class ResponderAAutomacao
             return;
         }
 
-        $usuario = $this->usuario($evento->contexto->usuarioId);
+        try {
+            $this->agirSobreAutomacao($evento, $evento->contexto->usuarioId);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** Estourar a confirmacao conta como evidencia forte (spec 8.8): mesma regra Admin x comum. */
+    public function aoEstourarConfirmacao(ConfirmacaoDeIdentidadeEstourada $evento): void
+    {
+        if (! $this->areaLogadaAtiva()) {
+            return;
+        }
+
+        try {
+            $this->agirSobreEstouro($evento);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    private function agirSobreAutomacao(AutomacaoSuspeita $evento, int|string $usuarioId): void
+    {
+        $usuario = $this->usuario($usuarioId);
 
         if ($usuario === null) {
             return;
@@ -73,7 +109,7 @@ class ResponderAAutomacao
             return;
         }
 
-        if ($usuario->hasRole('Admin')) {
+        if ($usuario->ehAdminDoSistema()) {
             // So na sessao que subiu de nivel: outra sessao do mesmo Admin nao e marcada daqui.
             if ($this->eDaSessaoAtual($evento->contexto)) {
                 $this->confirmacao->exigir(request());
@@ -84,7 +120,7 @@ class ResponderAAutomacao
                 ]);
             }
 
-            $this->avisarAutomacaoAlta($usuario);
+            $this->avisarAutomacaoAlta($usuario, self::CHAVE_AVISO_AUTOMACAO);
 
             return;
         }
@@ -92,13 +128,8 @@ class ResponderAAutomacao
         $this->suspender($usuario, self::MOTIVO_AUTOMACAO);
     }
 
-    /** Estourar a confirmacao conta como evidencia forte (spec 8.8): mesma regra Admin x comum. */
-    public function aoEstourarConfirmacao(ConfirmacaoDeIdentidadeEstourada $evento): void
+    private function agirSobreEstouro(ConfirmacaoDeIdentidadeEstourada $evento): void
     {
-        if (! $this->areaLogadaAtiva()) {
-            return;
-        }
-
         $usuario = $this->usuario($evento->usuarioId);
 
         if ($usuario === null) {
@@ -106,8 +137,8 @@ class ResponderAAutomacao
         }
 
         // A sessao de quem estourou ja e encerrada pela tela de confirmacao: no Admin, so o aviso.
-        if ($usuario->hasRole('Admin')) {
-            $this->avisarAutomacaoAlta($usuario);
+        if ($usuario->ehAdminDoSistema()) {
+            $this->avisarAutomacaoAlta($usuario, self::CHAVE_AVISO_ESTOURO);
 
             return;
         }
@@ -118,6 +149,10 @@ class ResponderAAutomacao
     /** `VolumeExcedido`, `VerificacaoExigida` e `RequisicaoRecusada`: so registro. */
     public function registrar(object $evento): void
     {
+        if ($evento instanceof RequisicaoRecusada && ! Cache::add($this->chaveDaRecusa($evento->contexto), 1, 60)) {
+            return;
+        }
+
         $dados = match (true) {
             $evento instanceof VolumeExcedido => [
                 'evento' => 'seguranca.volume_excedido',
@@ -176,9 +211,9 @@ class ResponderAAutomacao
         ]);
     }
 
-    private function avisarAutomacaoAlta(Usuario $usuario): void
+    private function avisarAutomacaoAlta(Usuario $usuario, string $chave): void
     {
-        if (! Cache::add('seguranca:aviso-alto:'.$usuario->getKey(), 1, 3600)) {
+        if (! Cache::add($chave.$usuario->getKey(), 1, 3600)) {
             return;
         }
 
@@ -197,6 +232,16 @@ class ResponderAAutomacao
             ->whereKey($id)
             ->whereNull('deleted_at')
             ->first();
+    }
+
+    /** Por usuario; sem usuario, pela sessao (hash); sem nenhum dos dois, um balde so. */
+    private function chaveDaRecusa(Contexto $contexto): string
+    {
+        return self::CHAVE_LOG_RECUSA.match (true) {
+            $contexto->usuarioId !== null => 'u:'.$contexto->usuarioId,
+            $contexto->sessao !== null => 's:'.$contexto->sessao,
+            default => 'anonima',
+        };
     }
 
     private function eDaSessaoAtual(Contexto $contexto): bool

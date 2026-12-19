@@ -4,19 +4,23 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Seguranca;
 
+use App\Exceptions\NegocioException;
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Seguranca\Enums\TipoAviso;
+use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
 use App\Modules\Seguranca\Mail\AvisoDeSegurancaMailable;
-use App\Modules\Seguranca\Services\{ConfirmacaoDeIdentidade, RespostaDoApp};
+use App\Modules\Seguranca\Services\{AvisosDeSeguranca, ConfirmacaoDeIdentidade, RespostaDoApp, SuspensaoDeConta};
 use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\{Gate, Log, Mail, Route};
+use Illuminate\Support\Facades\{DB, Event, Exceptions, Gate, Log, Mail, Route};
 use Illuminate\Testing\TestResponse;
 use Ricardo07g\GuardaBot\{Contexto, Decisao, NivelDeRisco};
 use Ricardo07g\GuardaBot\Contratos\RespostaADecisao;
-use Ricardo07g\GuardaBot\Eventos\AutomacaoSuspeita;
+use Ricardo07g\GuardaBot\Eventos\{AutomacaoSuspeita, RequisicaoRecusada};
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 /**
@@ -466,5 +470,137 @@ class PoliticaDeRespostaTest extends TestCase
         $this->assertFalse(Gate::forUser($a['usuario'])->allows('reativar-usuario', $a['usuario']));
         $this->assertFalse(Gate::forUser($b['usuario'])->allows('reativar-usuario', $comumA));
         $this->assertFalse(Gate::forUser($outroComumA)->allows('reativar-usuario', $comumA));
+    }
+
+    // ---------------------------------------------------------------- quem e Admin
+
+    /**
+     * Perfil de rede chamado "Admin" (gravado por fora do model: backfill, SQL manual) dado a
+     * uma pessoa da rede. Pelo nome (`hasRole`), ela passaria por Admin.
+     */
+    private function comPerfilDeRedeChamadoAdmin(Rede $rede, Usuario $usuario): Usuario
+    {
+        $perfilId = DB::table('roles')->where('rede_id', $rede->id)->where('name', PerfilAcesso::ADMIN)->value('id')
+            ?? DB::table('roles')->insertGetId([
+                'name' => PerfilAcesso::ADMIN,
+                'guard_name' => 'web',
+                'rede_id' => $rede->id,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        DB::table('model_has_roles')->where('model_type', $usuario->getMorphClass())->where('model_id', $usuario->id)->delete();
+        DB::table('model_has_roles')->insert(['role_id' => $perfilId, 'model_type' => $usuario->getMorphClass(), 'model_id' => $usuario->id]);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return $usuario->fresh();
+    }
+
+    public function test_perfil_de_rede_com_o_nome_do_admin_nao_conta_como_admin(): void
+    {
+        $ctx = $this->criarRede('a');
+
+        // Pelo model, o nome e reservado ao perfil de sistema em qualquer grafia (ADR-0025)...
+        $this->assertThrows(
+            fn () => PerfilAcesso::create(['name' => PerfilAcesso::ADMIN, 'rede_id' => $ctx['rede']->id, 'guard_name' => 'web']),
+            NegocioException::class,
+        );
+
+        // ...mas uma linha gravada por fora dele nao pode valer como o Admin.
+        $falso = $this->comPerfilDeRedeChamadoAdmin($ctx['rede'], $this->criarUsuarioComum($ctx['rede'], $ctx['empresa']));
+        $outroFalso = $this->comPerfilDeRedeChamadoAdmin($ctx['rede'], $this->criarUsuarioComum($ctx['rede'], $ctx['empresa']));
+        $this->assertTrue($falso->hasRole(PerfilAcesso::ADMIN), 'pelo nome, o perfil de rede passaria por Admin');
+
+        $this->actingAs($falso);
+        $this->get(route('identidade.confirmar'))->assertOk()->assertDontSee('Ligar o 2FA');
+        $this->disparar();
+
+        // Suspenso como qualquer usuario comum, e o aviso vai so para o Admin de verdade.
+        $this->assertTrue($falso->refresh()->estaSuspenso());
+        $this->assertFalse($this->confirmacaoExigida());
+        $this->assertCount(1, $this->avisos(TipoAviso::UsuarioSuspenso, $ctx['usuario']->email));
+        Mail::assertNotSent(AvisoDeSegurancaMailable::class, fn ($m) => $m->hasTo($outroFalso->email));
+        $this->assertFalse(Gate::forUser($outroFalso)->allows('reativar-usuario', $falso));
+        $this->assertTrue(Gate::forUser($ctx['usuario'])->allows('reativar-usuario', $falso));
+    }
+
+    // ---------------------------------------------------------------- falha de infraestrutura
+
+    public function test_falha_de_infraestrutura_no_ouvinte_nao_derruba_a_requisicao(): void
+    {
+        Exceptions::fake();
+        $this->mock(AvisosDeSeguranca::class)
+            ->shouldReceive('avisarAdminsDaRede')
+            ->andThrow(new \RuntimeException('provedor fora'));
+        [, $comum] = $this->logarComum();
+
+        $this->disparar();
+
+        $this->assertTrue($comum->refresh()->estaSuspenso());
+        Exceptions::assertReported(fn (\RuntimeException $e) => $e->getMessage() === 'provedor fora');
+    }
+
+    public function test_falha_no_ouvinte_do_estouro_nao_impede_o_logout(): void
+    {
+        Exceptions::fake();
+        $this->mock(SuspensaoDeConta::class)
+            ->shouldReceive('suspender')
+            ->andThrow(new \RuntimeException('banco fora'));
+        $this->logarComum();
+
+        $this->estourarConfirmacao();
+
+        Exceptions::assertReported(fn (\RuntimeException $e) => $e->getMessage() === 'banco fora');
+    }
+
+    public function test_falha_ao_despachar_o_estouro_nao_impede_o_logout(): void
+    {
+        Exceptions::fake();
+        Event::listen(ConfirmacaoDeIdentidadeEstourada::class, function (): void {
+            throw new \RuntimeException('ouvinte quebrado');
+        });
+        [, $comum] = $this->logarComum();
+
+        $this->estourarConfirmacao();
+
+        // O ouvinte do app rodou antes do quebrado: a suspensao vale.
+        $this->assertTrue($comum->refresh()->estaSuspenso());
+        Exceptions::assertReported(fn (\RuntimeException $e) => $e->getMessage() === 'ouvinte quebrado');
+    }
+
+    // ---------------------------------------------------------------- deduplicacao
+
+    public function test_estouro_da_confirmacao_do_admin_avisa_mesmo_depois_do_aviso_de_automacao(): void
+    {
+        $admin = $this->logarAdmin()['usuario'];
+
+        $this->disparar();
+        $this->estourarConfirmacao();
+
+        // Cada motivo tem a propria janela de uma hora: um nao silencia o outro.
+        $this->assertCount(2, $this->avisos(TipoAviso::AutomacaoAlta, $admin->email));
+    }
+
+    public function test_requisicao_recusada_entra_no_log_no_maximo_uma_vez_por_minuto(): void
+    {
+        Log::spy();
+        Log::shouldReceive('channel')->andReturnSelf();
+        $recusar = fn (int|string|null $usuario, ?string $sessao = null) => event(
+            new RequisicaoRecusada(['volume_duro' => 100], new Contexto($usuario, $sessao, 'clientes.index')),
+        );
+
+        $recusar(1);
+        $recusar(1);
+        $recusar(1);
+        $recusar(2);
+        $recusar(null, str_repeat('a', 32));
+        $recusar(null, str_repeat('a', 32));
+
+        $this->travel(61)->seconds();
+        $recusar(1);
+
+        // Usuario 1 (duas janelas), usuario 2 e a sessao anonima: 4 linhas, nao 7.
+        Log::shouldHaveReceived('info')
+            ->withArgs(fn ($mensagem, $contexto) => is_array($contexto) && ($contexto['evento'] ?? null) === 'seguranca.requisicao_recusada')
+            ->times(4);
     }
 }

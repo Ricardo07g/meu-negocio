@@ -22,18 +22,32 @@ class SuspensaoDeConta
 {
     public const MENSAGEM = 'Sua conta está suspensa por segurança. Fale com o administrador da sua rede.';
 
-    /** Devolve false quando a conta ja estava suspensa (idempotente). */
+    /**
+     * Devolve true so para a chamada que suspendeu de fato; false quando a conta ja estava
+     * suspensa (idempotente) — inclusive se outra requisicao suspendeu no meio do caminho.
+     */
     public function suspender(Usuario $usuario, string $motivo): bool
     {
-        if ($usuario->estaSuspenso()) {
-            return false;
-        }
-
-        $usuario->forceFill([
+        $marcas = [
             'suspenso_em' => now(),
             'motivo_suspensao' => $motivo,
             'remember_token' => Str::random(60),
-        ])->save();
+        ];
+
+        // Atomico: o banco decide quem chega primeiro (dois eventos altos ao mesmo tempo nao
+        // avisam os Admins duas vezes). Update em massa, sem os eventos do model: o diff
+        // automatico ignora estas colunas de qualquer jeito; a linha manual conta a historia.
+        $suspendeu = Usuario::withoutGlobalScopes()
+            ->whereKey($usuario->getKey())
+            ->whereNull('suspenso_em')
+            ->update($marcas) === 1;
+
+        if (! $suspendeu) {
+            return false;
+        }
+
+        // Quem chamou (e o guard, se for o usuario logado) passa a ver a conta suspensa.
+        $usuario->forceFill($marcas)->syncOriginalAttributes(array_keys($marcas));
 
         if (config('session.driver') === 'database') {
             DB::table(config('session.table', 'sessions'))->where('user_id', $usuario->getKey())->delete();

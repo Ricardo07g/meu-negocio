@@ -205,6 +205,16 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
             });
     }
 
+    /**
+     * Quem tem o Admin de SISTEMA (perfil sem rede, ADR-0025) — mesma definicao do
+     * `atendentesDaEmpresa`. Um perfil de rede com o mesmo nome (gravado por fora do model)
+     * nunca conta.
+     */
+    public function scopeAdminsDoSistema(Builder $query): Builder
+    {
+        return $query->whereHas('roles', fn (Builder $perfil) => $perfil->whereNull('roles.rede_id')->where('roles.name', PerfilAcesso::ADMIN));
+    }
+
     // ███╗   ███╗███████╗████████╗██╗  ██╗ ██████╗ ██████╗ ███████╗
     // ████╗ ████║██╔════╝╚══██╔══╝██║  ██║██╔═══██╗██╔══██╗██╔════╝
     // ██╔████╔██║█████╗     ██║   ███████║██║   ██║██║  ██║███████╗
@@ -238,6 +248,20 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
         }
 
         return $this->empresas()->where('empresas.id', $empresaId)->exists();
+    }
+
+    /**
+     * Tem o Admin de SISTEMA (perfil sem rede)? Ao contrario do `hasRole('Admin')`, que
+     * compara so o nome, um perfil de rede homonimo nao passa. Usado onde o engano custa
+     * caro: quem nunca e suspenso e quem recebe os avisos de seguranca.
+     */
+    public function ehAdminDoSistema(): bool
+    {
+        return $this->roles->contains(
+            fn (mixed $perfil): bool => $perfil instanceof PerfilAcesso
+                && $perfil->rede_id === null
+                && $perfil->name === PerfilAcesso::ADMIN,
+        );
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Tests\Feature\Seguranca;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Seguranca\Services\SuspensaoDeConta;
+use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\Models\Activity;
@@ -55,6 +56,26 @@ class SuspensaoTest extends TestCase
         $this->assertSame('primeiro', $usuario->motivo_suspensao);
         $this->assertEquals($quando, $usuario->suspenso_em);
         $this->assertSame($logs, Activity::count());
+    }
+
+    /**
+     * Duas requisicoes que carregaram o usuario antes de qualquer uma suspender (dois eventos
+     * altos ao mesmo tempo): so a primeira suspende — e so ela avisa os Admins.
+     */
+    public function test_suspensao_concorrente_so_vale_para_uma_chamada(): void
+    {
+        $id = $this->criarRede()['usuario']->id;
+        $primeira = Usuario::withoutGlobalScopes()->findOrFail($id);
+        $segunda = Usuario::withoutGlobalScopes()->findOrFail($id);
+
+        $this->assertTrue($this->servico()->suspender($primeira, 'automacao'));
+        $this->assertFalse($this->servico()->suspender($segunda, 'confirmacao_estourada'));
+
+        $this->assertSame('automacao', Usuario::withoutGlobalScopes()->findOrFail($id)->motivo_suspensao);
+        $this->assertSame(1, Activity::where('description', DescricaoAtividade::ContaSuspensa->value)->count());
+        // Quem chamou ve a conta como ficou no banco.
+        $this->assertTrue($primeira->estaSuspenso());
+        $this->assertSame('automacao', $primeira->motivo_suspensao);
     }
 
     public function test_suspensao_e_reativacao_entram_no_activity_log(): void

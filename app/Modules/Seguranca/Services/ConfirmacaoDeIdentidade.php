@@ -189,7 +189,13 @@ class ConfirmacaoDeIdentidade
             'usuario_id' => $usuario->getKey(),
         ]);
 
-        event(new ConfirmacaoDeIdentidadeEstourada((int) $usuario->getKey(), (int) $usuario->rede_id));
+        // A sessao de quem estourou e encerrada pelo chamador ao receber `Estourada`: um ouvinte
+        // que falhe (ou nem consiga ser montado) nao pode impedir isso.
+        try {
+            event(new ConfirmacaoDeIdentidadeEstourada((int) $usuario->getKey(), (int) $usuario->rede_id));
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return ResultadoConfirmacao::Estourada;
     }
