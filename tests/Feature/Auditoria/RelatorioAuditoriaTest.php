@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Auditoria;
 
 use App\Enums\{StatusAgendamento, StatusDespesa, StatusPagamento};
-use App\Modules\Auditoria\DTOs\{FiltrosAuditoria, PontoDeAtencao, ResumoDoDia};
+use App\Modules\Auditoria\DTOs\{FiltrosAuditoria, PontoDeAtencao, ResumoDoDia, ResumoDoPeriodo};
 use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Narrador;
@@ -85,7 +85,7 @@ class RelatorioAuditoriaTest extends TestCase
     /** @return CursorPaginator<int, Atividade> */
     private function doDia(Rede|int $rede, ?FiltrosAuditoria $filtros = null, ?string $cursor = null, string $dia = self::ONTEM): CursorPaginator
     {
-        return app(AuditoriaService::class)->doDia($rede, $dia, $filtros ?? new FiltrosAuditoria, $cursor);
+        return app(AuditoriaService::class)->paginaDoPeriodo($rede, $dia, $dia, $filtros ?? new FiltrosAuditoria, $cursor);
     }
 
     /** @return list<string> */
@@ -160,7 +160,7 @@ class RelatorioAuditoriaTest extends TestCase
     public function test_falha_inesperada_num_pedido_json_responde_json_com_a_mensagem_generica(): void
     {
         $this->criarRedeAutenticada();
-        $this->mock(AuditoriaService::class)->shouldReceive('doDia')->andThrow(new \RuntimeException('falha simulada'));
+        $this->mock(AuditoriaService::class)->shouldReceive('paginaDoPeriodo')->andThrow(new \RuntimeException('falha simulada'));
 
         $this->getJson(route('auditoria.index'))
             ->assertStatus(500)
@@ -439,8 +439,8 @@ class RelatorioAuditoriaTest extends TestCase
         $this->assertSame(5, $resumo->atividades);
         $this->assertSame(4, $resumo->operacoes, 'as duas linhas do mesmo lote sao uma operacao');
         $this->assertSame([
-            ['id' => $a['usuario']->id, 'nome' => $a['usuario']->nome, 'atividades' => 3, 'operacoes' => 2],
-            ['id' => $recepcao->id, 'nome' => $recepcao->nome, 'atividades' => 1, 'operacoes' => 1],
+            ['id' => $a['usuario']->id, 'nome' => $a['usuario']->nome, 'atividades' => 3, 'operacoes' => 2, 'atencao' => 0],
+            ['id' => $recepcao->id, 'nome' => $recepcao->nome, 'atividades' => 1, 'operacoes' => 1, 'atencao' => 0],
         ], $resumo->porPessoa->all());
     }
 
@@ -483,7 +483,8 @@ class RelatorioAuditoriaTest extends TestCase
 
         $this->get(route('auditoria.index', ['dia' => self::ONTEM]))
             ->assertOk()
-            ->assertViewHas('resumo', fn (ResumoDoDia $r) => $r->atividades === 1);
+            ->assertViewHas('resumo', fn (ResumoDoPeriodo $r) => $r->porPessoa->sum('atividades') === 1)
+            ->assertViewHas('totais', ['atividades' => 1, 'operacoes' => 1]);
     }
 
     /** A tela mostra as frases do Narrador; tentativa sem login nao e atribuida ao "Sistema". */
@@ -497,7 +498,7 @@ class RelatorioAuditoriaTest extends TestCase
         $this->get(route('auditoria.index', ['dia' => self::ONTEM]))
             ->assertOk()
             ->assertViewHas('linhas', fn ($linhas) => $linhas->count() === 2)
-            ->assertSeeInOrder(['11:00', 'Maria saiu do sistema', '10:00', 'Não identificado', 'Tentativa de entrada com senha incorreta na conta de Maria'])
+            ->assertSeeInOrder(['11:00', 'Maria saiu do sistema', '10:00', 'Tentativa de entrada com senha incorreta na conta de Maria', 'Não identificado'])
             // O rotulo de quem fez (linha da tela) e "Nao identificado", nunca "Sistema".
             ->assertSee('data-tipo-ator="nao_identificado"', false)
             ->assertDontSee('data-tipo-ator="sistema"', false);

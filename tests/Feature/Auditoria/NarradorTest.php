@@ -592,6 +592,27 @@ class NarradorTest extends TestCase
         $this->assertSame(['Período' => [null, '05/11/2026'], 'Formato' => [null, 'PDF']], $this->mudancas($linha));
     }
 
+    /** Um PDF de "so as exclusoes" (ou "so os pontos de atencao") nao pode virar "sem filtro" na trilha. */
+    public function test_exportacao_da_auditoria_diz_o_ponto_ou_o_so_eles_nos_filtros(): void
+    {
+        $exportacao = app(ExportacaoAuditoriaService::class);
+
+        $exportacao->registrarPdf($this->a['usuario'], '2026-11-05', new FiltrosAuditoria(ponto: TipoPontoDeAtencao::Exclusao));
+        $this->assertSame(
+            ['Período' => [null, '05/11/2026'], 'Formato' => [null, 'PDF'], 'Filtros' => [null, 'Ponto de atenção: Exclusão']],
+            $this->mudancas($this->ultimaLinha()),
+        );
+
+        $exportacao->registrarPlanilha($this->a['usuario'], '2026-11-01', '2026-11-05', FormatoExportacao::Csv, new FiltrosAuditoria(
+            categoria: CategoriaAuditoria::Alteracoes,
+            soAtencao: true,
+        ));
+        $this->assertSame(
+            'Categoria: Alterações · Atenção: só os pontos de atenção',
+            $this->mudancas($this->ultimaLinha())['Filtros'][1],
+        );
+    }
+
     public function test_caixa_reaberto_vira_frase_com_o_motivo(): void
     {
         $service = app(CaixaService::class);

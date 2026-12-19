@@ -10,7 +10,7 @@ paths:
 # Modulo: Auditoria
 
 Trilha de auditoria **por rede**, guardada no banco, que o dono (perfil `Admin`) le num relatorio por
-dia. Sobre o `spatie/laravel-activitylog` — ADR-0026.
+periodo (1 a 31 dias). Sobre o `spatie/laravel-activitylog` — ADR-0026.
 
 ## Entidades
 - Model `Atividade` (extende o `Activity` do Spatie; `activity_model` em `config/activitylog.php`) sobre
@@ -74,13 +74,29 @@ dia. Sobre o `spatie/laravel-activitylog` — ADR-0026.
   (id de outra rede vira "#id").
 
 ## Tela
-Recorte invalido (GET HTML) volta para a **ultima tela renderizada com sucesso** (o controller guarda
-em `RecorteAuditoriaRequest::ULTIMA_TELA`); sem ela, a tela de hoje sem filtros. Nunca a URL anterior
-da sessao (pode ser outra invalida -> laco de redirecionamento).
+ADR-0029. Periodo `de`/`ate` (1 a 31 dias, `config('auditoria.tela_max_dias')`; fuso de Sao Paulo
+convertido por `DiaLocal::intervaloUtc`, nunca `whereDate`) em `Support/PeriodoAuditoria`, com atalhos
+(semana comeca na segunda) e setas. `?dia=` ainda vale (`de = ate`); com `de`/`ate`, eles vencem. Sem
+validacao de retencao: periodo antigo volta vazio.
+- **Coluna Resumo usa o ESCOPO** (periodo + unidade), nao pessoa/categoria/modulo/ponto — senao filtrar
+  uma pessoa some com as outras. O total da linha do tempo ("N acoes · M registros") usa todos os filtros.
+- **"Acoes" = operacoes** (`batch_uuid`, ou a linha sozinha).
+- Filtros `ponto` (`TipoPontoDeAtencao`) e `atencao=1`: um desliga o outro; valem para tela, planilha e
+  PDF (vem do `RecorteAuditoriaRequest`).
+- **Bloco seguinte em JSON na mesma rota** (rolagem infinita; so Admin, rede sempre filtrada). Tela e bloco
+  mandam `Vary: Accept`. JS (`resources/js/auditoria.js`) so clona no que o servidor ja escapou ou insere o
+  `html` do JSON; nunca `innerHTML` com texto de entrada. Cabecalho de grupo sem contagem; o JS tira o
+  repetido na emenda dos blocos.
+- Gavetas (resumo e detalhe) usam offcanvas do Bootstrap 5.0.2, com contorno no JS para a corrida de
+  reabrir durante o fechamento e para a gaveta que vira coluna.
+- Recorte invalido (GET HTML) volta para a **ultima tela renderizada com sucesso** (o controller guarda
+  em `RecorteAuditoriaRequest::ULTIMA_TELA`); sem ela, a tela de hoje sem filtros. Nunca a URL anterior
+  da sessao (pode ser outra invalida -> laco de redirecionamento). Os erros aparecem uma vez, na barra
+  (o layout tem opt-out da secao de erros).
 
 ## Exportacao
 CSV/XLSX por streaming (`EscritorAuditoria`, openspout; lidos e narrados em lotes de 500; ate 31 dias;
-teto de 20 000 linhas, com linha de aviso). PDF do dia com as **90 atividades mais recentes**
+teto de 20 000 linhas, com linha de aviso). PDF **so de um dia** (a rota recusa periodo maior; o formulario ja leva o periodo e os filtros da tela) com as **90 atividades mais recentes**
 (`pdf_max_linhas`): o dompdf monta tudo na memoria e 90 e o que cabe com folga em 128 MB no pior caso
 medido (~90 MB) — nao suba sem medir. Celulas como texto e, no CSV, apostrofo antes de `=`, `+`, `-`,
 `@`, tab e CR. Cada exportacao aceita grava uma linha no log `exportacoes`. As duas rotas dividem o
