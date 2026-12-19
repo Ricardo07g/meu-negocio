@@ -17,8 +17,8 @@ use Illuminate\Support\{Collection, LazyCollection};
 use Illuminate\Support\Facades\DB;
 
 /**
- * Leitura da trilha de auditoria para o relatorio diario do dono da rede e para a exportacao
- * (planilha de um periodo, PDF do dia) — a mesma consulta para os tres.
+ * Leitura da trilha de auditoria para a tela do dono da rede (um periodo de 1 a 31 dias) e para
+ * a exportacao (planilha de um periodo, PDF do dia) — a mesma consulta para os tres.
  *
  * A rede e SEMPRE filtrada explicitamente: o escopo de leitura do model so restringe quando
  * ha usuario logado (no console, na fila e no cron ele nao filtra nada). O dia e o do fuso
@@ -99,14 +99,14 @@ class AuditoriaService
     }
 
     /**
-     * A coluna Resumo: quem fez o que e os pontos de atencao do periodo. Usa so o ESCOPO
-     * (periodo e unidade) — pessoa, categoria, modulo e ponto nao reduzem a coluna, senao
-     * filtrar uma pessoa faria sumir as outras.
+     * A coluna Resumo: quem fez o que e os pontos de atencao do periodo. Recebe os filtros da
+     * tela mas usa so o ESCOPO deles (periodo e unidade) — pessoa, categoria, modulo e ponto nao
+     * reduzem a coluna, senao filtrar uma pessoa faria sumir as outras.
      */
-    public function resumoDoPeriodo(Rede|int $rede, string $de, string $ate, FiltrosAuditoria $escopo): ResumoDoPeriodo
+    public function resumoDoPeriodo(Rede|int $rede, string $de, string $ate, FiltrosAuditoria $filtros): ResumoDoPeriodo
     {
         $redeId = $this->redeId($rede);
-        $base = $this->consultaDoPeriodo($redeId, $de, $ate, $escopo->escopo());
+        $base = $this->consultaDoPeriodo($redeId, $de, $ate, $filtros->escopo());
         [$totalPontos, $pontosPorTipo] = $this->contarPontos($base);
 
         return new ResumoDoPeriodo(
