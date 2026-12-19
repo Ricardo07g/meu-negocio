@@ -18,6 +18,9 @@ return [
      */
     'fuso' => env('AUDITORIA_FUSO', 'America/Sao_Paulo'),
 
+    /* Teto de um periodo na tela do relatorio, em dias (contando o primeiro e o ultimo). */
+    'tela_max_dias' => 31,
+
     /* Teto de um periodo exportado (CSV/XLSX), em dias e em linhas. */
     'exportacao_max_dias' => 31,
     'exportacao_max_linhas' => 20000,

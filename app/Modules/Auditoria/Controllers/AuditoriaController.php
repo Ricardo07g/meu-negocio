@@ -37,7 +37,7 @@ class AuditoriaController extends Controller
 
         try {
             $rede = (int) $request->user()->rede_id;
-            $dia = $request->dia();
+            $dia = $request->periodo()->de;
             $hoje = $request->hoje();
             $filtros = $request->filtros();
 
@@ -91,7 +91,7 @@ class AuditoriaController extends Controller
 
         try {
             $usuario = $request->user();
-            $dia = $request->dia();
+            $dia = $request->periodo()->de;
             $filtros = $request->filtros();
 
             $resposta = Pdf::loadView('auditoria::pdf', $this->exportacao->pdfDoDia($usuario, $dia, $filtros))
