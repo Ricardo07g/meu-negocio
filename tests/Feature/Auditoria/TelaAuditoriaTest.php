@@ -158,6 +158,15 @@ class TelaAuditoriaTest extends TestCase
         return 'href="'.e($url).'"';
     }
 
+    /** O miolo do form da planilha (o do Exportar), para conferir os campos ocultos dele. */
+    private function formDaPlanilha(string $html): string
+    {
+        $acao = preg_quote('action="'.e(route('auditoria.exportar')).'"', '/');
+        $this->assertSame(1, preg_match("/<form[^>]*{$acao}[^>]*>(.*?)<\/form>/s", $html, $form), 'form da planilha nao encontrado');
+
+        return $form[1];
+    }
+
     // ── Menu ──────────────────────────────────────────────────────────────
 
     public function test_menu_mostra_a_auditoria_para_o_admin(): void
@@ -334,6 +343,21 @@ class TelaAuditoriaTest extends TestCase
             ->assertSeeInOrder(['id="exportar-de"', 'value="2026-11-17"', 'id="exportar-ate"', 'value="2026-11-18"'], false)
             ->assertDontSee(route('auditoria.pdf'))
             ->assertSee('O PDF é de um dia só — escolha um dia para gerá-lo.');
+    }
+
+    /** Os filtros da coluna (um tipo de ponto, ou "so eles") tambem recortam a planilha. */
+    public function test_planilha_leva_o_ponto_e_o_so_eles_em_campos_ocultos(): void
+    {
+        $comPonto = $this->formDaPlanilha((string) $this->get($this->periodo(self::ANTEONTEM, self::ONTEM, ['ponto' => 'exclusao']))->assertOk()->getContent());
+        $this->assertStringContainsString('<input type="hidden" name="ponto" value="exclusao">', $comPonto);
+        $this->assertStringNotContainsString('name="atencao"', $comPonto);
+
+        $soEles = $this->formDaPlanilha((string) $this->get($this->periodo(self::ANTEONTEM, self::ONTEM, ['atencao' => 1]))->assertOk()->getContent());
+        $this->assertStringContainsString('<input type="hidden" name="atencao" value="1">', $soEles);
+        $this->assertStringNotContainsString('name="ponto"', $soEles);
+
+        $semFiltro = $this->formDaPlanilha((string) $this->get($this->periodo(self::ANTEONTEM, self::ONTEM))->assertOk()->getContent());
+        $this->assertStringNotContainsString('type="hidden"', $semFiltro);
     }
 
     // ── A linha do tempo ──────────────────────────────────────────────────
