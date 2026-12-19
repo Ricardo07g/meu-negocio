@@ -6,8 +6,9 @@ namespace App\Modules\Usuario\Models;
 
 use App\Modules\Arquivo\Contracts\PossuiArquivos;
 use App\Modules\Auth\Mail\{RecuperacaoSenhaMailable, VerificacaoEmailMailable};
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Models\{Empresa, Rede};
-use App\Traits\{RedeTrait, TemArquivos};
+use App\Traits\{RedeTrait, RegistraAtividade, TemArquivos};
 use Illuminate\Auth\MustVerifyEmail as VerificaEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\{Builder, Collection, SoftDeletes};
@@ -43,6 +44,7 @@ use Spatie\Permission\Traits\HasRoles;
 class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
 {
     use HasRoles, Notifiable, RedeTrait, SoftDeletes, TemArquivos, VerificaEmail;
+    use RegistraAtividade;
 
     protected $table = 'usuarios';
 
@@ -62,6 +64,14 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
         'two_factor_secret',
         'two_factor_recovery_codes',
     ];
+
+    /**
+     * Fora da trilha de alteracoes: confirmar o e-mail ja e o acesso "Confirmou o e-mail", e
+     * trocar o e-mail ja aparece como mudanca do e-mail (zerar a confirmacao e consequencia).
+     *
+     * @var list<string>
+     */
+    protected array $atividadeIgnorar = ['email_verified_at'];
 
     protected function casts(): array
     {
@@ -180,7 +190,7 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
         return $query->where('atende', true)
             ->where(function (Builder $q) use ($empresaId) {
                 $q->whereHas('empresas', fn (Builder $qq) => $qq->where('empresas.id', $empresaId))
-                    ->orWhereHas('roles', fn (Builder $qq) => $qq->where('name', 'Admin'));
+                    ->orWhereHas('roles', fn (Builder $qq) => $qq->whereNull('roles.rede_id')->where('roles.name', PerfilAcesso::ADMIN));
             });
     }
 

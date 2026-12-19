@@ -9,6 +9,7 @@ use App\Modules\Tenant\Actions\EncerrarTrialAction;
 use App\Modules\Tenant\Models\Empresa;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Context;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -44,6 +45,11 @@ class VerificarEmpresa
         $selecionadas = $this->resolverSelecaoSessao($empresasAcessiveis);
 
         session(['empresas_atuais' => $selecionadas]);
+
+        // So o id, e so quando ha uma empresa de contexto (varias = nao ha "a" empresa).
+        if (count($selecionadas) === 1) {
+            Context::add('empresa_id', $selecionadas[0]);
+        }
 
         return $next($request);
     }

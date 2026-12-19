@@ -68,7 +68,7 @@
                         <option value="{{ $papel }}" {{ $papelSelecionado == $papel ? 'selected' : '' }}>{{ $papel }}</option>
                     @endforeach
                 </select>
-                @if (count($papeis) <= 1)
+                @if (count($papeis) === 1 && $papeis->first() === 'Admin')
                     <small class="text-muted d-block mt-1">
                         <i class="feather-info me-1"></i>
                         Apenas o perfil Admin esta disponivel.

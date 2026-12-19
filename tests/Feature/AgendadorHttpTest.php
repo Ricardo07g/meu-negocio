@@ -80,7 +80,7 @@ class AgendadorHttpTest extends TestCase
         // Sem tick, a janela padrao (24h) cobre a virada do dia: as diarias
         // (0 0 * * *) e a horaria (0 * * * *) ficaram devidas.
         $this->assertSame(
-            ['arquivos:limpar-rascunhos', 'exportacoes:limpar', 'assinaturas:expirar-trial'],
+            ['arquivos:limpar-rascunhos', 'exportacoes:limpar', 'assinaturas:expirar-trial', 'activitylog:clean --force'],
             $this->comandosExecutados($this->acionar()),
         );
     }

@@ -12,6 +12,7 @@ use App\Modules\Ia\Exceptions\IaIndisponivelException;
 use App\Modules\Ia\Models\AnaliseIa;
 use App\Modules\Ia\Services\AnaliseService;
 use App\Modules\Tenant\Models\{Empresa, Plano};
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CriaTenant;
 use Tests\TestCase;
@@ -218,6 +219,26 @@ class AnaliseServiceTest extends TestCase
 
         $this->assertSame(2, $service->analisesDoDia());
         $this->assertSame(8, $service->restanteDoDia(), 'Pro da 10 analises por dia');
+    }
+
+    /**
+     * A franquia vira a meia-noite de Sao Paulo, nao a do UTC: uma analise as 23h30 locais
+     * (ja o dia seguinte em UTC) conta no dia de hoje e libera a vaga a meia-noite local.
+     */
+    public function test_franquia_do_dia_segue_a_meia_noite_de_sao_paulo(): void
+    {
+        ['empresa' => $empresa] = $this->criarRedeAutenticada();
+        $service = app(AnaliseService::class);
+
+        $this->travelTo(CarbonImmutable::parse('2026-11-19 21:30:00', 'America/Sao_Paulo'));
+        $service->analisar($empresa, TipoAnalise::CarteiraRfm, $this->pedido(['v' => 1]));
+
+        $this->travelTo(CarbonImmutable::parse('2026-11-19 23:30:00', 'America/Sao_Paulo'));
+        $service->analisar($empresa, TipoAnalise::CarteiraRfm, $this->pedido(['v' => 2]));
+        $this->assertSame(2, $service->analisesDoDia(), 'as duas sao do mesmo dia local');
+
+        $this->travelTo(CarbonImmutable::parse('2026-11-20 00:00:00', 'America/Sao_Paulo'));
+        $this->assertSame(0, $service->analisesDoDia(), 'meia-noite local zera a franquia');
     }
 
     /**

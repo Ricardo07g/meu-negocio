@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Usuario\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Usuario\Requests\{AtualizarPerfilRequest, AtualizarSenhaPerfilRequest};
 use App\Traits\{SincronizaImagemUnica, TratamentoErros};
@@ -63,6 +64,7 @@ class PerfilController extends Controller
             $usuario->update([
                 'password' => Hash::make($request->input('password')),
             ]);
+            RegistroDeAcessos::senhaAlterada($usuario, $usuario);
 
             return redirect()->route('perfil.index')->with('sucesso', 'Senha alterada com sucesso.');
         } catch (\Throwable $e) {

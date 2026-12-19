@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Despesa\Models;
 
 use App\Models\BaseModel;
+use App\Traits\RegistraAtividade;
 use Illuminate\Database\Eloquent\{Builder, Collection, SoftDeletes};
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -21,6 +22,7 @@ use Illuminate\Support\Carbon;
  */
 class CategoriaDespesa extends BaseModel
 {
+    use RegistraAtividade;
     use SoftDeletes;
 
     protected $table = 'categorias_despesa';

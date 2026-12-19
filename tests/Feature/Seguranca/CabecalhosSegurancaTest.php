@@ -152,6 +152,7 @@ class CabecalhosSegurancaTest extends TestCase
             'novo perfil de acesso' => route('perfis-acesso.create'),
             'novo usuario' => route('usuarios.create'),
             'novo servico' => route('servicos.create'),
+            'auditoria' => route('auditoria.index'),
         ];
 
         foreach ($telas as $tela => $url) {

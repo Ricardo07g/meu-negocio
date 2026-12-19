@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Modules\Usuario\Services;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auditoria\Support\RegistroDeAcessos;
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Actions\CriarUsuarioAction;
 use App\Modules\Usuario\DTOs\UsuarioData;
@@ -40,6 +43,9 @@ class UsuarioService
 
     public function atualizar(Usuario $usuario, UsuarioData $data): Usuario
     {
+        // Antes de qualquer escrita: perfil invalido nao deixa a edicao pela metade.
+        $perfil = $data->papel ? PerfilAcesso::atribuivelNaRede((int) $usuario->rede_id, $data->papel) : null;
+
         $campos = [
             'nome' => $data->nome,
             'email' => $data->email,
@@ -64,8 +70,22 @@ class UsuarioService
         $usuario->update($campos);
         $usuario->revalidarEmailSeAlterado();
 
-        if ($data->papel) {
-            $usuario->syncRoles([$data->papel]);
+        if ($data->password) {
+            $quem = auth()->user();
+            RegistroDeAcessos::senhaAlterada($usuario, $quem instanceof Usuario ? $quem : null);
+        }
+
+        if ($perfil !== null) {
+            $perfilAntes = $this->nomeDoPerfil($usuario);
+            $usuario->syncRoles([$perfil]);
+
+            if ($perfilAntes !== $perfil->name) {
+                activity('alteracoes')
+                    ->performedOn($usuario)
+                    ->causedBy(auth()->user())
+                    ->withProperties(['perfil' => ['antes' => $perfilAntes, 'depois' => $perfil->name]])
+                    ->log(DescricaoAtividade::AlterouPerfilDoUsuario->value);
+            }
         }
 
         if ($data->empresas !== null) {
@@ -84,6 +104,11 @@ class UsuarioService
         }
 
         return $usuario->fresh();
+    }
+
+    private function nomeDoPerfil(Usuario $usuario): ?string
+    {
+        return $usuario->roles()->value('name');
     }
 
     public function excluir(Usuario $usuario): void

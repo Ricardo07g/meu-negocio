@@ -8,7 +8,7 @@ use App\Models\BaseModel;
 use App\Modules\Conta\Models\Conta;
 use App\Modules\FormaPagamento\Models\FormaPagamento;
 use App\Modules\Pagamento\Models\ParcelaPagamento;
-use App\Traits\EmpresaTrait;
+use App\Traits\{EmpresaTrait, RegistraAtividade};
 use Illuminate\Database\Eloquent\{Builder, Collection};
 use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany};
 use Illuminate\Support\Carbon;
@@ -41,6 +41,7 @@ use Illuminate\Support\Carbon;
 class BaixaPagamento extends BaseModel
 {
     use EmpresaTrait;
+    use RegistraAtividade;
 
     protected $table = 'baixas_pagamento';
 

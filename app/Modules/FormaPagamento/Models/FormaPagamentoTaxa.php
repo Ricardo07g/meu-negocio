@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\FormaPagamento\Models;
 
 use App\Models\BaseModel;
-use App\Traits\EmpresaTrait;
+use App\Traits\{EmpresaTrait, RegistraAtividade};
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
 class FormaPagamentoTaxa extends BaseModel
 {
     use EmpresaTrait;
+    use RegistraAtividade;
 
     protected $table = 'formas_pagamento_taxas';
 

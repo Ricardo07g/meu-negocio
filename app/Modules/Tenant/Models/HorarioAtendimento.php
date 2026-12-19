@@ -6,7 +6,7 @@ namespace App\Modules\Tenant\Models;
 
 use App\Models\BaseModel;
 use App\Modules\Usuario\Models\Usuario;
-use App\Traits\EmpresaTrait;
+use App\Traits\{EmpresaTrait, RegistraAtividade};
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,6 +31,7 @@ use Illuminate\Support\Carbon;
 class HorarioAtendimento extends BaseModel
 {
     use EmpresaTrait;
+    use RegistraAtividade;
 
     protected $table = 'horarios_atendimento';
 
