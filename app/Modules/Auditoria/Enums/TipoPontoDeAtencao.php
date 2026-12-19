@@ -32,6 +32,7 @@ enum TipoPontoDeAtencao: string
     case SenhaDeOutraPessoa = 'senha_de_outra_pessoa';
     case EntradaFalha = 'entrada_falha';
     case AcaoNegada = 'acao_negada';
+    case Automacao = 'automacao';
 
     /**
      * Status de cancelamento dos models auditados (agendamento, venda, titulo, parcela,
@@ -62,6 +63,7 @@ enum TipoPontoDeAtencao: string
             self::SenhaDeOutraPessoa => 'Senha de outra pessoa redefinida',
             self::EntradaFalha => 'Tentativa de entrada',
             self::AcaoNegada => 'Ação negada',
+            self::Automacao => 'Suspeita de automação',
         };
     }
 
@@ -69,7 +71,8 @@ enum TipoPontoDeAtencao: string
     public function cor(): string
     {
         return match ($this) {
-            self::Exclusao, self::PerfilOuPermissao, self::DoisFatoresDesligado, self::SenhaDeOutraPessoa, self::EntradaFalha, self::AcaoNegada => 'danger',
+            self::Exclusao, self::PerfilOuPermissao, self::DoisFatoresDesligado, self::SenhaDeOutraPessoa, self::EntradaFalha, self::AcaoNegada,
+            self::Automacao => 'danger',
             self::Cancelamento, self::Estorno, self::CaixaReaberto, self::AlteracaoDeValor => 'warning',
         };
     }
@@ -88,6 +91,7 @@ enum TipoPontoDeAtencao: string
             self::SenhaDeOutraPessoa => 'feather-key',
             self::EntradaFalha => 'feather-alert-octagon',
             self::AcaoNegada => 'feather-slash',
+            self::Automacao => 'feather-alert-triangle',
         };
     }
 
@@ -160,6 +164,12 @@ enum TipoPontoDeAtencao: string
             self::AcaoNegada => $consulta
                 ->where('log_name', CategoriaAuditoria::Acessos->value)
                 ->where('description', DescricaoAtividade::AcaoNegada->value),
+
+            // Resposta ao GuardaBot: a automacao detectada (medio ou alto, nunca em observacao)
+            // e a conta suspensa por ela ou pelo estouro da confirmacao de identidade.
+            self::Automacao => $consulta
+                ->where('log_name', CategoriaAuditoria::Acessos->value)
+                ->whereIn('description', DescricaoAtividade::valores(DescricaoAtividade::suspeitasDeAutomacao())),
         };
     }
 }

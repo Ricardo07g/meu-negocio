@@ -94,4 +94,5 @@ caixa reaberto) ou `acessos` (pela `DescricaoAtividade::categoria()`).
 ## Logs estruturados
 `IdentificarRequisicao` poe `request_id` no Context (e no cabecalho `X-Request-Id`); o listener de
 `Authenticated` poe `usuario_id`/`rede_id`. **So ids no Context.** Canal `seguranca`
-(`LOG_SEGURANCA_CANAIS`): hoje so a tentativa de entrada com e-mail sem conta.
+(`LOG_SEGURANCA_CANAIS`): a tentativa de entrada com e-mail sem conta, os vereditos do pacote GuardaBot
+(incluem o IP do cliente) e os eventos do modulo Seguranca (ADR-0028).

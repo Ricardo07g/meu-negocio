@@ -18,8 +18,10 @@ pacote Composer em `packages/guarda-bot/` (`ricardo07g/laravel-guarda-bot`, name
 - Sem dado de tenant. Na área logada só usa o que é do Laravel (`$request->user()?->getAuthIdentifier()`,
   sessão, cache, eventos).
 - **O pacote detecta, pontua e emite; o app decide** (suspender, avisar o Admin, pedir 2FA). Essa
-  política é a fase B (spec `docs/superpowers/specs/2026-12-19-guarda-bot-parte-2-design.md`) e
-  **ainda não existe**: hoje o app só usa `guarda-bot` + `guarda-bot.turnstile` nos POSTs públicos.
+  política é a fase B (spec `docs/superpowers/specs/2026-12-19-guarda-bot-parte-2-design.md`) e **já
+  existe no app**: ele ouve os eventos, aplica `guarda-bot.volume` e `guarda-bot.sessao` nas rotas
+  sensíveis e responde `ExigirVerificacao` com a confirmação de identidade (ADR-0028). O módulo do
+  app é `app/Modules/Seguranca` -> `.claude/rules/modulos/seguranca.md`.
 
 ## Peças
 - `AvaliadorDeRisco` roda os detectores (`guarda-bot.detectores`, ou a lista passada) e soma os pesos de

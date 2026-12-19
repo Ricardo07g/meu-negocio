@@ -51,6 +51,12 @@
         <!-- GuardaBot desligado por padrao: o resto da suite posta formularios sem a
              armadilha e com o User-Agent "Symfony". Os testes do GuardaBot ligam o modo. -->
         <env name="GUARDA_BOT_MODO" value="desligado"/>
+        <!-- Cada capacidade tem chave propria (o GUARDA_BOT_MODO nao as desliga): sem isto, as
+             rotas da area logada avaliariam a sessao e contariam volume em todo teste. -->
+        <env name="GUARDA_BOT_SINAIS_MODO" value="desligado"/>
+        <env name="GUARDA_BOT_VOLUME_MODO" value="desligado"/>
+        <env name="GUARDA_BOT_AREA_LOGADA_MODO" value="desligado"/>
+        <env name="CONFIRMACAO_IDENTIDADE_MODO" value="desligado"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
     </php>
 </phpunit>

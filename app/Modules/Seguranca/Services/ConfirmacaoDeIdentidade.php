@@ -1,0 +1,241 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Seguranca\Services;
+
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auth\Services\DoisFatoresService;
+use App\Modules\Seguranca\Enums\ResultadoConfirmacao;
+use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
+use App\Modules\Usuario\Models\Usuario;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\{Hash, Log, RateLimiter};
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * "Confirme que e voce" (GuardaBot parte 2, fase B): janela de N minutos por sessao,
+ * com codigo do 2FA (ou de recuperacao) ou a senha, e limite de tentativas. A Task de
+ * risco usa `exigir()` para forcar a confirmacao; o middleware `confirmar.identidade`
+ * usa `valida()` nas rotas criticas.
+ */
+class ConfirmacaoDeIdentidade
+{
+    public const CHAVE_CONFIRMADA_EM = 'seguranca.identidade_confirmada_em';
+
+    public const CHAVE_EXIGIDA = 'seguranca.confirmacao_exigida';
+
+    public const CHAVE_DESTINO = 'seguranca.identidade_destino';
+
+    public const CHAVE_DESTINO_REPETIR = 'seguranca.identidade_destino_repetir';
+
+    /**
+     * Parametro reservado do middleware (`confirmar.identidade:voltar`), nao nome de campo: a rota
+     * e um download (GET que devolve anexo). Depois de confirmar, a pessoa volta para a pagina de
+     * onde clicou e repete — voltar para a URL do arquivo baixaria o arquivo e deixaria a tela de
+     * confirmacao parada no lugar.
+     */
+    public const VOLTAR = 'voltar';
+
+    public function __construct(
+        private DoisFatoresService $doisFatores,
+    ) {}
+
+    public function valida(Request $request): bool
+    {
+        $session = $request->session();
+
+        if ($this->exigida($request)) {
+            return false;
+        }
+
+        $em = $session->get(self::CHAVE_CONFIRMADA_EM);
+
+        return is_int($em) && now()->timestamp - $em <= $this->minutos() * 60;
+    }
+
+    /** Forca a confirmacao na proxima rota critica, mesmo dentro da janela. */
+    public function exigir(Request $request): void
+    {
+        $request->session()->put(self::CHAVE_EXIGIDA, true);
+    }
+
+    public function exigida(Request $request): bool
+    {
+        return (bool) $request->session()->get(self::CHAVE_EXIGIDA, false);
+    }
+
+    public function metodo(Usuario $usuario): string
+    {
+        return $usuario->temDoisFatoresAtivo() ? 'codigo' : 'senha';
+    }
+
+    /**
+     * Rotas que nunca pedem confirmacao, venha o pedido de onde vier: a propria tela, o
+     * logout e a verificacao de e-mail. Sem isso, a exigencia vira laco de redirecionamento.
+     */
+    public function rotaLivre(Request $request): bool
+    {
+        return $request->routeIs('identidade.*', 'logout', 'verificacao.*');
+    }
+
+    /**
+     * A resposta unica de "confirme que e voce": guarda para onde a pessoa ia e a manda
+     * para a tela (JSON: 423 com o endereco da tela). Usada pelo `confirmar.identidade`,
+     * pelo `verificar.conta` (confirmacao exigida por risco) e pela resposta do app ao GuardaBot.
+     */
+    public function pedir(Request $request): Response
+    {
+        $this->guardarDestino($request);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Confirme sua identidade para continuar.',
+                'confirmar_url' => route('identidade.confirmar'),
+            ], 423);
+        }
+
+        return redirect()->route('identidade.confirmar');
+    }
+
+    /**
+     * Em GET de tela guarda a URL atual; em GET por AJAX/JSON, em download (rota com
+     * `confirmar.identidade:voltar`) e nos demais metodos, a pagina anterior (a tela que fez a
+     * chamada ou onde o formulario estava), com o aviso para repetir — voltar para a URL de uma
+     * chamada JSON mostraria o JSON cru, e para a de um download deixaria a tela parada.
+     *
+     * A marca do download e lida da rota, nao do chamador: a confirmacao exigida por risco
+     * (`verificar.conta`) e a resposta ao volume tambem passam por aqui.
+     */
+    public function guardarDestino(Request $request): void
+    {
+        $download = $this->rotaDeDownload($request);
+        $leitura = $request->isMethod('GET') && ! $download;
+        $url = $leitura && ! $request->expectsJson() ? $request->fullUrl() : url()->previous();
+
+        // Download sem pagina anterior conhecida (sem Referer e a ultima tela foi o proprio
+        // arquivo): nenhum destino — depois de confirmar, o painel.
+        if ($download && $url === $request->fullUrl()) {
+            $request->session()->forget([self::CHAVE_DESTINO, self::CHAVE_DESTINO_REPETIR]);
+
+            return;
+        }
+
+        if ($url === route('identidade.confirmar') || $url === route('identidade.confirmar.enviar')) {
+            return;
+        }
+
+        $request->session()->put(self::CHAVE_DESTINO, $url);
+        $request->session()->put(self::CHAVE_DESTINO_REPETIR, ! $leitura);
+    }
+
+    private function rotaDeDownload(Request $request): bool
+    {
+        $rota = $request->route();
+
+        return $rota instanceof Route
+            && in_array('confirmar.identidade:'.self::VOLTAR, $rota->gatherMiddleware(), true);
+    }
+
+    /** So devolve destino do proprio site (nunca um endereco externo). */
+    public function destino(Request $request): ?string
+    {
+        $url = $request->session()->get(self::CHAVE_DESTINO);
+
+        if (! is_string($url) || parse_url($url, PHP_URL_HOST) !== $request->getHost()) {
+            return null;
+        }
+
+        return $url;
+    }
+
+    public function destinoEraAcao(Request $request): bool
+    {
+        return (bool) $request->session()->get(self::CHAVE_DESTINO_REPETIR, false);
+    }
+
+    public function tentar(Request $request, Usuario $usuario, string $valor): ResultadoConfirmacao
+    {
+        $chave = 'confirmacao-identidade:'.$usuario->getKey();
+        $limite = (int) config('seguranca.confirmacao_identidade.tentativas', 5);
+
+        if (RateLimiter::tooManyAttempts($chave, $limite)) {
+            return ResultadoConfirmacao::Aguardar;
+        }
+
+        if ($this->confere($usuario, $valor)) {
+            $request->session()->put(self::CHAVE_CONFIRMADA_EM, now()->timestamp);
+            $request->session()->forget(self::CHAVE_EXIGIDA);
+            RateLimiter::clear($chave);
+
+            activity('acessos')
+                ->performedOn($usuario)
+                ->causedBy($usuario)
+                ->log(DescricaoAtividade::IdentidadeConfirmada->value);
+
+            return ResultadoConfirmacao::Confirmada;
+        }
+
+        $erros = RateLimiter::hit($chave, (int) config('seguranca.confirmacao_identidade.decaimento_segundos', 600));
+
+        Log::channel(config('seguranca.log_canal'))->warning('Confirmação de identidade recusada', [
+            'evento' => 'seguranca.identidade_recusada',
+            'usuario_id' => $usuario->getKey(),
+        ]);
+
+        activity('acessos')
+            ->performedOn($usuario)
+            ->causedBy($usuario)
+            ->log(DescricaoAtividade::IdentidadeRecusada->value);
+
+        return $erros >= $limite ? $this->estourar($usuario) : ResultadoConfirmacao::Recusada;
+    }
+
+    /** Minutos (arredondados para cima, minimo 1) ate o limite de tentativas liberar. */
+    public function minutosParaTentarDeNovo(Usuario $usuario): int
+    {
+        $segundos = RateLimiter::availableIn('confirmacao-identidade:'.$usuario->getKey());
+
+        return max(1, (int) ceil($segundos / 60));
+    }
+
+    private function confere(Usuario $usuario, string $valor): bool
+    {
+        if ($this->metodo($usuario) === 'senha') {
+            return Hash::check($valor, (string) $usuario->password);
+        }
+
+        // Codigo do app: exatamente 6 digitos (espacos ignorados). O resto e codigo de recuperacao,
+        // que o DoisFatoresService aceita com ou sem hifen, com espaco e em minusculas — decidir
+        // pelo hifen gastava uma tentativa de TOTP com um codigo de recuperacao valido.
+        $codigo = preg_replace('/\s+/', '', $valor) ?? '';
+
+        return preg_match('/^\d{6}$/', $codigo) === 1
+            ? $this->doisFatores->verificarCodigo($usuario, $codigo)
+            : $this->doisFatores->usarCodigoRecuperacao($usuario, trim($valor));
+    }
+
+    private function estourar(Usuario $usuario): ResultadoConfirmacao
+    {
+        Log::channel(config('seguranca.log_canal'))->warning('Confirmação de identidade: tentativas esgotadas', [
+            'evento' => 'seguranca.identidade_estourada',
+            'usuario_id' => $usuario->getKey(),
+        ]);
+
+        // A sessao de quem estourou e encerrada pelo chamador ao receber `Estourada`: um ouvinte
+        // que falhe (ou nem consiga ser montado) nao pode impedir isso.
+        try {
+            event(new ConfirmacaoDeIdentidadeEstourada((int) $usuario->getKey(), (int) $usuario->rede_id));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return ResultadoConfirmacao::Estourada;
+    }
+
+    private function minutos(): int
+    {
+        return (int) config('seguranca.confirmacao_identidade.minutos', 15);
+    }
+}

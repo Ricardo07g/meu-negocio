@@ -28,7 +28,7 @@
                     <div class="fw-semibold">Nada fora do comum neste dia</div>
                     <div class="fs-12 text-muted">
                         Exclusões, cancelamentos, estornos, caixa reaberto, mudanças de valor, de perfil ou da
-                        verificação em duas etapas e tentativas de entrada aparecem aqui.
+                        verificação em duas etapas, tentativas de entrada e suspeitas de automação aparecem aqui.
                     </div>
                 </div>
             </div>

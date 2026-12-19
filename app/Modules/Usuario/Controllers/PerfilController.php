@@ -7,6 +7,8 @@ namespace App\Modules\Usuario\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Auth\Services\DoisFatoresService;
+use App\Modules\Seguranca\Enums\TipoAviso;
+use App\Modules\Seguranca\Services\AvisosDeSeguranca;
 use App\Modules\Usuario\Requests\{AtualizarPerfilRequest, AtualizarSenhaPerfilRequest};
 use App\Traits\{SincronizaImagemUnica, TratamentoErros};
 use Illuminate\Http\RedirectResponse;
@@ -38,12 +40,18 @@ class PerfilController extends Controller
         }
     }
 
-    public function atualizar(AtualizarPerfilRequest $request): RedirectResponse
+    public function atualizar(AtualizarPerfilRequest $request, AvisosDeSeguranca $avisos): RedirectResponse
     {
         try {
             $usuario = $request->user();
+            $emailAntes = $usuario->email;
             $usuario->update($request->safe()->only(['nome', 'email']));
+            $emailMudou = $usuario->wasChanged('email');
             $usuario->revalidarEmailSeAlterado();
+
+            if ($emailMudou) {
+                $avisos->avisarUsuario($usuario, TipoAviso::EmailAlterado, emailExtra: $emailAntes);
+            }
             $this->sincronizarImagem($usuario, $request);
 
             if (! $usuario->hasVerifiedEmail()) {
@@ -57,7 +65,7 @@ class PerfilController extends Controller
         }
     }
 
-    public function atualizarSenha(AtualizarSenhaPerfilRequest $request): RedirectResponse
+    public function atualizarSenha(AtualizarSenhaPerfilRequest $request, AvisosDeSeguranca $avisos): RedirectResponse
     {
         try {
             $usuario = $request->user();
@@ -65,6 +73,7 @@ class PerfilController extends Controller
                 'password' => Hash::make($request->input('password')),
             ]);
             RegistroDeAcessos::senhaAlterada($usuario, $usuario);
+            $avisos->avisarUsuario($usuario, TipoAviso::SenhaAlterada);
 
             return redirect()->route('perfil.index')->with('sucesso', 'Senha alterada com sucesso.');
         } catch (\Throwable $e) {

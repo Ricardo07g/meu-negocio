@@ -7,11 +7,17 @@ namespace App\Modules\PerfilAcesso\Services;
 use App\Exceptions\NegocioException;
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\PerfilAcesso\Models\{PerfilAcesso, Permissao};
+use App\Modules\Seguranca\Enums\TipoAviso;
+use App\Modules\Seguranca\Services\AvisosDeSeguranca;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 class PerfilAcessoService
 {
+    public function __construct(
+        private AvisosDeSeguranca $avisos,
+    ) {}
+
     /** Icone Feather por modulo (prefixo antes do "."). */
     private const ICONES = [
         'rede' => 'feather-globe',
@@ -143,6 +149,12 @@ class PerfilAcessoService
                     'permissoes_removidas' => $removidas,
                 ])
                 ->log(DescricaoAtividade::AlterouPerfilDeAcesso->value);
+        }
+
+        if ($adicionadas !== [] || $removidas !== []) {
+            $this->avisos->avisarAdminsDaRede((int) $perfil->rede_id, TipoAviso::PermissaoAlterada, [
+                'link' => route('perfis-acesso.edit', $perfil),
+            ], excetoUsuarioId: auth()->id() ? (int) auth()->id() : null);
         }
 
         return $perfil->fresh();

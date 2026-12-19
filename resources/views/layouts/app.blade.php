@@ -424,6 +424,13 @@
                 </div>
                 @endif
 
+                @if(session('info'))
+                <div class="alert alert-info alert-dismissible fade show" role="alert">
+                    {{ session('info') }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                @endif
+
                 @if($errors->any())
                 <div class="alert alert-danger alert-dismissible fade show" role="alert">
                     <ul class="mb-0">
@@ -443,7 +450,11 @@
     <script src="{{ asset('assets/vendors/js/vendors.min.js') }}"></script>
     <script src="{{ asset('assets/js/common-init.min.js') }}"></script>
     <script src="{{ asset('assets/vendors/js/sweetalert2.min.js') }}"></script>
-    {{-- JS proprio do sistema (loading padronizado de submit). Espelha o
+    {{-- Sinais do navegador do GuardaBot (fase B): arquivo da propria origem com `defer`, sem
+         nonce. Preenche os POSTs da area logada e expoe window.GuardaBot, que o mn-admin.js
+         poe nas chamadas AJAX. Nao renderiza nada com os sinais desligados. --}}
+    <x-guarda-bot::sinais />
+    {{-- JS proprio do sistema (loading de submit, helpers das chamadas AJAX). Espelha o
          public/css/mn-admin.css: asset() + ?v=filemtime, fora do Vite. --}}
     <script src="{{ asset('js/mn-admin.js') }}?v={{ filemtime(public_path('js/mn-admin.js')) }}"></script>
     <script @nonce>
@@ -683,11 +694,15 @@
             clearTimeout(timer);
             if (q.length < 2) { dropdown.style.display = 'none'; return; }
             timer = setTimeout(function() {
+                // Cabecalho dos sinais do GuardaBot, 423 ("confirme que e voce") e 401 (sessao
+                // encerrada): mn-admin.js. Sem ele, a busca segue como antes.
+                var cabecalhos = { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
                 fetch(config.url + '?q=' + encodeURIComponent(q), {
-                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                    headers: window.MN ? MN.cabecalhosAjax(cabecalhos) : cabecalhos
                 })
-                .then(function(r) { return r.json(); })
+                .then(function(r) { return window.MN && MN.pedirConfirmacaoSeNecessario(r) ? null : r.json(); })
                 .then(function(items) {
+                    if (items === null) return;
                     if (!items.length) {
                         dropdown.innerHTML = '<div style="padding:10px 14px;color:#6c757d;">Nenhum resultado</div>';
                         dropdown.style.display = 'block';

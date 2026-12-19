@@ -22,6 +22,21 @@
  * muda (filtro de ano, seletor de data). Substitui o `onchange="..."` inline,
  * que a CSP com nonce bloqueia (ADR-0023): handler em atributo nao tem como
  * carregar nonce.
+ *
+ * ── Chamadas AJAX (window.MN) ──────────────────────────────────────────────
+ *
+ * As chamadas `fetch` ao proprio servidor usam dois helpers (GuardaBot fase B):
+ *
+ * - `MN.cabecalhosAjax({...})` devolve os cabecalhos da chamada mais o dos
+ *   sinais do navegador, quando o script do GuardaBot esta na pagina
+ *   (`<x-guarda-bot::sinais />`, no layout logado). Sem ele, devolve os mesmos.
+ * - `MN.pedirConfirmacaoSeNecessario(resposta)`: trata as respostas em que a
+ *   tela nao tem mais o que fazer e devolve true para quem chamou parar ali
+ *   (sem tentar de novo); qualquer outra resposta devolve false.
+ *   - 423: o servidor pedindo "confirme que e voce" (`{message, confirmar_url}`).
+ *     Leva a pessoa para a tela — so endereco da propria origem.
+ *   - 401: a sessao acabou (conta suspensa ou desativada, ou login vencido).
+ *     Recarrega a pagina: o servidor manda para o login.
  */
 
 (function () {
@@ -128,5 +143,74 @@
         }
 
         document.querySelectorAll('[data-carregando="true"]').forEach(apagar);
+    });
+
+    // ── Chamadas AJAX ─────────────────────────────────────────────────────────
+
+    // `window.GuardaBot` e lido a cada chamada, nunca guardado: o script dos sinais
+    // tem `defer` e so existe depois do parse da pagina.
+    function cabecalhosAjax(cabecalhos) {
+        const resultado = Object.assign({}, cabecalhos || {});
+
+        try {
+            const guardaBot = window.GuardaBot;
+
+            if (guardaBot && typeof guardaBot.carga === 'function' && typeof guardaBot.cabecalho === 'string' && guardaBot.cabecalho !== '') {
+                const carga = guardaBot.carga();
+
+                if (typeof carga === 'string' && carga !== '') {
+                    resultado[guardaBot.cabecalho] = carga;
+                }
+            }
+        } catch (erro) {
+            // Sem a carga a chamada segue; o servidor ve a falta.
+        }
+
+        return resultado;
+    }
+
+    // URL invalida conta como de fora.
+    function daMesmaOrigem(destino) {
+        try {
+            return new URL(destino, window.location.href).origin === window.location.origin;
+        } catch (erro) {
+            return false;
+        }
+    }
+
+    // `clone()`: o corpo continua legivel para quem chamou. O destino vem da resposta e
+    // so e seguido se for da propria origem.
+    function pedirConfirmacaoSeNecessario(resposta) {
+        if (!resposta) {
+            return false;
+        }
+
+        // Sessao encerrada pelo servidor: insistir na chamada so repete o 401.
+        if (resposta.status === 401) {
+            window.location.reload();
+
+            return true;
+        }
+
+        if (resposta.status !== 423) {
+            return false;
+        }
+
+        resposta.clone().json().then((dados) => {
+            const destino = dados && dados.confirmar_url;
+
+            if (typeof destino === 'string' && destino !== '' && daMesmaOrigem(destino)) {
+                window.location.assign(destino);
+            }
+        }).catch(() => {
+            // Corpo ilegivel: sem destino confiavel, a pessoa fica onde esta.
+        });
+
+        return true;
+    }
+
+    window.MN = Object.assign(window.MN || {}, {
+        cabecalhosAjax: cabecalhosAjax,
+        pedirConfirmacaoSeNecessario: pedirConfirmacaoSeNecessario,
     });
 })();

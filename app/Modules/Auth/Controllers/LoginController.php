@@ -9,6 +9,7 @@ use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Auth\Requests\LoginRequest;
 use App\Modules\Auth\Support\PendenciaDoisFatores;
+use App\Modules\Seguranca\Services\SuspensaoDeConta;
 use App\Modules\Usuario\Models\Usuario;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{RedirectResponse, Request};
@@ -57,6 +58,12 @@ class LoginController extends Controller
                 RegistroDeAcessos::tentativa($usuario, DescricaoAtividade::ContaInativa);
 
                 return back()->withErrors(['email' => 'Sua conta está desativada.']);
+            }
+
+            if ($usuario->estaSuspenso()) {
+                RegistroDeAcessos::tentativa($usuario, DescricaoAtividade::EntradaDeContaSuspensa);
+
+                return back()->withErrors(['email' => SuspensaoDeConta::MENSAGEM]);
             }
 
             Auth::getProvider()->rehashPasswordIfRequired($usuario, $credentials);

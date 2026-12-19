@@ -7,6 +7,8 @@ namespace App\Modules\Usuario\Services;
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
+use App\Modules\Seguranca\Enums\TipoAviso;
+use App\Modules\Seguranca\Services\AvisosDeSeguranca;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Actions\CriarUsuarioAction;
 use App\Modules\Usuario\DTOs\UsuarioData;
@@ -17,6 +19,7 @@ class UsuarioService
 {
     public function __construct(
         private CriarUsuarioAction $criarUsuario,
+        private AvisosDeSeguranca $avisos,
     ) {}
 
     public function listar(int $perPage = 20): LengthAwarePaginator
@@ -38,6 +41,14 @@ class UsuarioService
         $usuario = $this->criarUsuario->executar($rede, $data);
         $usuario->enviarVerificacaoSemFalhar();
 
+        // So quem esta logado cria usuario por aqui; o registro publico nao passa por este metodo.
+        if (($ator = auth()->user()) instanceof Usuario) {
+            $this->avisos->avisarAdminsDaRede((int) $rede->getKey(), TipoAviso::UsuarioCriado, [
+                'usuario' => (string) $usuario->nome,
+                'link' => route('usuarios.edit', $usuario),
+            ], excetoUsuarioId: (int) $ator->getKey());
+        }
+
         return $usuario;
     }
 
@@ -45,6 +56,8 @@ class UsuarioService
     {
         // Antes de qualquer escrita: perfil invalido nao deixa a edicao pela metade.
         $perfil = $data->papel ? PerfilAcesso::atribuivelNaRede((int) $usuario->rede_id, $data->papel) : null;
+
+        $emailAntes = $usuario->email;
 
         $campos = [
             'nome' => $data->nome,
@@ -68,11 +81,17 @@ class UsuarioService
         }
 
         $usuario->update($campos);
+        $emailMudou = $usuario->wasChanged('email');
         $usuario->revalidarEmailSeAlterado();
 
         if ($data->password) {
             $quem = auth()->user();
             RegistroDeAcessos::senhaAlterada($usuario, $quem instanceof Usuario ? $quem : null);
+            $this->avisos->avisarUsuario($usuario, TipoAviso::SenhaAlterada);
+        }
+
+        if ($emailMudou) {
+            $this->avisos->avisarUsuario($usuario, TipoAviso::EmailAlterado, emailExtra: $emailAntes);
         }
 
         if ($perfil !== null) {
@@ -85,6 +104,11 @@ class UsuarioService
                     ->causedBy(auth()->user())
                     ->withProperties(['perfil' => ['antes' => $perfilAntes, 'depois' => $perfil->name]])
                     ->log(DescricaoAtividade::AlterouPerfilDoUsuario->value);
+
+                $this->avisos->avisarAdminsDaRede((int) $usuario->rede_id, TipoAviso::PermissaoAlterada, [
+                    'usuario' => (string) $usuario->nome,
+                    'link' => route('usuarios.edit', $usuario),
+                ], excetoUsuarioId: auth()->id() ? (int) auth()->id() : null);
             }
         }
 
