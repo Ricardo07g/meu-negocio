@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Banco\Console;
 
-use App\Support\Banco\ImportadorDoSqlite;
+use App\Support\Banco\{ImportacaoRecusada, ImportadorDoSqlite};
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
@@ -28,6 +28,19 @@ class ImportarSqlite extends Command
 
     private const ORIGEM = 'importacao_sqlite';
 
+    /**
+     * So a mensagem do proprio importador sai: ela diz tabela, id e coluna, nunca o conteudo
+     * da linha. Qualquer outra excecao — as do banco trazem o SQL com os valores — vira so a
+     * classe.
+     */
+    private function cancelar(Throwable $e): int
+    {
+        $this->error('Importação cancelada: nada foi gravado no Postgres.');
+        $this->line($e instanceof ImportacaoRecusada ? $e->getMessage() : 'Erro inesperado ('.class_basename($e).').');
+
+        return self::FAILURE;
+    }
+
     public function handle(): int
     {
         $arquivo = (string) $this->argument('arquivo');
@@ -39,10 +52,7 @@ class ImportarSqlite extends Command
                 return $this->nadaImportado();
             }
         } catch (Throwable $e) {
-            $this->error('Importação cancelada: nada foi gravado no Postgres.');
-            $this->line($e->getMessage());
-
-            return self::FAILURE;
+            return $this->cancelar($e);
         }
 
         if (! is_file($arquivo) || ! is_readable($arquivo)) {
@@ -64,11 +74,7 @@ class ImportarSqlite extends Command
         try {
             $contagens = (new ImportadorDoSqlite(DB::connection(self::ORIGEM), DB::connection()))->importar($pular);
         } catch (Throwable $e) {
-            // A mensagem do importador diz tabela, id e coluna — nunca o conteudo da linha.
-            $this->error('Importação cancelada: nada foi gravado no Postgres.');
-            $this->line($e->getMessage());
-
-            return self::FAILURE;
+            return $this->cancelar($e);
         } finally {
             DB::purge(self::ORIGEM);
         }

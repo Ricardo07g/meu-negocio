@@ -342,6 +342,65 @@ class ImportarSqliteTest extends TestCase
         $this->assertNadaFoiCopiado($planos);
     }
 
+    public function test_erro_do_banco_que_o_laravel_troca_por_deadlock_nao_imprime_a_linha(): void
+    {
+        // Com a frase "deadlock detected" em qualquer valor do lote, o Laravel troca a
+        // QueryException por DeadlockException (que nao e QueryException) e a mensagem dela
+        // traz o SQL com todos os valores. Nada disso pode chegar na saida.
+        foreach (['deadlock detected', 'database is locked'] as $frase) {
+            $this->popularOrigem();
+            $sqlite = $this->origem();
+            $sqlite->statement('PRAGMA foreign_keys = OFF');
+            $id = (int) $sqlite->table('agendamentos')->max('id');
+            $sqlite->table('agendamentos')->where('id', $id)->update([
+                'cliente_id' => 999_999,
+                'observacoes' => self::SIGILOSO.' '.$frase,
+            ]);
+            $planos = $this->planosDoDestino();
+
+            $codigo = Artisan::call('banco:importar-sqlite', ['arquivo' => $this->origem]);
+            $saida = Artisan::output();
+
+            $this->assertNotSame(0, $codigo, $saida);
+            $this->assertStringContainsString('nada foi gravado', $saida);
+            $this->assertStringContainsString('agendamentos', $saida);
+            $this->assertStringNotContainsString(self::SIGILOSO, $saida, $frase);
+            $this->assertStringNotContainsString($frase, $saida);
+            $this->assertStringNotContainsString('insert into', strtolower($saida));
+            $this->assertNadaFoiCopiado($planos);
+
+            DB::purge(self::SEMENTE);
+            DB::purge(self::LEITURA);
+            @unlink($this->origem);
+            $this->origem = $this->sqliteMigrado();
+        }
+    }
+
+    public function test_excecao_inesperada_vira_mensagem_generica_so_com_a_classe(): void
+    {
+        // Um arquivo que nao e SQLite: a leitura da origem falha com excecao do banco, que
+        // nao e do importador — sua mensagem (SQL, caminho) nao pode sair.
+        file_put_contents($this->origem, str_repeat(self::SIGILOSO."\n", 50));
+
+        $codigo = Artisan::call('banco:importar-sqlite', ['arquivo' => $this->origem]);
+        $saida = Artisan::output();
+
+        $this->assertNotSame(0, $codigo, $saida);
+        $this->assertStringContainsString('nada foi gravado', $saida);
+        $this->assertStringContainsString('Erro inesperado (', $saida);
+        $this->assertStringNotContainsString(self::SIGILOSO, $saida);
+        $this->assertStringNotContainsString('select', strtolower($saida));
+        $this->assertStringNotContainsString($this->origem, $saida);
+    }
+
+    public function test_view_no_schema_do_destino_nao_trava_a_importacao(): void
+    {
+        $this->popularOrigem();
+        DB::statement('create view relatorio_externo as select id, nome from clientes');
+
+        $this->assertImportou();
+    }
+
     public function test_recusa_sqlite_sem_nenhuma_rede(): void
     {
         // Um arquivo errado (vazio, de outro ambiente) nao pode esvaziar o Postgres.

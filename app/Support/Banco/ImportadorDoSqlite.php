@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Support\Banco;
 
-use Illuminate\Database\{Connection, QueryException};
-use RuntimeException;
+use Illuminate\Database\Connection;
+use PDOException;
+use Throwable;
 use UnexpectedValueException;
 
 /**
@@ -105,11 +106,11 @@ final class ImportadorDoSqlite
     public function importar(array $pular = self::PULAR_POR_PADRAO): ?array
     {
         if ($this->destino->getDriverName() !== 'pgsql') {
-            throw new RuntimeException('O banco de destino precisa ser Postgres.');
+            throw new ImportacaoRecusada('O banco de destino precisa ser Postgres.');
         }
 
         if ($this->origem->getDriverName() !== 'sqlite') {
-            throw new RuntimeException('O banco de origem precisa ser SQLite.');
+            throw new ImportacaoRecusada('O banco de origem precisa ser SQLite.');
         }
 
         $this->carregarColunasDoDestino();
@@ -137,7 +138,14 @@ final class ImportadorDoSqlite
             $pendentes = [];
 
             foreach ($ordem as $tabela) {
-                $pendentes[$tabela] = $this->copiarTabela($tabela, $leitura[$tabela], $adiadas[$tabela] ?? []);
+                try {
+                    $pendentes[$tabela] = $this->copiarTabela($tabela, $leitura[$tabela], $adiadas[$tabela] ?? []);
+                } catch (ImportacaoRecusada $e) {
+                    throw $e;
+                } catch (Throwable $e) {
+                    // A mensagem original pode trazer SQL com valores: so classe e tabela.
+                    throw new ImportacaoRecusada('Erro inesperado ('.class_basename($e).") ao copiar {$tabela}.");
+                }
             }
 
             $this->preencherColunasAdiadas($pendentes);
@@ -158,7 +166,9 @@ final class ImportadorDoSqlite
                     (column_default like 'nextval(%' or is_identity = 'YES') as sequencia,
                     coalesce(identity_generation, '') = 'ALWAYS' as sempre_gerada
                from information_schema.columns
-              where table_schema = current_schema()"
+              where table_schema = current_schema()
+                and table_name in (select table_name from information_schema.tables
+                                    where table_schema = current_schema() and table_type = 'BASE TABLE')"
         );
 
         foreach ($linhas as $linha) {
@@ -182,11 +192,11 @@ final class ImportadorDoSqlite
     {
         foreach (self::TABELAS_EM_USO as $tabela) {
             if (! isset($this->colunasDestino[$tabela])) {
-                throw new RuntimeException("A tabela {$tabela} não existe no Postgres: as migrations rodaram?");
+                throw new ImportacaoRecusada("A tabela {$tabela} não existe no Postgres: as migrations rodaram?");
             }
 
             if (in_array($tabela, $pular, true)) {
-                throw new RuntimeException("A tabela {$tabela} não pode ficar de fora: é ela que diz se o Postgres já recebeu os dados.");
+                throw new ImportacaoRecusada("A tabela {$tabela} não pode ficar de fora: é ela que diz se o Postgres já recebeu os dados.");
             }
         }
     }
@@ -201,7 +211,7 @@ final class ImportadorDoSqlite
     public static function destinoEmUso(Connection $destino): bool
     {
         if ($destino->getDriverName() !== 'pgsql') {
-            throw new RuntimeException('O banco de destino precisa ser Postgres.');
+            throw new ImportacaoRecusada('O banco de destino precisa ser Postgres.');
         }
 
         $schema = $destino->getSchemaBuilder();
@@ -223,7 +233,7 @@ final class ImportadorDoSqlite
         $tabela = self::tabelaDeMigrations();
 
         if ($this->origem->table('sqlite_master')->where('type', 'table')->where('name', $tabela)->doesntExist()) {
-            throw new RuntimeException("O arquivo não tem a tabela {$tabela}: não parece um banco do Meu Negócio.");
+            throw new ImportacaoRecusada("O arquivo não tem a tabela {$tabela}: não parece um banco do Meu Negócio.");
         }
 
         $origem = $this->origem->table($tabela)->pluck('migration')->sort()->values()->all();
@@ -233,7 +243,7 @@ final class ImportadorDoSqlite
         $soNoDestino = array_diff($destino, $origem);
 
         if ($soNaOrigem !== [] || $soNoDestino !== []) {
-            throw new RuntimeException(sprintf(
+            throw new ImportacaoRecusada(sprintf(
                 'Os dois bancos não estão nas mesmas migrations. Só no SQLite: %s. Só no Postgres: %s.',
                 $soNaOrigem === [] ? 'nenhuma' : implode(', ', $soNaOrigem),
                 $soNoDestino === [] ? 'nenhuma' : implode(', ', $soNoDestino),
@@ -267,14 +277,14 @@ final class ImportadorDoSqlite
         $faltando = array_diff($tabelas, array_keys($this->colunasDestino));
 
         if ($faltando !== []) {
-            throw new RuntimeException('Tabelas que não existem no Postgres: '.implode(', ', $faltando).'.');
+            throw new ImportacaoRecusada('Tabelas que não existem no Postgres: '.implode(', ', $faltando).'.');
         }
 
         // Meu Negocio: uma tabela so do Postgres nao seria copiada nem esvaziada.
         $soNoDestino = array_diff(array_keys($this->colunasDestino), $daOrigem, $pular);
 
         if ($soNoDestino !== []) {
-            throw new RuntimeException('Tabelas que só existem no Postgres: '.implode(', ', $soNoDestino).'.');
+            throw new ImportacaoRecusada('Tabelas que só existem no Postgres: '.implode(', ', $soNoDestino).'.');
         }
 
         return $tabelas;
@@ -287,7 +297,7 @@ final class ImportadorDoSqlite
     private function exigirRedesNaOrigem(): void
     {
         if ($this->origem->table('redes')->doesntExist()) {
-            throw new RuntimeException('O SQLite não tem nenhuma rede: confira o arquivo.');
+            throw new ImportacaoRecusada('O SQLite não tem nenhuma rede: confira o arquivo.');
         }
     }
 
@@ -337,7 +347,7 @@ final class ImportadorDoSqlite
         }
 
         if ($problemas !== []) {
-            throw new RuntimeException("O schema dos dois bancos não bate:\n- ".implode("\n- ", $problemas));
+            throw new ImportacaoRecusada("O schema dos dois bancos não bate:\n- ".implode("\n- ", $problemas));
         }
 
         return $leitura;
@@ -372,7 +382,7 @@ final class ImportadorDoSqlite
             ->all();
 
         if ($paraPuladas !== []) {
-            throw new RuntimeException('Tabelas copiadas apontam para tabelas que ficaram de fora: '.implode('; ', $paraPuladas).'.');
+            throw new ImportacaoRecusada('Tabelas copiadas apontam para tabelas que ficaram de fora: '.implode('; ', $paraPuladas).'.');
         }
 
         return collect($linhas)
@@ -463,7 +473,7 @@ final class ImportadorDoSqlite
             }
         }
 
-        throw new RuntimeException('Ciclo de chaves estrangeiras sem coluna anulável para adiar: '.implode(', ', $restantes).'.');
+        throw new ImportacaoRecusada('Ciclo de chaves estrangeiras sem coluna anulável para adiar: '.implode(', ', $restantes).'.');
     }
 
     /**
@@ -496,7 +506,7 @@ final class ImportadorDoSqlite
     private function adiavel(string $tabela, string $coluna): string
     {
         if (! $this->colunasDestino[$tabela][$coluna]['nulavel']) {
-            throw new RuntimeException("A coluna {$tabela}.{$coluna} entra num ciclo de chaves estrangeiras e não aceita vazio.");
+            throw new ImportacaoRecusada("A coluna {$tabela}.{$coluna} entra num ciclo de chaves estrangeiras e não aceita vazio.");
         }
 
         return $coluna;
@@ -518,7 +528,7 @@ final class ImportadorDoSqlite
         $this->destino->statement("lock table {$tabelas} in access exclusive mode");
 
         if (self::destinoEmUso($this->destino)) {
-            throw new RuntimeException('O Postgres recebeu uma rede ou um usuário durante a importação.');
+            throw new ImportacaoRecusada('O Postgres recebeu uma rede ou um usuário durante a importação.');
         }
     }
 
@@ -604,7 +614,7 @@ final class ImportadorDoSqlite
             $listados = array_slice($erros, 0, self::ERROS_LISTADOS);
             $resto = count($erros) - count($listados);
 
-            throw new RuntimeException(sprintf(
+            throw new ImportacaoRecusada(sprintf(
                 "Valores de %s que o Postgres não aceitaria:\n- %s%s",
                 $tabela,
                 implode("\n- ", $listados),
@@ -709,24 +719,31 @@ final class ImportadorDoSqlite
             $this->destino->transaction(fn () => $this->destino->table($tabela)->insert($lote));
 
             return;
-        } catch (QueryException) {
+        } catch (PDOException) {
             // Segue para achar a linha.
         }
 
         foreach ($lote as $i => $linha) {
             try {
                 $this->destino->transaction(fn () => $this->destino->table($tabela)->insert($linha));
-            } catch (QueryException $e) {
-                throw new RuntimeException("O Postgres recusou {$tabela}, {$nomes[$i]}: {$this->motivo($e)}.");
+            } catch (PDOException $e) {
+                throw new ImportacaoRecusada("O Postgres recusou {$tabela}, {$nomes[$i]}: {$this->motivo($e)}.");
             }
         }
 
-        throw new RuntimeException("O Postgres recusou um lote de {$tabela}, mas nenhuma linha sozinha.");
+        throw new ImportacaoRecusada("O Postgres recusou um lote de {$tabela}, mas nenhuma linha sozinha.");
     }
 
-    private function motivo(QueryException $e): string
+    /**
+     * Pega a familia toda (`QueryException`, `DeadlockException`...): o Laravel troca a
+     * primeira pela segunda quando a mensagem tem "deadlock detected" ou "database is
+     * locked" em qualquer valor do lote — e nenhuma das duas mensagens pode sair.
+     */
+    private function motivo(PDOException $e): string
     {
-        $estado = (string) ($e->errorInfo[0] ?? 'desconhecido');
+        $anterior = $e->getPrevious();
+        $info = $e->errorInfo ?? ($anterior instanceof PDOException ? $anterior->errorInfo : null);
+        $estado = (string) ($info[0] ?? 'desconhecido');
 
         return (self::MOTIVOS_DO_POSTGRES[$estado] ?? 'erro do banco')." (SQLSTATE {$estado})";
     }
@@ -741,7 +758,7 @@ final class ImportadorDoSqlite
         ))->pluck('attname');
 
         if ($colunas->count() !== 1) {
-            throw new RuntimeException("A tabela {$tabela} precisa de uma chave primária simples para adiar colunas.");
+            throw new ImportacaoRecusada("A tabela {$tabela} precisa de uma chave primária simples para adiar colunas.");
         }
 
         return (string) $colunas->first();
@@ -762,10 +779,10 @@ final class ImportadorDoSqlite
             foreach ($linhas as $chave => $valores) {
                 try {
                     $this->destino->transaction(fn () => $this->destino->table($tabela)->where($chavePrimaria, $chave)->update($valores));
-                } catch (QueryException $e) {
+                } catch (PDOException $e) {
                     $colunas = implode(', ', array_keys($valores));
 
-                    throw new RuntimeException("O Postgres recusou {$tabela}, {$chavePrimaria} {$chave}, ao preencher {$colunas}: {$this->motivo($e)}.");
+                    throw new ImportacaoRecusada("O Postgres recusou {$tabela}, {$chavePrimaria} {$chave}, ao preencher {$colunas}: {$this->motivo($e)}.");
                 }
             }
         }
@@ -795,7 +812,7 @@ final class ImportadorDoSqlite
                 )?->nome;
 
                 if (! is_string($sequencia) || $sequencia === '') {
-                    throw new RuntimeException("Não achei a sequência de {$tabela}.{$coluna}.");
+                    throw new ImportacaoRecusada("Não achei a sequência de {$tabela}.{$coluna}.");
                 }
 
                 $this->destino->selectOne(
@@ -823,7 +840,7 @@ final class ImportadorDoSqlite
             $destino = $this->destino->table($tabela)->count();
 
             if ($origem !== $destino) {
-                throw new RuntimeException("Contagem diferente em {$tabela}: {$origem} no SQLite, {$destino} no Postgres.");
+                throw new ImportacaoRecusada("Contagem diferente em {$tabela}: {$origem} no SQLite, {$destino} no Postgres.");
             }
 
             $contagens[$tabela] = $destino;
