@@ -399,6 +399,11 @@ final class Narrador
             fn (string $campo): bool => array_key_exists($campo, $novos),
         ));
 
+        if (count($rotulados) === 1 && Formatador::mascarado($rotulados[0])) {
+            return "{$quem} alterou ".self::campoNaFrase($descritor->campos()[$rotulados[0]]).' '
+                .self::de($descritor->entidade())." {$identificacao}";
+        }
+
         if (count($rotulados) === 1) {
             $campo = $rotulados[0];
             $antes = $formatador->formatar($descritor, $campo, $antigos[$campo] ?? null) ?? '(vazio)';
@@ -441,7 +446,9 @@ final class Narrador
             $antes = $evento === 'created' ? null : $formatador->formatar($descritor, $campo, $antigos[$campo] ?? null);
             $depois = $evento === 'deleted' ? null : $formatador->formatar($descritor, $campo, $novos[$campo] ?? null);
 
-            if ($antes === $depois) {
+            // Mascarado, "valor oculto" dos dois lados ainda e uma mudanca: o campo esta no
+            // diff porque mudou.
+            if ($antes === $depois && ! ($antes !== null && Formatador::mascarado($campo))) {
                 continue;
             }
 

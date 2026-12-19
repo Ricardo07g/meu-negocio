@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auditoria\Narrador;
 
+use App\Support\CamposForaDaTrilha;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
@@ -11,10 +12,14 @@ use Illuminate\Support\Str;
 /**
  * Valor cru da trilha -> texto para o dono: "R$ 1.234,56", "18/11/2026 14:30" (instante, no
  * fuso da auditoria), "18/11/2026" (data), "Sim"/"Não", o rotulo do enum e o nome do registro
- * citado (ou "#id" quando nao e da rede). Vazio vira null.
+ * citado (ou "#id" quando nao e da rede). Vazio vira null. Dado pessoal
+ * (CamposForaDaTrilha::MASCARAR) vira "valor oculto" — inclusive numa linha antiga que o
+ * guardou antes da mascara.
  */
 final class Formatador
 {
+    public const VALOR_OCULTO = 'valor oculto';
+
     /** @var array<class-string<Model>, array<string, mixed>> */
     private array $casts = [];
 
@@ -32,6 +37,10 @@ final class Formatador
     {
         if ($valor === null || $valor === '' || $valor === []) {
             return null;
+        }
+
+        if (self::mascarado($campo)) {
+            return self::VALOR_OCULTO;
         }
 
         $traducao = $descritor->traducoes()[$campo] ?? null;
@@ -69,6 +78,12 @@ final class Formatador
         }
 
         return Str::ucfirst(str_replace('_', ' ', (string) preg_replace('/_id$/', '', $campo)));
+    }
+
+    /** Campo de dado pessoal: o relatorio diz que mudou, nunca o valor. */
+    public static function mascarado(string $campo): bool
+    {
+        return in_array($campo, CamposForaDaTrilha::MASCARAR, true);
     }
 
     public static function semArtigo(string $texto): string
