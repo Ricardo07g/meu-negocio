@@ -10,6 +10,7 @@ use App\Modules\Seguranca\Enums\ResultadoConfirmacao;
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\{Hash, Log, RateLimiter};
 use Symfony\Component\HttpFoundation\Response;
 
@@ -28,6 +29,14 @@ class ConfirmacaoDeIdentidade
     public const CHAVE_DESTINO = 'seguranca.identidade_destino';
 
     public const CHAVE_DESTINO_REPETIR = 'seguranca.identidade_destino_repetir';
+
+    /**
+     * Parametro reservado do middleware (`confirmar.identidade:voltar`), nao nome de campo: a rota
+     * e um download (GET que devolve anexo). Depois de confirmar, a pessoa volta para a pagina de
+     * onde clicou e repete — voltar para a URL do arquivo baixaria o arquivo e deixaria a tela de
+     * confirmacao parada no lugar.
+     */
+    public const VOLTAR = 'voltar';
 
     public function __construct(
         private DoisFatoresService $doisFatores,
@@ -91,14 +100,27 @@ class ConfirmacaoDeIdentidade
     }
 
     /**
-     * Em GET de tela guarda a URL atual; em GET por AJAX/JSON e nos demais metodos, a
-     * pagina anterior (a tela que fez a chamada ou onde o formulario estava) — voltar
-     * para a URL de uma chamada JSON mostraria o JSON cru.
+     * Em GET de tela guarda a URL atual; em GET por AJAX/JSON, em download (rota com
+     * `confirmar.identidade:voltar`) e nos demais metodos, a pagina anterior (a tela que fez a
+     * chamada ou onde o formulario estava), com o aviso para repetir — voltar para a URL de uma
+     * chamada JSON mostraria o JSON cru, e para a de um download deixaria a tela parada.
+     *
+     * A marca do download e lida da rota, nao do chamador: a confirmacao exigida por risco
+     * (`verificar.conta`) e a resposta ao volume tambem passam por aqui.
      */
     public function guardarDestino(Request $request): void
     {
-        $leitura = $request->isMethod('GET');
+        $download = $this->rotaDeDownload($request);
+        $leitura = $request->isMethod('GET') && ! $download;
         $url = $leitura && ! $request->expectsJson() ? $request->fullUrl() : url()->previous();
+
+        // Download sem pagina anterior conhecida (sem Referer e a ultima tela foi o proprio
+        // arquivo): nenhum destino — depois de confirmar, o painel.
+        if ($download && $url === $request->fullUrl()) {
+            $request->session()->forget([self::CHAVE_DESTINO, self::CHAVE_DESTINO_REPETIR]);
+
+            return;
+        }
 
         if ($url === route('identidade.confirmar') || $url === route('identidade.confirmar.enviar')) {
             return;
@@ -106,6 +128,14 @@ class ConfirmacaoDeIdentidade
 
         $request->session()->put(self::CHAVE_DESTINO, $url);
         $request->session()->put(self::CHAVE_DESTINO_REPETIR, ! $leitura);
+    }
+
+    private function rotaDeDownload(Request $request): bool
+    {
+        $rota = $request->route();
+
+        return $rota instanceof Route
+            && in_array('confirmar.identidade:'.self::VOLTAR, $rota->gatherMiddleware(), true);
     }
 
     /** So devolve destino do proprio site (nunca um endereco externo). */

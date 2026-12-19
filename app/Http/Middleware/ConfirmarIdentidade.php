@@ -13,6 +13,10 @@ use Symfony\Component\HttpFoundation\Response;
  * Rota critica: pede "confirme que e voce" (GuardaBot parte 2, fase B). Com um
  * parametro (`confirmar.identidade:email`), so exige quando o campo do request
  * difere do valor atual do usuario — editar sem mudar o e-mail nao incomoda.
+ *
+ * `voltar` e palavra reservada, nao campo (`confirmar.identidade:voltar`): a rota e um
+ * download e, depois de confirmar, a pessoa volta para a pagina anterior para repetir
+ * (ConfirmacaoDeIdentidade::VOLTAR, lida da rota em guardarDestino).
  */
 class ConfirmarIdentidade
 {
@@ -26,7 +30,7 @@ class ConfirmarIdentidade
             return $next($request);
         }
 
-        if ($campo !== null && ! $this->campoMudou($request, $campo)) {
+        if ($campo !== null && $campo !== ConfirmacaoDeIdentidade::VOLTAR && ! $this->campoMudou($request, $campo)) {
             return $next($request);
         }
 

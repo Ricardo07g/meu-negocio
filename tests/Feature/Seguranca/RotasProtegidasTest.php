@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Seguranca;
 
+use App\Enums\{FormatoExportacao, StatusExportacao};
+use App\Modules\Conta\Models\{Conta, Exportacao};
+use App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\{Route, Storage};
 use Tests\TestCase;
 
 /**
@@ -89,14 +92,22 @@ class RotasProtegidasTest extends TestCase
     public function test_exportacoes_pedem_confirmacao_e_contam_volume(): void
     {
         $this->assertMiddlewaresEmOrdem(
-            ['contas.exportar', 'contas.exportacoes.baixar'],
+            ['contas.exportar'],
             ['verificar.plano:financeiro', 'confirmar.identidade', 'guarda-bot.sessao', self::VOLUME_EXPORTACOES],
+        );
+
+        // Downloads (GET que devolve anexo): `:voltar` — depois de confirmar, a pessoa volta para
+        // a pagina de onde clicou, nunca para a URL do arquivo.
+        $this->assertMiddlewaresEmOrdem(
+            ['contas.exportacoes.baixar'],
+            ['verificar.plano:financeiro', 'confirmar.identidade:voltar', 'guarda-bot.sessao', self::VOLUME_EXPORTACOES],
         );
 
         $this->assertMiddlewaresEmOrdem(
             ['auditoria.exportar', 'auditoria.pdf'],
-            ['confirmar.identidade', self::VOLUME_EXPORTACOES],
+            ['confirmar.identidade:voltar', self::VOLUME_EXPORTACOES],
         );
+        $this->assertSemMiddleware(['contas.exportacoes.baixar', 'auditoria.exportar', 'auditoria.pdf'], 'confirmar.identidade');
 
         // O balde proprio da geracao do arquivo continua.
         foreach (['auditoria.exportar', 'auditoria.pdf'] as $rota) {
@@ -183,6 +194,96 @@ class RotasProtegidasTest extends TestCase
         $this->get(route('usuarios.index'))->assertOk();
         $this->get(route('usuarios.create'))->assertRedirect(route('identidade.confirmar'));
         $this->get(route('perfis-acesso.create'))->assertRedirect(route('identidade.confirmar'));
+    }
+
+    public function test_download_da_auditoria_confirmado_volta_para_a_pagina_de_onde_clicou(): void
+    {
+        config(['seguranca.confirmacao_identidade.modo' => 'ativo']);
+        $this->criarRedeAutenticada();
+        $hoje = now()->toDateString();
+
+        foreach ([
+            route('auditoria.exportar', ['de' => $hoje, 'ate' => $hoje, 'formato' => 'csv']),
+            route('auditoria.pdf', ['dia' => $hoje]),
+        ] as $download) {
+            $this->from(route('auditoria.index'))->get($download)->assertRedirect(route('identidade.confirmar'));
+
+            // Volta para a tela com "repita", nao para a URL do arquivo (que baixaria e deixaria a
+            // tela de confirmacao parada).
+            $this->post(route('identidade.confirmar.enviar'), ['valor' => 'password'])
+                ->assertRedirect(route('auditoria.index'))
+                ->assertSessionHas('sucesso', 'Identidade confirmada. Repita a ação.');
+
+            // Repetindo, dentro da janela da confirmacao, o arquivo sai.
+            $this->get($download)->assertOk()->assertDownload();
+
+            session()->forget(ConfirmacaoDeIdentidade::CHAVE_CONFIRMADA_EM);
+        }
+    }
+
+    public function test_download_do_extrato_confirmado_volta_para_o_extrato(): void
+    {
+        config(['seguranca.confirmacao_identidade.modo' => 'ativo']);
+        Storage::fake('r2');
+        $ctx = $this->criarRedeAutenticada();
+        $conta = Conta::where('empresa_id', $ctx['empresa']->id)->where('eh_caixa_padrao', true)->firstOrFail();
+        Storage::disk('r2')->put('exportacoes/teste.csv', "Data;Tipo\n");
+        $exportacao = Exportacao::create([
+            'rede_id' => $ctx['rede']->id,
+            'empresa_id' => $ctx['empresa']->id,
+            'conta_id' => $conta->id,
+            'usuario_id' => $ctx['usuario']->id,
+            'formato' => FormatoExportacao::Csv,
+            'periodo_inicio' => '2026-07-01',
+            'periodo_fim' => '2026-07-31',
+            'status' => StatusExportacao::Pronto,
+            'disco' => 'r2',
+            'caminho' => 'exportacoes/teste.csv',
+            'nome_arquivo' => 'extrato.csv',
+        ]);
+        $baixar = route('contas.exportacoes.baixar', ['conta' => $conta, 'exportacao' => $exportacao]);
+
+        $this->from(route('contas.extrato', $conta))->get($baixar)->assertRedirect(route('identidade.confirmar'));
+
+        $this->post(route('identidade.confirmar.enviar'), ['valor' => 'password'])
+            ->assertRedirect(route('contas.extrato', $conta))
+            ->assertSessionHas('sucesso', 'Identidade confirmada. Repita a ação.');
+
+        $this->get($baixar)->assertOk()->assertDownload('extrato.csv');
+    }
+
+    public function test_download_com_confirmacao_exigida_por_risco_tambem_volta_para_a_pagina(): void
+    {
+        // A marca e da rota: o `verificar.conta` (risco) pede a confirmacao antes do middleware
+        // da rota, e o destino continua sendo a pagina, nao o arquivo.
+        config(['guarda-bot.area_logada.modo' => 'ativo']);
+        $this->criarRedeAutenticada();
+        session([ConfirmacaoDeIdentidade::CHAVE_EXIGIDA => true]);
+
+        $this->from(route('auditoria.index'))
+            ->get(route('auditoria.pdf', ['dia' => now()->toDateString()]))
+            ->assertRedirect(route('identidade.confirmar'));
+
+        $this->post(route('identidade.confirmar.enviar'), ['valor' => 'password'])
+            ->assertRedirect(route('auditoria.index'))
+            ->assertSessionHas('sucesso', 'Identidade confirmada. Repita a ação.');
+    }
+
+    public function test_download_sem_pagina_anterior_confirma_e_vai_para_o_painel(): void
+    {
+        config(['seguranca.confirmacao_identidade.modo' => 'ativo']);
+        $this->criarRedeAutenticada();
+        // Parametros em ordem alfabetica: e assim que a sessao guarda a ultima URL (fullUrl).
+        $download = route('auditoria.pdf', ['dia' => now()->toDateString()]);
+
+        // Sem Referer e com a ultima tela sendo o proprio arquivo (ex.: baixou antes, a janela venceu).
+        $this->withSession(['_previous' => ['url' => $download]])
+            ->get($download)
+            ->assertRedirect(route('identidade.confirmar'));
+
+        $this->post(route('identidade.confirmar.enviar'), ['valor' => 'password'])
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionMissing('sucesso');
     }
 
     public function test_rotas_com_volume_respondem_com_o_guarda_bot_ligado(): void

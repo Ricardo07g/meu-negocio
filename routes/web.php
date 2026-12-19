@@ -188,13 +188,14 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             // Contas financeiras (caixa, banco, carteira)
             Route::get('contas/{conta}/extrato', [ContaController::class, 'extrato'])->name('contas.extrato');
             // Exportar e baixar o extrato: confirmacao + GuardaBot. O status fica de fora: a tela
-            // consulta a cada 4 s enquanto processa, e contar isso estouraria o balde.
+            // consulta a cada 4 s enquanto processa, e contar isso estouraria o balde. Baixar e
+            // download (`:voltar`): confirmado, a pessoa volta ao extrato e repete.
             Route::post('contas/{conta}/exportar', [ContaController::class, 'exportar'])
                 ->middleware(['confirmar.identidade', 'guarda-bot.sessao', $volumeExportacoes])
                 ->name('contas.exportar');
             Route::get('contas/{conta}/exportacoes/status', [ContaController::class, 'exportacoesStatus'])->name('contas.exportacoes.status');
             Route::get('contas/{conta}/exportacoes/{exportacao}/baixar', [ContaController::class, 'baixarExportacao'])
-                ->middleware(['confirmar.identidade', 'guarda-bot.sessao', $volumeExportacoes])
+                ->middleware(['confirmar.identidade:voltar', 'guarda-bot.sessao', $volumeExportacoes])
                 ->name('contas.exportacoes.baixar');
             Route::delete('contas/{conta}/exportacoes/{exportacao}', [ContaController::class, 'excluirExportacao'])->name('contas.exportacoes.excluir');
             Route::patch('contas/{conta}/inativar', [ContaController::class, 'inativar'])->name('contas.inativar');
@@ -259,12 +260,13 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         Route::get('auditoria', [AuditoriaController::class, 'index'])->name('auditoria.index');
         // Gerar o arquivo custa (planilha de ate 20 000 linhas, PDF do dia): um balde por pessoa
         // para as duas rotas — 10 por minuto, planilha e PDF somados. Levar a trilha da rede
-        // inteira e exportacao: confirmacao + o mesmo volume do extrato.
+        // inteira e exportacao: confirmacao + o mesmo volume do extrato. Sao downloads
+        // (`:voltar`): confirmado, a pessoa volta a tela da auditoria e repete.
         Route::get('auditoria/exportar', [AuditoriaController::class, 'exportar'])
-            ->middleware(['throttle:10,1,auditoria-exportar', 'confirmar.identidade', $volumeExportacoes])
+            ->middleware(['throttle:10,1,auditoria-exportar', 'confirmar.identidade:voltar', $volumeExportacoes])
             ->name('auditoria.exportar');
         Route::get('auditoria/pdf', [AuditoriaController::class, 'pdf'])
-            ->middleware(['throttle:10,1,auditoria-exportar', 'confirmar.identidade', $volumeExportacoes])
+            ->middleware(['throttle:10,1,auditoria-exportar', 'confirmar.identidade:voltar', $volumeExportacoes])
             ->name('auditoria.pdf');
     });
 });
