@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Auth\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Seguranca\Enums\TipoAviso;
+use App\Modules\Seguranca\Services\AvisosDeSeguranca;
 use App\Modules\Usuario\Models\Usuario;
 use App\Traits\TratamentoErros;
 use Illuminate\Auth\Events\PasswordReset;
@@ -29,7 +31,7 @@ class RedefinirSenhaController extends Controller
         }
     }
 
-    public function reset(Request $request): RedirectResponse
+    public function reset(Request $request, AvisosDeSeguranca $avisos): RedirectResponse
     {
         try {
             $request->validate([
@@ -40,13 +42,14 @@ class RedefinirSenhaController extends Controller
 
             $status = Password::reset(
                 $request->only('email', 'password', 'password_confirmation', 'token'),
-                function (Usuario $usuario, string $password) {
+                function (Usuario $usuario, string $password) use ($avisos) {
                     $usuario->forceFill([
                         'password' => Hash::make($password),
                         'remember_token' => Str::random(60),
                     ])->save();
 
                     event(new PasswordReset($usuario));
+                    $avisos->avisarUsuario($usuario, TipoAviso::SenhaAlterada);
                 }
             );
 
