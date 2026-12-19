@@ -3,12 +3,13 @@
 declare(strict_types=1);
 
 use App\Exceptions\{ConflitoAgendamentoException, EmpresaNaoEncontradaException, NegocioException, PlanoLimiteException, TenantNaoEncontradoException};
-use App\Http\Middleware\{AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ExigirDoisFatores, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede, VerificarTurnstile};
+use App\Http\Middleware\{AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ExigirDoisFatores, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede};
 use App\Modules\Arquivo\Console\LimparRascunhosArquivo;
 use App\Modules\Auth\Console\RedefinirDoisFatores;
 use App\Modules\Conta\Console\LimparExportacoes;
 use App\Modules\Ia\Console\TestarIa;
 use App\Modules\Tenant\Console\ExpirarTrial;
+use App\Support\Banco\Console\ImportarSqlite;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\{Exceptions, Middleware};
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -31,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ExpirarTrial::class,
         TestarIa::class,
         RedefinirDoisFatores::class,
+        ImportarSqlite::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
         // Railway (e afins) terminam o TLS no proxy e encaminham via HTTP.
@@ -46,7 +48,6 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'cron.auth' => AutenticarCron::class,
-            'turnstile' => VerificarTurnstile::class,
             'verificar.rede' => VerificarRede::class,
             'exigir.2fa' => ExigirDoisFatores::class,
             'verificar.empresa' => VerificarEmpresa::class,

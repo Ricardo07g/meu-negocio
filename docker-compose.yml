@@ -96,6 +96,31 @@ services:
       timeout: 5s
       retries: 5
 
+  # Postgres 17: banco da suite e do CI e, nas proximas etapas, de producao (ADR-0027).
+  # Porta 5433 no host (5432/5434 costumam estar ocupadas por outros projetos).
+  # O MySQL acima segue no ambiente de desenvolvimento ate a troca do ambiente local.
+  pgsql:
+    image: postgres:17-alpine
+    container_name: meu-negocio-pgsql
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: meu_negocio
+      POSTGRES_USER: meu_negocio
+      POSTGRES_PASSWORD: secret
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgsql-data:/var/lib/postgresql/data
+      # So roda na primeira subida de um volume vazio.
+      - ./docker/pgsql/criar-banco-de-testes.sql:/docker-entrypoint-initdb.d/10-banco-de-testes.sql:ro
+    networks:
+      - meu-negocio
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U meu_negocio -d meu_negocio"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   redis:
     image: redis:alpine
     container_name: meu-negocio-redis
@@ -109,6 +134,7 @@ services:
 
 volumes:
   mysql-data:
+  pgsql-data:
   redis-data:
 
 networks:

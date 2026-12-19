@@ -14,7 +14,13 @@ Convencoes confirmadas nas migrations reais. Para o porque das colunas de tenant
   E onde mora 99% das migrations (uma por tabela/alteracao).
 - **Global**: `database/migrations/` — APENAS infra Laravel/Spatie (cache, jobs, permission_tables,
   activity_log) e migrations transversais legadas (soft deletes em lote, renomeacoes de enum).
-- Banco de dev = MySQL 8; testes = SQLite in-memory (`phpunit.xml`).
+- Testes e CI = Postgres 17 (`meu_negocio_testes`, servico `pgsql` do compose, `phpunit.xml`); o `.env.example`
+  ja aponta para Postgres, e o MySQL 8 segue no compose ate a troca do ambiente local — ADR-0027.
+  **A producao segue em SQLite ate a troca**, e o CI so roda Postgres: escreva SQL que valha nos dois
+  (nada de `ilike` cru, `::`, `->>` nem funcao de um banco so; prefira `whereLike`/`whereBetween`).
+  Tipo de coluna fora de `ImportadorDoSqlite::TIPOS` faz o importador recusar e trava o deploy da troca.
+  Deploy: `migrate` -> `banco:importar-sqlite` (so com `DB_CONNECTION=pgsql` + `DB_IMPORT_SQLITE`) ->
+  `db:seed`; a variavel sai logo depois da troca confirmada (ADR-0027).
 
 ## Nomeacao
 `{YYYY}_{MM}_{DD}_{sequencia}_create_{tabela}_table.php`,

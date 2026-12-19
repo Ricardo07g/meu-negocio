@@ -78,3 +78,23 @@ hook_relativo() {
   local file="$1" raiz="${CLAUDE_PROJECT_DIR:-$(pwd)}"
   printf '%s' "${file#"$raiz"/}"
 }
+
+# Diretorio, dentro do container, que corresponde a raiz deste checkout.
+# O compose monta a raiz do repositorio principal em /var/www/html. Uma git
+# worktree aninhada nele (ex.: .claude/worktrees/x) aparece no subcaminho
+# equivalente; sem este ajuste, o hook rodaria na pasta principal e mexeria no
+# arquivo de mesmo nome do OUTRO checkout. Worktree fora da raiz principal nao
+# esta no volume: devolve vazio e quem chama nao roda nada.
+hook_dir_container() {
+  local raiz comum principal
+  raiz=$(cd "${CLAUDE_PROJECT_DIR:-$(pwd)}" 2>/dev/null && pwd -P) || { printf '/var/www/html'; return; }
+  comum=$(git -C "$raiz" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) \
+    || { printf '/var/www/html'; return; }
+  principal=$(cd "$(dirname "$comum")" 2>/dev/null && pwd -P) || { printf '/var/www/html'; return; }
+
+  case "$raiz" in
+    "$principal") printf '/var/www/html' ;;
+    "$principal"/*) printf '/var/www/html/%s' "${raiz#"$principal"/}" ;;
+    *) printf '' ;;
+  esac
+}

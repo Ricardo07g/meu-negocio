@@ -8,14 +8,21 @@ Projeto de portfolio, preparado para open source.
 > escopo) e nas skills em `.claude/skills/`. Veja a secao **Automacao** no fim.
 
 ## Stack
-- PHP ^8.3, Laravel ^13.0 · MySQL 8.0 · Redis
-- Docker Compose (app, nginx:8080, mysql:3306, redis:6379, **queue** = worker `queue:work`,
+- PHP ^8.3, Laravel ^13.0 · **Postgres 17** (testes, CI e `.env.example`; ADR-0027) · MySQL 8.0 (dev
+  legado, sai com a troca do ambiente local) · Redis
+- Docker Compose (app, nginx:8080, mysql:3306, **pgsql:5433**, redis:6379, **queue** = worker `queue:work`,
   **scheduler** = `schedule:work`) — **nao ha PHP no host**; rode tudo via `docker exec meu-negocio-app
   <cmd>`. Fila em driver `database`: jobs assincronos (ex.: exportacao de extrato — ADR-0012) precisam do
   `queue` no ar; tarefas agendadas precisam do `scheduler`. **A lista de tarefas mora em
   `config/cron.php`** (comando => expressao cron) e tem dois consumidores: `routes/console.php`
   (`schedule:work`) e o endpoint `POST /cron/executar` — o caminho de producao, acionado por um Cron
   Trigger do Cloudflare Workers, onde nao ha processo de scheduler (ADR-0016).
+- **Banco de producao: SQLite ate a troca (ADR-0027).** Ate la, SQL e migrations precisam funcionar em
+  SQLite **e** em Postgres: nada de `ilike` cru, `::`, `->>` nem funcao de um banco so (use o query builder:
+  `whereLike`, `whereBetween`); o CI so roda Postgres, entao SQL so de Postgres passa nele e da 500 em
+  producao. Coluna de tipo fora de `ImportadorDoSqlite::TIPOS` faz o importador recusar e trava o deploy da
+  troca. Ordem no deploy: `migrate` -> importacao (`banco:importar-sqlite`, so com `DB_CONNECTION=pgsql` e
+  `DB_IMPORT_SQLITE`) -> `db:seed`; a variavel sai logo depois da troca confirmada.
 - **Producao** (Railway) roda o `Dockerfile` da raiz: **FrankenPHP** (Caddy + PHP embarcado) servindo
   `public/`, com a politica de cache dos estaticos em `docker/railway/Caddyfile` — ADR-0017. Nao e o
   mesmo runtime do dev (nginx + php-fpm no compose); ao mexer em servidor/estaticos, lembre dos dois.
@@ -30,6 +37,9 @@ Projeto de portfolio, preparado para open source.
 ## Pacotes obrigatorios
 - `spatie/laravel-permission` ^7.2 (papeis/permissoes) · `spatie/laravel-data` ^4.20 (DTOs) ·
   `spatie/laravel-activitylog` ^4.12 (auditoria).
+- **Pacote local** `packages/guarda-bot` (`ricardo07g/laravel-guarda-bot`, anti-bot — ADR-0024): via
+  *path repository*, com testes e `vendor/` proprios; sera publicado no Packagist. Unica excecao a
+  `app/Modules/`: **nunca** importa `App\...`. -> `.claude/rules/modulos/guarda-bot.md`.
 
 ## Idioma
 Tudo em portugues: tabelas, models, controllers, campos, permissoes, rotas.
@@ -134,9 +144,17 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   estavel. **Franquia diaria de ANALISES** (nao tokens) por empresa em
   `planos.limite_analises_ia_dia` (10 no Pro), resetando no fuso de Sao Paulo (o app roda em UTC).
   Cache hit e erro do provedor **nao** consomem franquia. ADR-0021.
-- **Turnstile** (Cloudflare, anti-bot) em login/registro/recuperacao: middleware `turnstile` nas rotas
-  POST + `<x-turnstile />` na view. **Desligado sem chave** (`TURNSTILE_SITE_KEY`/`SECRET_KEY` vazias):
-  widget nao renderiza e o middleware passa direto — dev, CI e testes rodam sem chave e sem rede.
+- **Anti-bot — pacote GuardaBot** (ADR-0024): todo POST publico (login, registro, recuperacao,
+  redefinicao, 2FA) passa pelo middleware `guarda-bot`, que soma sinais locais (UA declarado,
+  cabecalhos incoerentes, honeypot + tempo minimo) num score 0-100. `GUARDA_BOT_MODO=desligado|
+  observar|ativo` — `observar` so registra (1o deploy); valor desconhecido cai em `observar`. A suite
+  roda `desligado` (`phpunit.xml`). Configuracao guiada: `php artisan guarda-bot:instalar`;
+  conferencia: `guarda-bot:diagnosticar --ua=`. **Limite honesto:** agente de IA no Chrome real do
+  usuario nao e detectavel com confiabilidade — sinal de comportamento nunca bloqueia sozinho.
+- **Turnstile** (Cloudflare) e o desafio do GuardaBot em login/registro/recuperacao: middleware
+  `guarda-bot.turnstile` + `<x-guarda-bot::protecao />` (armadilha + widget) na view. **Desligado sem
+  chave** (`TURNSTILE_SITE_KEY`/`SECRET_KEY` vazias): widget nao renderiza e o middleware passa
+  direto — dev, CI e testes rodam sem chave e sem rede. Se a Cloudflare falhar, libera (fail-open).
 - **Cabecalhos de seguranca + CSP com nonce** (ADR-0023): middleware global `CabecalhosSeguranca`
   (nosniff, XFO `SAMEORIGIN`, Referrer/Permissions-Policy, COOP/CORP, HSTS so em HTTPS). A CSP nao
   tem `'unsafe-inline'` em `script-src`: **todo `<script>` inline leva `@nonce`** e nada de atributo
@@ -159,14 +177,15 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 
 ## Testes
 - `tests/Feature/` por contexto (Auth, Venda, Pagamento, Caixa, MultiTenant, MultiEmpresa, Usuario,
-  Produto, Servico, Estoque, Despesa, Agenda, Dashboard, PerfilAcesso, Tenant) + `AuditoriaTest`,
-  `_FactoriesSmokeTest`.
+  Produto, Servico, Estoque, Despesa, Agenda, Dashboard, PerfilAcesso, Tenant, GuardaBot) +
+  `AuditoriaTest`, `_FactoriesSmokeTest`. O pacote GuardaBot tem a propria suite em
+  `packages/guarda-bot/tests` (testbench).
 - **O que cada feature precisa ter de teste e uma regua, nao um conselho**:
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **1325 testes** (4185 asserts) cobrindo CRUD, isolamento multi-tenant/empresa, autorizacao
-  (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
+- **1393 testes** (4682 asserts) no app + **62** no pacote GuardaBot, cobrindo CRUD, isolamento
+  multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
   validacao), recuperacao de senha (inclusive falha de envio que nao vaza cadastro), verificacao
@@ -174,24 +193,29 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   codigo de recuperacao, exigencia da rede, alcada e isolamento do Admin) e o
   agendador HTTP, e a analise por IA (cache por hash, cota diaria, degradacao com provedor
   desligado e segmentacao RFM), e os cabecalhos de seguranca (todo script inline renderizado com o
-  nonce do cabecalho, modos de rollout da CSP, debug travado em producao), e os perfis de acesso
+  nonce do cabecalho, modos de rollout da CSP, debug travado em producao), o anti-bot (todo POST
+  publico protegido, robo barrado em modo ativo, navegador real passando) e os perfis de acesso
   por rede (isolamento, nome reservado, migracao reversivel e alcada sobre o perfil Admin).
-- `composer test` em **SQLite in-memory** (`phpunit.xml`). Models **NAO usam `HasFactory`** —
+- `composer test` em **Postgres 17** (banco `meu_negocio_testes` do servico `pgsql`; `docker compose run
+  --rm --no-deps app php artisan test`; o CI usa um servico postgres) — ADR-0027. Models **NAO usam `HasFactory`** —
   instancie via `XxxFactory::new()->create([...])`. Trait `tests/Concerns/CriaTenant.php`.
+  **Ate os containers serem recriados com a imagem nova** (com `pdo_pgsql`), `docker exec meu-negocio-app php artisan test`
+  e `/testar` nao funcionam: use `docker compose run --rm --no-deps app php artisan test`.
 - Skills `gerar-teste-model` (escrever testes/factories) e `validar-implementacao` (validar uma
   feature ponta-a-ponta: testes + pint + phpstan + smoke).
 
 ## CI/CD
 - `.github/workflows/ci.yml` em `push`/`pull_request` para `main`: setup PHP 8.3 (pcov) -> composer
   install -> key:generate -> **PHPStan** (nivel 5 + baseline) -> **testes** (`--coverage --min=30`)
-  -> **Pint** (`--test`) -> **sync devkit** (`bin/sync-devkit.sh --check`).
+  -> **Pint** (`--test`) -> **pacote GuardaBot** (testes isolados, testbench) -> **sync devkit**
+  (`bin/sync-devkit.sh --check`).
 - `.github/workflows/code-review.yml` em `pull_request`: revisao automatica que **comenta** no PR
   (nunca reprova), priorizando tenancy, JS de tela e a regua de testes. E o unico revisor do fluxo
   que nao escreveu o codigo — todo o resto e auto-review. Sem o secret `ANTHROPIC_API_KEY`, pula.
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (24 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (26 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 
 ---
