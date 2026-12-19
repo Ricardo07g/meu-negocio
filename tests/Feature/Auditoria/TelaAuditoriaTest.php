@@ -972,10 +972,11 @@ class TelaAuditoriaTest extends TestCase
         $resposta = $this->followingRedirects()
             ->get($this->tela(['dia' => self::ONTEM, 'categoria' => 'acessos', 'pessoa' => $b['usuario']->id]))
             ->assertOk()
-            ->assertSee('Pessoa inválida ou fora da sua rede.')
+            ->assertSeeInOrder(['data-erro-periodo', 'Pessoa inválida ou fora da sua rede.'], false)
             ->assertViewHas('periodo', fn (PeriodoAuditoria $p): bool => $p->de === self::ONTEM && $p->ate === self::ONTEM)
             ->assertViewHas('filtros', fn ($filtros) => $filtros->categoria?->value === 'acessos' && $filtros->pessoa === null);
 
+        // O select so ganha o vermelho; o texto do erro fica no alerta da barra.
         $this->assertNaMesmaTag($resposta, 'id="filtro-pessoa"', 'is-invalid');
     }
 
@@ -988,5 +989,26 @@ class TelaAuditoriaTest extends TestCase
             ->assertOk()
             ->assertSeeInOrder(['data-erro-periodo', 'O fim do período deve ser igual ou posterior ao início.'], false)
             ->assertViewHas('periodo', fn (PeriodoAuditoria $p): bool => $p->de === self::ONTEM);
+    }
+
+    /**
+     * A tela mostra os erros so na barra: sem a lista de erros do layout e sem o SweetAlert
+     * "Revise os campos destacados" (que repetiriam a mesma mensagem mais duas vezes).
+     */
+    public function test_erro_aparece_uma_vez_so_no_alerta_da_barra(): void
+    {
+        $b = $this->criarRede('b');
+        $this->get($this->tela(['dia' => self::ONTEM]))->assertOk();
+
+        $resposta = $this->followingRedirects()
+            ->get($this->tela(['de' => '2026-11-10', 'ate' => '2026-11-05', 'pessoa' => $b['usuario']->id]))
+            ->assertOk()
+            ->assertDontSee('Revise os campos destacados');
+        $html = (string) $resposta->getContent();
+
+        $this->assertSame(1, substr_count($html, 'O fim do período deve ser igual ou posterior ao início.'));
+        $this->assertSame(1, substr_count($html, 'Pessoa inválida ou fora da sua rede.'));
+        $this->assertSame(1, substr_count($html, 'alert-danger'), 'so o alerta da barra');
+        $resposta->assertSeeInOrder(['data-erro-periodo', 'O fim do período', 'Pessoa inválida'], false);
     }
 }

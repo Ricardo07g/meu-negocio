@@ -6,6 +6,8 @@
     <li class="breadcrumb-item">Administração</li>
     <li class="breadcrumb-item active">Auditoria</li>
 @endsection
+{{-- Os erros do recorte aparecem so no alerta da barra: o layout nao repete a lista nem o SweetAlert. --}}
+@section('erros-na-propria-tela', '1')
 
 {{--
     Auditoria (so o Admin) de um periodo de 1 a 31 dias. Uma barra (periodo, setas, filtros,

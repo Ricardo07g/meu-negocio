@@ -30,6 +30,12 @@
     // podem estar em planos diferentes, e a sidebar acompanha a troca de contexto.
     $empresaVigente = \App\Support\PlanoVigente::empresa();
     $planoVigente = $empresaVigente?->plano;
+
+    // Erros de validacao: a lista no topo do conteudo e o SweetAlert "Revise os campos
+    // destacados". Uma tela com lugar proprio para eles (ex.: a auditoria, na barra) define a
+    // secao `erros-na-propria-tela` e fica sem os dois — senao a mesma mensagem apareceria tres
+    // vezes.
+    $mostrarErrosDoLayout = $errors->any() && ! \Illuminate\Support\Facades\View::hasSection('erros-na-propria-tela');
 @endphp
 
     {{-- Sidebar Navigation --}}
@@ -424,7 +430,7 @@
                 </div>
                 @endif
 
-                @if($errors->any())
+                @if($mostrarErrosDoLayout)
                 <div class="alert alert-danger alert-dismissible fade show" role="alert">
                     <ul class="mb-0">
                         @foreach($errors->all() as $error)
@@ -602,7 +608,7 @@
         Swal.fire({ icon: 'error', title: 'Erro', text: @json(session('erro')) });
     </script>
     @endif
-    @if($errors->any())
+    @if($mostrarErrosDoLayout)
     <script @nonce>
         (function () {
             var msgs = @json($errors->all());

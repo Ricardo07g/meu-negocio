@@ -1,14 +1,13 @@
 {{-- A barra da tela, numa linha so na tela larga: periodo (setas + seletor), filtros (com o "Limpar"),
      o botao "Resumo" (so abaixo de 992px, abre a coluna como gaveta) e Exportar. Todos os links
      levam o periodo e os filtros; o proximo periodo nao existe enquanto hoje nao acabou.
-     Erro do periodo (de/ate/dia) aparece aqui; erro de um filtro marca o select. --}}
+     Todos os erros do recorte aparecem no alerta daqui (o layout nao os repete: a tela define
+     `erros-na-propria-tela`); o select de um filtro invalido tambem fica vermelho. --}}
 @php
     $anterior = $periodo->anterior();
     $proximo = $periodo->proximo();
     $mostrarUnidade = $variasUnidades || $filtros->unidade !== null || $errors->has('unidade');
-    $errosDoPeriodo = collect(['de', 'ate', 'dia', 'ponto', 'atencao', 'cursor'])
-        ->flatMap(fn (string $campo): array => $errors->get($campo))
-        ->unique();
+    $errosDoRecorte = collect($errors->all())->unique();
 @endphp
 <div class="card mb-3 aud-barra">
     <div class="card-body">
@@ -105,11 +104,11 @@
         </div>
     </div>
 
-    @if($errosDoPeriodo->isNotEmpty())
+    @if($errosDoRecorte->isNotEmpty())
         <div class="alert alert-danger d-flex align-items-start gap-2 mx-3 mb-3 mt-0 py-2 fs-13" role="alert" data-erro-periodo>
             <i class="feather-alert-circle mt-1"></i>
             <div>
-                @foreach($errosDoPeriodo as $mensagem)
+                @foreach($errosDoRecorte as $mensagem)
                     <div>{{ $mensagem }}</div>
                 @endforeach
             </div>
