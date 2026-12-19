@@ -38,13 +38,13 @@ final class RiscoDaSessao
             }
         }
 
-        // Nada com peso: nem le o cache.
-        if ($novos === []) {
-            return NivelDeRisco::Baixo;
-        }
-
         $guardada = $this->ler($contexto);
         $anterior = $this->calcular($this->pesos($guardada));
+
+        // Nada com peso: devolve o nivel real da sessao, sem gravar nem emitir.
+        if ($novos === []) {
+            return $anterior;
+        }
 
         $janela = $this->mesclar($guardada ?? [], $novos);
 

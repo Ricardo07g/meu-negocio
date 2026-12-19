@@ -200,4 +200,21 @@ class AvaliarSessaoTest extends TestCase
 
         Event::assertDispatched(VerificacaoExigida::class, fn (VerificacaoExigida $e) => $e->nivel === NivelDeRisco::Medio);
     }
+
+    public function test_sessao_ja_em_alto_exige_verificacao_mesmo_com_motivo_de_peso_zero(): void
+    {
+        $this->exigirComCodigo409();
+        // Mesma sessao nas duas requisicoes: o cliente de teste nao reaproveita o cookie.
+        $this->withCookie((string) config('session.cookie'), str_repeat('a', 40));
+        $this->withHeaders(['User-Agent' => 'curl/8.5.0'])->get('/painel')->assertStatus(409);
+
+        config(['guarda-bot.sinais_navegador.modo' => 'observar']);
+        Event::fake();
+
+        // Chrome real, sem payload: so sem_prova_js, que em observar pesa 0.
+        $this->withCookie((string) config('session.cookie'), str_repeat('a', 40))
+            ->withHeaders($this->cabecalhosDeNavegador())->post('/painel', ['nome' => 'x'])->assertStatus(409);
+
+        Event::assertDispatched(VerificacaoExigida::class, fn (VerificacaoExigida $e) => $e->nivel === NivelDeRisco::Alto);
+    }
 }

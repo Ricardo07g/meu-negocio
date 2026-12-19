@@ -140,6 +140,24 @@ class RiscoDaSessaoTest extends TestCase
         $this->assertNull(Cache::store(config('guarda-bot.cache_store'))->get($chave));
     }
 
+    public function test_registrar_sem_peso_devolve_o_nivel_real_da_sessao(): void
+    {
+        $request = $this->comSessao();
+        $chave = 'guarda-bot:risco:'.Contexto::de($request)->sessao;
+        $loja = Cache::store(config('guarda-bot.cache_store'));
+
+        $this->assertSame(NivelDeRisco::Alto, $this->risco()->registrar($request, ['automacao_declarada' => 100], false));
+        $janela = $loja->get($chave);
+
+        Event::fake([AutomacaoSuspeita::class]);
+        $this->travel(5)->minutes();
+
+        $this->assertSame(NivelDeRisco::Alto, $this->risco()->registrar($request, ['sem_prova_js' => 0], false));
+
+        Event::assertNotDispatched(AutomacaoSuspeita::class);
+        $this->assertSame($janela, $loja->get($chave));
+    }
+
     public function test_falta_de_prova_js_com_volume_suave_fica_em_medio(): void
     {
         $request = $this->comSessao();
