@@ -47,8 +47,12 @@
        So o azul (--cor-destaque) e os neutros (--cor-fundo/-borda/-texto...) tem variavel no tema
        (public/css/mn-admin.css): as tintas do azul saem dele por color-mix. Vermelho e ambar sao
        os do Duralux (.text-danger/.text-warning — o --bs-danger do Bootstrap e outro tom) e nao
-       tem variavel; os "fortes" sao os fundos cheios do item ativo, escuros o bastante para o
-       texto branco passar no contraste (AA). */
+       tem variavel. Dois pares separados de proposito:
+       - "-texto": texto vermelho/ambar sobre o fundo da tela ou as tintas claras (selos,
+         contagens, "N de atencao", icones, a falha do "Carregar mais"). Escuro no tema claro,
+         CLARO no escuro (html.app-skin-dark, logo abaixo) — >= 4.5:1 nos dois.
+       - "-forte": fundo cheio (item ativo, selo vermelho) com texto branco por cima; escuro o
+         bastante para o branco passar no AA, e igual nos dois temas. */
     .aud-tela {
         --aud-destaque-suave: color-mix(in srgb, var(--cor-destaque) 8%, transparent);
         --aud-destaque-anel: color-mix(in srgb, var(--cor-destaque) 12%, transparent);
@@ -56,6 +60,7 @@
         --aud-destaque-borda: color-mix(in srgb, var(--cor-destaque) 30%, transparent);
         --aud-perigo: #ea4d4d;
         --aud-perigo-forte: #b42318;
+        --aud-perigo-texto: #b42318;
         --aud-aviso: #ffa21d;
         --aud-aviso-forte: #a76400;
         --aud-aviso-texto: #8a5200;
@@ -63,12 +68,19 @@
         /* Topo das colunas que grudam: o cabecalho fixo do Duralux (80px) + o respiro. */
         --aud-topo: 96px;
     }
+    /* Tema escuro (fundo #1b2333/#151c29): os tons escuros dariam ~2.4:1 — vao os claros
+       (#f97066 ~5.7:1, #fdb022 ~8.6:1 sobre o --cor-fundo escuro). */
+    html.app-skin-dark .aud-tela {
+        --aud-perigo-texto: #f97066;
+        --aud-aviso-texto: #fdb022;
+    }
     .aud-tela [hidden] { display: none !important; }
-    /* Texto vermelho/ambar sobre as tintas claras (selos, contagens, "N de atencao") e o selo
-       vermelho cheio: os tons do Duralux nao passam no contraste AA em texto pequeno — na tela
-       vao os escuros do prototipo. */
-    .aud-tela .text-danger { color: var(--aud-perigo-forte) !important; }
-    .aud-tela .text-warning { color: var(--aud-aviso-texto) !important; }
+    /* Texto vermelho/ambar sobre as tintas claras: os tons do Duralux nao passam no contraste AA
+       em texto pequeno — na tela vao os do par "-texto". O selo vermelho cheio usa o "-forte".
+       O tema escuro do Duralux tem o proprio `html.app-skin-dark .text-danger` com !important:
+       o seletor do escuro aqui precisa ser mais especifico que ele. */
+    .aud-tela .text-danger, html.app-skin-dark .aud-tela .text-danger { color: var(--aud-perigo-texto) !important; }
+    .aud-tela .text-warning, html.app-skin-dark .aud-tela .text-warning { color: var(--aud-aviso-texto) !important; }
     .aud-tela .badge.bg-danger { background-color: var(--aud-perigo-forte) !important; }
 
     /* ── Barra: periodo, setas, filtros, exportar ── */
@@ -244,7 +256,7 @@
     .aud-carregando { display: inline-flex; align-items: center; gap: .5rem; }
     .aud-girando { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--aud-destaque-borda); border-top-color: var(--cor-destaque); animation: aud-girar .8s linear infinite; }
     @keyframes aud-girar { to { transform: rotate(360deg); } }
-    .aud-falha { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem .75rem; color: var(--aud-perigo-forte); font-weight: 600; text-align: center; }
+    .aud-falha { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem .75rem; color: var(--aud-perigo-texto); font-weight: 600; text-align: center; }
 
     /* ── Painel de detalhe ── */
     .aud-painel .offcanvas-body { flex-direction: column; }
