@@ -67,8 +67,6 @@ final class Carimbo
             return null;
         }
 
-        $token = $request->session()->token();
-
-        return is_string($token) ? $token : null;
+        return $request->session()->token();
     }
 }
