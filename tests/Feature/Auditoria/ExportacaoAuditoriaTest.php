@@ -674,4 +674,17 @@ class ExportacaoAuditoriaTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('dia');
     }
+
+    /** O PDF e do dia: um periodo maior e recusado, nunca trocado em silencio pelo primeiro dia. */
+    public function test_pdf_de_mais_de_um_dia_e_recusado(): void
+    {
+        $this->getJson(route('auditoria.pdf', ['de' => self::ANTEONTEM, 'ate' => self::ONTEM]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['ate' => 'O PDF é de um dia só — escolha um dia para gerá-lo.']);
+        $this->assertSame(0, $this->exportacoesRegistradas());
+
+        // O link da tela (de = ate) continua valendo.
+        $this->get(route('auditoria.pdf', ['de' => self::ONTEM, 'ate' => self::ONTEM]))->assertOk();
+        $this->assertSame(1, $this->exportacoesRegistradas());
+    }
 }
