@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\Auditoria\Narrador;
 
+use App\Enums\StatusAgendamento;
+use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Auditoria\DTOs\{LinhaAuditoria, Mudanca, PontoDeAtencao};
 use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria, TipoAtor, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Descritores\Generico;
+use App\Modules\Pagamento\Models\Pagamento;
 use App\Modules\Tenant\Models\Empresa;
 use App\Modules\Usuario\Models\Usuario;
 use App\Support\CamposForaDaTrilha;
@@ -69,7 +72,7 @@ final class Narrador
 
         $narradas = $lista->map(fn (Atividade $a): array => $this->narrarUma($a, $referencias, $formatador, $tipos[(int) $a->id] ?? []));
 
-        return $this->agrupar($narradas);
+        return $this->agrupar($narradas, $formatador);
     }
 
     /**
@@ -257,7 +260,7 @@ final class Narrador
 
     /**
      * @param  list<TipoPontoDeAtencao>  $tipos
-     * @return array{0: Atividade, 1: LinhaAuditoria, 2: array{int, int, int}}
+     * @return array{0: Atividade, 1: LinhaAuditoria, 2: array{int, int, int}, 3: array{registro: Registro, descritor: Descritor, quem: string}}
      */
     private function narrarUma(Atividade $atividade, Referencias $referencias, Formatador $formatador, array $tipos): array
     {
@@ -311,7 +314,7 @@ final class Narrador
             operacao: $atividade->batch_uuid,
         );
 
-        return [$atividade, $linha, [$relevancia, $descritor->peso(), (int) $atividade->id]];
+        return [$atividade, $linha, [$relevancia, $descritor->peso(), (int) $atividade->id], ['registro' => $registro, 'descritor' => $descritor, 'quem' => $quem]];
     }
 
     /**
@@ -461,23 +464,70 @@ final class Narrador
     // ── Operacoes ─────────────────────────────────────────────────────────
 
     /**
-     * @param  Collection<int, array{0: Atividade, 1: LinhaAuditoria, 2: array{int, int, int}}>  $narradas
+     * @param  Collection<int, array{0: Atividade, 1: LinhaAuditoria, 2: array{int, int, int}, 3: array{registro: Registro, descritor: Descritor, quem: string}}>  $narradas
      * @return Collection<int, LinhaAuditoria>
      */
-    private function agrupar(Collection $narradas): Collection
+    private function agrupar(Collection $narradas, Formatador $formatador): Collection
     {
         $operacoes = [];
         foreach ($narradas as $narrada) {
             $operacoes[self::operacaoDe($narrada[0])][] = $narrada;
         }
 
-        return collect(array_values($operacoes))->map(function (array $itens): LinhaAuditoria {
+        return collect(array_values($operacoes))->map(function (array $itens) use ($formatador): LinhaAuditoria {
             usort($itens, fn (array $a, array $b): int => $b[2] <=> $a[2]);
+            $cobranca = $this->cobrancaDoAtendimento($itens, $formatador);
+            if ($cobranca !== null) {
+                $itens = [$cobranca[0], ...array_filter($itens, fn (array $item): bool => $item !== $cobranca[0])];
+            }
+
             $principal = array_shift($itens);
             usort($itens, fn (array $a, array $b): int => $a[2][2] <=> $b[2][2]);
+            $linha = $cobranca !== null ? $principal[1]->comFrase($cobranca[2]) : $principal[1];
 
-            return $principal[1]->comSubItens(array_map(fn (array $item): LinhaAuditoria => $item[1], $itens));
+            return $linha->comSubItens(array_map(fn (array $item): LinhaAuditoria => $item[1], $itens));
         });
+    }
+
+    /**
+     * "Finalizar e cobrar": o agendamento vai para finalizado e a mesma operacao cria o titulo
+     * (Pagamento) daquele agendamento. A principal passa a ser o titulo — o dinheiro — com a
+     * frase da cobranca; o "finalizou" fica entre os sub-itens. O valor e o que a trilha gravou
+     * na criacao do titulo, nunca o estado atual do banco.
+     *
+     * @param  list<array{0: Atividade, 1: LinhaAuditoria, 2: array{int, int, int}, 3: array{registro: Registro, descritor: Descritor, quem: string}}>  $itens
+     * @return array{0: array, 1: array, 2: string}|null [titulo (principal), agendamento, frase]
+     */
+    private function cobrancaDoAtendimento(array $itens, Formatador $formatador): ?array
+    {
+        $tipoAgendamento = (new Agendamento)->getMorphClass();
+        $tipoPagamento = (new Pagamento)->getMorphClass();
+
+        foreach ($itens as $agendamento) {
+            $a = $agendamento[0];
+            if ($a->subject_type !== $tipoAgendamento || $this->evento($a) !== 'updated'
+                || ($this->diff($a)[0]['status'] ?? null) !== StatusAgendamento::Finalizado->value) {
+                continue;
+            }
+
+            foreach ($itens as $titulo) {
+                $p = $titulo[0];
+                $atributos = $this->diff($p)[0];
+                if ($p->subject_type !== $tipoPagamento || $this->evento($p) !== 'created'
+                    || ! is_numeric($atributos['agendamento_id'] ?? null)
+                    || (int) $atributos['agendamento_id'] !== (int) $a->subject_id
+                    || ! isset($atributos['valor_total'])) {
+                    continue;
+                }
+
+                $ctx = $agendamento[3];
+                $valor = Formatador::dinheiro($atributos['valor_total']);
+
+                return [$titulo, $agendamento, "{$ctx['quem']} cobrou o atendimento {$ctx['descritor']->identificacao($ctx['registro'])} — {$valor}"];
+            }
+        }
+
+        return null;
     }
 
     /** A operacao da atividade: o lote, ou a propria linha quando nao ha lote (console, GET). */

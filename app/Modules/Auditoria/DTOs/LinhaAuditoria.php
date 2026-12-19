@@ -46,6 +46,15 @@ final readonly class LinhaAuditoria
         public array $subItens = [],
     ) {}
 
+    public function comFrase(string $frase): self
+    {
+        return new self(
+            $this->id, $this->momento, $this->hora, $this->pessoaId, $this->pessoa, $this->tipoAtor, $frase,
+            $this->modulo, $this->entidade, $this->unidade, $this->categoria, $this->tiposDeAtencao,
+            $this->mudancas, $this->ip, $this->navegador, $this->requestId, $this->operacao, $this->subItens,
+        );
+    }
+
     /** @param list<LinhaAuditoria> $subItens */
     public function comSubItens(array $subItens): self
     {
