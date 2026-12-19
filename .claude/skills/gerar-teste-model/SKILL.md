@@ -13,7 +13,7 @@ Produz testes que **passam de verdade** e seguem as convencoes da suite existent
 
 - **Execucao no Docker**: `docker exec meu-negocio-app php artisan test --filter=<NomeDoTeste>`.
   Sem `php` no host.
-- **Banco**: SQLite in-memory (`phpunit.xml`) + trait `RefreshDatabase`. Cuidado com SQL so-MySQL.
+- **Banco**: Postgres 17 (`phpunit.xml`, banco `meu_negocio_testes`) + trait `RefreshDatabase`. Cuidado com SQL so-MySQL.
 - **Base de contexto**: trait `tests/Concerns/CriaTenant.php`:
   `criarRedeAutenticada()`, `criarRede($sufixo)`, `criarUsuarioComum($rede,$empresa,$papel)`,
   `garantirSeedsBase()`.

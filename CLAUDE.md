@@ -188,6 +188,8 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - `composer test` em **Postgres 17** (banco `meu_negocio_testes` do servico `pgsql`; `docker compose run
   --rm --no-deps app php artisan test`; o CI usa um servico postgres) — ADR-0027. Models **NAO usam `HasFactory`** —
   instancie via `XxxFactory::new()->create([...])`. Trait `tests/Concerns/CriaTenant.php`.
+  **Ate os containers serem recriados com a imagem nova** (com `pdo_pgsql`), `docker exec meu-negocio-app php artisan test`
+  e `/testar` nao funcionam: use `docker compose run --rm --no-deps app php artisan test`.
 - Skills `gerar-teste-model` (escrever testes/factories) e `validar-implementacao` (validar uma
   feature ponta-a-ponta: testes + pint + phpstan + smoke).
 

@@ -166,6 +166,8 @@ docker compose exec app bash
 
 # Rodar testes
 docker compose exec app composer test
+# (enquanto os containers nao forem recriados com a imagem nova, use:
+#  docker compose run --rm --no-deps app php artisan test)
 
 # Lint (PSR-12 via Laravel Pint)
 docker compose exec app vendor/bin/pint --test
