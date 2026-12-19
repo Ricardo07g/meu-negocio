@@ -159,16 +159,19 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   `GUARDA_BOT_MODO=desligado` **nao** desliga. O app ouve os eventos e responde em degraus
   (modulo Seguranca, ADR-0028): risco alto suspende o usuario comum e avisa os Admins; o Admin nunca
   e suspenso (so reautentica e avisa); `guarda-bot.volume`/`.sessao` cobrem clientes, exportacoes e
-  usuarios (limites em `config/seguranca.php`). Age so com `GUARDA_BOT_AREA_LOGADA_MODO=ativo`; em
-  `observar` so registra (canal de log `seguranca`). A suite roda `desligado` (`phpunit.xml`). Configuracao guiada: `php artisan guarda-bot:instalar`; conferencia:
-  `guarda-bot:diagnosticar --ua=`. **Limite honesto:** agente de IA no Chrome real do usuario nao e
+  usuarios (limites em `config/seguranca.php`). Suspensao, confirmacao exigida por risco e avisos so
+  com `GUARDA_BOT_AREA_LOGADA_MODO=ativo`; `GUARDA_BOT_VOLUME_MODO=ativo` sozinho ja pede a confirmacao
+  no limite suave e recusa no duro. Em `observar` so registra (canal de log `seguranca`). A suite
+  roda `desligado` (`phpunit.xml`). Configuracao guiada: `php artisan guarda-bot:instalar`;
+  conferencia: `guarda-bot:diagnosticar --ua=`. **Limite honesto:** agente de IA no Chrome real do usuario nao e
   detectavel com confiabilidade — a defesa e pegar o efeito (volume), nao a ferramenta; sinal de
   comportamento nunca bloqueia sozinho.
 - **Confirmacao de identidade** (ADR-0028): rotas criticas (e-mail/senha do perfil, 2FA da rede,
   usuarios, perfis, exportacoes) passam por `confirmar.identidade` — codigo do 2FA ou senha, valida
   15 min na sessao, com limite de tentativas. Parametros: `:email` (so quando o e-mail muda) e
-  `:voltar` (downloads). `CONFIRMACAO_IDENTIDADE_MODO=desligado` e o interruptor. Conta suspensa so o
-  Admin da rede reativa (Gestao de Usuarios).
+  `:voltar` (downloads). `CONFIRMACAO_IDENTIDADE_MODO=desligado` desliga so a das rotas criticas; a
+  pedida por risco ou volume sai com `GUARDA_BOT_AREA_LOGADA_MODO`/`_VOLUME_MODO` em `observar`. Conta
+  suspensa so o Admin da rede reativa (Gestao de Usuarios).
 - **Turnstile** (Cloudflare) e o desafio do GuardaBot em login/registro/recuperacao: middleware
   `guarda-bot.turnstile` + `<x-guarda-bot::protecao />` (armadilha + widget) na view. **Desligado sem
   chave** (`TURNSTILE_SITE_KEY`/`SECRET_KEY` vazias): widget nao renderiza e o middleware passa
