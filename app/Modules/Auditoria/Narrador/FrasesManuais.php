@@ -1,0 +1,312 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Auditoria\Narrador;
+
+use App\Enums\FormatoExportacao;
+use App\Modules\Auditoria\DTOs\Mudanca;
+use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria};
+use App\Modules\Auditoria\Models\Atividade;
+use App\Modules\Auditoria\Support\RegistroDeAcessos;
+use App\Modules\Conta\Models\Conta;
+use App\Modules\Tenant\Models\Empresa;
+use App\Modules\Usuario\Models\Usuario;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
+
+/**
+ * Frases dos registros manuais (acessos, 2FA, caixa reaberto, perfis, exportacoes),
+ * reconhecidos pela DescricaoAtividade — a mesma constante que quem grava usa. O detalhe
+ * vem das propriedades que cada registro guarda.
+ */
+final class FrasesManuais
+{
+    /**
+     * Registros que a frase cita alem do afetado (para a busca em lote).
+     *
+     * @return array<class-string<Model>, mixed>
+     */
+    public function citados(Atividade $atividade): array
+    {
+        return match (DescricaoAtividade::tryFrom((string) $atividade->description)) {
+            DescricaoAtividade::ExportouExtrato, DescricaoAtividade::BaixouExtrato => [Conta::class => $this->propriedades($atividade)['conta_id'] ?? null],
+            DescricaoAtividade::ExportouAuditoria => [
+                Usuario::class => $this->filtrosExportados($atividade)['pessoa'] ?? null,
+                Empresa::class => $this->filtrosExportados($atividade)['unidade'] ?? null,
+            ],
+            default => [],
+        };
+    }
+
+    /** @return array{0: string, 1: list<Mudanca>} [frase, mudancas] */
+    public function narrar(DescricaoAtividade $descricao, string $quem, Atividade $atividade, Registro $registro, Referencias $referencias): array
+    {
+        $p = $this->propriedades($atividade);
+        $alvo = $registro->texto('nome') ?? $registro->numero();
+
+        return match ($descricao) {
+            DescricaoAtividade::Entrou => $this->entrou($quem, $p),
+            DescricaoAtividade::Saiu => ["{$quem} saiu do sistema", []],
+            DescricaoAtividade::RedefiniuASenha => ["{$quem} redefiniu a senha", []],
+            DescricaoAtividade::ConfirmouOEmail => ["{$quem} confirmou o e-mail", []],
+            DescricaoAtividade::AlterouAPropriaSenha => ["{$quem} alterou a própria senha", []],
+            DescricaoAtividade::SenhaRedefinidaPorOutraPessoa => ["{$quem} redefiniu a senha {$this->de($alvo)}", []],
+            DescricaoAtividade::SenhaIncorreta => ["Tentativa de entrada com senha incorreta na conta {$this->de($alvo)}", []],
+            DescricaoAtividade::ContaInativa => ["Tentativa de entrada na conta desativada {$this->de($alvo)}", []],
+            DescricaoAtividade::CodigoIncorreto => ["Tentativa de entrada com código de verificação incorreto na conta {$this->de($alvo)}", []],
+            DescricaoAtividade::DoisFatoresAtivado => ["{$quem} ativou a verificação em duas etapas", []],
+            DescricaoAtividade::DoisFatoresDesativado => ["{$quem} desativou a verificação em duas etapas", []],
+            DescricaoAtividade::DoisFatoresRedefinidoPeloAdministrador => ["{$quem} redefiniu a verificação em duas etapas {$this->de($alvo)}", []],
+            DescricaoAtividade::DoisFatoresRedefinidoPeloSuporte => [
+                "{$quem} redefiniu a verificação em duas etapas {$this->de($alvo)}",
+                $this->so('Motivo', $p['motivo'] ?? null),
+            ],
+            DescricaoAtividade::CodigoDeRecuperacaoUsado => ["{$quem} entrou com um código de recuperação", []],
+            DescricaoAtividade::CodigosDeRecuperacaoRegenerados => ["{$quem} gerou novos códigos de recuperação", []],
+            DescricaoAtividade::RedePassouAExigirDoisFatores => ["{$quem} passou a exigir verificação em duas etapas na rede", []],
+            DescricaoAtividade::RedeDeixouDeExigirDoisFatores => ["{$quem} deixou de exigir verificação em duas etapas na rede", []],
+            DescricaoAtividade::CaixaReaberto => [
+                trim("{$quem} reabriu o caixa ".(($data = $registro->texto('data')) !== null ? "de {$data}" : '')),
+                $this->so('Motivo', $p['motivo'] ?? null),
+            ],
+            DescricaoAtividade::CriouPerfilDeAcesso, DescricaoAtividade::ExcluiuPerfilDeAcesso => $this->perfilCriadoOuExcluido($descricao, $quem, $p, $registro),
+            DescricaoAtividade::AlterouPerfilDeAcesso => $this->perfilAlterado($quem, $p, $registro),
+            DescricaoAtividade::AtribuiuPerfilAoUsuario => [
+                "{$quem} criou o usuário '{$alvo}' com o perfil ".($this->texto($p['perfil']['depois'] ?? null) ?? '—'),
+                [new Mudanca('Perfil', null, $this->texto($p['perfil']['depois'] ?? null))],
+            ],
+            DescricaoAtividade::AlterouPerfilDoUsuario => [
+                "{$quem} trocou o perfil de '{$alvo}' de ".($this->texto($p['perfil']['antes'] ?? null) ?? '(nenhum)')
+                    .' para '.($this->texto($p['perfil']['depois'] ?? null) ?? '(nenhum)'),
+                [new Mudanca('Perfil', $this->texto($p['perfil']['antes'] ?? null), $this->texto($p['perfil']['depois'] ?? null))],
+            ],
+            DescricaoAtividade::ExportouExtrato => $this->extrato('exportou', $quem, $p, $referencias),
+            DescricaoAtividade::BaixouExtrato => $this->extrato('baixou', $quem, $p, $referencias),
+            DescricaoAtividade::ExportouAuditoria => $this->auditoria($quem, $p, $this->filtrosExportados($atividade), $referencias),
+            DescricaoAtividade::AcaoNegada => [$this->acaoNegada($quem, $atividade, $registro, $p), []],
+        };
+    }
+
+    /** Verbo pelo sufixo do nome da rota; o que nao se reconhece vira "acessar". */
+    private const VERBOS_DA_ROTA = [
+        'index' => 'abrir', 'show' => 'ver', 'create' => 'criar', 'store' => 'criar',
+        'edit' => 'editar', 'update' => 'alterar', 'destroy' => 'excluir',
+    ];
+
+    /** Telas que se citam com artigo; as demais aparecem pelo nome da rota, humanizado. */
+    private const TELAS = ['auditoria' => 'a auditoria'];
+
+    /**
+     * "Colega tentou excluir o produto 'X', sem permissao" / "tentou abrir a auditoria, sem permissao".
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function acaoNegada(string $quem, Atividade $atividade, Registro $registro, array $p): string
+    {
+        $rota = is_string($p['rota'] ?? null) ? $p['rota'] : '';
+        $partes = $rota === '' ? [] : explode('.', $rota);
+        $sufixo = $partes === [] ? '' : array_pop($partes);
+        $verbo = self::VERBOS_DA_ROTA[$sufixo] ?? null;
+        $legivel = trim(str_replace(['.', '_', '-'], ' ', $rota));
+
+        if ($verbo === null) {
+            $comRegistro = $atividade->subject_type !== null && is_numeric($atividade->subject_id)
+                ? ' para '.$registro->alvo()
+                : '';
+
+            return trim("{$quem} tentou acessar a tela «{$legivel}»{$comRegistro}, sem permissão");
+        }
+
+        $recurso = $partes[0] ?? '';
+        $alvo = match (true) {
+            $atividade->subject_type !== null && is_numeric($atividade->subject_id) => $registro->alvo(),
+            isset(self::TELAS[$recurso]) => self::TELAS[$recurso],
+            default => trim(str_replace(['.', '_', '-'], ' ', implode('.', $partes))),
+        };
+
+        return trim("{$quem} tentou {$verbo} {$alvo}", ' ').', sem permissão';
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return array{0: string, 1: list<Mudanca>}
+     */
+    private function entrou(string $quem, array $p): array
+    {
+        if (($p['via'] ?? null) === RegistroDeAcessos::VIA_LEMBRAR_ME) {
+            return ["{$quem} voltou a entrar pelo 'manter conectado'", [new Mudanca('Forma de entrada', null, "Pelo 'manter conectado', sem digitar a senha")]];
+        }
+
+        $comDoisFatores = ($p['via'] ?? null) === 'senha+2fa';
+        $mudancas = [new Mudanca('Forma de entrada', null, $comDoisFatores ? 'Senha e verificação em duas etapas' : 'Senha')];
+
+        if (array_key_exists('lembrar_me', $p)) {
+            $mudancas[] = new Mudanca('Manter conectado', null, $p['lembrar_me'] ? 'Sim' : 'Não');
+        }
+
+        return ["{$quem} entrou no sistema".($comDoisFatores ? ' com verificação em duas etapas' : ''), $mudancas];
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return array{0: string, 1: list<Mudanca>}
+     */
+    private function perfilCriadoOuExcluido(DescricaoAtividade $descricao, string $quem, array $p, Registro $registro): array
+    {
+        $nome = $this->texto($p['nome'] ?? null) ?? $registro->texto('name') ?? $registro->numero();
+        $verbo = $descricao === DescricaoAtividade::CriouPerfilDeAcesso ? 'criou' : 'excluiu';
+        $antes = $verbo === 'excluiu';
+        $permissoes = $this->texto($p['permissoes'] ?? null);
+
+        $mudancas = [new Mudanca('Nome', $antes ? $nome : null, $antes ? null : $nome)];
+        if ($permissoes !== null) {
+            $mudancas[] = new Mudanca('Permissões', $antes ? $permissoes : null, $antes ? null : $permissoes);
+        }
+
+        return ["{$quem} {$verbo} o perfil de acesso '{$nome}'", $mudancas];
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return array{0: string, 1: list<Mudanca>}
+     */
+    private function perfilAlterado(string $quem, array $p, Registro $registro): array
+    {
+        $nome = is_array($p['nome'] ?? null) ? $p['nome'] : null;
+        $atual = $this->texto($nome['depois'] ?? null) ?? $registro->texto('name') ?? $registro->numero();
+
+        return ["{$quem} alterou o perfil de acesso '{$atual}'", array_values(array_filter([
+            $nome !== null ? new Mudanca('Nome', $this->texto($nome['antes'] ?? null), $this->texto($nome['depois'] ?? null)) : null,
+            ...$this->so('Permissões adicionadas', $p['permissoes_adicionadas'] ?? null),
+            ...$this->so('Permissões removidas', $p['permissoes_removidas'] ?? null),
+        ]))];
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return array{0: string, 1: list<Mudanca>}
+     */
+    private function extrato(string $verbo, string $quem, array $p, Referencias $referencias): array
+    {
+        $contaId = is_numeric($p['conta_id'] ?? null) ? (int) $p['conta_id'] : null;
+        $conta = $contaId !== null ? ($referencias->nome(Conta::class, $contaId) ?? "#{$contaId}") : null;
+        $de = $this->texto($p['periodo_inicio'] ?? null);
+        $ate = $this->texto($p['periodo_fim'] ?? null);
+        $periodo = $de !== null && $ate !== null ? "{$de} a {$ate}" : null;
+        $formato = $this->formato($p['formato'] ?? null);
+
+        $frase = "{$quem} {$verbo} o extrato"
+            .($conta !== null ? " da conta '{$conta}'" : '')
+            .($periodo !== null ? " de {$periodo}" : '')
+            .($formato !== null ? " em {$formato}" : '');
+
+        return [$frase, array_values(array_filter([
+            $conta !== null ? new Mudanca('Conta', null, $conta) : null,
+            $periodo !== null ? new Mudanca('Período', null, $periodo) : null,
+            $formato !== null ? new Mudanca('Formato', null, $formato) : null,
+        ]))];
+    }
+
+    /**
+     * "exportou a auditoria de 01/12/2026 a 05/12/2026 em CSV"; um dia so (o PDF, ou a planilha
+     * de um dia) vira "do dia 05/12/2026". Os filtros vao no detalhe, com os nomes da rede.
+     *
+     * @param  array<string, mixed>  $p
+     * @param  array<string, mixed>  $filtros
+     * @return array{0: string, 1: list<Mudanca>}
+     */
+    private function auditoria(string $quem, array $p, array $filtros, Referencias $referencias): array
+    {
+        $de = $this->dia($p['de'] ?? null);
+        $ate = $this->dia($p['ate'] ?? null);
+        [$periodo, $naFrase] = match (true) {
+            $de === null || $ate === null => [null, null],
+            $de === $ate => [$de, "do dia {$de}"],
+            default => ["{$de} a {$ate}", "de {$de} a {$ate}"],
+        };
+        $formato = $this->formato($p['formato'] ?? null);
+
+        $nome = fn (string $classe, mixed $id): ?string => is_numeric($id)
+            ? ($referencias->nome($classe, (int) $id) ?? '#'.(int) $id)
+            : null;
+        $recorte = array_filter([
+            'Pessoa' => $nome(Usuario::class, $filtros['pessoa'] ?? null),
+            'Unidade' => $nome(Empresa::class, $filtros['unidade'] ?? null),
+            'Categoria' => CategoriaAuditoria::tryFrom((string) ($filtros['categoria'] ?? ''))?->label(),
+            'Módulo' => ModuloAuditoria::tryFrom((string) ($filtros['modulo'] ?? ''))?->label(),
+        ]);
+
+        $frase = "{$quem} exportou a auditoria"
+            .($naFrase !== null ? " {$naFrase}" : '')
+            .($formato !== null ? " em {$formato}" : '');
+
+        return [$frase, array_values(array_filter([
+            $periodo !== null ? new Mudanca('Período', null, $periodo) : null,
+            $formato !== null ? new Mudanca('Formato', null, $formato) : null,
+            $recorte !== [] ? new Mudanca('Filtros', null, implode(' · ', array_map(
+                fn (string $campo, string $valor): string => "{$campo}: {$valor}",
+                array_keys($recorte),
+                $recorte,
+            ))) : null,
+        ]))];
+    }
+
+    /** Rotulo do formato exportado: o da planilha ("CSV", "Excel (XLSX)") ou o proprio, em maiusculas ("PDF"). */
+    private function formato(mixed $valor): ?string
+    {
+        $texto = $this->texto($valor);
+
+        return $texto === null ? null : (FormatoExportacao::tryFrom($texto)?->label() ?? mb_strtoupper($texto));
+    }
+
+    /** `Y-m-d` gravado -> "05/12/2026"; o que nao for data fica como veio. */
+    private function dia(mixed $valor): ?string
+    {
+        $texto = $this->texto($valor);
+
+        if ($texto === null || preg_match('/^\d{4}-\d{2}-\d{2}$/', $texto) !== 1) {
+            return $texto;
+        }
+
+        return CarbonImmutable::createFromFormat('!Y-m-d', $texto)?->format('d/m/Y') ?? $texto;
+    }
+
+    /** @return array<string, mixed> os filtros gravados numa exportacao da auditoria */
+    private function filtrosExportados(Atividade $atividade): array
+    {
+        $filtros = $this->propriedades($atividade)['filtros'] ?? null;
+
+        return is_array($filtros) ? $filtros : [];
+    }
+
+    /** "de Joana", ou "#12" sem o "de" quando o nome nao e da rede. */
+    private function de(string $alvo): string
+    {
+        return str_starts_with($alvo, '#') ? $alvo : "de {$alvo}";
+    }
+
+    /** @return list<Mudanca> uma linha so, quando o valor existe */
+    private function so(string $campo, mixed $valor): array
+    {
+        $texto = $this->texto($valor);
+
+        return $texto !== null ? [new Mudanca($campo, null, $texto)] : [];
+    }
+
+    private function texto(mixed $valor): ?string
+    {
+        if (is_array($valor)) {
+            $valor = implode(', ', array_filter($valor, 'is_scalar'));
+        }
+
+        return is_scalar($valor) && (string) $valor !== '' ? (string) $valor : null;
+    }
+
+    /** @return array<string, mixed> */
+    private function propriedades(Atividade $atividade): array
+    {
+        return $atividade->properties instanceof Collection ? $atividade->properties->all() : [];
+    }
+}

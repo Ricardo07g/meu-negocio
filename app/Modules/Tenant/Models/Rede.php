@@ -6,6 +6,7 @@ namespace App\Modules\Tenant\Models;
 
 use App\Enums\StatusRede;
 use App\Modules\Usuario\Models\Usuario;
+use App\Traits\RegistraAtividade;
 use Illuminate\Database\Eloquent\{Collection, Model, SoftDeletes};
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -26,6 +27,7 @@ use Illuminate\Support\Carbon;
  */
 class Rede extends Model
 {
+    use RegistraAtividade;
     use SoftDeletes;
 
     protected $table = 'redes';

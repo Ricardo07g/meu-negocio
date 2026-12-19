@@ -12,6 +12,7 @@ use App\Modules\Pagamento\Models\Pagamento;
 use App\Modules\Produto\Models\Produto;
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Usuario\Models\Usuario;
+use App\Traits\RegistraAtividade;
 use Illuminate\Database\Eloquent\{Collection, SoftDeletes};
 use Illuminate\Database\Eloquent\Relations\{BelongsTo, BelongsToMany, HasMany};
 use Illuminate\Support\Carbon;
@@ -43,6 +44,7 @@ use Illuminate\Support\Carbon;
  */
 class Empresa extends BaseModel
 {
+    use RegistraAtividade;
     use SoftDeletes;
 
     protected $table = 'empresas';

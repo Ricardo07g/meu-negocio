@@ -46,7 +46,8 @@ class RedeService
                     password: $usuarioData->password,
                     empresa_id: $empresa->id,
                     papel: PerfilAcesso::ADMIN,
-                )
+                ),
+                cadastroDaRede: true,
             );
 
             $this->semearExemplos($rede);

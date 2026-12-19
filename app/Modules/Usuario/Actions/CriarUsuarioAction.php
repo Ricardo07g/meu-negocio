@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Usuario\Actions;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Actions\ValidarPlanoAction;
 use App\Modules\Tenant\Models\Rede;
@@ -16,7 +17,8 @@ class CriarUsuarioAction
         private ValidarPlanoAction $validarPlano,
     ) {}
 
-    public function executar(Rede $rede, UsuarioData $data): Usuario
+    /** @param bool $cadastroDaRede o 1o Admin de uma rede que acabou de se cadastrar (RedeService) */
+    public function executar(Rede $rede, UsuarioData $data, bool $cadastroDaRede = false): Usuario
     {
         $this->validarAssentos($rede, $data);
 
@@ -39,6 +41,13 @@ class CriarUsuarioAction
 
         // O model, nao o nome: por nome, o Spatie escolheria o perfil de qualquer rede.
         $usuario->assignRole($perfil);
+
+        activity('alteracoes')
+            ->performedOn($usuario)
+            ->causedBy(auth()->user())
+            ->withProperties(['perfil' => ['antes' => null, 'depois' => $perfil->name]]
+                + ($cadastroDaRede ? ['origem' => DescricaoAtividade::ORIGEM_CADASTRO_DA_REDE] : []))
+            ->log(DescricaoAtividade::AtribuiuPerfilAoUsuario->value);
 
         if ($data->empresas !== null) {
             // Pivot empresa_usuario tem rede_id obrigatorio.

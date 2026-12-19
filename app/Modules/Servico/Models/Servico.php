@@ -9,7 +9,7 @@ use App\Models\BaseModel;
 use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Arquivo\Contracts\PossuiArquivos;
 use App\Modules\Venda\Models\VendaEtapas;
-use App\Traits\TemArquivos;
+use App\Traits\{RegistraAtividade, TemArquivos};
 use Illuminate\Database\Eloquent\{Collection, SoftDeletes};
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -31,6 +31,7 @@ use Illuminate\Support\Carbon;
  */
 class Servico extends BaseModel implements PossuiArquivos
 {
+    use RegistraAtividade;
     use SoftDeletes;
     use TemArquivos;
 

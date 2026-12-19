@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Usuario\Services;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Actions\CriarUsuarioAction;
@@ -68,8 +70,22 @@ class UsuarioService
         $usuario->update($campos);
         $usuario->revalidarEmailSeAlterado();
 
+        if ($data->password) {
+            $quem = auth()->user();
+            RegistroDeAcessos::senhaAlterada($usuario, $quem instanceof Usuario ? $quem : null);
+        }
+
         if ($perfil !== null) {
+            $perfilAntes = $this->nomeDoPerfil($usuario);
             $usuario->syncRoles([$perfil]);
+
+            if ($perfilAntes !== $perfil->name) {
+                activity('alteracoes')
+                    ->performedOn($usuario)
+                    ->causedBy(auth()->user())
+                    ->withProperties(['perfil' => ['antes' => $perfilAntes, 'depois' => $perfil->name]])
+                    ->log(DescricaoAtividade::AlterouPerfilDoUsuario->value);
+            }
         }
 
         if ($data->empresas !== null) {
@@ -88,6 +104,11 @@ class UsuarioService
         }
 
         return $usuario->fresh();
+    }
+
+    private function nomeDoPerfil(Usuario $usuario): ?string
+    {
+        return $usuario->roles()->value('name');
     }
 
     public function excluir(Usuario $usuario): void

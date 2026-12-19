@@ -28,6 +28,11 @@ CRUD de perfis de acesso (papeis) e suas permissoes, sobre o `spatie/laravel-per
 - **Slug do proprio modulo e `papel.*`** (`papel.ver/criar/editar/excluir`) — mantido por compat com codigo legado, apesar do modulo se chamar PerfilAcesso.
 - Perfil `Admin` e o unico de sistema (`rede_id` nulo), seedado com TODAS as permissoes (`$admin->syncPermissions($permissoes)`). Demais perfis sao criados pelo Admin da rede via `/perfis-acesso`. O nome "Admin" e reservado em qualquer grafia (caixa, acento, espacos, invisiveis): `PerfilAcesso::nomeReservado`.
 
+## Auditoria
+Mudanca de perfil entra na trilha (ADR-0026) com diff proprio e descricao constante de
+`DescricaoAtividade`: permissoes do perfil (criou/alterou/excluiu o perfil de acesso) e perfil atribuido
+ou alterado no usuario. Ao criar fluxo novo de perfil, registre pelo mesmo caminho — nao use texto solto.
+
 ## Camadas-chave
 - `PerfilAcessoController` — `index/create/store/show/edit/update/destroy`. Tem `show`. Type-hint `PerfilAcesso $perfilAcesso` (route-model binding, ja recortado pela rede).
 - `PerfilAcessoService` — `listar` (PerfilAcesso::with('permissions')), `permissoesAgrupadas` (agrupa por prefixo `modulo.` + metadados de UI: icone Feather, rotulo), `criar`, `atualizar`, `excluir`.
