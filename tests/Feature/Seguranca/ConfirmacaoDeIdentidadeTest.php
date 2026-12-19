@@ -1,0 +1,248 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Seguranca;
+
+use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
+use App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade;
+use App\Modules\Usuario\Models\Usuario;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\{Event, Route};
+use Spatie\Activitylog\Models\Activity;
+use Tests\Concerns\DoisFatores;
+use Tests\TestCase;
+
+/**
+ * Confirmacao de identidade (GuardaBot parte 2, fase B): rota critica pede "confirme que
+ * e voce", com janela por sessao, limite de tentativas e sem laco de redirecionamento.
+ * As rotas criticas aqui sao de teste, registradas no setUp.
+ */
+class ConfirmacaoDeIdentidadeTest extends TestCase
+{
+    use DoisFatores;
+    use RefreshDatabase;
+
+    private Usuario $usuario;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['seguranca.confirmacao_identidade.modo' => 'ativo']);
+
+        $grupo = ['web', 'auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede', 'exigir.2fa'];
+
+        Route::middleware([...$grupo, 'confirmar.identidade'])->group(function () {
+            Route::get('/teste-critico', fn () => 'passou')->name('perfil.teste-critico');
+            Route::post('/teste-critico', fn () => 'passou');
+        });
+        Route::middleware([...$grupo, 'confirmar.identidade:email'])
+            ->post('/teste-critico-email', fn () => 'passou');
+
+        $this->usuario = $this->criarRedeAutenticada()['usuario'];
+    }
+
+    private function confirmarCom(string $valor)
+    {
+        return $this->post(route('identidade.confirmar.enviar'), ['valor' => $valor]);
+    }
+
+    public function test_rota_critica_sem_confirmacao_leva_para_a_tela(): void
+    {
+        $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+    }
+
+    public function test_json_recebe_423_com_o_endereco_da_confirmacao(): void
+    {
+        $this->getJson('/teste-critico')
+            ->assertStatus(423)
+            ->assertJson([
+                'message' => 'Confirme sua identidade para continuar.',
+                'confirmar_url' => route('identidade.confirmar'),
+            ]);
+    }
+
+    public function test_confirma_com_senha_e_volta_para_onde_ia(): void
+    {
+        $this->get('/teste-critico');
+
+        $this->confirmarCom('password')->assertRedirect(url('/teste-critico'));
+
+        $this->get('/teste-critico')->assertOk()->assertSee('passou');
+        $this->assertTrue(Activity::where('event', 'identidade_confirmada')->exists());
+    }
+
+    public function test_confirma_com_codigo_do_app(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+        $this->get('/teste-critico');
+
+        $this->confirmarCom($this->codigoAtual($this->usuario))->assertRedirect(url('/teste-critico'));
+
+        $this->get('/teste-critico')->assertOk();
+    }
+
+    public function test_confirma_com_codigo_de_recuperacao(): void
+    {
+        $codigos = $this->ativarDoisFatores($this->usuario);
+        $this->get('/teste-critico');
+
+        $this->confirmarCom($codigos[0])->assertRedirect(url('/teste-critico'));
+
+        $this->get('/teste-critico')->assertOk();
+    }
+
+    public function test_com_2fa_a_senha_nao_confirma(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+        $this->get('/teste-critico');
+
+        $this->confirmarCom('password')->assertSessionHasErrors('valor');
+    }
+
+    public function test_senha_errada_e_recusada(): void
+    {
+        $this->get('/teste-critico');
+
+        $this->confirmarCom('errada')->assertSessionHasErrors(['valor' => 'Código ou senha inválidos.']);
+
+        $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+        $this->assertTrue(Activity::where('event', 'identidade_recusada')->exists());
+    }
+
+    public function test_codigo_errado_e_recusado(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+        $this->get('/teste-critico');
+
+        $this->confirmarCom('000000')->assertSessionHasErrors('valor');
+
+        $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+    }
+
+    public function test_janela_vencida_pede_de_novo(): void
+    {
+        $this->get('/teste-critico');
+        $this->confirmarCom('password');
+        $this->get('/teste-critico')->assertOk();
+
+        $this->travel(16)->minutes();
+
+        $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+    }
+
+    public function test_estourar_as_tentativas_encerra_a_sessao_e_dispara_o_evento(): void
+    {
+        Event::fake([ConfirmacaoDeIdentidadeEstourada::class]);
+        $this->get('/teste-critico');
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->confirmarCom('errada')->assertSessionHasErrors('valor');
+        }
+        $this->confirmarCom('errada')
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('erro', 'Não foi possível confirmar sua identidade. Entre novamente.');
+
+        $this->assertGuest();
+        Event::assertDispatched(
+            ConfirmacaoDeIdentidadeEstourada::class,
+            fn ($e) => $e->usuarioId === $this->usuario->id && $e->redeId === $this->usuario->rede_id,
+        );
+    }
+
+    public function test_acao_post_volta_para_a_pagina_anterior_com_aviso_para_repetir(): void
+    {
+        $this->from('/tela-do-formulario')->post('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+
+        $this->confirmarCom('password')
+            ->assertRedirect(url('/tela-do-formulario'))
+            ->assertSessionHas('sucesso', 'Identidade confirmada. Repita a ação.');
+    }
+
+    public function test_exigir_pela_api_derruba_a_confirmacao_valida(): void
+    {
+        $this->get('/teste-critico');
+        $this->confirmarCom('password');
+        $this->get('/teste-critico')->assertOk();
+
+        // O que `ConfirmacaoDeIdentidade::exigir()` grava na sessao.
+        $this->withSession([ConfirmacaoDeIdentidade::CHAVE_EXIGIDA => true]);
+
+        $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+        $this->confirmarCom('password');
+        $this->get('/teste-critico')->assertOk();
+    }
+
+    public function test_modo_desligado_nao_pede(): void
+    {
+        config(['seguranca.confirmacao_identidade.modo' => 'desligado']);
+
+        $this->get('/teste-critico')->assertOk()->assertSee('passou');
+    }
+
+    public function test_tela_de_confirmacao_nao_exige_confirmacao(): void
+    {
+        $this->get(route('identidade.confirmar'))->assertOk()->assertSee('Confirme que é você');
+    }
+
+    public function test_sem_laco_quando_a_rede_exige_2fa(): void
+    {
+        $this->usuario->rede->forceFill(['exigir_2fa' => true])->save();
+
+        $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+        $this->get(route('identidade.confirmar'))->assertOk();
+        $this->confirmarCom('password')->assertRedirect(url('/teste-critico'));
+        $this->get('/teste-critico')->assertOk();
+    }
+
+    public function test_parametro_de_campo_so_exige_quando_o_valor_muda(): void
+    {
+        $this->post('/teste-critico-email', ['email' => '  '.strtoupper($this->usuario->email).' '])
+            ->assertOk()->assertSee('passou');
+
+        $this->post('/teste-critico-email', ['email' => 'outro@teste.com'])
+            ->assertRedirect(route('identidade.confirmar'));
+    }
+
+    public function test_admin_sem_2fa_ve_o_convite(): void
+    {
+        $this->get(route('identidade.confirmar'))
+            ->assertOk()
+            ->assertSee('Ligar o 2FA')
+            ->assertSee(route('perfil.index', ['aba' => 'seguranca']), false);
+    }
+
+    public function test_admin_com_2fa_nao_ve_o_convite_e_pede_codigo(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+
+        $this->get(route('identidade.confirmar'))
+            ->assertOk()
+            ->assertDontSee('Ligar o 2FA')
+            ->assertSee('one-time-code', false);
+    }
+
+    public function test_usuario_comum_sem_2fa_nao_ve_o_convite(): void
+    {
+        $ctx = $this->criarRede('b');
+        $comum = $this->criarUsuarioComum($ctx['rede'], $ctx['empresa']);
+        $this->actingAs($comum);
+        session(['empresas_atuais' => [$ctx['empresa']->id]]);
+
+        $this->get(route('identidade.confirmar'))->assertOk()->assertDontSee('Ligar o 2FA');
+    }
+
+    public function test_exige_login(): void
+    {
+        auth()->logout();
+
+        $this->get(route('identidade.confirmar'))->assertRedirect(route('login'));
+        $this->post(route('identidade.confirmar.enviar'), ['valor' => 'x'])->assertRedirect(route('login'));
+    }
+
+    public function test_valor_vazio_e_recusado_na_validacao(): void
+    {
+        $this->confirmarCom('')->assertSessionHasErrors('valor');
+    }
+}

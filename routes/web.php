@@ -14,6 +14,7 @@ use App\Modules\FormaPagamento\Controllers\FormaPagamentoController;
 use App\Modules\Pagamento\Controllers\PagamentoController;
 use App\Modules\PerfilAcesso\Controllers\PerfilAcessoController;
 use App\Modules\Produto\Controllers\{CategoriaProdutoController, ProdutoArquivoController, ProdutoController};
+use App\Modules\Seguranca\Controllers\ConfirmacaoDeIdentidadeController;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
 use App\Modules\Usuario\Controllers\{DoisFatoresController, PerfilController, UsuarioController};
@@ -89,6 +90,13 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
     Route::delete('perfil/dois-fatores', [DoisFatoresController::class, 'desativar'])
         ->middleware('throttle:5,1,2fa-desativar')
         ->name('perfil.dois-fatores.desativar');
+
+    // Confirmacao de identidade (GuardaBot fase B): fora do verificar.empresa e sem o middleware
+    // confirmar.identidade — a propria tela nao pode exigir confirmacao (laco).
+    Route::get('confirmar-identidade', [ConfirmacaoDeIdentidadeController::class, 'mostrar'])->name('identidade.confirmar');
+    Route::post('confirmar-identidade', [ConfirmacaoDeIdentidadeController::class, 'confirmar'])
+        ->middleware('throttle:10,1,confirmar-identidade')
+        ->name('identidade.confirmar.enviar');
 
     // Rotas que necessitam empresa
     Route::middleware(['verificar.empresa', 'aplicar.contexto.empresa'])->group(function () {

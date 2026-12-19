@@ -48,6 +48,7 @@
         <!-- GuardaBot desligado por padrao: o resto da suite posta formularios sem a
              armadilha e com o User-Agent "Symfony". Os testes do GuardaBot ligam o modo. -->
         <env name="GUARDA_BOT_MODO" value="desligado"/>
+        <env name="CONFIRMACAO_IDENTIDADE_MODO" value="desligado"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
     </php>
 </phpunit>

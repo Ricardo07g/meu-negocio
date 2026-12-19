@@ -68,4 +68,16 @@ return [
         'janela_minutos' => 60,
     ],
 
+    /*
+     | Confirmacao de identidade nas rotas criticas ("confirme que e voce"): codigo do 2FA ou
+     | senha, valida por `minutos` na sessao, com `tentativas` erros por `decaimento_segundos`.
+     | modo: ativo|desligado.
+     */
+    'confirmacao_identidade' => [
+        'modo' => env('CONFIRMACAO_IDENTIDADE_MODO', 'ativo'),
+        'minutos' => (int) env('CONFIRMACAO_IDENTIDADE_MINUTOS', 15),
+        'tentativas' => 5,
+        'decaimento_segundos' => 600,
+    ],
+
 ];

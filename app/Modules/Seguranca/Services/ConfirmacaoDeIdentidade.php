@@ -1,0 +1,159 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Seguranca\Services;
+
+use App\Modules\Auth\Services\DoisFatoresService;
+use App\Modules\Seguranca\Enums\ResultadoConfirmacao;
+use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
+use App\Modules\Usuario\Models\Usuario;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Hash, Log, RateLimiter};
+
+/**
+ * "Confirme que e voce" (GuardaBot parte 2, fase B): janela de N minutos por sessao,
+ * com codigo do 2FA (ou de recuperacao) ou a senha, e limite de tentativas. A Task de
+ * risco usa `exigir()` para forcar a confirmacao; o middleware `confirmar.identidade`
+ * usa `valida()` nas rotas criticas.
+ */
+class ConfirmacaoDeIdentidade
+{
+    public const CHAVE_CONFIRMADA_EM = 'seguranca.identidade_confirmada_em';
+
+    public const CHAVE_EXIGIDA = 'seguranca.confirmacao_exigida';
+
+    public const CHAVE_DESTINO = 'seguranca.identidade_destino';
+
+    public const CHAVE_DESTINO_REPETIR = 'seguranca.identidade_destino_repetir';
+
+    public function __construct(
+        private DoisFatoresService $doisFatores,
+    ) {}
+
+    public function valida(Request $request): bool
+    {
+        $session = $request->session();
+
+        if ($this->exigida($request)) {
+            return false;
+        }
+
+        $em = $session->get(self::CHAVE_CONFIRMADA_EM);
+
+        return is_int($em) && now()->timestamp - $em <= $this->minutos() * 60;
+    }
+
+    /** Forca a confirmacao na proxima rota critica, mesmo dentro da janela. */
+    public function exigir(Request $request): void
+    {
+        $request->session()->put(self::CHAVE_EXIGIDA, true);
+    }
+
+    public function exigida(Request $request): bool
+    {
+        return (bool) $request->session()->get(self::CHAVE_EXIGIDA, false);
+    }
+
+    public function metodo(Usuario $usuario): string
+    {
+        return $usuario->temDoisFatoresAtivo() ? 'codigo' : 'senha';
+    }
+
+    /** Em GET guarda a URL atual; nos demais metodos, a pagina anterior (onde o formulario estava). */
+    public function guardarDestino(Request $request): void
+    {
+        $leitura = $request->isMethod('GET');
+        $url = $leitura ? $request->fullUrl() : url()->previous();
+
+        if ($url === route('identidade.confirmar') || $url === route('identidade.confirmar.enviar')) {
+            return;
+        }
+
+        $request->session()->put(self::CHAVE_DESTINO, $url);
+        $request->session()->put(self::CHAVE_DESTINO_REPETIR, ! $leitura);
+    }
+
+    /** So devolve destino do proprio site (nunca um endereco externo). */
+    public function destino(Request $request): ?string
+    {
+        $url = $request->session()->get(self::CHAVE_DESTINO);
+
+        if (! is_string($url) || parse_url($url, PHP_URL_HOST) !== $request->getHost()) {
+            return null;
+        }
+
+        return $url;
+    }
+
+    public function destinoEraAcao(Request $request): bool
+    {
+        return (bool) $request->session()->get(self::CHAVE_DESTINO_REPETIR, false);
+    }
+
+    public function tentar(Request $request, Usuario $usuario, string $valor): ResultadoConfirmacao
+    {
+        $chave = 'confirmacao-identidade:'.$usuario->getKey();
+        $limite = (int) config('seguranca.confirmacao_identidade.tentativas', 5);
+
+        if (RateLimiter::tooManyAttempts($chave, $limite)) {
+            return $this->estourar($usuario);
+        }
+
+        if ($this->confere($usuario, $valor)) {
+            $request->session()->put(self::CHAVE_CONFIRMADA_EM, now()->timestamp);
+            $request->session()->forget(self::CHAVE_EXIGIDA);
+            RateLimiter::clear($chave);
+
+            activity()
+                ->performedOn($usuario)
+                ->causedBy($usuario)
+                ->event('identidade_confirmada')
+                ->log('Identidade confirmada');
+
+            return ResultadoConfirmacao::Confirmada;
+        }
+
+        $erros = RateLimiter::hit($chave, (int) config('seguranca.confirmacao_identidade.decaimento_segundos', 600));
+
+        Log::channel(config('seguranca.log_canal'))->warning('Confirmação de identidade recusada', [
+            'usuario_id' => $usuario->getKey(),
+        ]);
+
+        activity()
+            ->performedOn($usuario)
+            ->causedBy($usuario)
+            ->event('identidade_recusada')
+            ->log('Confirmação de identidade recusada');
+
+        return $erros >= $limite ? $this->estourar($usuario) : ResultadoConfirmacao::Recusada;
+    }
+
+    private function confere(Usuario $usuario, string $valor): bool
+    {
+        if ($this->metodo($usuario) === 'senha') {
+            return Hash::check($valor, (string) $usuario->password);
+        }
+
+        // Mesma decisao do desafio do login: codigo de recuperacao tem o formato XXXXX-XXXXX.
+        return str_contains($valor, '-')
+            ? $this->doisFatores->usarCodigoRecuperacao($usuario, $valor)
+            : $this->doisFatores->verificarCodigo($usuario, $valor);
+    }
+
+    private function estourar(Usuario $usuario): ResultadoConfirmacao
+    {
+        Log::channel(config('seguranca.log_canal'))->warning('Confirmação de identidade: tentativas esgotadas', [
+            'usuario_id' => $usuario->getKey(),
+        ]);
+
+        event(new ConfirmacaoDeIdentidadeEstourada((int) $usuario->getKey(), (int) $usuario->rede_id));
+
+        return ResultadoConfirmacao::Estourada;
+    }
+
+    private function minutos(): int
+    {
+        return (int) config('seguranca.confirmacao_identidade.minutos', 15);
+    }
+}
