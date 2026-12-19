@@ -27,8 +27,8 @@ nenhum vazamento `rede_id`/`empresa_id`, Policies registradas, `authorize()` nas
 ## 3. Migrations e dados
 
 - Toda migration nova tem `down()` reversivel?
-- Precisa de seed/factory novo para o CI conseguir testar? (a suite roda em SQLite in-memory).
-- Nada de SQL exclusivo de MySQL que quebre no SQLite dos testes.
+- Precisa de seed/factory novo para o CI conseguir testar? (a suite roda em Postgres 17).
+- Nada de SQL exclusivo de MySQL/SQLite que quebre no Postgres dos testes (ex.: `LIKE` direto — use `whereLike` + `Busca::termo`).
 
 ## 4. Documentacao
 

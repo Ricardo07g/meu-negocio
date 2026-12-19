@@ -11,6 +11,7 @@ use App\Modules\Produto\DTOs\ProdutoData;
 use App\Modules\Produto\Models\{CategoriaProduto, Produto};
 use App\Modules\Produto\Requests\SalvarProdutoRequest;
 use App\Modules\Produto\Services\ProdutoService;
+use App\Support\Busca;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
 use Illuminate\Support\Str;
@@ -136,8 +137,8 @@ class ProdutoController extends Controller
 
         $produtos = Produto::where('ativo', true)
             ->where(function ($query) use ($q) {
-                $query->where('nome', 'like', "%{$q}%")
-                    ->orWhere('codigo', 'like', "%{$q}%");
+                $query->whereLike('nome', Busca::termo($q))
+                    ->orWhereLike('codigo', Busca::termo($q));
             })
             ->with('arquivoPrincipal')
             ->limit(10)

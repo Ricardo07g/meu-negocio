@@ -80,7 +80,7 @@ Saldo de abertura, entradas/saídas, sangria, reforço e fechamento — com nave
 ### Backend
 - **PHP** ^8.3
 - **Laravel** ^13.0
-- **MySQL** 8.0 + **Redis** (cache/session/queue)
+- **Postgres** 17 (testes, CI e padrão do ambiente; MySQL 8.0 ainda no Compose) + **Redis** (cache/session/queue)
 - **Spatie Laravel Permission** ^7.2 (RBAC)
 - **Spatie Laravel Data** ^4.20 (DTOs imutáveis)
 - **Spatie Laravel Activitylog** ^4.12 (auditoria)
@@ -93,7 +93,7 @@ Saldo de abertura, entradas/saídas, sangria, reforço e fechamento — com nave
 - **SweetAlert2** (modais de confirmação)
 
 ### Infra de dev
-- **Docker Compose** (app PHP-FPM + Nginx 8080 + MySQL 3306 + Redis 6379)
+- **Docker Compose** (app PHP-FPM + Nginx 8080 + MySQL 3306 + Postgres 5433 + Redis 6379)
 
 ### Padrões aplicados
 
@@ -135,7 +135,7 @@ cd meu-negocio
 # 2. Copiar .env exemplo
 cp .env.example .env
 
-# 3. Subir os containers (app, nginx:8080, mysql:3306, redis:6379)
+# 3. Subir os containers (app, nginx:8080, mysql:3306, pgsql:5433, redis:6379)
 docker compose up -d
 
 # 4. Instalar dependências PHP e gerar APP_KEY
@@ -166,6 +166,8 @@ docker compose exec app bash
 
 # Rodar testes
 docker compose exec app composer test
+# (enquanto os containers nao forem recriados com a imagem nova, use:
+#  docker compose run --rm --no-deps app php artisan test)
 
 # Lint (PSR-12 via Laravel Pint)
 docker compose exec app vendor/bin/pint --test

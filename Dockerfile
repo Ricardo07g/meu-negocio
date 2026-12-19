@@ -20,11 +20,13 @@ RUN npm run build
 # possivel. Aqui o Caddy serve os estaticos com cache e ETag, e atende em paralelo.
 FROM dunglas/frankenphp:php8.3 AS app
 
-# A imagem ja traz mbstring, xml, pdo_sqlite e opcache. Faltam estas — mesmo
-# conjunto de antes. O install-php-extensions compila o gd com webp, exigido pela
-# normalizacao de imagens (ADR-0015); o Dockerfile de dev faz isso na mao.
+# A imagem ja traz mbstring, xml, pdo_sqlite e opcache. Faltam estas. O
+# install-php-extensions compila o gd com webp, exigido pela normalizacao de imagens
+# (ADR-0015); o Dockerfile de dev faz isso na mao. pdo_pgsql e o banco novo
+# (ADR-0027); o pdo_sqlite fica: le o arquivo antigo na troca e garante a volta.
 RUN install-php-extensions \
         pdo_mysql \
+        pdo_pgsql \
         zip \
         bcmath \
         gd \

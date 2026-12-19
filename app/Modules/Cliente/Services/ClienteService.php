@@ -7,6 +7,7 @@ namespace App\Modules\Cliente\Services;
 use App\Modules\Cliente\Actions\{AtualizarClienteAction, CriarClienteAction};
 use App\Modules\Cliente\DTOs\ClienteData;
 use App\Modules\Cliente\Models\Cliente;
+use App\Support\Busca;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class ClienteService
@@ -23,11 +24,11 @@ class ClienteService
         if (! empty($filtros['q'])) {
             $q = $filtros['q'];
             $query->where(function ($sub) use ($q) {
-                $sub->where('nome', 'like', "%{$q}%")
-                    ->orWhere('telefone', 'like', "%{$q}%")
-                    ->orWhere('email', 'like', "%{$q}%")
-                    ->orWhere('cpf', 'like', "%{$q}%")
-                    ->orWhere('cidade', 'like', "%{$q}%");
+                $sub->whereLike('nome', Busca::termo($q))
+                    ->orWhereLike('telefone', Busca::termo($q))
+                    ->orWhereLike('email', Busca::termo($q))
+                    ->orWhereLike('cpf', Busca::termo($q))
+                    ->orWhereLike('cidade', Busca::termo($q));
             });
         }
 
