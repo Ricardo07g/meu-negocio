@@ -87,6 +87,31 @@ class SinaisDoNavegadorTest extends TestCase
         $this->assertSame(['prova_js_invalida'], $this->motivos(['guarda_bot_s' => $carga]));
     }
 
+    public function test_carga_valida_inflada_acima_do_tamanho_maximo_e_invalida(): void
+    {
+        // Carga bem formada, com prova certa, inflada com bandeiras desconhecidas
+        // (que seriam ignoradas): so a checagem de tamanho a recusa.
+        $carga = $this->sinais(['a' => array_fill(0, 400, 'bandeira-desconhecida')])[config('guarda-bot.sinais_navegador.campo')];
+        $this->assertGreaterThan((int) config('guarda-bot.sinais_navegador.tamanho_maximo'), strlen($carga));
+
+        $this->assertSame(['prova_js_invalida'], $this->motivos(['guarda_bot_s' => $carga]));
+        $this->assertSame(['prova_js_invalida'], $this->motivos([], 'GET', cabecalhosExtras: ['X-Guarda-Bot' => $carga]));
+
+        config(['guarda-bot.sinais_navegador.tamanho_maximo' => 100000]);
+        $this->assertSame([], $this->motivos(['guarda_bot_s' => $carga]), 'sem o limite, a mesma carga seria aceita');
+    }
+
+    public function test_a_mesma_prova_reaproveitada_na_mesma_sessao_e_aceita(): void
+    {
+        // A prova nao e de uso unico: mostra que o script rodou (ou foi imitado)
+        // nesta sessao, nao que cada envio veio de uma pessoa.
+        $dados = $this->sinais(['i' => ['c' => 3, 's' => 0]]);
+
+        $this->assertSame([], $this->motivos($dados));
+        $this->travel(10)->minutes();
+        $this->assertSame([], $this->motivos($dados));
+    }
+
     public function test_sem_sessao_a_prova_continua_valida(): void
     {
         $this->assertSame([], $this->motivos($this->sinais(token: null), token: null));

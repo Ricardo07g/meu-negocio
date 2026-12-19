@@ -36,6 +36,26 @@ class CarimboTest extends TestCase
         $this->assertFalse($leitura->daMesmaSessao);
     }
 
+    public function test_gerado_com_sessao_e_lido_sem_sessao_nao_confere(): void
+    {
+        $valor = $this->carimbo()->gerar(null, 'abc');
+
+        $leitura = $this->carimbo()->ler($valor, $this->requisicao([]));
+
+        $this->assertNotNull($leitura);
+        $this->assertFalse($leitura->daMesmaSessao);
+    }
+
+    public function test_gerado_sem_sessao_e_lido_com_sessao_nao_confere(): void
+    {
+        $valor = $this->carimbo()->gerar(null, '');
+
+        $leitura = $this->carimbo()->ler($valor, $this->requisicao([], tokenDaSessao: 'abc'));
+
+        $this->assertNotNull($leitura);
+        $this->assertFalse($leitura->daMesmaSessao);
+    }
+
     public function test_carimbo_alem_da_validade_esta_vencido(): void
     {
         config(['guarda-bot.armadilha.validade_minutos' => 120]);
