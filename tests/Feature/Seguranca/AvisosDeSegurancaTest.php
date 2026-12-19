@@ -142,6 +142,7 @@ class AvisosDeSegurancaTest extends TestCase
         Mail::shouldReceive('to')->once()->andThrow(new TransportException('conexão descartada'));
         Log::shouldReceive('channel')->andReturnSelf();
         Log::shouldReceive('error')->once()->withArgs(fn ($msg, $ctx) => $ctx === [
+            'evento' => 'seguranca.aviso_falhou',
             'tipo' => 'usuario_criado',
             'rede_id' => $a['rede']->id,
             'excecao' => TransportException::class,

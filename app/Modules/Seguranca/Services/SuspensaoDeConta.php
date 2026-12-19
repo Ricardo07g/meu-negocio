@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Seguranca\Services;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Support\Facades\{DB, Log};
 use Illuminate\Support\Str;
@@ -13,6 +14,9 @@ use Illuminate\Support\Str;
  * chamador; aqui so se aplica: marca a conta, gira o remember_token (derruba o
  * "lembrar de mim") e, com sessoes no banco, apaga as sessoes do usuario. As
  * sessoes em outros drivers caem na proxima requisicao (`verificar.conta`).
+ *
+ * Trilha (log `acessos`): a suspensao e do sistema (sem causer), com o motivo; a reativacao,
+ * de quem reativou. As colunas `suspenso_em`/`motivo_suspensao` ficam fora do diff automatico.
  */
 class SuspensaoDeConta
 {
@@ -35,14 +39,14 @@ class SuspensaoDeConta
             DB::table(config('session.table', 'sessions'))->where('user_id', $usuario->getKey())->delete();
         }
 
-        activity()
+        activity('acessos')
             ->performedOn($usuario)
             ->causedByAnonymous()
-            ->event('suspensao')
             ->withProperties(['motivo' => $motivo])
-            ->log('Conta suspensa por segurança');
+            ->log(DescricaoAtividade::ContaSuspensa->value);
 
         Log::channel(config('seguranca.log_canal'))->warning('Conta suspensa por segurança', [
+            'evento' => 'seguranca.suspensao',
             'usuario_id' => $usuario->getKey(),
             'motivo' => $motivo,
         ]);
@@ -54,10 +58,15 @@ class SuspensaoDeConta
     {
         $usuario->forceFill(['suspenso_em' => null, 'motivo_suspensao' => null])->save();
 
-        activity()
+        activity('acessos')
             ->performedOn($usuario)
             ->causedBy($ator)
-            ->event('reativacao')
-            ->log('Conta reativada');
+            ->log(DescricaoAtividade::ContaReativada->value);
+
+        Log::channel(config('seguranca.log_canal'))->info('Conta reativada', [
+            'evento' => 'seguranca.reativacao',
+            'usuario_id' => $usuario->getKey(),
+            'ator_id' => $ator->getKey(),
+        ]);
     }
 }

@@ -70,10 +70,12 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
     /**
      * Fora da trilha de alteracoes: confirmar o e-mail ja e o acesso "Confirmou o e-mail", e
      * trocar o e-mail ja aparece como mudanca do e-mail (zerar a confirmacao e consequencia).
+     * A suspensao e a reativacao ja tem linha propria no log `acessos` (SuspensaoDeConta): as
+     * colunas tecnicas no diff so duplicariam a historia.
      *
      * @var list<string>
      */
-    protected array $atividadeIgnorar = ['email_verified_at'];
+    protected array $atividadeIgnorar = ['email_verified_at', 'suspenso_em', 'motivo_suspensao'];
 
     /** Suspensa pela resposta ao GuardaBot (ver SuspensaoDeConta); `ativo` e outra coisa. */
     public function estaSuspenso(): bool

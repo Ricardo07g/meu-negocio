@@ -61,6 +61,8 @@ class LoginController extends Controller
             }
 
             if ($usuario->estaSuspenso()) {
+                RegistroDeAcessos::tentativa($usuario, DescricaoAtividade::EntradaDeContaSuspensa);
+
                 return back()->withErrors(['email' => SuspensaoDeConta::MENSAGEM]);
             }
 

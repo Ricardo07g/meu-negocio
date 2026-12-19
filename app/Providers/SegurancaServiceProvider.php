@@ -15,7 +15,8 @@ use Ricardo07g\GuardaBot\Eventos\{AutomacaoSuspeita, RequisicaoRecusada, Verific
 
 /**
  * Politica de seguranca do app sobre o GuardaBot (parte 2, fase B): a resposta as
- * decisoes do pacote, os ouvintes dos eventos e o gate da reativacao de conta.
+ * decisoes do pacote, os ouvintes dos eventos, o canal de log dos vereditos e o gate da
+ * reativacao de conta.
  */
 class SegurancaServiceProvider extends ServiceProvider
 {
@@ -27,6 +28,12 @@ class SegurancaServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Vereditos do pacote no canal `seguranca` sem variavel nova em producao; um
+        // GUARDA_BOT_LOG_CANAL informado continua valendo.
+        if (blank(config('guarda-bot.log_canal'))) {
+            config(['guarda-bot.log_canal' => config('seguranca.log_canal')]);
+        }
+
         Event::listen(AutomacaoSuspeita::class, [ResponderAAutomacao::class, 'aoDetectar']);
         Event::listen(ConfirmacaoDeIdentidadeEstourada::class, [ResponderAAutomacao::class, 'aoEstourarConfirmacao']);
         Event::listen(VolumeExcedido::class, [ResponderAAutomacao::class, 'registrar']);

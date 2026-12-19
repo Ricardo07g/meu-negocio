@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Seguranca;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Seguranca\Services\SuspensaoDeConta;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -64,11 +65,11 @@ class SuspensaoTest extends TestCase
         $this->servico()->suspender($alvo, 'volume');
         $this->servico()->reativar($alvo->refresh(), $admin);
 
-        $suspensao = Activity::where('event', 'suspensao')->firstOrFail();
+        $suspensao = Activity::where('description', DescricaoAtividade::ContaSuspensa->value)->firstOrFail();
         $this->assertSame($alvo->id, $suspensao->subject_id);
         $this->assertSame('volume', $suspensao->properties['motivo']);
 
-        $reativacao = Activity::where('event', 'reativacao')->firstOrFail();
+        $reativacao = Activity::where('description', DescricaoAtividade::ContaReativada->value)->firstOrFail();
         $this->assertSame($alvo->id, $reativacao->subject_id);
         $this->assertSame($admin->id, $reativacao->causer_id);
 

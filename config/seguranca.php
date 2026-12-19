@@ -54,10 +54,13 @@ return [
     'hsts_max_age' => (int) env('HSTS_MAX_AGE', 31536000),
 
     /*
-     | Canal de log dos eventos de seguranca (suspensao de conta etc.). Nulo = canal
-     | padrao; aponte para um canal proprio para alimentar alertas.
+     | Canal de log dos eventos de seguranca (suspensao, confirmacao de identidade,
+     | automacao...): o `seguranca` de config/logging.php, cujo destino sai do
+     | LOG_SEGURANCA_CANAIS. Sem GUARDA_BOT_LOG_CANAL, os vereditos do pacote vao para
+     | este mesmo canal (SegurancaServiceProvider). `?:`: variavel presente mas vazia
+     | tambem cai no padrao (um canal "" nao existe).
      */
-    'log_canal' => env('SEGURANCA_LOG_CANAL'),
+    'log_canal' => env('SEGURANCA_LOG_CANAL') ?: 'seguranca',
 
     /*
      | Teto dos avisos por e-mail: ate `teto` avisos por janela (por rede e por usuario);

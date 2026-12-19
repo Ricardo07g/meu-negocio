@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Seguranca\Services;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Seguranca\Enums\ResultadoConfirmacao;
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
@@ -138,11 +139,10 @@ class ConfirmacaoDeIdentidade
             $request->session()->forget(self::CHAVE_EXIGIDA);
             RateLimiter::clear($chave);
 
-            activity()
+            activity('acessos')
                 ->performedOn($usuario)
                 ->causedBy($usuario)
-                ->event('identidade_confirmada')
-                ->log('Identidade confirmada');
+                ->log(DescricaoAtividade::IdentidadeConfirmada->value);
 
             return ResultadoConfirmacao::Confirmada;
         }
@@ -150,14 +150,14 @@ class ConfirmacaoDeIdentidade
         $erros = RateLimiter::hit($chave, (int) config('seguranca.confirmacao_identidade.decaimento_segundos', 600));
 
         Log::channel(config('seguranca.log_canal'))->warning('Confirmação de identidade recusada', [
+            'evento' => 'seguranca.identidade_recusada',
             'usuario_id' => $usuario->getKey(),
         ]);
 
-        activity()
+        activity('acessos')
             ->performedOn($usuario)
             ->causedBy($usuario)
-            ->event('identidade_recusada')
-            ->log('Confirmação de identidade recusada');
+            ->log(DescricaoAtividade::IdentidadeRecusada->value);
 
         return $erros >= $limite ? $this->estourar($usuario) : ResultadoConfirmacao::Recusada;
     }
@@ -185,6 +185,7 @@ class ConfirmacaoDeIdentidade
     private function estourar(Usuario $usuario): ResultadoConfirmacao
     {
         Log::channel(config('seguranca.log_canal'))->warning('Confirmação de identidade: tentativas esgotadas', [
+            'evento' => 'seguranca.identidade_estourada',
             'usuario_id' => $usuario->getKey(),
         ]);
 

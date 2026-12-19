@@ -51,6 +51,15 @@ enum DescricaoAtividade: string
     /** Usuario logado recebeu 403 de uma Policy/Gate (rota e metodo nas propriedades; nunca o payload). */
     case AcaoNegada = 'Ação negada por falta de permissão';
 
+    // Seguranca (GuardaBot parte 2, fase B). Suspensao e automacao sao do sistema (sem causer);
+    // o motivo da suspensao, o nivel e os NOMES dos motivos da automacao vao nas propriedades.
+    case ContaSuspensa = 'Conta suspensa por segurança';
+    case ContaReativada = 'Conta reativada';
+    case EntradaDeContaSuspensa = 'Tentativa de entrada em conta suspensa';
+    case IdentidadeConfirmada = 'Identidade confirmada';
+    case IdentidadeRecusada = 'Confirmação de identidade recusada';
+    case AutomacaoDetectada = 'Atividade automatizada detectada';
+
     // ── Alteracoes com diff proprio (log `alteracoes`) ────────────────────
     case CaixaReaberto = 'Caixa reaberto';
     case CriouPerfilDeAcesso = 'Criou o perfil de acesso';
@@ -69,7 +78,13 @@ enum DescricaoAtividade: string
     /** @return list<self> tentativas de entrada que falharam */
     public static function tentativasDeEntrada(): array
     {
-        return [self::SenhaIncorreta, self::ContaInativa, self::CodigoIncorreto];
+        return [self::SenhaIncorreta, self::ContaInativa, self::CodigoIncorreto, self::EntradaDeContaSuspensa];
+    }
+
+    /** @return list<self> automacao detectada e a conta suspensa por ela (ponto de atencao proprio) */
+    public static function suspeitasDeAutomacao(): array
+    {
+        return [self::AutomacaoDetectada, self::ContaSuspensa];
     }
 
     /** @return list<self> o 2FA de alguem (ou a exigencia da rede) deixou de valer */
@@ -103,7 +118,9 @@ enum DescricaoAtividade: string
             self::DoisFatoresRedefinidoPeloAdministrador, self::DoisFatoresRedefinidoPeloSuporte,
             self::CodigoDeRecuperacaoUsado, self::CodigosDeRecuperacaoRegenerados,
             self::RedePassouAExigirDoisFatores, self::RedeDeixouDeExigirDoisFatores,
-            self::AcaoNegada => CategoriaAuditoria::Acessos,
+            self::AcaoNegada,
+            self::ContaSuspensa, self::ContaReativada, self::EntradaDeContaSuspensa,
+            self::IdentidadeConfirmada, self::IdentidadeRecusada, self::AutomacaoDetectada => CategoriaAuditoria::Acessos,
 
             self::CaixaReaberto, self::CriouPerfilDeAcesso, self::AlterouPerfilDeAcesso,
             self::ExcluiuPerfilDeAcesso, self::AtribuiuPerfilAoUsuario, self::AlterouPerfilDoUsuario => CategoriaAuditoria::Alteracoes,

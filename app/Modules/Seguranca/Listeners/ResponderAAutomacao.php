@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Seguranca\Listeners;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Seguranca\Enums\TipoAviso;
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
 use App\Modules\Seguranca\Services\{AvisosDeSeguranca, ConfirmacaoDeIdentidade, SuspensaoDeConta};
@@ -23,6 +24,10 @@ use Ricardo07g\GuardaBot\Eventos\{AutomacaoSuspeita, RequisicaoRecusada, Verific
  * - evento de observacao, area logada fora do `ativo`, nivel abaixo do alto ou evento sem
  *   usuario: so registra.
  *
+ * Registro: todo evento vai para o canal de log `seguranca`; o que nao e de observacao, de
+ * nivel medio ou alto e com usuario, tambem vira a linha "automacao detectada" na trilha de
+ * auditoria da rede dele (do sistema, com o nivel e so os NOMES dos motivos).
+ *
  * Sincrono de proposito: a confirmacao exigida e gravada na sessao da requisicao que
  * disparou o evento. O envio dos e-mails ja sai da requisicao (AvisosDeSeguranca).
  */
@@ -41,6 +46,7 @@ class ResponderAAutomacao
     public function aoDetectar(AutomacaoSuspeita $evento): void
     {
         $this->log()->info('GuardaBot: risco da sessão subiu', [
+            'evento' => 'seguranca.automacao',
             'nivel' => $evento->nivel->value,
             'motivos' => array_keys($evento->motivos),
             'usuario_id' => $evento->contexto->usuarioId,
@@ -48,10 +54,10 @@ class ResponderAAutomacao
             'observacao' => $evento->observacao,
         ]);
 
+        // Evento de observacao vai so para o log: nem trilha, nem acao.
         if ($evento->observacao
-            || ! $this->areaLogadaAtiva()
-            || $evento->nivel !== NivelDeRisco::Alto
-            || $evento->contexto->usuarioId === null) {
+            || $evento->contexto->usuarioId === null
+            || ! $evento->nivel->acimaDe(NivelDeRisco::Baixo)) {
             return;
         }
 
@@ -61,12 +67,19 @@ class ResponderAAutomacao
             return;
         }
 
+        $this->registrarNaTrilha($usuario, $evento);
+
+        if (! $this->areaLogadaAtiva() || $evento->nivel !== NivelDeRisco::Alto) {
+            return;
+        }
+
         if ($usuario->hasRole('Admin')) {
             // So na sessao que subiu de nivel: outra sessao do mesmo Admin nao e marcada daqui.
             if ($this->eDaSessaoAtual($evento->contexto)) {
                 $this->confirmacao->exigir(request());
 
                 $this->log()->warning('Confirmação de identidade exigida por risco', [
+                    'evento' => 'seguranca.confirmacao_exigida',
                     'usuario_id' => $usuario->getKey(),
                 ]);
             }
@@ -107,6 +120,7 @@ class ResponderAAutomacao
     {
         $dados = match (true) {
             $evento instanceof VolumeExcedido => [
+                'evento' => 'seguranca.volume_excedido',
                 'balde' => $evento->balde,
                 'contagem' => $evento->contagem,
                 'limite' => $evento->limite,
@@ -116,12 +130,14 @@ class ResponderAAutomacao
                 ...$this->contexto($evento->contexto),
             ],
             $evento instanceof VerificacaoExigida => [
+                'evento' => 'seguranca.verificacao_exigida',
                 'nivel' => $evento->nivel->value,
                 'origem' => $evento->origem,
                 'motivos' => array_keys($evento->motivos),
                 ...$this->contexto($evento->contexto),
             ],
             $evento instanceof RequisicaoRecusada => [
+                'evento' => 'seguranca.requisicao_recusada',
                 'motivos' => array_keys($evento->motivos),
                 ...$this->contexto($evento->contexto),
             ],
@@ -131,6 +147,19 @@ class ResponderAAutomacao
         if ($dados !== null) {
             $this->log()->info('GuardaBot: '.class_basename($evento), $dados);
         }
+    }
+
+    /** Linha do sistema na trilha da rede do usuario: so o nivel e os nomes dos motivos. */
+    private function registrarNaTrilha(Usuario $usuario, AutomacaoSuspeita $evento): void
+    {
+        activity('acessos')
+            ->performedOn($usuario)
+            ->causedByAnonymous()
+            ->withProperties([
+                'nivel' => $evento->nivel->value,
+                'motivos' => array_map('strval', array_keys($evento->motivos)),
+            ])
+            ->log(DescricaoAtividade::AutomacaoDetectada->value);
     }
 
     private function suspender(Usuario $usuario, string $motivo): void

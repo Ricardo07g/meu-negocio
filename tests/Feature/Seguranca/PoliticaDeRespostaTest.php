@@ -79,6 +79,12 @@ class PoliticaDeRespostaTest extends TestCase
     /** @return array{0: array{rede: Rede, empresa: Empresa, usuario: Usuario}, 1: Usuario} */
     private function logarComum(string $sufixo = 'a'): array
     {
+        // A rede nova nasce sem ninguem logado: com alguem de outra rede logado, criar o
+        // perfil da rede nova e recusado (PerfilAcesso, ADR-0025).
+        if (auth()->check()) {
+            auth()->logout();
+        }
+
         $ctx = $this->criarRede($sufixo);
         $comum = $this->criarUsuarioComum($ctx['rede'], $ctx['empresa']);
         $this->actingAs($comum);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Seguranca;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
 use App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade;
 use App\Modules\Usuario\Models\Usuario;
@@ -71,7 +72,7 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
         $this->confirmarCom('password')->assertRedirect(url('/teste-critico'));
 
         $this->get('/teste-critico')->assertOk()->assertSee('passou');
-        $this->assertTrue(Activity::where('event', 'identidade_confirmada')->exists());
+        $this->assertTrue(Activity::where('description', DescricaoAtividade::IdentidadeConfirmada->value)->exists());
     }
 
     public function test_confirma_com_codigo_do_app(): void
@@ -109,7 +110,7 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
         $this->confirmarCom('errada')->assertSessionHasErrors(['valor' => 'Código ou senha inválidos.']);
 
         $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
-        $this->assertTrue(Activity::where('event', 'identidade_recusada')->exists());
+        $this->assertTrue(Activity::where('description', DescricaoAtividade::IdentidadeRecusada->value)->exists());
     }
 
     public function test_codigo_errado_e_recusado(): void
@@ -236,6 +237,9 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
 
     public function test_usuario_comum_sem_2fa_nao_ve_o_convite(): void
     {
+        // A rede B nasce sem ninguem logado: com o Admin da rede A logado, criar o perfil da
+        // rede B e recusado (PerfilAcesso, ADR-0025).
+        auth()->logout();
         $ctx = $this->criarRede('b');
         $comum = $this->criarUsuarioComum($ctx['rede'], $ctx['empresa']);
         $this->actingAs($comum);

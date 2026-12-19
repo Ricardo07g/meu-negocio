@@ -64,6 +64,7 @@ class AvisosDeSeguranca
 
         if ($tentativas > $teto + 1) {
             Log::channel(config('seguranca.log_canal'))->info('Aviso de segurança retido pelo teto', [
+                'evento' => 'seguranca.aviso_retido',
                 'tipo' => $tipo->value,
                 'rede_id' => $redeId,
             ]);
@@ -84,6 +85,7 @@ class AvisosDeSeguranca
                     Mail::to($email)->send(new AvisoDeSegurancaMailable($tipo, $detalhes));
                 } catch (\Throwable $e) {
                     Log::channel(config('seguranca.log_canal'))->error('Falha ao enviar aviso de segurança', [
+                        'evento' => 'seguranca.aviso_falhou',
                         'tipo' => $tipo->value,
                         'rede_id' => $redeId,
                         'excecao' => $e::class,
