@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Seguranca;
 
+use App\Modules\Auth\Mail\{RecuperacaoSenhaMailable, VerificacaoEmailMailable};
 use App\Modules\Seguranca\Enums\TipoAviso;
 use App\Modules\Seguranca\Mail\AvisoDeSegurancaMailable;
 use App\Modules\Seguranca\Services\AvisosDeSeguranca;
@@ -140,18 +141,22 @@ class AvisosDeSegurancaTest extends TestCase
     {
         $a = $this->criarRede('a');
         Mail::shouldReceive('to')->once()->andThrow(new TransportException('conexão descartada'));
+        $registrado = null;
         Log::shouldReceive('channel')->andReturnSelf();
-        Log::shouldReceive('error')->once()->withArgs(fn ($msg, $ctx) => $ctx === [
+        Log::shouldReceive('error')->once()->andReturnUsing(function (string $mensagem, array $contexto) use (&$registrado): void {
+            $registrado = $contexto;
+        });
+
+        // Sem excecao aqui: a falha do envio fica no log.
+        $this->servico()->avisarAdminsDaRede($a['rede']->id, TipoAviso::UsuarioCriado);
+        $this->enviar();
+
+        $this->assertSame([
             'evento' => 'seguranca.aviso_falhou',
             'tipo' => 'usuario_criado',
             'rede_id' => $a['rede']->id,
             'excecao' => TransportException::class,
-        ]);
-
-        $this->servico()->avisarAdminsDaRede($a['rede']->id, TipoAviso::UsuarioCriado);
-        $this->enviar();
-
-        $this->assertTrue(true);
+        ], $registrado);
     }
 
     public function test_aviso_ao_usuario_vai_tambem_para_o_email_extra(): void
@@ -190,5 +195,45 @@ class AvisosDeSegurancaTest extends TestCase
             $this->assertStringContainsString('/assets/images/marca-mn.png', $src);
         }
         $this->assertSame('Atividade incomum detectada — Meu Negócio', $mailable->envelope()->subject);
+    }
+
+    /**
+     * O nome e do proprio usuario (editavel, qualquer caractere) e vai num e-mail oficial para
+     * todos os Admins: escapar o HTML nao basta, o Markdown tambem nao pode virar link, imagem
+     * ou titulo.
+     */
+    public function test_nome_do_usuario_e_escapado_no_email(): void
+    {
+        $this->criarRede('a');
+        $mailable = new AvisoDeSegurancaMailable(TipoAviso::UsuarioSuspenso, [
+            'usuario' => 'Maria [Reative a conta aqui](https://exemplo-malicioso.test/link) '
+                ."![](https://exemplo-malicioso.test/pixel.png) <https://exemplo-malicioso.test/auto>\n\n# Titulo falso",
+            'quando' => '19/12/2026 10:00',
+            'link' => route('dashboard'),
+        ]);
+
+        $html = $mailable->render();
+
+        $this->assertStringContainsString('Maria', $html);
+        $this->assertStringContainsString('Reative a conta aqui', $html);
+        $this->assertDoesNotMatchRegularExpression('/<a[^>]*href="https:\/\/exemplo-malicioso\.test/i', $html);
+        $this->assertDoesNotMatchRegularExpression('/<img[^>]*src="https:\/\/exemplo-malicioso\.test/i', $html);
+        $this->assertDoesNotMatchRegularExpression('/<h1[^>]*>\s*Titulo falso/i', $html);
+    }
+
+    /** O escape do Markdown vale para todo e-mail do sistema: os links dos e-mails da conta seguem inteiros. */
+    public function test_emails_de_senha_e_de_confirmacao_seguem_com_o_link(): void
+    {
+        $urlVerificacao = url('/email/verificar/1/hash?expires=1&signature=abc');
+        $urlRedefinicao = route('senha.redefinir.form', ['token' => 'tok', 'email' => 'pessoa@example.com']);
+
+        $verificacao = (new VerificacaoEmailMailable($urlVerificacao, 'Ana [x](https://exemplo-malicioso.test/y)'))->render();
+        $recuperacao = (new RecuperacaoSenhaMailable('tok', 'pessoa@example.com'))->render();
+
+        foreach ([[$verificacao, $urlVerificacao], [$recuperacao, $urlRedefinicao]] as [$html, $url]) {
+            $this->assertStringContainsString('href="'.$url.'"', html_entity_decode($html));
+            $this->assertDoesNotMatchRegularExpression('/<a[^>]*href="https:\/\/exemplo-malicioso\.test/i', $html);
+        }
+        $this->assertStringContainsString('Ana', $verificacao);
     }
 }

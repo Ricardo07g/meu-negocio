@@ -26,7 +26,7 @@
 
     @if($usuario->estaSuspenso())
         <div class="alert alert-danger mt-4 mb-0" role="alert">
-            <i class="feather-lock me-2"></i>Conta suspensa por segurança em {{ $usuario->suspenso_em->format('d/m/Y H:i') }}.
+            <i class="feather-lock me-2"></i>Conta suspensa por segurança em {{ $usuario->suspenso_em->copy()->setTimezone((string) config('auditoria.fuso'))->format('d/m/Y H:i') }}.
         </div>
         @can('reativar-usuario', $usuario)
             <div class="card mt-4">

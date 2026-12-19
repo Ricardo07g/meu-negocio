@@ -44,6 +44,7 @@ use Illuminate\Auth\Events\{Authenticated, Login, Logout, PasswordReset, Verifie
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Markdown;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\{Blade, Context, Event, Gate, RateLimiter, Route};
 use Illuminate\Support\ServiceProvider;
@@ -104,6 +105,10 @@ class AppServiceProvider extends ServiceProvider
         ]);
 
         Paginator::useBootstrapFive();
+
+        // E-mail em Markdown: o que entra por `{{ }}` (nome digitado pelo usuario, por exemplo)
+        // tambem nao vira sintaxe Markdown — link, imagem ou HTML ficam como texto.
+        Markdown::withSecuredEncoding();
 
         // `<script @nonce>`: o nonce da CSP desta requisicao (ADR-0023). Todo <script>
         // inline precisa dele, ou o navegador nao executa. Sem CSP ativa, nao emite nada.

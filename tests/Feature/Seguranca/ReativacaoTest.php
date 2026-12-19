@@ -11,6 +11,7 @@ use App\Modules\Seguranca\Services\SuspensaoDeConta;
 use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
@@ -145,6 +146,17 @@ class ReativacaoTest extends TestCase
             ->assertOk()
             ->assertDontSee('Conta suspensa por segurança em')
             ->assertDontSee('Reativar conta');
+    }
+
+    /** O app roda em UTC; a tela mostra o horario no fuso de exibicao, o mesmo do e-mail do aviso. */
+    public function test_edicao_mostra_o_horario_da_suspensao_no_fuso_de_exibicao(): void
+    {
+        [, $alvo] = $this->cenarioComSuspenso();
+        $alvo->forceFill(['suspenso_em' => Carbon::parse('2026-12-19 13:30:00', 'UTC')])->save();
+
+        $this->get(route('usuarios.edit', $alvo))
+            ->assertOk()
+            ->assertSee('Conta suspensa por segurança em 19/12/2026 10:30');
     }
 
     public function test_gate_recusa_quem_nao_e_admin_do_sistema(): void

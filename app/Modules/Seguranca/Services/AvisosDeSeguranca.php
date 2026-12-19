@@ -77,7 +77,7 @@ class AvisosDeSeguranca
 
         if ($tentativas === $teto + 1) {
             $tipo = TipoAviso::Resumo;
-            $detalhes = ['quando' => $detalhes['quando'], 'link' => $detalhes['link'], 'retido_ate' => now('America/Sao_Paulo')->addSeconds(RateLimiter::availableIn($chave))->format('H:i')];
+            $detalhes = ['quando' => $detalhes['quando'], 'link' => $detalhes['link'], 'retido_ate' => now($this->fuso())->addSeconds(RateLimiter::availableIn($chave))->format('H:i')];
         }
 
         defer(function () use ($emails, $tipo, $detalhes, $redeId): void {
@@ -96,6 +96,12 @@ class AvisosDeSeguranca
         }, always: true);
     }
 
+    /** O app roda em UTC; os horarios do aviso saem no fuso de exibicao (o mesmo da tela e da trilha). */
+    private function fuso(): string
+    {
+        return (string) config('auditoria.fuso');
+    }
+
     /**
      * @param  array{usuario?: string, quando?: string, link?: string}  $detalhes
      * @return array{usuario?: string, quando: string, link: string}
@@ -103,7 +109,7 @@ class AvisosDeSeguranca
     private function detalhesCompletos(array $detalhes): array
     {
         $completos = [
-            'quando' => $detalhes['quando'] ?? now('America/Sao_Paulo')->format('d/m/Y H:i'),
+            'quando' => $detalhes['quando'] ?? now($this->fuso())->format('d/m/Y H:i'),
             'link' => $detalhes['link'] ?? route('dashboard'),
         ];
 
