@@ -177,21 +177,49 @@ class ResumoDoPeriodoTest extends TestCase
         $this->registrar('2026-12-10 10:30', $b['empresa'], $b['usuario'], 'da rede B', 'deleted');
         $this->actingAs($this->a['usuario']);
 
+        // Sem usuario logado (console, fila, cron) o escopo do model nao filtra nada: so o
+        // filtro explicito do servico separa as redes.
+        auth()->logout();
+        $this->assertNull(auth()->user());
+
         $filtros = new FiltrosAuditoria;
         $this->assertSame(['da rede A'], $this->descricoes('2026-12-10', '2026-12-10'));
+        $this->assertSame(['da rede B'], $this->descricoes('2026-12-10', '2026-12-10', null, $b['rede']));
 
-        $totais = $this->servico()->totais($this->a['rede'], '2026-12-10', '2026-12-10', $filtros);
-        $this->assertSame(1, $totais['atividades']);
+        $this->assertSame(1, $this->servico()->totais($this->a['rede'], '2026-12-10', '2026-12-10', $filtros)['atividades']);
+        $this->assertSame(1, $this->servico()->totais($b['rede'], '2026-12-10', '2026-12-10', $filtros)['atividades']);
 
         $resumo = $this->servico()->resumoDoPeriodo($this->a['rede'], '2026-12-10', '2026-12-10', $filtros);
         $this->assertSame([$this->a['usuario']->id], $resumo->porPessoa->pluck('id')->all());
         $this->assertSame(0, $resumo->totalPontos);
         $this->assertSame(0, $resumo->pontosPorTipo[TipoPontoDeAtencao::Exclusao->value]);
 
-        $this->actingAs($b['usuario']);
         $daB = $this->servico()->resumoDoPeriodo($b['rede'], '2026-12-10', '2026-12-10', $filtros);
         $this->assertSame([$b['usuario']->id], $daB->porPessoa->pluck('id')->all());
         $this->assertSame(1, $daB->totalPontos);
+        $this->assertSame(1, $daB->pontosPorTipo[TipoPontoDeAtencao::Exclusao->value]);
+    }
+
+    public function test_pessoas_ordenam_por_operacoes_e_nao_por_atividades(): void
+    {
+        $s = $this->a['empresa'];
+        $ana = $this->a['usuario'];
+        $bia = $this->criarUsuarioComum($this->a['rede'], $s, 'Bia');
+
+        // Ana: 4 linhas numa operacao so. Bia: 2 linhas em 2 operacoes.
+        LogBatch::startBatch();
+        foreach (range(1, 4) as $n) {
+            $this->registrar('2026-12-10 10:00', $s, $ana, "ana {$n}");
+        }
+        LogBatch::endBatch();
+        $this->registrar('2026-12-10 11:00', $s, $bia, 'bia 1');
+        $this->registrar('2026-12-10 12:00', $s, $bia, 'bia 2');
+
+        $resumo = $this->servico()->resumoDoPeriodo($this->a['rede'], '2026-12-10', '2026-12-10', new FiltrosAuditoria);
+
+        $this->assertSame([$bia->id, $ana->id], $resumo->porPessoa->pluck('id')->all());
+        $this->assertSame([2, 1], $resumo->porPessoa->pluck('operacoes')->all());
+        $this->assertSame([2, 4], $resumo->porPessoa->pluck('atividades')->all());
     }
 
     public function test_ponto_invalido_e_422_em_json(): void
