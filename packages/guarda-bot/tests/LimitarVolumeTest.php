@@ -222,22 +222,17 @@ class LimitarVolumeTest extends TestCase
         $this->assertSame([200, 200, 429], $this->acessar(3, '/anonimo'));
     }
 
-    public function test_anonimo_com_cookie_de_sessao_usa_a_sessao(): void
+    public function test_anonimo_conta_pelo_ip_mesmo_trocando_o_cookie_de_sessao(): void
     {
         $this->app['auth']->guard()->forgetUser();
         Route::middleware(['web', 'guarda-bot.volume:anonimo,1,2,60'])->get('/anonimo', fn () => 'ok');
         $cookie = (string) config('session.cookie');
 
-        $a = [];
-        $b = [];
+        $status = [];
         for ($i = 0; $i < 3; $i++) {
-            $a[] = $this->withCookie($cookie, str_repeat('a', 40))->get('/anonimo')->getStatusCode();
-        }
-        for ($i = 0; $i < 2; $i++) {
-            $b[] = $this->withCookie($cookie, str_repeat('b', 40))->get('/anonimo')->getStatusCode();
+            $status[] = $this->withCookie($cookie, bin2hex(random_bytes(20)))->get('/anonimo')->getStatusCode();
         }
 
-        $this->assertSame([200, 200, 429], $a);
-        $this->assertSame([200, 200], $b);
+        $this->assertSame([200, 200, 429], $status);
     }
 }

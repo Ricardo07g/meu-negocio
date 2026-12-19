@@ -21,7 +21,7 @@ use Throwable;
 /**
  * Middleware `guarda-bot.volume:{balde},{limite_suave},{limite_duro},{janela_segundos=60}`.
  *
- * Conta os acessos a dados sensiveis por usuario (ou sessao, ou IP) numa janela
+ * Conta os acessos a dados sensiveis por usuario logado (ou, sem login, por IP) numa janela
  * (OWASP OAT-011, scraping). Passou do suave: risco medio. Passou do duro:
  * risco alto e, em modo `ativo`, recusa. Cada limite emite o sinal uma unica
  * vez, no cruzamento. Falha de cache nunca derruba a requisicao.
@@ -148,16 +148,8 @@ class LimitarVolume
             return 'u:'.$usuario;
         }
 
-        // So vale a sessao que o cliente realmente carregou: sem cookie (ou com
-        // um cookie que nao e a sessao em uso) o `web` abre uma sessao nova a
-        // cada requisicao e ela nunca seria contada.
-        $cookie = (string) config('session.cookie');
-        $sessao = Contexto::de($request)->sessao;
-
-        if ($sessao !== null && $cookie !== '' && $request->cookies->get($cookie) === $request->session()->getId()) {
-            return 's:'.$sessao;
-        }
-
+        // Sessao nao e identidade segura sem login: o cliente escolhe o id do
+        // cookie e poderia trocar de balde a cada requisicao. Anonimo conta por IP.
         return 'ip:'.substr(hash_hmac('sha256', (string) $request->ip(), (string) config('app.key')), 0, 32);
     }
 }
