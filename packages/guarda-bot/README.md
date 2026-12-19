@@ -185,8 +185,9 @@ para contorná-las.
   fetch(url, { headers: cabecalhos });
   ```
 
-  Numa requisição para outra origem, um cabeçalho customizado força o *preflight* de CORS e entrega a
-  carga, com o desafio da sessão, a quem não é a sua aplicação.
+  Numa requisição para outra origem, um cabeçalho customizado dispara um *preflight* de CORS; se a outra
+  origem aceitar o cabeçalho, a carga, com o desafio da sessão, seria entregue a ela. Por isso, adicione
+  o cabeçalho só em URLs da mesma origem.
 
 - **Envio por código:** use `form.requestSubmit()`, não `form.submit()`. O `submit()` não dispara o
   evento de envio, então o campo não é preenchido e o servidor vê `sem_prova_js`.
@@ -246,7 +247,7 @@ sem querer chegam a 70 no POST público:
 |---|---|---|
 | `eventos_sinteticos` + `sem_interacao` + `envio_rapido` | 80 | gerenciador de senha que preenche e envia o formulário sozinho |
 | `ambiente_incoerente` + `envio_rapido` | 70 | navegador embutido num aplicativo, com preenchimento automático |
-| `sem_prova_js` + `sem_sec_fetch` | 70 | navegador antigo ou com JavaScript desligado, em HTTPS |
+| `sem_prova_js` + `sem_sec_fetch` | 70 | navegador antigo que não envia Sec-Fetch **e** sem JavaScript rodando, em HTTPS (um navegador moderno com JavaScript desligado ainda envia Sec-Fetch e pontua 40) |
 
 Durante o `observar`, o log de cada veredito traz `score_se_ativo`: o score que a mesma requisição
 teria com os sinais em `ativo`. Procure ali os acessos legítimos que cruzariam o limiar e decida os
@@ -305,9 +306,11 @@ Route::middleware(['auth', 'guarda-bot.sessao'])->group(function () {
 ### Níveis
 
 Os motivos com peso de cada sessão ficam no cache por `risco.janela_minutos` (padrão 30). Motivo
-repetido mantém o maior peso e renova o horário. A janela só é regravada quando muda: motivo novo,
-motivo que volta com peso maior ou horário guardado com mais de um quarto da janela. O mesmo sinal em
-toda tela não vira uma escrita por requisição.
+repetido mantém o maior peso. A janela só é regravada quando aparece motivo novo, quando um peso sobe
+ou quando o horário guardado tem mais de um quarto da janela. Assim, um motivo que continua se repetindo
+pode expirar até um quarto da janela antes dos 30 minutos exatos desde a última vez em que foi visto.
+É uma troca deliberada, para não gravar no cache a cada requisição. O mesmo sinal em toda tela não vira
+uma escrita por requisição.
 
 Dois middlewares alimentam a janela: `guarda-bot.sessao` e `guarda-bot.volume`. O `guarda-bot` dos
 POSTs públicos calcula o nível só com os motivos da própria requisição e emite `AutomacaoSuspeita`,
@@ -343,7 +346,7 @@ busca o que precisar pelo id.
 
 | Evento | Quando | Campos |
 |---|---|---|
-| `AutomacaoSuspeita` | o nível da sessão sobe | `nivel`, `motivos` (a janela inteira, motivo => peso), `contexto`, `observacao` |
+| `AutomacaoSuspeita` | na área logada (`guarda-bot.sessao`) e no volume: o nível da sessão sobe; nos POSTs públicos (`guarda-bot`): a cada requisição suspeita (nível acima de baixo) | `nivel`, `motivos` (na área logada e no volume, a janela inteira; nos POSTs públicos, só os da requisição; motivo => peso), `contexto`, `observacao` |
 | `VolumeExcedido` | um balde cruza o limite suave ou o duro | `balde`, `contagem`, `limite`, `janela` (segundos), `nivel`, `contexto`, `observacao` |
 | `VerificacaoExigida` | a aplicação de fato pediu uma verificação (devolveu uma resposta para `ExigirVerificacao`) | `nivel`, `contexto`, `origem` (`volume` ou `sessao`), `motivos` (os da requisição, motivo => peso; no volume, `volume_suave`) |
 | `RequisicaoRecusada` | o modo `ativo` recusou a requisição | `motivos`, `contexto` |
