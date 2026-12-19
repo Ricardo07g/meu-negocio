@@ -10,6 +10,7 @@ use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 use Ricardo07g\GuardaBot\{Contexto, Decisao, Modo, NivelDeRisco, RiscoDaSessao};
 use Ricardo07g\GuardaBot\Contratos\RespostaADecisao;
 use Ricardo07g\GuardaBot\Eventos\{RequisicaoRecusada, VerificacaoExigida, VolumeExcedido};
@@ -27,10 +28,6 @@ use Throwable;
  */
 class LimitarVolume
 {
-    private const PESO_SUAVE = 40;
-
-    private const PESO_DURO = 100;
-
     public function __construct(
         private readonly Factory $cache,
         private readonly Dispatcher $eventos,
@@ -46,10 +43,11 @@ class LimitarVolume
             return $next($request);
         }
 
-        $suave = (int) $limiteSuave;
-        $duro = (int) $limiteDuro;
+        [$suave, $duro, $segundos] = $this->parametros($balde, $limiteSuave, $limiteDuro, $janela);
+        $pesoSuave = $this->peso('volume_suave', 40);
+        $pesoDuro = $this->peso('volume_duro', 100);
 
-        $contagem = $this->contar($request, $balde, max(1, (int) $janela));
+        $contagem = $this->contar($request, $balde, $segundos);
 
         if ($contagem === null) {
             return $next($request);
@@ -59,11 +57,11 @@ class LimitarVolume
         $observacao = $modo === Modo::Observar;
 
         if ($contagem === $suave + 1) {
-            $this->sinalizar($request, $balde, $contagem, $suave, NivelDeRisco::Medio, 'volume_suave', self::PESO_SUAVE, $contexto, $observacao);
+            $this->sinalizar($request, $balde, $contagem, $suave, NivelDeRisco::Medio, 'volume_suave', $pesoSuave, $contexto, $observacao);
         }
 
         if ($contagem === $duro + 1) {
-            $this->sinalizar($request, $balde, $contagem, $duro, NivelDeRisco::Alto, 'volume_duro', self::PESO_DURO, $contexto, $observacao);
+            $this->sinalizar($request, $balde, $contagem, $duro, NivelDeRisco::Alto, 'volume_duro', $pesoDuro, $contexto, $observacao);
         }
 
         if ($observacao || $contagem <= $suave) {
@@ -71,11 +69,10 @@ class LimitarVolume
         }
 
         if ($contagem > $duro) {
-            $this->eventos->dispatch(new RequisicaoRecusada(['volume_duro' => self::PESO_DURO], $contexto));
+            $this->eventos->dispatch(new RequisicaoRecusada(['volume_duro' => $pesoDuro], $contexto));
 
             return $this->resposta->responder($request, Decisao::Recusar, NivelDeRisco::Alto)
-                ?? (new RespostaPadrao)->responder($request, Decisao::Recusar, NivelDeRisco::Alto)
-                ?? $next($request);
+                ?? (new RespostaPadrao)->recusar($request);
         }
 
         $resposta = $this->resposta->responder($request, Decisao::ExigirVerificacao, NivelDeRisco::Medio);
@@ -87,6 +84,32 @@ class LimitarVolume
         }
 
         return $next($request);
+    }
+
+    /**
+     * @return array{int, int, int} suave, duro, janela em segundos
+     */
+    private function parametros(string $balde, string $limiteSuave, string $limiteDuro, string $janela): array
+    {
+        $inteiro = static fn (string $valor): int|false => filter_var($valor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        $suave = $inteiro($limiteSuave);
+        $duro = $inteiro($limiteDuro);
+        $segundos = $inteiro($janela);
+
+        if (trim($balde) === '' || $suave === false || $duro === false || $segundos === false || $duro < $suave) {
+            throw new InvalidArgumentException(
+                'Middleware guarda-bot.volume mal configurado: use {balde},{limite_suave},{limite_duro},{janela_segundos} '
+                .'com balde nao vazio, inteiros positivos e limite_duro >= limite_suave.'
+            );
+        }
+
+        return [$suave, $duro, $segundos];
+    }
+
+    private function peso(string $motivo, int $padrao): int
+    {
+        return (int) config("guarda-bot.pesos.{$motivo}", $padrao);
     }
 
     private function sinalizar(Request $request, string $balde, int $contagem, int $limite, NivelDeRisco $nivel, string $motivo, int $peso, Contexto $contexto, bool $observacao): void
@@ -125,12 +148,16 @@ class LimitarVolume
             return 'u:'.$usuario;
         }
 
+        // So vale a sessao que o cliente realmente carregou: sem cookie (ou com
+        // um cookie que nao e a sessao em uso) o `web` abre uma sessao nova a
+        // cada requisicao e ela nunca seria contada.
+        $cookie = (string) config('session.cookie');
         $sessao = Contexto::de($request)->sessao;
 
-        if ($sessao !== null) {
+        if ($sessao !== null && $cookie !== '' && $request->cookies->get($cookie) === $request->session()->getId()) {
             return 's:'.$sessao;
         }
 
-        return 'ip:'.substr(hash('sha256', (string) $request->ip()), 0, 32);
+        return 'ip:'.substr(hash_hmac('sha256', (string) $request->ip(), (string) config('app.key')), 0, 32);
     }
 }

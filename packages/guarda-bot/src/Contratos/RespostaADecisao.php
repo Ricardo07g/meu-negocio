@@ -13,7 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
  * (`RespostaPadrao`) so recusa; a aplicacao registra o seu para, por exemplo,
  * pedir uma nova autenticacao quando a decisao for `ExigirVerificacao`.
  *
- * Devolver null deixa a requisicao seguir.
+ * Devolver null deixa a requisicao seguir para `ExigirVerificacao`. Para
+ * `Recusar`, null NAO relaxa a recusa: o GuardaBot usa a resposta padrao.
  */
 interface RespostaADecisao
 {

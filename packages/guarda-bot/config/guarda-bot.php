@@ -156,6 +156,10 @@ return [
         'ambiente_incoerente' => 30,
         'sem_interacao' => 20,
         'eventos_sinteticos' => 20,
+
+        // Volume de acesso a dados sensiveis (middleware `guarda-bot.volume`)
+        'volume_suave' => 40,          // passou do limite suave do balde
+        'volume_duro' => 100,          // passou do limite duro: recusa em modo ativo
     ],
 
     /*

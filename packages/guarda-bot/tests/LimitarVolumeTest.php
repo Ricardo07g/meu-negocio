@@ -7,7 +7,9 @@ namespace Ricardo07g\GuardaBot\Tests;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Event, Log};
+use Illuminate\Support\Facades\{Event, Log, Route};
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Ricardo07g\GuardaBot\Contratos\RespostaADecisao;
 use Ricardo07g\GuardaBot\{Decisao, NivelDeRisco};
 use Ricardo07g\GuardaBot\Eventos\{AutomacaoSuspeita, RequisicaoRecusada, VerificacaoExigida, VolumeExcedido};
@@ -173,5 +175,69 @@ class LimitarVolumeTest extends TestCase
         $this->acessar(6);
 
         Event::assertDispatched(AutomacaoSuspeita::class, fn (AutomacaoSuspeita $e) => $e->nivel === NivelDeRisco::Alto);
+    }
+
+    public function test_peso_do_volume_duro_vem_da_config(): void
+    {
+        config(['guarda-bot.pesos.volume_duro' => 77]);
+        Event::fake([VolumeExcedido::class, AutomacaoSuspeita::class, RequisicaoRecusada::class]);
+
+        $this->acessar(6);
+
+        Event::assertDispatched(RequisicaoRecusada::class, fn (RequisicaoRecusada $e) => $e->motivos === ['volume_duro' => 77]);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function parametrosInvalidos(): array
+    {
+        return [
+            'suave zero' => ['clientes,0,5'],
+            'duro menor que suave' => ['clientes,10,5'],
+            'duro nao numerico' => ['clientes,3,abc'],
+            'janela zero' => ['clientes,3,5,0'],
+            'balde vazio' => [',3,5'],
+        ];
+    }
+
+    #[DataProvider('parametrosInvalidos')]
+    public function test_parametros_invalidos_lancam_excecao(string $parametros): void
+    {
+        $this->withoutExceptionHandling();
+        Route::middleware(['web', 'guarda-bot.volume:'.$parametros])->get('/invalida', fn () => 'ok');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('guarda-bot.volume');
+
+        $this->get('/invalida');
+    }
+
+    public function test_anonimo_sem_cookie_conta_por_ip(): void
+    {
+        // Sem login: tira o usuario fixado no setUp.
+        $this->app['auth']->guard()->forgetUser();
+        Route::middleware(['web', 'guarda-bot.volume:anonimo,1,2,60'])->get('/anonimo', fn () => 'ok');
+
+        $this->assertSame([200, 200, 429], $this->acessar(3, '/anonimo'));
+    }
+
+    public function test_anonimo_com_cookie_de_sessao_usa_a_sessao(): void
+    {
+        $this->app['auth']->guard()->forgetUser();
+        Route::middleware(['web', 'guarda-bot.volume:anonimo,1,2,60'])->get('/anonimo', fn () => 'ok');
+        $cookie = (string) config('session.cookie');
+
+        $a = [];
+        $b = [];
+        for ($i = 0; $i < 3; $i++) {
+            $a[] = $this->withCookie($cookie, str_repeat('a', 40))->get('/anonimo')->getStatusCode();
+        }
+        for ($i = 0; $i < 2; $i++) {
+            $b[] = $this->withCookie($cookie, str_repeat('b', 40))->get('/anonimo')->getStatusCode();
+        }
+
+        $this->assertSame([200, 200, 429], $a);
+        $this->assertSame([200, 200], $b);
     }
 }

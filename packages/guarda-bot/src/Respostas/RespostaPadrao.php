@@ -18,10 +18,15 @@ final class RespostaPadrao implements RespostaADecisao
 {
     public function responder(Request $request, Decisao $decisao, NivelDeRisco $nivel): ?Response
     {
-        if ($decisao !== Decisao::Recusar) {
-            return null;
-        }
+        return $decisao === Decisao::Recusar ? $this->recusar($request) : null;
+    }
 
+    /**
+     * A recusa em si: usada tambem como piso quando a aplicacao devolve null
+     * para `Recusar` (recusar nunca se relaxa).
+     */
+    public function recusar(Request $request): Response
+    {
         $mensagem = (string) config('guarda-bot.mensagem');
 
         if ($request->expectsJson()) {
