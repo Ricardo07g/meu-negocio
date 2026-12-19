@@ -5,6 +5,9 @@
 Aceito — dezembro/2026. Estende o modelo de tenancy do ADR-0001 à trilha de auditoria e usa a
 fronteira de perfis do ADR-0025 (só o `Admin` consulta).
 
+> **Nota:** a tela deixou de ser um relatório de um dia e passou a trabalhar por período (1 a 31 dias) —
+> ver ADR-0028. O PDF continua sendo de um dia.
+
 ## Contexto
 
 O dono da rede precisa saber **o que ele e a equipe fizeram** em cada dia: quem cancelou uma venda,

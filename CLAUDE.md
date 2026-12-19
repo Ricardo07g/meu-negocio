@@ -169,7 +169,7 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   `activitylog:clean` (`AUDITORIA_RETENCAO_DIAS`, 365 por padrao, igual para todos os planos). Registra
   alteracoes, acessos (inclusive troca de senha, so o fato) e exportacoes; **nunca** navegacao, senha,
   segredo ou codigo; CPF, nascimento e observacoes so como fato (`CamposForaDaTrilha::MASCARAR`).
-  Relatorio por dia (fuso de Sao Paulo) em `/auditoria`, so Admin; exporta CSV/XLSX (ate 31 dias,
+  Relatorio por periodo (1 a 31 dias, fuso de Sao Paulo) em `/auditoria`, so Admin (ADR-0028); exporta CSV/XLSX (ate 31 dias,
   streaming) e PDF do dia (90 atividades mais recentes — o teto cabe em 128 MB; nao suba sem medir),
   10 exportacoes/min por pessoa. Logs em JSON no stderr (`LOG_STACK=stderr`) com `request_id` e ids do
   tenant (Context) — so ids, nunca PII. Registro novo: `.claude/rules/modulos/auditoria.md`.
@@ -195,7 +195,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **1815 testes** (6392 asserts) no app + **62** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **1879 testes** (6746 asserts) no app + **62** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -227,7 +227,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (27 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (28 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 
 ---
