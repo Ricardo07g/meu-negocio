@@ -11,6 +11,7 @@ use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Event, Route};
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Testing\TestResponse;
 use Spatie\Activitylog\Models\Activity;
 use Tests\Concerns\DoisFatores;
 use Tests\TestCase;
@@ -284,11 +285,77 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
         $this->assertAuthenticated();
     }
 
+    /**
+     * Confirmou de fato: sem erro e a rota critica passa. So o redirect nao prova nada — o
+     * `back()` do erro volta para a mesma URL da rota critica.
+     */
+    private function assertConfirmou(TestResponse $resposta): void
+    {
+        $resposta->assertSessionHasNoErrors()->assertRedirect(url('/teste-critico'));
+        $this->get('/teste-critico')->assertOk()->assertSee('passou');
+    }
+
+    /** O cadastro e o login aceitam a senha como foi digitada: a confirmacao tambem. */
+    public function test_senha_com_espaco_nas_pontas_confirma(): void
+    {
+        $this->usuario->forceFill(['password' => Hash::make(' senha com espacos ')])->save();
+        $this->get('/teste-critico');
+
+        $this->confirmarCom('senha com espacos')->assertSessionHasErrors('valor');
+        $this->assertConfirmou($this->confirmarCom(' senha com espacos '));
+    }
+
+    public function test_codigo_do_app_com_espacos_confirma(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+        $codigo = $this->codigoAtual($this->usuario);
+        $this->get('/teste-critico');
+
+        $this->assertConfirmou($this->confirmarCom(' '.substr($codigo, 0, 3).' '.substr($codigo, 3).' '));
+    }
+
+    /** O codigo de recuperacao vale sem o hifen e com espaco, como no login: nao gasta tentativa de TOTP. */
+    public function test_codigo_de_recuperacao_sem_hifen_ou_com_espaco_confirma(): void
+    {
+        $codigos = $this->ativarDoisFatores($this->usuario);
+        $this->get('/teste-critico');
+
+        $this->assertConfirmou($this->confirmarCom(str_replace('-', '', $codigos[0])));
+
+        $this->withSession([ConfirmacaoDeIdentidade::CHAVE_EXIGIDA => true]);
+        $this->get('/teste-critico');
+        $this->assertConfirmou($this->confirmarCom(' '.strtolower(str_replace('-', ' ', $codigos[1])).' '));
+    }
+
+    public function test_tela_do_codigo_aceita_letras(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+
+        $this->get(route('identidade.confirmar'))->assertOk()->assertDontSee('inputmode="numeric"', false);
+    }
+
+    public function test_destino_de_outro_host_nunca_e_seguido(): void
+    {
+        $this->withSession([ConfirmacaoDeIdentidade::CHAVE_DESTINO => 'https://exemplo-externo.test/roubar']);
+
+        $this->confirmarCom('password')->assertSessionHasNoErrors()->assertRedirect(route('dashboard'));
+    }
+
+    public function test_modo_com_espacos_ou_maiusculas_e_respeitado(): void
+    {
+        config(['seguranca.confirmacao_identidade.modo' => ' Desligado ']);
+        $this->get('/teste-critico')->assertOk()->assertSee('passou');
+
+        // Valor desconhecido vale como o padrao (`ativo`): pede a confirmacao.
+        config(['seguranca.confirmacao_identidade.modo' => 'qualquer-coisa']);
+        $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+    }
+
     public function test_senha_longa_confirma(): void
     {
         $this->usuario->forceFill(['password' => Hash::make(str_repeat('a', 80))])->save();
         $this->get('/teste-critico');
 
-        $this->confirmarCom(str_repeat('a', 80))->assertRedirect(url('/teste-critico'));
+        $this->assertConfirmou($this->confirmarCom(str_repeat('a', 80)));
     }
 }

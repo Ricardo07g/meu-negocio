@@ -26,7 +26,7 @@ class ConfirmarIdentidade
 
     public function handle(Request $request, Closure $next, ?string $campo = null): Response
     {
-        if (config('seguranca.confirmacao_identidade.modo') === 'desligado' || $this->confirmacao->valida($request)) {
+        if ($this->desligado() || $this->confirmacao->valida($request)) {
             return $next($request);
         }
 
@@ -35,6 +35,16 @@ class ConfirmarIdentidade
         }
 
         return $this->confirmacao->pedir($request);
+    }
+
+    /**
+     * So `desligado` (sem diferenciar maiuscula, espacos nas pontas ignorados) desliga. Qualquer
+     * outro valor vale como o padrao `ativo`: um erro de digitacao na variavel nunca abre as
+     * rotas criticas.
+     */
+    private function desligado(): bool
+    {
+        return strtolower(trim((string) config('seguranca.confirmacao_identidade.modo'))) === 'desligado';
     }
 
     private function campoMudou(Request $request, string $campo): bool

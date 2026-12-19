@@ -39,7 +39,8 @@ class ConfirmacaoDeIdentidadeController extends Controller
     public function confirmar(ConfirmarIdentidadeRequest $request): RedirectResponse
     {
         try {
-            $resultado = $this->service->tentar($request, $request->user(), trim((string) $request->input('valor')));
+            // Sem trim: a senha vale como foi digitada (o codigo do 2FA e normalizado no service).
+            $resultado = $this->service->tentar($request, $request->user(), (string) $request->input('valor'));
 
             if ($resultado === ResultadoConfirmacao::Estourada) {
                 Auth::logout();

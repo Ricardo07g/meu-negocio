@@ -28,7 +28,7 @@
                                 {{ $metodo === 'codigo' ? 'Código de verificação' : 'Senha' }}
                             </label>
                             @if($metodo === 'codigo')
-                                <input type="text" id="valor" name="valor" inputmode="numeric" autocomplete="one-time-code"
+                                <input type="text" id="valor" name="valor" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"
                                        class="form-control @error('valor') is-invalid @enderror" required autofocus>
                             @else
                                 <input type="password" id="valor" name="valor" autocomplete="current-password"

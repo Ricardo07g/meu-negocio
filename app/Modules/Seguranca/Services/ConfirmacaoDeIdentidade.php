@@ -206,10 +206,14 @@ class ConfirmacaoDeIdentidade
             return Hash::check($valor, (string) $usuario->password);
         }
 
-        // Mesma decisao do desafio do login: codigo de recuperacao tem o formato XXXXX-XXXXX.
-        return str_contains($valor, '-')
-            ? $this->doisFatores->usarCodigoRecuperacao($usuario, $valor)
-            : $this->doisFatores->verificarCodigo($usuario, $valor);
+        // Codigo do app: exatamente 6 digitos (espacos ignorados). O resto e codigo de recuperacao,
+        // que o DoisFatoresService aceita com ou sem hifen, com espaco e em minusculas — decidir
+        // pelo hifen gastava uma tentativa de TOTP com um codigo de recuperacao valido.
+        $codigo = preg_replace('/\s+/', '', $valor) ?? '';
+
+        return preg_match('/^\d{6}$/', $codigo) === 1
+            ? $this->doisFatores->verificarCodigo($usuario, $codigo)
+            : $this->doisFatores->usarCodigoRecuperacao($usuario, trim($valor));
     }
 
     private function estourar(Usuario $usuario): ResultadoConfirmacao
