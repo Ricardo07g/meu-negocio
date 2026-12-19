@@ -14,6 +14,7 @@ use Database\Factories\{BaixaPagamentoFactory, ClienteFactory, DespesaFactory, P
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Spatie\Activitylog\Facades\LogBatch;
 use Tests\Concerns\CriaTenant;
 use Tests\TestCase;
@@ -426,18 +427,18 @@ class TelaAuditoriaTest extends TestCase
 
     // ── Filtro invalido ───────────────────────────────────────────────────
 
-    public function test_filtro_invalido_volta_para_a_tela_anterior_com_os_filtros_validos_e_o_erro(): void
+    public function test_filtro_invalido_volta_para_a_ultima_tela_aberta_com_os_filtros_validos_e_o_erro(): void
     {
         $b = $this->criarRede('b');
         $anterior = $this->tela(['dia' => self::ONTEM, 'categoria' => 'acessos']);
+        $this->get($anterior)->assertOk();
 
-        $this->from($anterior)
-            ->get($this->tela(['dia' => self::ONTEM, 'categoria' => 'acessos', 'pessoa' => $b['usuario']->id]))
-            ->assertRedirect($anterior)
+        $this->get($this->tela(['dia' => self::ONTEM, 'categoria' => 'acessos', 'pessoa' => $b['usuario']->id]))
+            ->assertRedirect(Request::create($anterior)->fullUrl())
             ->assertSessionHasErrors('pessoa');
     }
 
-    public function test_filtro_invalido_vindo_de_outra_tela_cai_na_auditoria_de_hoje(): void
+    public function test_filtro_invalido_sem_tela_aberta_antes_cai_na_auditoria_de_hoje(): void
     {
         $this->from(route('dashboard'))
             ->get($this->tela(['dia' => '2026-11-20']))
@@ -453,13 +454,35 @@ class TelaAuditoriaTest extends TestCase
         $this->from($invalido)->get($invalido)->assertRedirect($this->tela());
     }
 
+    /**
+     * A URL anterior da sessao pode ser outra tela invalida (um pedido JSON recusado com 422
+     * tambem fica como "anterior"): o recorte invalido volta para a ultima tela que abriu de
+     * verdade, e seguir o redirect abre a tela — sem as duas se redirecionarem.
+     */
+    public function test_anterior_invalida_na_sessao_nao_gera_laco_de_redirecionamento(): void
+    {
+        $invalidoA = $this->tela(['dia' => '2099-01-01']);
+        $invalidoB = $this->tela(['dia' => '19/11/2026']);
+        $this->getJson($invalidoA)->assertStatus(422);
+
+        $resposta = $this->get($invalidoB)->assertRedirect($this->tela());
+        $this->get((string) $resposta->headers->get('Location'))->assertOk();
+
+        $valida = $this->tela(['dia' => self::ONTEM]);
+        $this->get($valida)->assertOk();
+        $this->getJson($invalidoA)->assertStatus(422);
+
+        $resposta = $this->get($invalidoB)->assertRedirect(Request::create($valida)->fullUrl());
+        $this->get((string) $resposta->headers->get('Location'))->assertOk();
+    }
+
     public function test_o_erro_do_filtro_aparece_na_tela_com_os_filtros_anteriores(): void
     {
         $b = $this->criarRede('b');
         $anterior = $this->tela(['dia' => self::ONTEM, 'categoria' => 'acessos']);
+        $this->get($anterior)->assertOk();
 
         $this->followingRedirects()
-            ->from($anterior)
             ->get($this->tela(['dia' => self::ONTEM, 'categoria' => 'acessos', 'pessoa' => $b['usuario']->id]))
             ->assertOk()
             ->assertSee('Pessoa inválida ou fora da sua rede.')

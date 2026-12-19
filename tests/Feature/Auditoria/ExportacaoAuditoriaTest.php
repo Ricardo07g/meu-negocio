@@ -16,6 +16,7 @@ use Carbon\CarbonImmutable;
 use Database\Factories\{ClienteFactory, DespesaFactory, ServicoFactory};
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, View};
 use Illuminate\Testing\TestResponse;
 use OpenSpout\Reader\XLSX\Reader as LeitorXlsx;
@@ -466,10 +467,10 @@ class ExportacaoAuditoriaTest extends TestCase
     public function test_periodo_invalido_pela_tela_volta_para_ela_com_o_erro(): void
     {
         $tela = route('auditoria.index', ['dia' => self::ONTEM, 'categoria' => 'acessos']);
+        $this->get($tela)->assertOk();
 
-        $this->from($tela)
-            ->get(route('auditoria.exportar', ['de' => '2026-10-01', 'ate' => self::ONTEM, 'formato' => 'csv', 'categoria' => 'acessos']))
-            ->assertRedirect($tela)
+        $this->get(route('auditoria.exportar', ['de' => '2026-10-01', 'ate' => self::ONTEM, 'formato' => 'csv', 'categoria' => 'acessos']))
+            ->assertRedirect(Request::create($tela)->fullUrl())
             ->assertSessionHasErrors('ate');
     }
 

@@ -18,10 +18,14 @@ use Illuminate\Validation\Rules\Exists;
  * quem pode (`authorize`) — autorizar vem antes de validar: quem nao pode recebe 403 sem
  * descobrir se um id existe.
  *
- * Recorte invalido numa visita (GET HTML; JSON responde 422) volta para a tela da auditoria.
+ * Recorte invalido numa visita (GET HTML; JSON responde 422) volta para a ultima tela da
+ * auditoria aberta com sucesso.
  */
 abstract class RecorteAuditoriaRequest extends FormRequest
 {
+    /** Chave da sessao com a ultima tela da auditoria renderizada com sucesso. */
+    public const ULTIMA_TELA = 'auditoria.ultima_tela';
+
     abstract public function authorize(): bool;
 
     public function rules(): array
@@ -63,23 +67,23 @@ abstract class RecorteAuditoriaRequest extends FormRequest
     }
 
     /**
-     * Recorte invalido numa visita (GET HTML; JSON responde 422): volta para a tela da
-     * auditoria que estava aberta — com os filtros validos dela — e o erro na sessao. Vindo de
-     * outro lugar (link salvo, endereco digitado, outra tela), cai no dia de hoje sem filtros:
-     * o erro e da auditoria e deve aparecer nela. Nunca volta para o proprio endereco invalido.
+     * Recorte invalido numa visita (GET HTML; JSON responde 422): volta para a ULTIMA tela da
+     * auditoria que abriu de verdade (gravada pelo controller a cada tela renderizada) — com os
+     * filtros validos dela — e o erro na sessao. Sem tela aberta antes, cai no dia de hoje sem
+     * filtros: o erro e da auditoria e deve aparecer nela.
+     *
+     * Nunca a URL "anterior" da sessao: ela pode ser outro endereco invalido (um pedido JSON
+     * recusado tambem fica como anterior), e as duas se redirecionariam sem fim. Nem o proprio
+     * endereco invalido.
      */
     protected function getRedirectUrl(): string
     {
         $tela = route('auditoria.index');
-        $anterior = $this->redirector->getUrlGenerator()->previous($tela);
+        $ultima = $this->hasSession() ? $this->session()->get(self::ULTIMA_TELA) : null;
 
-        if ($anterior !== $tela && ! str_starts_with($anterior, $tela.'?')) {
-            return $tela;
-        }
+        $daTela = is_string($ultima) && ($ultima === $tela || str_starts_with($ultima, $tela.'?'));
 
-        parse_str((string) parse_url($anterior, PHP_URL_QUERY), $consulta);
-
-        return $consulta == $this->query() ? $tela : $anterior;
+        return $daTela && $ultima !== $this->fullUrl() ? $ultima : $tela;
     }
 
     /** Uma data `Y-m-d` validada, ou null. */

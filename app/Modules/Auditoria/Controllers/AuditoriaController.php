@@ -7,7 +7,7 @@ namespace App\Modules\Auditoria\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Narrador;
-use App\Modules\Auditoria\Requests\{ExportarAuditoriaRequest, ExportarPdfAuditoriaRequest, FiltrarAuditoriaRequest};
+use App\Modules\Auditoria\Requests\{ExportarAuditoriaRequest, ExportarPdfAuditoriaRequest, FiltrarAuditoriaRequest, RecorteAuditoriaRequest};
 use App\Modules\Auditoria\Services\{AuditoriaService, ExportacaoAuditoriaService};
 use App\Traits\TratamentoErros;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -47,6 +47,9 @@ class AuditoriaController extends Controller
             $resumo = $this->service->resumoDoDia($rede, $dia, $filtros);
             $pontos = $this->narrador->narrarPontos($resumo->pontos, $rede);
             ['pessoas' => $pessoas, 'unidades' => $unidades] = $this->service->opcoesDosFiltros($rede);
+
+            // Para onde um recorte invalido volta (RecorteAuditoriaRequest::getRedirectUrl).
+            $request->session()->put(RecorteAuditoriaRequest::ULTIMA_TELA, $request->fullUrl());
 
             return view('auditoria::index', compact(
                 'dia', 'hoje', 'filtros', 'atividades', 'linhas', 'partidas', 'resumo', 'pontos', 'pessoas', 'unidades',
