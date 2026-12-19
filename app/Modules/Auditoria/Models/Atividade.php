@@ -43,6 +43,17 @@ class Atividade extends Activity
 {
     private const TAMANHO_TEXTO = 255;
 
+    /** Rota do agendador HTTP (ADR-0016): requisicao do Cron Trigger, nao de uma pessoa. */
+    private const ROTA_DO_AGENDADOR = 'cron.executar';
+
+    /**
+     * Tenant e origem sao do `creating` (atribuicao direta), nunca de atribuicao em massa: o
+     * `Activity` do Spatie libera tudo (`$guarded = []`).
+     *
+     * @var list<string>
+     */
+    public $guarded = ['id', 'rede_id', 'empresa_id', 'ip', 'navegador', 'causer_nome'];
+
     protected static function booted(): void
     {
         static::addGlobalScope(new AtividadeDaRedeScope);
@@ -176,9 +187,21 @@ class Atividade extends Activity
     /**
      * Origem da acao: ip e navegador so de uma requisicao HTTP de verdade; o nome do causer
      * como foto do momento; o `request_id` do Context (tambem em jobs despachados por ela).
+     *
+     * Quem fez sendo de OUTRA rede que a da linha, nada da requisicao dele entra (nome, ip,
+     * navegador, request_id): a linha fica so com o id ("Usuario #id"). Sem quem fez
+     * (tentativa de entrada), a origem e a de quem tentou e fica.
      */
     private function preencherOrigem(): void
     {
+        $causer = $this->relacionado('causer');
+
+        if ($causer !== null && ! $this->causerDaMesmaRede($causer)) {
+            $this->ip = $this->navegador = $this->causer_nome = null;
+
+            return;
+        }
+
         $requisicao = self::requisicaoHttp();
 
         if ($requisicao !== null) {
@@ -186,7 +209,7 @@ class Atividade extends Activity
             $this->navegador ??= self::texto($requisicao->userAgent());
         }
 
-        $this->causer_nome ??= self::texto($this->relacionado('causer')?->getAttributes()['nome'] ?? null);
+        $this->causer_nome ??= self::texto($causer?->getAttributes()['nome'] ?? null);
 
         $requestId = Context::get('request_id');
 
@@ -197,6 +220,13 @@ class Atividade extends Activity
                 $this->properties = $propriedades->put('request_id', $requestId);
             }
         }
+    }
+
+    private function causerDaMesmaRede(Model $causer): bool
+    {
+        $rede = self::inteiro($causer->getAttributes()['rede_id'] ?? null);
+
+        return $rede !== null && $rede === $this->rede_id;
     }
 
     /**
@@ -217,7 +247,8 @@ class Atividade extends Activity
     /**
      * O request so conta quando o roteador o esta atendendo. No console (e no worker da
      * fila) o Laravel instala um Request sintetico — 127.0.0.1, navegador "Symfony" — que
-     * nao e de ninguem e nao pode ir para a trilha.
+     * nao e de ninguem e nao pode ir para a trilha. O agendador HTTP tambem nao: as tarefas
+     * rodam dentro da requisicao do Cron Trigger, e a origem seria a do Worker.
      */
     private static function requisicaoHttp(): ?Request
     {
@@ -227,7 +258,11 @@ class Atividade extends Activity
 
         $requisicao = app('request');
 
-        return $requisicao->route() !== null ? $requisicao : null;
+        if ($requisicao->route() === null || $requisicao->routeIs(self::ROTA_DO_AGENDADOR)) {
+            return null;
+        }
+
+        return $requisicao;
     }
 
     private static function texto(mixed $valor): ?string

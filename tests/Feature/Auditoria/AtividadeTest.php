@@ -9,7 +9,9 @@ use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Conta\Models\Conta;
 use App\Modules\Tenant\Models\Empresa;
 use Database\Factories\ClienteFactory;
+use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Foundation\Auth\User;
+use Illuminate\Foundation\Console\ClosureCommand;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\{Context, DB, Route};
@@ -338,6 +340,34 @@ class AtividadeTest extends TestCase
         $this->assertSame($a['empresa']->id, $propria->empresa_id);
     }
 
+    /** Tenant e origem sao do `creating`: atribuicao em massa nao os escolhe. */
+    public function test_tenant_e_origem_nao_entram_por_atribuicao_em_massa(): void
+    {
+        $a = $this->criarRede('a');
+        $b = $this->criarRede('b');
+
+        $atividade = new Atividade([
+            'log_name' => 'default',
+            'description' => 'em massa',
+            'id' => 987_654,
+            'rede_id' => $b['rede']->id,
+            'empresa_id' => $b['empresa']->id,
+            'ip' => '198.51.100.20',
+            'navegador' => 'Navegador forjado',
+            'causer_nome' => 'Nome forjado',
+        ]);
+        $atividade->subject()->associate($a['rede']);
+        $atividade->save();
+
+        $this->assertNotSame(987_654, $atividade->id);
+        $this->assertSame($a['rede']->id, $atividade->rede_id);
+        $this->assertNull($atividade->empresa_id);
+        $this->assertNull($atividade->ip);
+        $this->assertNull($atividade->navegador);
+        $this->assertNull($atividade->causer_nome);
+        $this->assertSame('em massa', $atividade->description);
+    }
+
     // --- retencao -----------------------------------------------------------------------
 
     public function test_poda_apaga_o_que_passou_da_retencao_e_mantem_o_resto(): void
@@ -448,5 +478,72 @@ class AtividadeTest extends TestCase
         )->log('Entrou');
 
         $this->assertSame($a['empresa']->id, $atividade->empresa_id);
+    }
+
+    /**
+     * Linha de uma rede com quem fez de outra: o nome, o IP e o navegador sao dessa outra
+     * pessoa e nao ficam na trilha da primeira — a linha mostra so "Usuario #id".
+     */
+    public function test_causer_de_outra_rede_nao_deixa_nome_ip_nem_navegador(): void
+    {
+        $a = $this->criarRede('a');
+        $b = $this->criarRede('b');
+        $conta = $this->contaDa($a['empresa']);
+        Route::middleware(['web', 'auth'])->get('/__auditoria-outra-rede', function () use ($conta) {
+            activity()->performedOn($conta)->causedBy(auth()->user())->log('acao de outra rede');
+
+            return 'ok';
+        });
+
+        $this->actingAs($b['usuario'])
+            ->withServerVariables(['REMOTE_ADDR' => '203.0.113.8'])
+            ->withHeader('User-Agent', 'Mozilla/5.0 (X11; Linux x86_64)')
+            ->get('/__auditoria-outra-rede')
+            ->assertOk();
+
+        $atividade = Atividade::withoutGlobalScopes()->where('description', 'acao de outra rede')->sole();
+        $this->assertSame($a['rede']->id, $atividade->rede_id);
+        $this->assertSame($b['usuario']->id, $atividade->causer_id);
+        $this->assertNull($atividade->causer_nome);
+        $this->assertNull($atividade->ip);
+        $this->assertNull($atividade->navegador);
+    }
+
+    /** A tentativa anonima na conta de alguem continua com a origem (o IP de quem tentou). */
+    public function test_tentativa_anonima_mantem_ip_e_navegador(): void
+    {
+        $a = $this->criarRede('a');
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])
+            ->withHeader('User-Agent', 'Mozilla/5.0 (X11; Linux x86_64)')
+            ->post('/login', ['email' => $a['usuario']->email, 'password' => 'senha-errada-1234']);
+
+        $atividade = Atividade::withoutGlobalScopes()->where('log_name', 'acessos')->sole();
+        $this->assertNull($atividade->causer_id);
+        $this->assertSame('203.0.113.9', $atividade->ip);
+        $this->assertSame('Mozilla/5.0 (X11; Linux x86_64)', $atividade->navegador);
+    }
+
+    /**
+     * O agendador HTTP (POST /cron/executar) roda comandos dentro da requisicao do Cron
+     * Trigger: o que eles gravam nao tem a origem do Worker.
+     */
+    public function test_tarefa_do_agendador_http_nao_grava_a_origem_do_worker(): void
+    {
+        $a = $this->criarRede('a');
+        $this->app->make(ConsoleKernel::class)->registerCommand(
+            new ClosureCommand('auditoria:tarefa-de-teste', fn () => activity()->performedOn($a['rede'])->log('pela tarefa agendada')),
+        );
+        config(['cron.token' => 'token-de-teste', 'cron.tarefas' => ['auditoria:tarefa-de-teste' => '* * * * *']]);
+
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.30'])
+            ->withHeader('User-Agent', 'Cloudflare-Workers')
+            ->postJson(route('cron.executar'), [], ['X-Cron-Token' => 'token-de-teste'])
+            ->assertOk();
+
+        $atividade = Atividade::withoutGlobalScopes()->where('description', 'pela tarefa agendada')->sole();
+        $this->assertSame($a['rede']->id, $atividade->rede_id);
+        $this->assertNull($atividade->ip);
+        $this->assertNull($atividade->navegador);
     }
 }
