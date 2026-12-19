@@ -61,12 +61,12 @@ class Armadilha implements Detector
             return $sinais;
         }
 
-        if ($leitura->vencido) {
-            $sinais[] = new Sinal('carimbo_vencido');
-        }
-
+        // No maximo um sinal de carimbo: aba velha de sessao expirada seria os
+        // dois ao mesmo tempo e somaria acima do limiar.
         if (! $leitura->daMesmaSessao) {
             $sinais[] = new Sinal('carimbo_de_outra_sessao');
+        } elseif ($leitura->vencido) {
+            $sinais[] = new Sinal('carimbo_vencido');
         }
 
         if (now()->getTimestampMs() - $leitura->emitidoEmMs < (int) config('guarda-bot.armadilha.tempo_minimo_ms', 1500)) {

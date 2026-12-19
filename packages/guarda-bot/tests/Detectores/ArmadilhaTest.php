@@ -82,4 +82,16 @@ class ArmadilhaTest extends TestCase
             (int) config('guarda-bot.pesos.armadilha_invalida'),
         );
     }
+
+    public function test_aba_velha_de_sessao_expirada_gera_um_unico_sinal_abaixo_do_limiar(): void
+    {
+        $this->assertSame(
+            ['carimbo_de_outra_sessao'],
+            $this->motivos($this->armadilha(segundosAtras: 121 * 60, token: 'token-da-sessao-expirada')),
+        );
+        $this->assertLessThan(
+            (int) config('guarda-bot.limiar_bloqueio'),
+            (int) config('guarda-bot.pesos.carimbo_de_outra_sessao'),
+        );
+    }
 }
