@@ -11,13 +11,24 @@ namespace Ricardo07g\GuardaBot;
 final readonly class Veredito
 {
     /**
+     * Score como se toda capacidade estivesse em `ativo`: soma (teto 100) do peso
+     * configurado de cada motivo, inclusive os que `observar` zerou. Mostra, ainda
+     * em `observar`, o que o `ativo` bloquearia.
+     */
+    public int $scoreSeAtivo;
+
+    /**
      * @param  array<string, int>  $motivos
+     * @param  int|null  $scoreSeAtivo  null = igual ao `score` (veredito montado a mao)
      */
     public function __construct(
         public int $score,
         public array $motivos,
         public int $limiar,
-    ) {}
+        ?int $scoreSeAtivo = null,
+    ) {
+        $this->scoreSeAtivo = $scoreSeAtivo ?? $score;
+    }
 
     public function deveBloquear(): bool
     {

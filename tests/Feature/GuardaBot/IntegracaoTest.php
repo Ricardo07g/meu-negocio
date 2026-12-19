@@ -23,6 +23,8 @@ class IntegracaoTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const TOKEN = 'token-integracao';
+
     private const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
 
     /**
@@ -47,7 +49,7 @@ class IntegracaoTest extends TestCase
     {
         return [
             'website' => '',
-            'guarda_bot_t' => app(Armadilha::class)->carimbo(now()->subSeconds(10)->getTimestampMs()),
+            'guarda_bot_t' => app(Armadilha::class)->carimbo(now()->subSeconds(10)->getTimestampMs(), self::TOKEN),
         ];
     }
 
@@ -81,6 +83,28 @@ class IntegracaoTest extends TestCase
         }
     }
 
+    public function test_telas_publicas_carregam_o_script_dos_sinais(): void
+    {
+        // A suite roda com o GuardaBot desligado (phpunit.xml): liga aqui.
+        config(['guarda-bot.modo' => 'observar', 'guarda-bot.sinais_navegador.modo' => 'observar']);
+
+        foreach ([route('login'), route('registrar'), route('senha.solicitar'), route('senha.redefinir.form', 'token')] as $url) {
+            $this->get($url)
+                ->assertOk()
+                ->assertSee(route('guarda-bot.sinais'), escape: false);
+        }
+    }
+
+    public function test_script_dos_sinais_e_servido_pelo_app(): void
+    {
+        $resposta = $this->get(route('guarda-bot.sinais'));
+
+        // CSP so vai em documento HTML (CabecalhosSeguranca); o que protege o
+        // arquivo e o tipo certo com nosniff.
+        $resposta->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertStringStartsWith('text/javascript', (string) $resposta->headers->get('Content-Type'));
+    }
+
     public function test_desligado_as_telas_ficam_como_antes(): void
     {
         $this->get(route('login'))
@@ -93,7 +117,8 @@ class IntegracaoTest extends TestCase
         config(['guarda-bot.modo' => 'ativo']);
         $contexto = $this->criarRede();
 
-        $this->from(route('login'))
+        $this->withSession(['_token' => self::TOKEN])
+            ->from(route('login'))
             ->withHeaders(['User-Agent' => 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/142.0.0.0 Safari/537.36'])
             ->post(route('login'), ['email' => $contexto['usuario']->email, 'password' => 'password'] + $this->armadilha())
             ->assertRedirect(route('login'))
@@ -106,7 +131,8 @@ class IntegracaoTest extends TestCase
     {
         config(['guarda-bot.modo' => 'ativo']);
 
-        $this->from(route('registrar'))
+        $this->withSession(['_token' => self::TOKEN])
+            ->from(route('registrar'))
             ->withHeaders($this->navegador())
             ->post(route('registrar'), ['website' => 'https://spam.example'] + $this->armadilha())
             ->assertRedirect(route('registrar'))
@@ -118,7 +144,8 @@ class IntegracaoTest extends TestCase
         config(['guarda-bot.modo' => 'ativo']);
         $contexto = $this->criarRede();
 
-        $this->withHeaders($this->navegador())
+        $this->withSession(['_token' => self::TOKEN])
+            ->withHeaders($this->navegador())
             ->post(route('login'), ['email' => $contexto['usuario']->email, 'password' => 'password'] + $this->armadilha())
             ->assertRedirect(route('dashboard'));
 

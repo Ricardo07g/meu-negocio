@@ -149,11 +149,18 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   Cache hit e erro do provedor **nao** consomem franquia. ADR-0021.
 - **Anti-bot — pacote GuardaBot** (ADR-0024): todo POST publico (login, registro, recuperacao,
   redefinicao, 2FA) passa pelo middleware `guarda-bot`, que soma sinais locais (UA declarado,
-  cabecalhos incoerentes, honeypot + tempo minimo) num score 0-100. `GUARDA_BOT_MODO=desligado|
-  observar|ativo` — `observar` so registra (1o deploy); valor desconhecido cai em `observar`. A suite
-  roda `desligado` (`phpunit.xml`). Configuracao guiada: `php artisan guarda-bot:instalar`;
-  conferencia: `guarda-bot:diagnosticar --ua=`. **Limite honesto:** agente de IA no Chrome real do
-  usuario nao e detectavel com confiabilidade — sinal de comportamento nunca bloqueia sozinho.
+  cabecalhos incoerentes, honeypot + carimbo com validade e vinculo a sessao, prova de JS do script
+  do pacote) num score 0-100. `GUARDA_BOT_MODO=desligado|observar|ativo` — `observar` so registra
+  (1o deploy); valor desconhecido cai em `observar`. O pacote tambem traz `guarda-bot.volume` (limite
+  de acesso a dado sensivel), `guarda-bot.sessao` (risco da sessao na area logada) e eventos
+  (`AutomacaoSuspeita`, `VolumeExcedido`...), cada capacidade com modo proprio
+  (`GUARDA_BOT_SINAIS_MODO`, `_VOLUME_MODO`, `_AREA_LOGADA_MODO`, padrao `observar`) que
+  `GUARDA_BOT_MODO=desligado` **nao** desliga. O app ainda nao aplica volume/sessao nem ouve os
+  eventos (fase B: suspensao, aviso ao Admin, confirmacao de identidade). A suite roda `desligado`
+  (`phpunit.xml`). Configuracao guiada: `php artisan guarda-bot:instalar`; conferencia:
+  `guarda-bot:diagnosticar --ua=`. **Limite honesto:** agente de IA no Chrome real do usuario nao e
+  detectavel com confiabilidade — a defesa e pegar o efeito (volume), nao a ferramenta; sinal de
+  comportamento nunca bloqueia sozinho.
 - **Turnstile** (Cloudflare) e o desafio do GuardaBot em login/registro/recuperacao: middleware
   `guarda-bot.turnstile` + `<x-guarda-bot::protecao />` (armadilha + widget) na view. **Desligado sem
   chave** (`TURNSTILE_SITE_KEY`/`SECRET_KEY` vazias): widget nao renderiza e o middleware passa
@@ -195,7 +202,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **1815 testes** (6392 asserts) no app + **62** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **1815 testes** (6392 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de

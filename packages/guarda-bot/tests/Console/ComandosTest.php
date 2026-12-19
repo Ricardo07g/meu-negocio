@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Ricardo07g\GuardaBot\Tests\Console;
 
-use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\{Artisan, Http};
 use Ricardo07g\GuardaBot\Tests\TestCase;
 
 class ComandosTest extends TestCase
@@ -149,5 +149,52 @@ class ComandosTest extends TestCase
         $this->artisan('guarda-bot:diagnosticar', ['--ua' => self::CHROME])
             ->expectsOutputToContain('permitir')
             ->assertSuccessful();
+    }
+
+    public function test_diagnosticar_mostra_os_modos_das_capacidades(): void
+    {
+        config([
+            'guarda-bot.modo' => 'desligado',
+            'guarda-bot.sinais_navegador.modo' => 'ativo',
+            'guarda-bot.volume.modo' => 'desligado',
+            'guarda-bot.area_logada.modo' => 'observar',
+        ]);
+
+        $saida = $this->saidaDoDiagnostico();
+
+        $this->assertMatchesRegularExpression('/Sinais do navegador\W+ativo/u', $saida);
+        $this->assertMatchesRegularExpression('/Volume\W+desligado/u', $saida);
+        // O modo geral desligado nao desliga a area logada: cada um tem a sua chave.
+        $this->assertMatchesRegularExpression('/Área logada\W+observar/u', $saida);
+    }
+
+    public function test_diagnosticar_aponta_modo_desconhecido_e_mostra_o_efetivo(): void
+    {
+        config(['guarda-bot.volume.modo' => 'ligado']);
+
+        $this->assertMatchesRegularExpression('/Volume\W+observar \(valor desconhecido: ligado\)/u', $this->saidaDoDiagnostico());
+    }
+
+    public function test_diagnosticar_isola_o_user_agent_com_os_sinais_ligados(): void
+    {
+        config(['guarda-bot.sinais_navegador.modo' => 'ativo']);
+
+        $this->artisan('guarda-bot:diagnosticar', ['--ua' => self::CHROME])
+            ->doesntExpectOutputToContain('sem_prova_js')
+            ->doesntExpectOutputToContain('prova_js_invalida')
+            ->expectsOutputToContain('permitir')
+            ->assertSuccessful();
+    }
+
+    /**
+     * Saida inteira do comando, para conferir rotulo e valor na mesma linha.
+     */
+    private function saidaDoDiagnostico(): string
+    {
+        $this->withoutMockingConsoleOutput();
+
+        $this->assertSame(0, Artisan::call('guarda-bot:diagnosticar'));
+
+        return Artisan::output();
     }
 }
