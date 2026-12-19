@@ -35,7 +35,7 @@ Em `add`/`remove` de coluna, derrube a FK antes da coluna quando aplicavel.
 ## Aplicar e validar
 - `/migrar` ou `docker exec meu-negocio-app php artisan migrate` (use `--pretend` para conferir SQL).
 - O **dev DB pode ter drift** de migrations — se `migrate` falhar la, valide a migration pela suite
-  (SQLite in-memory recria do zero): `docker exec meu-negocio-app php artisan test`.
+  (o Postgres de testes recria do zero): `docker compose run --rm --no-deps app php artisan test`.
 - Tipos usados no projeto: `string(200)` nomes, `string(20)` status/telefone, `decimal(10,2)` valores,
   `integer` quantidades, `boolean` flags, `text` observacoes, `date`/`datetime` datas.
 
