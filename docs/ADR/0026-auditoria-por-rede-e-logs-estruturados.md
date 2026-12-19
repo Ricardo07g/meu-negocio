@@ -78,7 +78,7 @@ Sem fila e sem arquivo guardado — em produção a fila é `sync`, e a trilha n
 
 - **CSV e XLSX por streaming** (`openspout` em `php://output`), de um período de até 31 dias, lido e
   narrado em lotes de 500; teto de 20 000 linhas com uma linha de aviso ao fim. Células gravadas como
-  texto e, no CSV, apóstrofo antes de `=`, `+`, `-` e `@` (proteção contra injeção de fórmula).
+  texto e, no CSV, apóstrofo antes de `=`, `+`, `-`, `@`, tabulação e retorno de carro (proteção contra injeção de fórmula).
 - **PDF do dia**, gerado na hora, com teto de 2 000 linhas e aviso.
 - Cada exportação aceita grava **uma linha** no log `exportacoes`, com período, formato e filtros. A
   leitura leva `rede_id` explícito.
@@ -92,7 +92,7 @@ Sem fila e sem arquivo guardado — em produção a fila é `sync`, e a trilha n
   `usuario_id`, `rede_id` e `empresa_id` para toda linha e para os jobs despachados — **só ids, nunca
   nome, e-mail ou outro dado pessoal**. Sair limpa os ids. O `request_id` também vai nas propriedades
   da atividade, ligando relato, log e trilha.
-- O canal `seguranca` (`LOG_SEGURANCA_CANAIS`, padrão o `LOG_STACK`) recebe os eventos de segurança.
+- O canal `seguranca` (`LOG_SEGURANCA_CANAIS`, padrão o `LOG_STACK`) recebe hoje a tentativa de entrada com e-mail sem conta (com hash do e-mail, nunca em claro). Senha errada e 2FA vão para a trilha (`acessos`).
 
 ### LGPD
 
@@ -101,11 +101,14 @@ todos, nada de senha, segredo ou código, logs técnicos sem dado pessoal.
 
 ### Exceção à regra 7 do CLAUDE.md
 
-A regra 7 diz "busca AJAX, nunca select com tudo". O filtro de **pessoa** do relatório é um
-`<select>` com **todos os usuários da rede**. Aceito porque a lista é limitada pelos **assentos do
-plano** (`max_usuarios`), então é curta por construção, e um seletor com busca seria mais código para
-um ganho pequeno. O custo: numa rede grande a lista fica longa. Se os assentos subirem muito, a
-exceção deve ser revista.
+A regra 7 diz "busca AJAX, nunca select com tudo". Os filtros de **pessoa** e de **unidade** do
+relatório são `<select>` com **todos os usuários e todas as unidades da rede**, inclusive quem já saiu
+(usuário excluído aparece como "saiu da equipe") e unidades encerradas: o dono precisa filtrar quem
+agiu naquele dia, mesmo que a pessoa não esteja mais na equipe. Aceito porque a lista de atuais é
+limitada pelos assentos do plano e um seletor com busca seria mais código para um ganho pequeno. O
+custo: ex-membros e unidades encerradas fazem a lista **crescer além dos assentos** com a rotatividade
+(e os assentos são por plano/empresa, não por rede), e numa rede grande ou antiga ela fica longa.
+Revisar se isso acontecer.
 
 ## Consequências
 

@@ -51,9 +51,9 @@ dia. Sobre o `spatie/laravel-activitylog` — ADR-0026.
 ## Exportacao
 CSV/XLSX por streaming (`EscritorAuditoria`, openspout; lotes de 500; ate 31 dias; teto de linhas e de
 PDF em `config/auditoria.php`, com linha de aviso), PDF do dia. Celulas como texto e, no CSV, apostrofo
-antes de `=`, `+`, `-`, `@`. Cada exportacao aceita grava uma linha no log `exportacoes`.
+antes de `=`, `+`, `-`, `@`, tab e CR. Cada exportacao aceita grava uma linha no log `exportacoes`.
 
 ## Logs estruturados
 `IdentificarRequisicao` poe `request_id` no Context (e no cabecalho `X-Request-Id`); o listener de
-`Authenticated` poe `usuario_id`/`rede_id`. **So ids no Context.** Canal `seguranca`:
-`LOG_SEGURANCA_CANAIS`.
+`Authenticated` poe `usuario_id`/`rede_id`. **So ids no Context.** Canal `seguranca`
+(`LOG_SEGURANCA_CANAIS`): hoje so a tentativa de entrada com e-mail sem conta.

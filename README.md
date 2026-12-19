@@ -257,7 +257,7 @@ alguns pontos, e os segredos vivem só nas variáveis da plataforma — nunca no
 | `RESEND_API_KEY` | Chave do provedor de e-mail. |
 | `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | Remetente, num domínio **verificado** no provedor (DKIM + SPF + MX de return-path). |
 | `LOG_STACK` | `stderr` — logs em JSON (uma linha por evento, com `request_id`, `usuario_id`, `rede_id` e `empresa_id` em `extra`) direto para o log da plataforma. O mesmo `request_id` volta no cabeçalho `X-Request-Id`. |
-| `LOG_SEGURANCA_CANAIS` | Canais do log de segurança (login recusado, 2FA etc.), separados por vírgula. Vazio, segue o `LOG_STACK`. |
+| `LOG_SEGURANCA_CANAIS` | Canais do log de segurança, separados por vírgula; hoje recebe a tentativa de entrada com e-mail sem conta (senha errada e 2FA vão para a trilha de auditoria). Vazio, segue o `LOG_STACK`. |
 | `AUDITORIA_RETENCAO_DIAS` | Dias que a trilha de auditoria fica guardada, a mesma para todos os planos (padrão 365). A poda diária roda pelo agendador (`activitylog:clean`). Vazio ou inválido volta ao padrão. |
 | `AUDITORIA_FUSO` | Fuso do "dia" do relatório de auditoria (padrão `America/Sao_Paulo`; o app roda em UTC). |
 | `R2_*` | Bucket, credenciais e URL pública do Cloudflare R2 ([ADR-0008](docs/ADR/0008-armazenamento-de-arquivos-r2.md)). |
