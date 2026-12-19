@@ -45,5 +45,6 @@ volume já existente, crie-o à mão (`CREATE DATABASE meu_negocio_testes OWNER 
 - **Diferença conhecida — busca sem acento:** no MySQL de desenvolvimento (collation `_ci`) "joao"
   encontrava "João"; no Postgres não encontra. Não é regressão de produção, pois o SQLite de hoje
   também não encontra. Resolver exigiria a extensão `unaccent`, fora do escopo desta decisão.
+- **Curinga digitado na busca:** `Busca::termo` escapa `%`, `_` e `\` no Postgres e no MySQL; até a troca de banco o SQLite de produção mantém o curinga digitado como curinga, porque o `LIKE` do SQLite não usa `\` como escape sem `ESCAPE` explícito.
 - **Credenciais:** `meu_negocio`/`secret` são de desenvolvimento local (mesmo padrão do MySQL do
   Compose); no CI vale o padrão documentado da imagem oficial. Nenhum segredo real entra no repositório.
