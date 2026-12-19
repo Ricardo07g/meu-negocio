@@ -49,7 +49,8 @@ class ProtegerContraBots
 
         if (! $veredito->limpo()) {
             $this->registro->registrar($request, $veredito, $modo, $bloquear ? 'bloqueada' : 'permitida');
-            $this->risco->registrar($request, $veredito->motivos, $modo === Modo::Observar);
+            // Sem persistir: a sessao de quem ainda nao entrou vira orfa no login.
+            $this->risco->registrar($request, $veredito->motivos, $modo === Modo::Observar, persistir: false);
         }
 
         if ($bloquear) {

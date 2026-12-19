@@ -146,15 +146,18 @@ class RiscoDaSessaoTest extends TestCase
         $chave = 'guarda-bot:risco:'.Contexto::de($request)->sessao;
         $loja = Cache::store(config('guarda-bot.cache_store'));
 
+        // Antes do primeiro uso: o RiscoDaSessao e singleton e guarda o dispatcher.
+        Event::fake([AutomacaoSuspeita::class]);
+
         $this->assertSame(NivelDeRisco::Alto, $this->risco()->registrar($request, ['automacao_declarada' => 100], false));
         $janela = $loja->get($chave);
 
-        Event::fake([AutomacaoSuspeita::class]);
         $this->travel(5)->minutes();
 
         $this->assertSame(NivelDeRisco::Alto, $this->risco()->registrar($request, ['sem_prova_js' => 0], false));
 
-        Event::assertNotDispatched(AutomacaoSuspeita::class);
+        // So o evento da primeira chamada: o motivo de peso 0 nao emite de novo.
+        Event::assertDispatchedTimes(AutomacaoSuspeita::class, 1);
         $this->assertSame($janela, $loja->get($chave));
     }
 
@@ -232,6 +235,127 @@ class RiscoDaSessaoTest extends TestCase
         $this->assertSame(NivelDeRisco::Baixo, $risco->nivel($this->comSessao()));
 
         Log::shouldHaveReceived('warning')->atLeast()->once();
+    }
+
+    public function test_ambiente_incoerente_com_volume_suave_fica_medio(): void
+    {
+        // Webview de app e navegador derivado produzem `ambiente_incoerente`: heuristica
+        // fraca nao leva ao alto, nem somada ao volume.
+        $request = $this->comSessao();
+
+        $this->risco()->registrar($request, ['ambiente_incoerente' => 30], false);
+
+        $this->assertSame(NivelDeRisco::Medio, $this->risco()->registrar($request, ['volume_suave' => 40], false));
+    }
+
+    public function test_sem_interacao_com_volume_suave_fica_medio(): void
+    {
+        $request = $this->comSessao();
+
+        $this->risco()->registrar($request, ['sem_interacao' => 20], false);
+
+        $this->assertSame(NivelDeRisco::Medio, $this->risco()->registrar($request, ['volume_suave' => 40], false));
+    }
+
+    public function test_sem_persistir_calcula_so_com_a_chamada_e_nao_grava(): void
+    {
+        // Antes do primeiro uso: o RiscoDaSessao e singleton e guarda o dispatcher.
+        Event::fake([AutomacaoSuspeita::class]);
+        $request = $this->comSessao();
+        $chave = 'guarda-bot:risco:'.Contexto::de($request)->sessao;
+        $loja = Cache::store(config('guarda-bot.cache_store'));
+
+        $this->risco()->registrar($request, ['volume_suave' => 40], false);
+        $janela = $loja->get($chave);
+
+        // Lendo a janela (volume_suave), seria alto. Sem persistir, so a chamada conta.
+        $this->assertSame(NivelDeRisco::Medio, $this->risco()->registrar($request, ['navegador_automatizado' => 50], true, persistir: false));
+        $this->assertSame($janela, $loja->get($chave));
+
+        Event::assertDispatched(AutomacaoSuspeita::class, fn (AutomacaoSuspeita $e) => $e->nivel === NivelDeRisco::Medio
+            && $e->motivos === ['navegador_automatizado' => 50]
+            && $e->observacao === true);
+    }
+
+    public function test_sem_persistir_e_sem_sessao_previa_nao_deixa_chave_e_emite(): void
+    {
+        Event::fake([AutomacaoSuspeita::class]);
+
+        $nivel = $this->risco()->registrar($this->comSessao(), ['automacao_declarada' => 100, 'sem_prova_js' => 0], false, persistir: false);
+
+        $this->assertSame(NivelDeRisco::Alto, $nivel);
+        $this->assertSame([], $this->chavesDeRisco());
+        Event::assertDispatched(AutomacaoSuspeita::class, fn (AutomacaoSuspeita $e) => $e->nivel === NivelDeRisco::Alto
+            && $e->motivos === ['automacao_declarada' => 100]);
+    }
+
+    public function test_sem_persistir_nao_toca_o_cache(): void
+    {
+        $fabrica = new class implements Factory
+        {
+            public function store($name = null): Repository
+            {
+                throw new RuntimeException('o cache nao deveria ser usado');
+            }
+        };
+
+        Log::spy();
+        Event::fake([AutomacaoSuspeita::class]);
+
+        $risco = new RiscoDaSessao($fabrica, $this->app->make('events'));
+
+        $this->assertSame(NivelDeRisco::Alto, $risco->registrar($this->comSessao(), ['automacao_declarada' => 100], false, persistir: false));
+        $this->assertSame(NivelDeRisco::Baixo, $risco->registrar($this->comSessao(), [], false, persistir: false));
+
+        Log::shouldNotHaveReceived('warning');
+    }
+
+    public function test_mesma_chamada_repetida_logo_em_seguida_nao_grava(): void
+    {
+        $request = $this->comSessao();
+        $chave = 'guarda-bot:risco:'.Contexto::de($request)->sessao;
+        $loja = Cache::store(config('guarda-bot.cache_store'));
+
+        $this->risco()->registrar($request, ['sem_prova_js' => 40], false);
+        $janela = $loja->get($chave);
+
+        $this->travel(2)->minutes();
+
+        $this->assertSame(NivelDeRisco::Medio, $this->risco()->registrar($request, ['sem_prova_js' => 40], false));
+        $this->assertSame($janela, $loja->get($chave), 'motivo igual e recente nao regrava a janela');
+    }
+
+    public function test_motivo_que_volta_com_peso_maior_grava(): void
+    {
+        $request = $this->comSessao();
+        $chave = 'guarda-bot:risco:'.Contexto::de($request)->sessao;
+        $loja = Cache::store(config('guarda-bot.cache_store'));
+
+        $this->risco()->registrar($request, ['sem_accept_language' => 10], false);
+        $this->travel(1)->minutes();
+        $this->risco()->registrar($request, ['sem_accept_language' => 30], false);
+
+        $this->assertSame(30, $loja->get($chave)['sem_accept_language']['peso']);
+    }
+
+    public function test_depois_de_um_quarto_da_janela_grava_de_novo_e_renova_o_horario(): void
+    {
+        config(['guarda-bot.risco.janela_minutos' => 30]);
+        $request = $this->comSessao();
+        $chave = 'guarda-bot:risco:'.Contexto::de($request)->sessao;
+        $loja = Cache::store(config('guarda-bot.cache_store'));
+
+        $this->risco()->registrar($request, ['sem_prova_js' => 40], false);
+        $this->travel(8)->minutes();
+        $agora = now()->getTimestamp();
+
+        $this->risco()->registrar($request, ['sem_prova_js' => 40], false);
+
+        $this->assertSame($agora, $loja->get($chave)['sem_prova_js']['em']);
+
+        // Renovado aos 8 minutos: ainda conta aos 35 (venceria aos 30 sem a renovacao).
+        $this->travel(27)->minutes();
+        $this->assertSame(NivelDeRisco::Medio, $this->risco()->nivel($request));
     }
 
     public function test_evento_carrega_o_contexto_sem_dado_pessoal(): void

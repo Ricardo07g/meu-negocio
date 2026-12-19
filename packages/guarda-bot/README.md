@@ -274,17 +274,26 @@ Route::middleware(['auth', 'guarda-bot.sessao'])->group(function () {
 ### Níveis
 
 Os motivos com peso de cada sessão ficam no cache por `risco.janela_minutos` (padrão 30). Motivo
-repetido mantém o maior peso e renova o horário. Três middlewares alimentam a mesma janela: `guarda-bot`
-(POST público), `guarda-bot.sessao` e `guarda-bot.volume`.
+repetido mantém o maior peso e renova o horário. A janela só é regravada quando muda: motivo novo,
+motivo que volta com peso maior ou horário guardado com mais de um quarto da janela. O mesmo sinal em
+toda tela não vira uma escrita por requisição.
+
+Dois middlewares alimentam a janela: `guarda-bot.sessao` e `guarda-bot.volume`. O `guarda-bot` dos
+POSTs públicos calcula o nível só com os motivos da própria requisição e emite `AutomacaoSuspeita`,
+sem ler nem gravar o cache: a sessão de quem ainda não entrou é trocada no login, e um robô sem cookie
+ganharia uma sessão nova (e uma chave nova no cache) a cada POST.
 
 | Nível | Quando |
 |---|---|
-| **alto** | algum motivo forte (`automacao_declarada`, `agente_ia_declarado`, `client_hint_headless`, `armadilha_preenchida`, `volume_duro`), ou motivo de ambiente (`navegador_automatizado`, `ambiente_incoerente`) junto com `volume_suave` |
+| **alto** | algum motivo forte (`automacao_declarada`, `agente_ia_declarado`, `client_hint_headless`, `armadilha_preenchida`, `volume_duro`), ou motivo de ambiente (`navegador_automatizado`) junto com `volume_suave` |
 | **médio** | `volume_suave`, ou a soma dos pesos a partir de `risco.limiar_atencao` (padrão 40) |
 | **baixo** | o resto |
 
 A falta ou a invalidez da prova de JavaScript leva no máximo ao médio: uma pessoa produz isso sem
-querer. Sinal de interação também nunca leva ao alto.
+querer. Sinal de interação também nunca leva ao alto. `ambiente_incoerente` fica fora dos motivos de
+ambiente pelo mesmo motivo: navegadores embutidos em aplicativos e navegadores derivados também o
+produzem, e a variante forte (navegador sem interface declarado no User-Agent ou nos client hints) já
+é pega no servidor, com peso 100.
 
 Dois cuidados:
 
@@ -293,7 +302,8 @@ Dois cuidados:
   o volume, que conta por usuário, continua.
 - **Ler, somar e gravar não é atômico.** Duas requisições simultâneas podem ver o mesmo nível anterior
   e emitir o evento duas vezes. Com o cache fora do ar, cada requisição com motivo forte emite de novo
-  (o nível anterior é desconhecido). Ouvintes precisam ser idempotentes.
+  (o nível anterior é desconhecido), e no POST público, que não guarda janela, todo POST suspeito
+  emite. Ouvintes precisam ser idempotentes.
 
 ## Eventos
 

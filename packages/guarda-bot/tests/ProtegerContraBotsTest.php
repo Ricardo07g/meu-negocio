@@ -150,16 +150,18 @@ class ProtegerContraBotsTest extends TestCase
             && $e->contexto->rota === 'formulario');
     }
 
-    public function test_sinal_no_post_publico_alimenta_o_risco_da_sessao(): void
+    public function test_sinal_no_post_publico_emite_evento_sem_gravar_no_cache(): void
     {
         $this->espiarLog();
         Event::fake();
 
+        // Robo sem cookie: cada POST nasce numa sessao nova, que o `regenerate()` do
+        // login tornaria orfa. Gravar a janela so encheria o cache.
         $this->withHeaders($this->curl())->post('/formulario', ['email' => 'a@b.c'])->assertOk();
 
         Event::assertDispatched(AutomacaoSuspeita::class, fn (AutomacaoSuspeita $e) => $e->nivel === NivelDeRisco::Alto && $e->observacao === true);
         Event::assertNotDispatched(RequisicaoRecusada::class);
-        $this->assertNotEmpty($this->chavesDeRisco(), 'o risco da sessao deveria ter sido gravado');
+        $this->assertSame([], $this->chavesDeRisco(), 'o POST publico nao deveria gravar o risco da sessao');
     }
 
     /**

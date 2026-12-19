@@ -50,8 +50,9 @@ pacote Composer em `packages/guarda-bot/` (`ricardo07g/laravel-guarda-bot`, name
 ## Gotchas
 - **Peso abaixo do limiar para sinal humano.** Autofill de gerenciador de senha posta em menos de 1s;
   Safari/Firefox não mandam `Sec-CH-UA`; HTTP comum não tem `Sec-Fetch-*`; sem JS = `sem_prova_js`.
-  Esses sinais nunca bloqueiam sozinhos — mantenha assim ao mexer nos pesos. Prova de JS e interação
-  levam no máximo ao **médio** (`risco.motivos_fortes` / `motivos_de_ambiente` decidem o alto).
+  Esses sinais nunca bloqueiam sozinhos — mantenha assim ao mexer nos pesos. Prova de JS, interação e
+  `ambiente_incoerente` levam no máximo ao **médio** (`risco.motivos_fortes` / `motivos_de_ambiente`
+  decidem o alto; `motivos_de_ambiente` padrão = só `navegador_automatizado`).
 - **Modo desconhecido cai em `observar`** (o oposto do `CSP_MODO`): bloqueio por engano tranca gente.
 - **Cada capacidade tem chave própria** (`GUARDA_BOT_SINAIS_MODO`, `_VOLUME_MODO`, `_AREA_LOGADA_MODO`).
   `GUARDA_BOT_MODO=desligado` **não** desliga `guarda-bot.sessao` nem `guarda-bot.volume`.
@@ -70,6 +71,10 @@ pacote Composer em `packages/guarda-bot/` (`ricardo07g/laravel-guarda-bot`, name
 - **Risco não é atômico** (ler-somar-gravar) e se perde no `session()->regenerate()` do login (chave =
   hash do id da sessão). Ouvintes precisam ser idempotentes. Acima do limite duro, **toda** requisição
   emite `RequisicaoRecusada`: agregue.
+- **POST público não persiste risco**: `guarda-bot` chama `RiscoDaSessao::registrar(..., persistir:
+  false)` (não lê nem grava o cache; nível só da requisição; emite `AutomacaoSuspeita` a cada POST
+  suspeito). Com `persistir: true` a janela só é regravada com motivo novo, peso maior ou `em` com
+  mais de 1/4 da janela — teste de "gravou?" precisa de `travel()` além disso.
 - **Volume anônimo conta por HMAC do IP** (nunca a sessão, nunca o IP cru): depende de `trustProxies`.
 - **Cache falhou → segue** (fail-open, `warning` no log). `GUARDA_BOT_CACHE_STORE` escolhe a loja.
 - **Suíte do app roda com `GUARDA_BOT_MODO=desligado`** (`phpunit.xml`): os testes postam sem a

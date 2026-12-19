@@ -23,9 +23,16 @@ final class RiscoDaSessao
     ) {}
 
     /**
+     * Soma os motivos ao risco da sessao e devolve o nivel.
+     *
+     * Com `$persistir` falso o cache nao e lido nem gravado: o nivel sai so dos
+     * motivos desta chamada (o anterior conta como baixo). E o caminho do POST
+     * publico, cuja sessao o `regenerate()` do login torna orfa (e robo sem
+     * cookie ganha uma sessao nova a cada POST): gravar so encheria o cache.
+     *
      * @param  array<string, int>  $motivos  motivo => peso
      */
-    public function registrar(Request $request, array $motivos, bool $observacao): NivelDeRisco
+    public function registrar(Request $request, array $motivos, bool $observacao, bool $persistir = true): NivelDeRisco
     {
         $contexto = Contexto::de($request);
         $agora = now()->getTimestamp();
@@ -38,19 +45,20 @@ final class RiscoDaSessao
             }
         }
 
-        $guardada = $this->ler($contexto);
+        $guardada = $persistir ? $this->ler($contexto) : null;
         $anterior = $this->calcular($this->pesos($guardada));
 
-        // Nada com peso: devolve o nivel real da sessao, sem gravar nem emitir.
+        // Nada com peso: devolve o nivel real da sessao (baixo, sem persistir), sem
+        // gravar nem emitir.
         if ($novos === []) {
             return $anterior;
         }
 
         $janela = $this->mesclar($guardada ?? [], $novos);
 
-        // `$guardada` nulo = sem sessao ou leitura falhou: nao grava, para nao
-        // sobrescrever uma janela que nao conseguimos ler.
-        if ($guardada !== null) {
+        // `$guardada` nulo = sem persistir, sem sessao ou leitura falhou: nao grava,
+        // para nao sobrescrever uma janela que nao conseguimos ler.
+        if ($guardada !== null && $this->precisaGravar($guardada, $novos)) {
             $this->gravar($contexto, $janela);
         }
 
@@ -107,6 +115,32 @@ final class RiscoDaSessao
         }
 
         return NivelDeRisco::Baixo;
+    }
+
+    /**
+     * Grava so quando a janela muda de verdade: motivo novo, motivo que volta com
+     * peso maior ou horario guardado com mais de 1/4 da janela. Motivo persistente
+     * (o mesmo sinal em toda tela) nao regrava o cache a cada requisicao; o custo e
+     * o motivo vencer ate 1/4 da janela antes.
+     *
+     * @param  array<string, array{peso: int, em: int}>  $guardada
+     * @param  array<string, array{peso: int, em: int}>  $novos
+     */
+    private function precisaGravar(array $guardada, array $novos): bool
+    {
+        $renovarApos = intdiv($this->janelaEmSegundos(), 4);
+
+        foreach ($novos as $motivo => $registro) {
+            $atual = $guardada[$motivo] ?? null;
+
+            if ($atual === null
+                || $registro['peso'] > $atual['peso']
+                || $renovarApos < $registro['em'] - $atual['em']) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

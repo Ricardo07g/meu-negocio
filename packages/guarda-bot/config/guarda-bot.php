@@ -63,6 +63,9 @@ return [
     | junto com `volume_suave`. Medio: `volume_suave` ou soma dos pesos a partir
     | de `limiar_atencao`. Falta ou invalidez da prova de JS e gatilho de medio, nunca
     | de alto (humano produz sem querer). Sinal de interacao nunca leva ao alto sozinho.
+    | `ambiente_incoerente` fica fora dos motivos de ambiente: webview de aplicativo e
+    | navegador derivado tambem o produzem, e a variante forte (UA HeadlessChrome,
+    | client hint headless) ja e pega no servidor com peso 100.
     | `cache_store` null usa a loja padrao; falha de cache nao derruba a
     | requisicao.
     |
@@ -82,7 +85,6 @@ return [
         ],
         'motivos_de_ambiente' => [
             'navegador_automatizado',
-            'ambiente_incoerente',
         ],
     ],
 
