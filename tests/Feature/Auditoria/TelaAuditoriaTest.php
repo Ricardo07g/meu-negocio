@@ -269,9 +269,9 @@ class TelaAuditoriaTest extends TestCase
             ->assertOk()
             ->assertSee($this->tela(['dia' => '2026-11-17', 'categoria' => 'acessos', 'modulo' => 'usuarios']))
             ->assertSee($this->tela(['dia' => self::HOJE, 'categoria' => 'acessos', 'modulo' => 'usuarios']))
-            // O seletor de data leva os filtros junto.
-            ->assertSee('<input type="hidden" name="categoria" value="acessos">', false)
-            ->assertSee('<input type="hidden" name="modulo" value="usuarios">', false);
+            // O seletor de data leva os filtros junto. O menu de exportar tambem os leva, entao o
+            // recorte vai do formulario do seletor ate o proprio campo do dia.
+            ->assertSeeInOrder(['data-ir-para-o-dia', 'name="categoria" value="acessos"', 'name="modulo" value="usuarios"', 'aria-label="Ir para o dia"'], false);
     }
 
     public function test_proximo_dia_fica_desabilitado_em_hoje(): void

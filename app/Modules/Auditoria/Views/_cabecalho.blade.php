@@ -32,7 +32,7 @@
 
             <div class="d-flex align-items-center gap-2 aud-cabecalho-acoes">
                 {{-- Ir direto a um dia: os filtros vao junto em campos ocultos. --}}
-                <form method="GET" action="{{ route('auditoria.index') }}" class="m-0" data-sem-loading>
+                <form method="GET" action="{{ route('auditoria.index') }}" class="m-0" data-sem-loading data-ir-para-o-dia>
                     @foreach($filtros->parametros() as $nome => $valor)
                         <input type="hidden" name="{{ $nome }}" value="{{ $valor }}">
                     @endforeach
