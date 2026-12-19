@@ -211,7 +211,13 @@ Route::middleware(['auth', 'auth.session', 'verified:verificacao.aviso', 'verifi
         Route::post('minha-assinatura/renovar-teste', [AssinaturaController::class, 'renovarTeste'])->name('assinatura.renovar-teste');
         // Auditoria: so leitura (a trilha e imutavel — nao ha rota de editar ou excluir).
         Route::get('auditoria', [AuditoriaController::class, 'index'])->name('auditoria.index');
-        Route::get('auditoria/exportar', [AuditoriaController::class, 'exportar'])->name('auditoria.exportar');
-        Route::get('auditoria/pdf', [AuditoriaController::class, 'pdf'])->name('auditoria.pdf');
+        // Gerar o arquivo custa (planilha de ate 20 000 linhas, PDF do dia): um balde por pessoa
+        // para as duas rotas — 10 por minuto, planilha e PDF somados.
+        Route::get('auditoria/exportar', [AuditoriaController::class, 'exportar'])
+            ->middleware('throttle:10,1,auditoria-exportar')
+            ->name('auditoria.exportar');
+        Route::get('auditoria/pdf', [AuditoriaController::class, 'pdf'])
+            ->middleware('throttle:10,1,auditoria-exportar')
+            ->name('auditoria.pdf');
     });
 });

@@ -503,6 +503,24 @@ class ExportacaoAuditoriaTest extends TestCase
 
     // ── A auditoria da auditoria ──────────────────────────────────────────
 
+    /**
+     * Gerar planilha e PDF custa (ate 20 000 linhas, ou um PDF inteiro): 10 por minuto por
+     * pessoa, somando planilha e PDF. Outro usuario tem o proprio limite.
+     */
+    public function test_exportacoes_tem_limite_por_usuario_somando_planilha_e_pdf(): void
+    {
+        foreach (range(1, 10) as $vez) {
+            $this->planilha()->assertOk();
+        }
+
+        $this->planilha()->assertStatus(429);
+        $this->get(route('auditoria.pdf', ['dia' => self::ONTEM]))->assertStatus(429);
+        $this->assertSame(10, Atividade::where('log_name', 'exportacoes')->count(), 'a recusada nao fica na trilha');
+
+        $b = $this->criarRede('b');
+        $this->actingAs($b['usuario'])->planilha()->assertOk();
+    }
+
     public function test_exportacao_aceita_fica_na_trilha_com_periodo_formato_e_filtros(): void
     {
         $this->planilha(['de' => self::ANTEONTEM, 'formato' => 'xlsx', 'categoria' => 'acessos'])->assertOk();
