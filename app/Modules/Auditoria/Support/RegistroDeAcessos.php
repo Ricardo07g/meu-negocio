@@ -83,6 +83,20 @@ class RegistroDeAcessos
         activity('acessos')->performedOn($evento->user)->causedBy($evento->user)->log(DescricaoAtividade::ConfirmouOEmail->value);
     }
 
+    /**
+     * Troca de senha de quem ja esta logado (Meu Perfil ou edicao de usuario): so o FATO. A
+     * propria senha e rotina; a de outra pessoa vira ponto de atencao.
+     */
+    public static function senhaAlterada(Usuario $dono, ?Usuario $quem): void
+    {
+        $propria = $quem === null || $quem->is($dono);
+
+        activity('acessos')
+            ->performedOn($dono)
+            ->causedBy($quem ?? $dono)
+            ->log(($propria ? DescricaoAtividade::AlterouAPropriaSenha : DescricaoAtividade::SenhaRedefinidaPorOutraPessoa)->value);
+    }
+
     /** Tentativa que nao entrou: sem causer (ninguem se autenticou), com o usuario como alvo. */
     public static function tentativa(Usuario $usuario, DescricaoAtividade $tentativa): void
     {

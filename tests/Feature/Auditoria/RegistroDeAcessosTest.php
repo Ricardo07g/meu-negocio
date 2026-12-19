@@ -321,4 +321,90 @@ class RegistroDeAcessosTest extends TestCase
             $this->assertSame(0, Atividade::withoutGlobalScopes()->where('log_name', 'acessos')->count());
         }
     }
+
+    // ── Troca de senha (so o fato, nunca o valor) ──────────────────────────
+
+    public function test_alterar_a_propria_senha_no_perfil_registra_o_fato_sem_a_senha(): void
+    {
+        $a = $this->criarRedeAutenticada();
+
+        $this->post(route('perfil.senha'), [
+            'senha_atual' => 'password',
+            'password' => 'nova-senha-perfil-91',
+            'password_confirmation' => 'nova-senha-perfil-91',
+        ])->assertRedirect(route('perfil.index'));
+
+        $linha = $this->umAcesso(DescricaoAtividade::AlterouAPropriaSenha->value);
+        $this->assertSame($a['rede']->id, $linha->rede_id);
+        $this->assertSame($a['usuario']->id, $linha->causer_id);
+        $this->assertSame($a['usuario']->id, $linha->subject_id);
+        $this->assertSemSenha($linha, ['nova-senha-perfil-91', 'password']);
+        $this->assertCount(0, $this->acessos(DescricaoAtividade::SenhaRedefinidaPorOutraPessoa->value));
+    }
+
+    public function test_redefinir_a_senha_de_outra_pessoa_registra_o_fato_sem_a_senha(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $joana = $this->criarUsuarioComum($a['rede'], $a['empresa'], 'Recepcao');
+
+        $this->put(route('usuarios.update', $joana), [
+            'nome' => $joana->nome,
+            'email' => $joana->email,
+            'password' => 'senha-dada-pelo-admin-55',
+            'password_confirmation' => 'senha-dada-pelo-admin-55',
+            'papel' => 'Recepcao',
+            'empresas' => [$a['empresa']->id],
+        ])->assertRedirect(route('usuarios.index'));
+
+        $linha = $this->umAcesso(DescricaoAtividade::SenhaRedefinidaPorOutraPessoa->value);
+        $this->assertSame($a['rede']->id, $linha->rede_id);
+        $this->assertSame($a['usuario']->id, $linha->causer_id);
+        $this->assertSame($joana->id, $linha->subject_id);
+        $this->assertSemSenha($linha, ['senha-dada-pelo-admin-55']);
+        $this->assertCount(0, $this->acessos(DescricaoAtividade::AlterouAPropriaSenha->value));
+    }
+
+    public function test_editar_o_proprio_cadastro_com_senha_nova_e_alterar_a_propria_senha(): void
+    {
+        $a = $this->criarRedeAutenticada();
+
+        $this->put(route('usuarios.update', $a['usuario']), [
+            'nome' => $a['usuario']->nome,
+            'email' => $a['usuario']->email,
+            'password' => 'minha-senha-nova-23',
+            'password_confirmation' => 'minha-senha-nova-23',
+            'papel' => 'Admin',
+            'empresas' => [$a['empresa']->id],
+        ])->assertRedirect(route('usuarios.index'));
+
+        $this->assertSame($a['usuario']->id, $this->umAcesso(DescricaoAtividade::AlterouAPropriaSenha->value)->causer_id);
+        $this->assertCount(0, $this->acessos(DescricaoAtividade::SenhaRedefinidaPorOutraPessoa->value));
+    }
+
+    public function test_editar_outra_pessoa_sem_senha_nova_nao_registra_troca_de_senha(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $joana = $this->criarUsuarioComum($a['rede'], $a['empresa'], 'Recepcao');
+
+        $this->put(route('usuarios.update', $joana), [
+            'nome' => 'Joana Renomeada',
+            'email' => $joana->email,
+            'papel' => 'Recepcao',
+            'empresas' => [$a['empresa']->id],
+        ])->assertRedirect(route('usuarios.index'));
+
+        $this->assertCount(0, $this->acessos(DescricaoAtividade::SenhaRedefinidaPorOutraPessoa->value));
+        $this->assertCount(0, $this->acessos(DescricaoAtividade::AlterouAPropriaSenha->value));
+    }
+
+    /** @param list<string> $segredos */
+    private function assertSemSenha(Atividade $linha, array $segredos): void
+    {
+        $gravado = json_encode($linha->getAttributes());
+        $this->assertStringNotContainsString('password', (string) json_encode($linha->properties));
+
+        foreach ($segredos as $segredo) {
+            $this->assertStringNotContainsString($segredo, (string) $gravado);
+        }
+    }
 }

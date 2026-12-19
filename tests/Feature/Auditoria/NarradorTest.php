@@ -395,6 +395,8 @@ class NarradorTest extends TestCase
             [DescricaoAtividade::Entrou, $joana, $joana, ['via' => 'lembrar_me', 'lembrar_me' => true], "Joana voltou a entrar pelo 'manter conectado'", 'Joana'],
             [DescricaoAtividade::Saiu, $joana, $joana, [], 'Joana saiu do sistema', 'Joana'],
             [DescricaoAtividade::RedefiniuASenha, $joana, $joana, [], 'Joana redefiniu a senha', 'Joana'],
+            [DescricaoAtividade::AlterouAPropriaSenha, $joana, $joana, [], 'Joana alterou a própria senha', 'Joana'],
+            [DescricaoAtividade::SenhaRedefinidaPorOutraPessoa, $joana, $maria, [], 'Maria redefiniu a senha de Joana', 'Maria'],
             [DescricaoAtividade::ConfirmouOEmail, $joana, $joana, [], 'Joana confirmou o e-mail', 'Joana'],
             [DescricaoAtividade::SenhaIncorreta, $joana, null, [], 'Tentativa de entrada com senha incorreta na conta de Joana', 'Não identificado'],
             [DescricaoAtividade::ContaInativa, $joana, null, [], 'Tentativa de entrada na conta desativada de Joana', 'Não identificado'],

@@ -722,6 +722,42 @@ class RelatorioAuditoriaTest extends TestCase
         $this->assertSame(DescricaoAtividade::DoisFatoresRedefinidoPeloSuporte->value, $resumo->pontos->first()->atividade->description);
     }
 
+    public function test_senha_de_outra_pessoa_redefinida_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $pessoa = $this->criarUsuarioComum($a['rede'], $a['empresa'], 'Recepcao');
+        $this->ontemAs('10:00');
+
+        $this->put(route('usuarios.update', $pessoa), [
+            'nome' => $pessoa->nome,
+            'email' => $pessoa->email,
+            'password' => 'senha-dada-pelo-admin-55',
+            'password_confirmation' => 'senha-dada-pelo-admin-55',
+            'papel' => 'Recepcao',
+            'empresas' => [$a['empresa']->id],
+        ])->assertRedirect();
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(1, $resumo->pontosPorTipo[TipoPontoDeAtencao::SenhaDeOutraPessoa->value]);
+        $this->assertSame([TipoPontoDeAtencao::SenhaDeOutraPessoa], $this->tiposDoPrimeiroPonto($resumo));
+    }
+
+    public function test_alterar_a_propria_senha_nao_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $this->ontemAs('10:00');
+
+        $this->post(route('perfil.senha'), [
+            'senha_atual' => 'password',
+            'password' => 'nova-senha-perfil-91',
+            'password_confirmation' => 'nova-senha-perfil-91',
+        ])->assertRedirect();
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(1, $resumo->atividades);
+        $this->assertSame(0, $resumo->totalPontos);
+    }
+
     public function test_tentativa_de_entrada_falha_e_ponto_de_atencao(): void
     {
         $a = $this->criarRede('a');

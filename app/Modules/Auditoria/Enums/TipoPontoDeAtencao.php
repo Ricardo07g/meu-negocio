@@ -29,6 +29,7 @@ enum TipoPontoDeAtencao: string
     case AlteracaoDeValor = 'alteracao_de_valor';
     case PerfilOuPermissao = 'perfil_ou_permissao';
     case DoisFatoresDesligado = 'dois_fatores_desligado';
+    case SenhaDeOutraPessoa = 'senha_de_outra_pessoa';
     case EntradaFalha = 'entrada_falha';
 
     /**
@@ -57,6 +58,7 @@ enum TipoPontoDeAtencao: string
             self::AlteracaoDeValor => 'Alteração de valor',
             self::PerfilOuPermissao => 'Perfil ou permissões',
             self::DoisFatoresDesligado => 'Verificação em duas etapas desligada',
+            self::SenhaDeOutraPessoa => 'Senha de outra pessoa redefinida',
             self::EntradaFalha => 'Tentativa de entrada',
         };
     }
@@ -65,7 +67,7 @@ enum TipoPontoDeAtencao: string
     public function cor(): string
     {
         return match ($this) {
-            self::Exclusao, self::PerfilOuPermissao, self::DoisFatoresDesligado, self::EntradaFalha => 'danger',
+            self::Exclusao, self::PerfilOuPermissao, self::DoisFatoresDesligado, self::SenhaDeOutraPessoa, self::EntradaFalha => 'danger',
             self::Cancelamento, self::Estorno, self::CaixaReaberto, self::AlteracaoDeValor => 'warning',
         };
     }
@@ -81,6 +83,7 @@ enum TipoPontoDeAtencao: string
             self::AlteracaoDeValor => 'feather-dollar-sign',
             self::PerfilOuPermissao => 'feather-shield',
             self::DoisFatoresDesligado => 'feather-shield-off',
+            self::SenhaDeOutraPessoa => 'feather-key',
             self::EntradaFalha => 'feather-alert-octagon',
         };
     }
@@ -139,6 +142,12 @@ enum TipoPontoDeAtencao: string
             self::DoisFatoresDesligado => $consulta
                 ->where('log_name', CategoriaAuditoria::Acessos->value)
                 ->whereIn('description', DescricaoAtividade::valores(DescricaoAtividade::doisFatoresDesligado())),
+
+            // Mesma familia do 2FA redefinido pelo administrador: alguem passou a saber a senha
+            // de outra pessoa. Trocar a propria senha e rotina.
+            self::SenhaDeOutraPessoa => $consulta
+                ->where('log_name', CategoriaAuditoria::Acessos->value)
+                ->where('description', DescricaoAtividade::SenhaRedefinidaPorOutraPessoa->value),
 
             self::EntradaFalha => $consulta
                 ->where('log_name', CategoriaAuditoria::Acessos->value)

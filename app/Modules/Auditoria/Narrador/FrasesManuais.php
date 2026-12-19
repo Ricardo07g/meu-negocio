@@ -51,6 +51,8 @@ final class FrasesManuais
             DescricaoAtividade::Saiu => ["{$quem} saiu do sistema", []],
             DescricaoAtividade::RedefiniuASenha => ["{$quem} redefiniu a senha", []],
             DescricaoAtividade::ConfirmouOEmail => ["{$quem} confirmou o e-mail", []],
+            DescricaoAtividade::AlterouAPropriaSenha => ["{$quem} alterou a própria senha", []],
+            DescricaoAtividade::SenhaRedefinidaPorOutraPessoa => ["{$quem} redefiniu a senha {$this->de($alvo)}", []],
             DescricaoAtividade::SenhaIncorreta => ["Tentativa de entrada com senha incorreta na conta {$this->de($alvo)}", []],
             DescricaoAtividade::ContaInativa => ["Tentativa de entrada na conta desativada {$this->de($alvo)}", []],
             DescricaoAtividade::CodigoIncorreto => ["Tentativa de entrada com código de verificação incorreto na conta {$this->de($alvo)}", []],

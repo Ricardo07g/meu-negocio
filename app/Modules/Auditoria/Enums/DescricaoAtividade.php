@@ -28,6 +28,12 @@ enum DescricaoAtividade: string
     case RedefiniuASenha = 'Redefiniu a senha';
     case ConfirmouOEmail = 'Confirmou o e-mail';
 
+    /** Troca de senha logado: so o fato, nunca o valor (a senha nunca vai para a trilha). */
+    case AlterouAPropriaSenha = 'Alterou a própria senha';
+
+    /** Alguem (o Admin, ou quem edita usuarios) definiu a senha de OUTRA pessoa. */
+    case SenhaRedefinidaPorOutraPessoa = 'Senha redefinida por outra pessoa';
+
     /** Tentativas que nao entraram: sem causer, o usuario como registro afetado. */
     case SenhaIncorreta = 'Tentativa de entrada com senha incorreta';
     case ContaInativa = 'Tentativa de entrada em conta inativa';
@@ -88,6 +94,7 @@ enum DescricaoAtividade: string
     {
         return match ($this) {
             self::Entrou, self::Saiu, self::RedefiniuASenha, self::ConfirmouOEmail,
+            self::AlterouAPropriaSenha, self::SenhaRedefinidaPorOutraPessoa,
             self::SenhaIncorreta, self::ContaInativa, self::CodigoIncorreto,
             self::DoisFatoresAtivado, self::DoisFatoresDesativado,
             self::DoisFatoresRedefinidoPeloAdministrador, self::DoisFatoresRedefinidoPeloSuporte,
