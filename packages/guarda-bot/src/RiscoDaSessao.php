@@ -29,8 +29,6 @@ final class RiscoDaSessao
     {
         $contexto = Contexto::de($request);
         $agora = now()->getTimestamp();
-        $guardada = $this->ler($contexto);
-        $anterior = $this->calcular($this->pesos($guardada));
 
         // So motivo com peso entra na janela: peso 0 nao grava nem renova tempo.
         $novos = [];
@@ -40,9 +38,13 @@ final class RiscoDaSessao
             }
         }
 
+        // Nada com peso: nem le o cache.
         if ($novos === []) {
-            return $anterior;
+            return NivelDeRisco::Baixo;
         }
+
+        $guardada = $this->ler($contexto);
+        $anterior = $this->calcular($this->pesos($guardada));
 
         $janela = $this->mesclar($guardada ?? [], $novos);
 

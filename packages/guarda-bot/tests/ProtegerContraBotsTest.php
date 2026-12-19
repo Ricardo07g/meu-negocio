@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Ricardo07g\GuardaBot\Tests;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Event, Log};
+use Illuminate\Support\Facades\{Cache, Event, Log};
 use Mockery;
 use Mockery\MockInterface;
 use Ricardo07g\GuardaBot\Eventos\{AutomacaoSuspeita, RequisicaoRecusada};
@@ -159,5 +159,22 @@ class ProtegerContraBotsTest extends TestCase
 
         Event::assertDispatched(AutomacaoSuspeita::class, fn (AutomacaoSuspeita $e) => $e->nivel === NivelDeRisco::Alto && $e->observacao === true);
         Event::assertNotDispatched(RequisicaoRecusada::class);
+        $this->assertNotEmpty($this->chavesDeRisco(), 'o risco da sessao deveria ter sido gravado');
+    }
+
+    /**
+     * Chaves de risco gravadas na loja de cache dos testes.
+     *
+     * @return list<string>
+     */
+    private function chavesDeRisco(): array
+    {
+        $loja = Cache::store(config('guarda-bot.cache_store'))->getStore();
+        $guardado = (fn () => $this->storage)->call($loja);
+
+        return array_values(array_filter(
+            array_map('strval', array_keys($guardado)),
+            fn (string $chave) => str_contains($chave, 'guarda-bot:risco:'),
+        ));
     }
 }

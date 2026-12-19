@@ -223,6 +223,15 @@
     }));
   }
 
+  // Destino vazio = a propria pagina. URL invalida conta como de fora.
+  function mesmaOrigem(destino) {
+    try {
+      return new URL(destino || '', window.location.href).origin === window.location.origin;
+    } catch (erro) {
+      return false;
+    }
+  }
+
   // ---------------------------------------------------------------------
   // Envio de formulario
   // ---------------------------------------------------------------------
@@ -239,10 +248,19 @@
 
       // Formulario com carimbo usa o proprio. Sem ele (telas da area logada),
       // usa o desafio da pagina, mas so em POST: num GET o campo iria para a URL.
+      // O metodo vem dos atributos (nunca de `form.method`, que um controle
+      // chamado `method` pode esconder) e o destino precisa ser da mesma origem.
       const carimbo = campoDoFormulario(form, campoTempo);
       const desafio = carimbo ? carimbo.value : desafioDaPagina;
+      const enviador = evento.submitter;
+      const metodo = String((enviador && enviador.getAttribute('formmethod')) || form.getAttribute('method') || 'get').toLowerCase();
+      const destino = (enviador && enviador.getAttribute('formaction')) || form.getAttribute('action') || '';
 
-      if (!carimbo && (!desafioDaPagina || (form.method || '').toLowerCase() !== 'post')) {
+      if (!mesmaOrigem(destino)) {
+        return;
+      }
+
+      if (!carimbo && (!desafioDaPagina || metodo !== 'post')) {
         return;
       }
 

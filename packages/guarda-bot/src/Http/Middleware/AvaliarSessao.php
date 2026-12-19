@@ -9,6 +9,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\Request;
 use Ricardo07g\GuardaBot\{AvaliadorDeRisco, Contexto, Decisao, Modo, NivelDeRisco, RegistroDeVeredito, RiscoDaSessao};
 use Ricardo07g\GuardaBot\Contratos\RespostaADecisao;
+use Ricardo07g\GuardaBot\Detectores\{AgenteDeUsuario, CabecalhosDeNavegador, SinaisDoNavegador};
 use Ricardo07g\GuardaBot\Eventos\VerificacaoExigida;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -34,17 +35,35 @@ class AvaliarSessao
 
     public function handle(Request $request, Closure $next): Response
     {
+        $resposta = $this->avaliar($request);
+
+        if ($resposta !== null) {
+            return $resposta;
+        }
+
+        // O campo do script nao interessa a aplicacao: tira-lo evita que chegue
+        // a um `$request->all()`, ao old input ou a um mass assignment.
+        $request->request->remove((string) config('guarda-bot.sinais_navegador.campo'));
+
+        return $next($request);
+    }
+
+    /**
+     * Resposta que interrompe a requisicao, ou null para ela seguir.
+     */
+    private function avaliar(Request $request): ?Response
+    {
         $modo = Modo::de('area_logada.modo');
 
         if ($modo === Modo::Desligado) {
-            return $next($request);
+            return null;
         }
 
-        $veredito = $this->avaliador->avaliar($request, (array) config('guarda-bot.area_logada.detectores', []));
+        $veredito = $this->avaliador->avaliar($request, (array) config('guarda-bot.area_logada.detectores', [AgenteDeUsuario::class, CabecalhosDeNavegador::class, SinaisDoNavegador::class]));
 
         // Requisicao limpa: nem log nem escrita de risco.
         if ($veredito->limpo()) {
-            return $next($request);
+            return null;
         }
 
         $observacao = $modo === Modo::Observar;
@@ -54,13 +73,13 @@ class AvaliarSessao
         $nivel = $this->risco->registrar($request, $veredito->motivos, $observacao);
 
         if ($observacao || $nivel === NivelDeRisco::Baixo) {
-            return $next($request);
+            return null;
         }
 
         $resposta = $this->resposta->responder($request, Decisao::ExigirVerificacao, $nivel);
 
         if ($resposta === null) {
-            return $next($request);
+            return null;
         }
 
         $this->eventos->dispatch(new VerificacaoExigida($nivel, Contexto::de($request)));

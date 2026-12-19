@@ -6,8 +6,9 @@ namespace Ricardo07g\GuardaBot\Tests;
 
 use Illuminate\Auth\GenericUser;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Event, Log};
+use Illuminate\Support\Facades\{Cache, Event, Log};
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Ricardo07g\GuardaBot\Contratos\RespostaADecisao;
 use Ricardo07g\GuardaBot\{Decisao, NivelDeRisco};
 use Ricardo07g\GuardaBot\Eventos\{AutomacaoSuspeita, RequisicaoRecusada, VerificacaoExigida};
@@ -33,6 +34,22 @@ class AvaliarSessaoTest extends TestCase
     {
         $router->middleware(['web', 'guarda-bot.sessao'])->get('/painel', fn () => 'ok');
         $router->middleware(['web', 'guarda-bot.sessao'])->post('/painel', fn (Request $request) => response()->json($request->all()));
+    }
+
+    /**
+     * Chaves de risco gravadas na loja de cache dos testes.
+     *
+     * @return list<string>
+     */
+    private function chavesDeRisco(): array
+    {
+        $loja = Cache::store(config('guarda-bot.cache_store'))->getStore();
+        $guardado = (fn () => $this->storage)->call($loja);
+
+        return array_values(array_filter(
+            array_map('strval', array_keys($guardado)),
+            fn (string $chave) => str_contains($chave, 'guarda-bot:risco:'),
+        ));
     }
 
     private function exigirComCodigo409(): void
@@ -140,5 +157,47 @@ class AvaliarSessaoTest extends TestCase
         $this->withHeaders($this->cabecalhosDeNavegador())->get('/painel')->assertOk();
 
         $log->shouldNotHaveReceived('warning');
+        $this->assertSame([], $this->chavesDeRisco());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function modos(): array
+    {
+        return ['ativo' => ['ativo'], 'observar' => ['observar'], 'desligado' => ['desligado']];
+    }
+
+    #[DataProvider('modos')]
+    public function test_o_campo_dos_sinais_nao_chega_a_aplicacao(string $modo): void
+    {
+        config(['guarda-bot.area_logada.modo' => $modo]);
+
+        $this->withSession(['_token' => self::TOKEN])->withHeaders($this->cabecalhosDeNavegador())
+            ->post('/painel', ['nome' => 'x'] + $this->sinais())
+            ->assertOk()
+            ->assertExactJson(['nome' => 'x']);
+    }
+
+    public function test_sem_interacao_com_prova_valida_fica_baixo_e_nao_exige(): void
+    {
+        $this->exigirComCodigo409();
+        Event::fake();
+
+        $this->withSession(['_token' => self::TOKEN])->withHeaders($this->cabecalhosDeNavegador())
+            ->post('/painel', $this->sinais(['i' => ['c' => 0, 's' => 0]]))
+            ->assertOk();
+
+        Event::assertNotDispatched(VerificacaoExigida::class);
+    }
+
+    public function test_sem_prova_js_com_sinais_ativo_sobe_para_medio_e_exige(): void
+    {
+        $this->exigirComCodigo409();
+        Event::fake();
+
+        $this->withHeaders($this->cabecalhosDeNavegador())->post('/painel', ['nome' => 'x'])->assertStatus(409);
+
+        Event::assertDispatched(VerificacaoExigida::class, fn (VerificacaoExigida $e) => $e->nivel === NivelDeRisco::Medio);
     }
 }
