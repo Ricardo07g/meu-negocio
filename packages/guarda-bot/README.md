@@ -531,10 +531,11 @@ vendor/bin/phpunit
 
 ## Roteiro
 
-- **Integração no Meu Negócio (próximo passo):** ouvintes que levam os eventos à trilha de auditoria;
-  política por papel (usuário comum suspenso no nível alto, administrador registrado, avisado e
-  reautenticado); aviso por e-mail a quem administra; tela de confirmação de identidade; escolha das
-  rotas com `guarda-bot.volume` e `guarda-bot.sessao`; e o registro da decisão num ADR.
+- **Integração no app de exemplo (feito):** o Meu Negócio já ouve os eventos e responde em degraus —
+  política por papel (usuário comum suspenso no nível alto; administrador registrado, avisado e
+  reautenticado), aviso por e-mail a quem administra, tela de confirmação de identidade, rotas com
+  `guarda-bot.volume` e `guarda-bot.sessao` e a decisão registrada num ADR. O pacote não depende
+  disso: quem o adota escreve a própria política sobre os mesmos eventos e contratos.
 - **Depois:** Web Bot Auth (agentes que assinam as próprias requisições) e a publicação no Packagist.
 
 ## Licença

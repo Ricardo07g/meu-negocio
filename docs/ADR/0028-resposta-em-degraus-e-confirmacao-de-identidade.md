@@ -1,0 +1,132 @@
+# ADR-0028 — Resposta em degraus e confirmação de identidade
+
+## Status
+
+Aceito — dezembro/2026. Fecha a Parte 2 do ADR-0024 (o app passa a agir sobre o que o pacote
+detecta). Usa a trilha por rede do ADR-0026 e o 2FA do ADR-0022.
+
+## Contexto
+
+A Parte 1 do GuardaBot (ADR-0024) barra bot nos POSTs públicos; a fase A da Parte 2 entregou o
+pacote capaz de **detectar** comportamento suspeito na área logada (score da sessão, volume de acesso
+a dado sensível) e de **emitir eventos** (`AutomacaoSuspeita`, `VolumeExcedido`, `VerificacaoExigida`,
+`RequisicaoRecusada`). Até aqui o app só detectava: nenhum evento tinha ouvinte, nenhuma rota
+aplicava volume ou sessão, e ninguém era avisado.
+
+Limite honesto que molda o desenho: um agente de IA dirigindo o Chrome real da pessoa não é
+detectável com confiabilidade. A defesa mira o **efeito** (volume de leitura e exportação de dados
+sensíveis) e a **ação crítica** (gestão de quem entra e com que permissão), não a ferramenta; sinal de
+comportamento nunca bloqueia sozinho.
+
+## Decisão
+
+### Resposta em degraus, por nível e por papel
+
+O pacote detecta e emite; o **app decide**. O ouvinte `ResponderAAutomacao` aplica:
+
+| Situação | Resposta |
+|---|---|
+| Risco baixo, evento de observação, evento sem usuário | só o log `seguranca` |
+| Risco médio | linha na trilha + log |
+| Risco alto, usuário comum | **suspende a conta**, avisa os Admins da rede |
+| Risco alto, `Admin` | **nunca suspende**: exige a confirmação de identidade naquela sessão e avisa os Admins (no máximo um aviso por hora) |
+| Estourar a confirmação de identidade | evidência forte: mesma regra (comum é suspenso; Admin só avisa) |
+
+O app só **age** (suspende, exige confirmação) quando o evento não é de observação **e** a capacidade
+`area_logada` está em `ativo`. Fora disso, só registra. "Admin" é o Admin de sistema; um perfil de
+rede com o mesmo nome não escapa da suspensão. Uma falha de infraestrutura na resposta (banco, cache,
+e-mail) é reportada e nunca derruba a requisição de quem navegava. A proteção vem **antes** da
+trilha: a linha de auditoria é escrita depois e uma falha dela não desfaz a suspensão.
+
+### Suspensão é diferente de desativação
+
+`usuarios` ganha `suspenso_em` e `motivo_suspensao`. A suspensão é uma marca de segurança reversível
+só por um Admin da mesma rede (nunca a própria conta), e não mexe em `ativo`. O efeito é imediato em
+três frentes: o middleware `verificar.conta` derruba o usuário suspenso **a cada requisição**
+(logout + mensagem genérica, sem revelar o sinal); o `remember_token` é rotacionado (cookie
+"lembrar-me" deixa de valer); e, quando o driver de sessão é `database`, as sessões da pessoa são
+apagadas. Suspender e reativar são **atômicos** (um `UPDATE` condicional decide quem chegou primeiro),
+então dois eventos simultâneos não avisam duas vezes nem duplicam a trilha. A reativação pela gestão
+de usuários exige a confirmação de identidade e fica na trilha com o autor.
+
+### Confirmação de identidade ("confirme que é você")
+
+Rotas críticas passam por `confirmar.identidade`: a pessoa digita o código do 2FA (ou o de
+recuperação) ou, sem 2FA, a senha. Vale por uma janela configurável (padrão 15 min) na sessão. Há
+limite de tentativas; a tentativa que o esgota emite um evento e conta como evidência forte, e depois
+disso a tela só diz para **aguardar** alguns minutos (sem logout, sem novo evento). O middleware aceita
+dois parâmetros: `:email` (só exige quando o e-mail enviado difere do atual — o perfil mistura nome e
+e-mail, e só a troca de e-mail é crítica) e `:voltar` (rotas de download: depois de confirmar, a
+pessoa volta à página de onde clicou, com o aviso "repita a ação"). A tela e a rota de confirmação
+ficam fora do próprio middleware (sem laço), e `exigir.2fa` libera `identidade.*` para quem ainda
+precisa ligar o 2FA.
+
+O GuardaBot também pode pedir a confirmação (decisão `ExigirVerificacao`): a resposta do app
+(`RespostaDoApp`) a transforma nessa mesma tela quando há usuário logado.
+
+### Rotas cobertas
+
+- **Confirmação de identidade:** troca de e-mail e de senha no Meu Perfil; exigência de 2FA da rede;
+  redefinição de 2FA e reativação de conta; criar, editar e excluir usuários e perfis de acesso;
+  exportações e downloads (extrato e auditoria).
+- **`guarda-bot.sessao`** nos dados sensíveis (clientes, exportações) e **`guarda-bot.volume`** por
+  balde — clientes, exportações e usuários — com limite suave (pede confirmação) e duro (recusa), em
+  `config/seguranca.php`.
+- **Telas públicas** (login, registro, recuperação, 2FA) seguem com o middleware `guarda-bot` da
+  Parte 1.
+
+### Avisos por e-mail
+
+Saem **depois da resposta** (`defer()`), nunca dentro da requisição: usuário criado, suspenso ou
+reativado, permissão alterada, exigência de 2FA alterada, automação em nível alto, e-mail, senha e 2FA
+do próprio usuário. Há um **teto por rede e por usuário** (10 por hora): passado o teto sai um único
+resumo e o resto é retido. Só Admins de sistema ativos e não suspensos recebem os avisos da rede. Os
+textos nunca nomeiam o sinal de automação.
+
+### Registro: trilha, ponto de atenção e log
+
+- **Trilha** (log `acessos`): conta suspensa e reativada, tentativa de entrada em conta suspensa,
+  identidade confirmada ou recusada, automação detectada (nível e só os **nomes** dos motivos). A
+  suspensão e a automação são do sistema (sem autor).
+- **Ponto de atenção** novo no relatório do dia (`TipoPontoDeAtencao::Automacao`): é o "relatório do
+  dia" — não há e-mail diário.
+- **Canal `seguranca`**: recebe todos os eventos, inclusive os vereditos do pacote (por padrão
+  `guarda-bot.log_canal` aponta para ele, sem variável nova). **Evento marcado como observação vai só
+  para o log**, nunca para a trilha — senão o Admin veria pontos de atenção de falso positivo enquanto
+  o sistema só observa.
+
+### Modos e kill switch
+
+Cada capacidade tem modo próprio (`GUARDA_BOT_SINAIS_MODO`, `_VOLUME_MODO`, `_AREA_LOGADA_MODO`;
+padrão `observar`). A confirmação de identidade tem `CONFIRMACAO_IDENTIDADE_MODO` (`ativo` ou
+`desligado`) e é o interruptor para quem ficar preso. A suíte roda tudo `desligado` (`phpunit.xml`) e
+cada teste liga o que precisa.
+
+## Alternativas consideradas
+
+- **Trocar o driver de sessão para `database` agora.** Daria o "derrubar todas as sessões" de graça,
+  mas é uma mudança de infraestrutura separada. O app derruba a cada requisição pelo `verificar.conta`
+  (vale com qualquer driver) e apaga as sessões como reforço quando o driver já for `database`.
+- **Fila para os e-mails.** Em produção a fila é `sync` (ADR-0016): não tira o envio da requisição.
+  `defer()` roda após a resposta, inclusive no FrankenPHP, sem infraestrutura nova.
+- **Suspender o Admin.** Trancaria a rede inteira para fora (o Admin é quem reativa) e transformaria
+  um falso positivo em indisponibilidade. O Admin é reautenticado e avisado.
+- **Gravar na trilha os eventos de observação.** Geraria pontos de atenção para falsos positivos
+  enquanto o sistema só observa; a calibragem usa o log.
+
+## Consequências
+
+- **Rollout:** primeiro deploy em `observar` (padrão): só log. Os números reais do log calibram os
+  limites antes de passar `GUARDA_BOT_AREA_LOGADA_MODO` para `ativo`.
+- **Limites conhecidos:** um agente de IA no Chrome real da pessoa não é detectável com
+  confiabilidade; a defesa pega o efeito (volume), não a ferramenta.
+- **Front-end:** o 401 que um usuário suspenso recebe numa chamada AJAX ainda não tem tratamento
+  próprio na tela (a próxima navegação cai no login com a mensagem).
+- **Limites de volume são palpites:** os padrões de `config/seguranca.php` precisam de calibragem com
+  uso real. Os limites são lidos ao registrar as rotas: com `route:cache`, mudar a variável pede
+  cache novo.
+- **Atrito aceito:** quem exporta ou gere usuários confirma a identidade uma vez por janela; quem
+  troca a senha sem 2FA digita a senha duas vezes; quem erra a confirmação cinco vezes é suspenso até
+  um Admin reativar.
+- **Log com IP:** os vereditos do pacote no canal `seguranca` incluem o IP do cliente; o destino do
+  canal deve ter acesso restrito.
