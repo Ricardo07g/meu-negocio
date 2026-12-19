@@ -86,6 +86,32 @@ class AvaliadorDeRiscoTest extends TestCase
         $this->assertFalse($veredito->limpo());
     }
 
+    public function test_score_se_ativo_usa_o_peso_configurado_mesmo_em_observar(): void
+    {
+        config(['guarda-bot.sinais_navegador.modo' => 'observar']);
+
+        $veredito = app(AvaliadorDeRisco::class)->avaliar($this->requisicao([]), [DetectorComModoProprio::class, DetectorDeTeste::class]);
+
+        $this->assertSame(55, $veredito->score);
+        $this->assertSame(100, $veredito->scoreSeAtivo, 'soma 105 com teto de 100');
+    }
+
+    public function test_score_se_ativo_e_o_score_quando_tudo_esta_ativo(): void
+    {
+        config(['guarda-bot.sinais_navegador.modo' => 'ativo']);
+
+        $veredito = app(AvaliadorDeRisco::class)->avaliar($this->requisicao([]), [DetectorComModoProprio::class]);
+
+        $this->assertSame(50, $veredito->score);
+        $this->assertSame(50, $veredito->scoreSeAtivo);
+    }
+
+    public function test_veredito_montado_a_mao_tem_score_se_ativo_igual_ao_score(): void
+    {
+        $this->assertSame(30, (new Veredito(30, ['sem_sec_fetch' => 30], 70))->scoreSeAtivo);
+        $this->assertSame(70, (new Veredito(30, ['sem_sec_fetch' => 30], 70, scoreSeAtivo: 70))->scoreSeAtivo);
+    }
+
     public function test_detector_com_modo_proprio_desligado_nao_roda(): void
     {
         config(['guarda-bot.detectores' => [DetectorComModoProprio::class], 'guarda-bot.sinais_navegador.modo' => 'desligado']);

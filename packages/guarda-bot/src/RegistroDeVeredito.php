@@ -21,6 +21,8 @@ final class RegistroDeVeredito
             'modo' => $modo->value,
             'acao' => $acao,
             'score' => $veredito->score,
+            // O que o score seria com as capacidades em observar ligadas: medir antes de ativar.
+            'score_se_ativo' => $veredito->scoreSeAtivo,
             'motivos' => $veredito->motivos,
             'metodo' => $request->method(),
             'rota' => $request->route()?->getName() ?? $request->path(),

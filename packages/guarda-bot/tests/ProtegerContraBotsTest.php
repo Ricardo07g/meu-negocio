@@ -59,6 +59,25 @@ class ProtegerContraBotsTest extends TestCase
         ));
     }
 
+    public function test_observar_loga_o_score_que_os_sinais_dariam_em_ativo(): void
+    {
+        $log = $this->espiarLog();
+        $cabecalhos = $this->cabecalhosDeNavegador();
+        unset($cabecalhos['Sec-Fetch-Site'], $cabecalhos['Sec-Fetch-Mode']);
+
+        // HTTPS sem Sec-Fetch (30) e sem a carga do script (40, peso 0 em observar).
+        $this->withSession(['_token' => self::TOKEN])
+            ->withHeaders($cabecalhos)
+            ->post('https://localhost/formulario', ['email' => 'a@b.c'] + $this->armadilha())
+            ->assertOk();
+
+        $log->shouldHaveReceived('warning')->once()->with('guarda-bot: requisicao suspeita', Mockery::on(
+            fn (array $contexto): bool => $contexto['score'] === 30
+                && $contexto['score_se_ativo'] === 70
+                && $contexto['motivos'] === ['sem_sec_fetch' => 30, 'sem_prova_js' => 0],
+        ));
+    }
+
     public function test_modo_ativo_bloqueia_o_robo_sem_devolver_a_senha(): void
     {
         config(['guarda-bot.modo' => 'ativo']);

@@ -459,7 +459,8 @@ usa a loja padrão). Cada contagem é uma escrita: prefira uma loja rápida. Se 
 requisição segue (*fail-open*) e um aviso vai para o log.
 
 **Log:** use `GUARDA_BOT_LOG_CANAL` para mandar os vereditos a um canal próprio. São registrados modo,
-ação, score, motivos, método, rota e IP. O corpo da requisição nunca é registrado.
+ação, score, `score_se_ativo` (o score se toda capacidade em `observar` estivesse em `ativo`), motivos,
+método, rota e IP. O corpo da requisição nunca é registrado.
 
 ## Variáveis de ambiente
 

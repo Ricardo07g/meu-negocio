@@ -26,6 +26,8 @@ class AvaliadorDeRisco
     {
         $pesos = (array) config('guarda-bot.pesos', []);
         $motivos = [];
+        // Mesmos motivos com o peso configurado, como se nada estivesse em observar.
+        $seAtivo = [];
 
         foreach ($this->detectores($detectores ?? (array) config('guarda-bot.detectores', [])) as $detector) {
             $modo = $detector instanceof TemModoProprio ? Modo::de($detector->chaveDoModo()) : Modo::Ativo;
@@ -35,13 +37,13 @@ class AvaliadorDeRisco
             }
 
             foreach ($detector->avaliar($request) as $sinal) {
-                $peso = $modo === Modo::Observar && $detector instanceof TemModoProprio
-                    ? 0
-                    : max(0, (int) ($pesos[$sinal->motivo] ?? $sinal->peso ?? 0));
+                $configurado = max(0, (int) ($pesos[$sinal->motivo] ?? $sinal->peso ?? 0));
+                $peso = $modo === Modo::Observar && $detector instanceof TemModoProprio ? 0 : $configurado;
 
                 // Motivo repetido conta uma vez, com o maior peso: a ordem dos
                 // detectores nao pode mudar o score.
                 $motivos[$sinal->motivo] = max($motivos[$sinal->motivo] ?? 0, $peso);
+                $seAtivo[$sinal->motivo] = max($seAtivo[$sinal->motivo] ?? 0, $configurado);
             }
         }
 
@@ -49,6 +51,7 @@ class AvaliadorDeRisco
             score: min(100, array_sum($motivos)),
             motivos: $motivos,
             limiar: (int) config('guarda-bot.limiar_bloqueio', 70),
+            scoreSeAtivo: min(100, array_sum($seAtivo)),
         );
     }
 
