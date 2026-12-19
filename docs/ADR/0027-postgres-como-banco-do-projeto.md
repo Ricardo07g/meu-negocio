@@ -22,7 +22,9 @@ desenvolvimento e SQLite em memória nos testes. Isso tem custo:
 
 1. **(esta etapa)** serviço `pgsql` no Docker Compose (`postgres:17-alpine`, porta `5433` no host, banco
    `meu_negocio` e banco separado `meu_negocio_testes`), `pdo_pgsql` na imagem de dev, a suíte e o CI
-   rodando em Postgres (`postgres:17` como serviço do GitHub Actions). **Sem efeito em produção.**
+   rodando em Postgres (`postgres:17` como serviço do GitHub Actions). **A produção segue em SQLite**; a única mudança visível
+   dela é que o filtro de mês de referência de Pagamentos e Despesas, que dava erro (`DATE_FORMAT` não existe no
+   SQLite), passa a funcionar.
 2. código portável (filtros de mês por intervalo de datas, buscas sem diferenciar maiúscula e com o
    curinga escapado);
 3. importador de dados (seção **Etapa 1** abaixo) e troca da produção — etapas próprias, com plano e
@@ -51,7 +53,7 @@ volume já existente, crie-o à mão (`CREATE DATABASE meu_negocio_testes OWNER 
 - **Credenciais:** `meu_negocio`/`secret` são de desenvolvimento local (mesmo padrão do MySQL do
   Compose); no CI vale o padrão documentado da imagem oficial. Nenhum segredo real entra no repositório.
 
-## Etapa 1 — o importador (sem efeito em produção)
+## Etapa 1 — o importador (sem efeito em produção, fora a correção do filtro de mês)
 
 A troca leva os dados do SQLite para o Postgres no próprio deploy. O comando
 `php artisan banco:importar-sqlite {arquivo} {--pular=*}` (`App\Support\Banco\ImportadorDoSqlite`) é
@@ -117,7 +119,8 @@ os da produção (com os ids dela) e só faz o `updateOrCreate`/`firstOrCreate` 
   dizendo que as migrations não rodaram. Em todos, nada é gravado e o container não sobe. Depois da
   troca, com o banco no ar, um migrate que falha segue como hoje (o importador vê `redes` com linhas
   e não faz nada); com o banco fora do ar, o container cai — mais um motivo para tirar a variável.
-- **Com `DB_CONNECTION=sqlite`** o bloco não roda: o deploy deste código não muda nada em produção.
+- **Com `DB_CONNECTION=sqlite`** o bloco não roda: o deploy deste código só muda, em produção, o filtro de mês de
+  Pagamentos/Despesas, que passa a funcionar em vez de dar erro.
 - **A imagem de produção ganha `pdo_pgsql`** e mantém o `pdo_sqlite`, que lê o arquivo na troca e
   garante a volta.
 - Ao fim da cópia o comando limpa o cache do spatie/permission: os papéis e permissões passam a ser
