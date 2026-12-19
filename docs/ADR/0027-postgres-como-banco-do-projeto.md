@@ -2,7 +2,8 @@
 
 - **Status:** Aceito
 - **Data:** 2026-12-19
-- **Contexto:** `docker-compose.yml`, `phpunit.xml`, `.github/workflows/ci.yml`; produção, em etapas seguintes
+- **Contexto:** `docker-compose.yml`, `phpunit.xml`, `.github/workflows/ci.yml`; `Dockerfile`,
+  `docker/railway/entrypoint.sh` e `banco:importar-sqlite` (Etapa 1); a troca da produção, em etapas seguintes
 
 ## Contexto
 
@@ -24,7 +25,8 @@ desenvolvimento e SQLite em memória nos testes. Isso tem custo:
    rodando em Postgres (`postgres:17` como serviço do GitHub Actions). **Sem efeito em produção.**
 2. código portável (filtros de mês por intervalo de datas, buscas sem diferenciar maiúscula e com o
    curinga escapado);
-3. importador de dados e troca da produção — etapas próprias, com plano e autorização separados.
+3. importador de dados (seção **Etapa 1** abaixo) e troca da produção — etapas próprias, com plano e
+   autorização separados.
 
 O **MySQL continua no Compose** e `pdo_mysql` continua na imagem até que o ambiente local seja trocado
 (outra frente de trabalho ainda o usa). Por isso `pgsql` ainda não está em `depends_on` do app: isso
@@ -48,3 +50,91 @@ volume já existente, crie-o à mão (`CREATE DATABASE meu_negocio_testes OWNER 
 - **Curinga digitado na busca:** `Busca::termo` escapa `%`, `_` e `\` no Postgres e no MySQL; até a troca de banco o SQLite de produção mantém o curinga digitado como curinga, porque o `LIKE` do SQLite não usa `\` como escape sem `ESCAPE` explícito.
 - **Credenciais:** `meu_negocio`/`secret` são de desenvolvimento local (mesmo padrão do MySQL do
   Compose); no CI vale o padrão documentado da imagem oficial. Nenhum segredo real entra no repositório.
+
+## Etapa 1 — o importador (sem efeito em produção)
+
+A troca leva os dados do SQLite para o Postgres no próprio deploy. O comando
+`php artisan banco:importar-sqlite {arquivo} {--pular=*}` (`App\Support\Banco\ImportadorDoSqlite`) é
+adaptado do importador que o build-os, outro projeto do mesmo dono, já usou em produção: mesmo
+algoritmo, com as diferenças abaixo. **O schema vem das migrations**; do SQLite só vêm as linhas.
+
+### O que o importador garante
+
+- **Mesmo schema:** recusa se os dois bancos não rodaram as mesmas migrations, se uma tabela ou
+  coluna existe só de um lado, ou se uma coluna tem um tipo que ele não sabe conferir.
+- **"Destino novo" = `redes` e `usuarios` vazias.** Aqui o Postgres da troca nunca está vazio: uma
+  migration grava os planos e o seed grava as permissões a cada deploy. Com uma linha em qualquer
+  uma das duas, o comando não faz nada — nem confere as migrations —, então o reinício e os deploys
+  seguintes não duplicam nem apagam nada.
+- **Uma transação só.** Dentro dela: trava `redes` e `usuarios` e confere de novo; esvazia as tabelas
+  a copiar (`TRUNCATE ... RESTART IDENTITY CASCADE`, o que tira os planos da migration e o seed de um
+  deploy anterior); copia em lotes de 500, na ordem das chaves estrangeiras e sem desligá-las (ciclo
+  ou autorreferência: a coluna entra vazia e é preenchida no fim); acerta as sequências de id pelo
+  dono da sequência (`redes` herdou a `contas_id_seq` da tabela renomeada); confere a contagem de
+  cada tabela. Qualquer falha desfaz tudo, inclusive o esvaziamento.
+- **Fica de fora** o que é do servidor antigo: `cache`, `cache_locks`, `sessions`, `jobs`,
+  `failed_jobs` e `job_batches` (as sessões não vêm: todo mundo entra de novo). Recusa pular `redes`
+  ou `usuarios`, e recusa pular uma tabela que outra copiada referencia — `empresas.plano_id` ligado
+  aos planos do Postgres pelo id trocaria a licença de cada empresa, calado.
+- **Recusa um SQLite sem nenhuma rede** (arquivo vazio, de outro ambiente, caminho errado): copiar
+  "nada" esvaziaria os planos do Postgres.
+- **Cada valor é conferido contra o tipo da coluna no Postgres antes de gravar**, e a recusa diz
+  tabela, id, coluna e motivo — **nunca o conteúdo da linha**, que pode ser dado pessoal. Lista até
+  20 problemas da tabela de uma vez. Quando é o Postgres que recusa (chave órfã, data que não
+  existe), o importador acha a linha e mostra só o SQLSTATE: o erro do banco traz os valores.
+
+| Coluna no Postgres | O que o SQLite tem | O que o importador faz |
+|---|---|---|
+| `boolean` | `0`/`1` | aceita só `0`/`1` (outro número recusa) |
+| `smallint`/`integer`/`bigint` | inteiro | aceita inteiro ou texto só de dígitos |
+| `numeric` (dinheiro) | REAL ou inteiro (`79.9`, `0.30000000000000004`) | aceita número finito; o Postgres arredonda na escala da coluna (`79.90`, `0.30`), o mesmo do cast `decimal:2` |
+| `varchar`/`text` | texto | recusa byte UTF-8 inválido, byte nulo e texto maior que a coluna |
+| `json` | texto | recusa JSON inválido; o texto chega idêntico |
+| `uuid` | texto | recusa fora do formato |
+| `date` | `AAAA-MM-DD HH:MM:SS` (o cast `date` grava a hora) | aceita só `AAAA-MM-DD`, com ou sem a hora; o Postgres guarda a data, que é o que o cast sempre mostrou |
+| `timestamp` | `AAAA-MM-DD HH:MM:SS` | aceita só `AAAA-MM-DD`, com ou sem a hora; chega idêntico |
+| `time` | `HH:MM` ou `HH:MM:SS` | aceita só esses; `08:30` vira `08:30:00` (o model já normaliza) |
+
+Dois desses casos o Postgres **aceitaria calado, com o valor errado** — por isso a conferência: o
+driver corta o texto no byte nulo (a contagem bate e o resto do texto some), e uma data em outro
+formato (`03/01/2027`) é lida pelo `DateStyle` do servidor (`MDY`: 1º de março). Tipo de coluna fora
+da tabela (uma migration futura com `bytea`, `jsonb`, `timestamptz`): o importador recusa antes de
+começar, e a conferência é acrescentada aqui.
+
+### A ordem no deploy: migrate → importar → seed
+
+O `docker/railway/entrypoint.sh` roda o comando **entre** o `migrate --force` e o `db:seed --force`,
+só quando `DB_CONNECTION=pgsql` e `DB_IMPORT_SQLITE` aponta para o arquivo SQLite (o mesmo do
+`DB_DATABASE`). Entre os dois porque o seed grava planos e permissões: depois da cópia, ele encontra
+os da produção (com os ids dela) e só faz o `updateOrCreate`/`firstOrCreate` de sempre.
+
+- **Sem `|| echo`.** Se a cópia falhar, o `set -e` derruba o container. No ar com o banco vazio,
+  ele receberia cadastros novos, `redes` deixaria de estar vazia e a cópia nunca mais rodaria.
+- **Se o migrate falhar com a variável definida** (o migrate continua com `|| echo`): banco
+  inacessível → o importador também não conecta e o container cai; migrations pela metade → as
+  listas de migrations não batem e o importador recusa; `redes`/`usuarios` ainda nem existem → recusa
+  dizendo que as migrations não rodaram. Em todos, nada é gravado e o container não sobe. Depois da
+  troca (`redes` com linhas), um migrate que falha segue como hoje: o importador não faz nada.
+- **Com `DB_CONNECTION=sqlite`** o bloco não roda: o deploy deste código não muda nada em produção.
+- **A imagem de produção ganha `pdo_pgsql`** e mantém o `pdo_sqlite`, que lê o arquivo na troca e
+  garante a volta.
+- Ao fim da cópia o comando limpa o cache do spatie/permission: os papéis e permissões passam a ser
+  os da origem, com os ids dela.
+
+### A volta atrás
+
+`DB_CONNECTION=sqlite` de novo. A importação só lê o arquivo SQLite, e a conexão `sqlite` **não lê a
+`DB_URL`**: com a `DB_URL` do Postgres ainda definida, o Laravel trocaria o driver pelo da URL e a
+"volta" continuaria no Postgres (coberto por teste). O que for gravado no Postgres depois da troca
+não volta junto. Para tentar a troca de novo depois de uma volta, o Postgres precisa estar zerado
+(`migrate:fresh` nele, ou o banco recriado): com os dados da primeira tentativa, o importador não
+faria nada, e o que foi gravado no SQLite durante a volta ficaria de fora.
+
+### Ensaio local (dados sintéticos)
+
+Com o `DesenvolvimentoSeeder` num SQLite e um Postgres local, na ordem do entrypoint: um deploy
+com só migrations e seed; depois o da troca (4.813 linhas de 39 tabelas); depois um reinício
+("nada foi importado"). A comparação linha a linha deu as 39 tabelas idênticas — as únicas
+diferenças são as de representação da tabela acima (data sem a hora, `08:00` → `08:00:00`) —, as
+sequências seguem do maior id e um cadastro novo pega o id seguinte. O ensaio com uma cópia da
+produção é a Etapa 2.

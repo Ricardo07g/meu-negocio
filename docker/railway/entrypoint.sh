@@ -46,6 +46,18 @@ echo "==> Rodando migrations..."
 # Nao derruba o container se o banco ainda nao estiver pronto — o log mostra a causa.
 php artisan migrate --force || echo "!! migrate falhou (veja o log acima)"
 
+# Troca do SQLite pelo Postgres (ADR-0027, Etapa 1): copia os dados do arquivo antigo
+# para o Postgres que as migrations acabaram de montar. Entre o migrate e o seed: o
+# seed grava planos e permissoes, e o importador substitui o que achar dessas tabelas
+# pelo que vem do SQLite. Com rede ou usuario no Postgres (a troca ja foi feita), o
+# comando nao faz nada. SEM `|| echo` de proposito: se a copia falhar, o `set -e`
+# derruba o container — no ar com o banco vazio, ele receberia cadastros novos e a
+# copia nunca mais rodaria.
+if [ "${DB_CONNECTION}" = "pgsql" ] && [ -n "${DB_IMPORT_SQLITE}" ]; then
+    echo "==> Importando ${DB_IMPORT_SQLITE} para o Postgres..."
+    php artisan banco:importar-sqlite "${DB_IMPORT_SQLITE}"
+fi
+
 echo "==> Seed essencial (planos + permissoes) — idempotente (updateOrCreate/firstOrCreate)..."
 php artisan db:seed --force || echo "!! seed falhou (veja o log acima)"
 
