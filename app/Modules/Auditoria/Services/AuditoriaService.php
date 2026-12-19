@@ -13,7 +13,7 @@ use App\Support\DiaLocal;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as Consulta;
-use Illuminate\Support\Collection;
+use Illuminate\Support\{Collection, LazyCollection};
 
 /**
  * Leitura da trilha de auditoria para o relatorio diario do dono da rede e para a exportacao
@@ -46,6 +46,36 @@ class AuditoriaService
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->cursorPaginate(self::POR_PAGINA, ['*'], 'cursor', $cursor);
+    }
+
+    /**
+     * As `$limite` atividades mais recentes do dia, na ordem da tela, de uma vez (o PDF do
+     * dia). Quantas ficaram de fora sai do resumo: `atividades` conta o dia inteiro.
+     *
+     * @return Collection<int, Atividade>
+     */
+    public function ultimasDoDia(Rede|int $rede, string $dia, FiltrosAuditoria $filtros, int $limite): Collection
+    {
+        return $this->consultaDoDia($rede, $dia, $filtros)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit($limite)
+            ->get();
+    }
+
+    /**
+     * Atividades de um periodo (dias inteiros do fuso da auditoria, `$ate` inclusive), em ordem
+     * cronologica, lidas em pedacos de `$pedaco` — memoria constante para a planilha, que pode
+     * ter milhares de linhas. Quem percorre decide onde parar.
+     *
+     * @return LazyCollection<int, Atividade>
+     */
+    public function doPeriodo(Rede|int $rede, string $de, string $ate, FiltrosAuditoria $filtros, int $pedaco = 500): LazyCollection
+    {
+        return $this->consultaDoPeriodo($rede, $de, $ate, $filtros)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->lazy($pedaco);
     }
 
     /** Totais, o que cada pessoa fez e os pontos de atencao do dia (com os mesmos filtros). */

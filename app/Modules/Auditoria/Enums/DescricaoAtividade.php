@@ -54,6 +54,9 @@ enum DescricaoAtividade: string
     case ExportouExtrato = 'Exportou o extrato';
     case BaixouExtrato = 'Baixou o extrato';
 
+    /** A auditoria da auditoria: planilha do periodo ou PDF do dia (de/ate/formato/filtros nas propriedades). */
+    case ExportouAuditoria = 'Exportou a auditoria';
+
     /** @return list<self> tentativas de entrada que falharam */
     public static function tentativasDeEntrada(): array
     {

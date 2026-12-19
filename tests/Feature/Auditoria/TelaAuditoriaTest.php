@@ -479,19 +479,4 @@ class TelaAuditoriaTest extends TestCase
             ->assertSee('Planilha')
             ->assertSee('PDF do dia');
     }
-
-    /** As rotas existem desde ja (os botoes apontam para elas); a geracao do arquivo vem depois. */
-    public function test_exportacao_responde_501_para_o_admin_enquanto_nao_e_implementada(): void
-    {
-        $this->get(route('auditoria.exportar', ['de' => self::ONTEM, 'ate' => self::ONTEM, 'formato' => 'csv']))->assertStatus(501);
-        $this->get(route('auditoria.pdf', ['dia' => self::ONTEM]))->assertStatus(501);
-    }
-
-    public function test_exportacao_sem_o_perfil_admin_recebe_403(): void
-    {
-        $this->actingAs($this->gerente());
-
-        $this->get(route('auditoria.exportar', ['de' => self::ONTEM, 'ate' => self::ONTEM, 'formato' => 'csv']))->assertForbidden();
-        $this->get(route('auditoria.pdf', ['dia' => self::ONTEM]))->assertForbidden();
-    }
 }

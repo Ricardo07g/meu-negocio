@@ -6,9 +6,12 @@ namespace App\Modules\Auditoria\Narrador;
 
 use App\Enums\FormatoExportacao;
 use App\Modules\Auditoria\DTOs\Mudanca;
-use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Conta\Models\Conta;
+use App\Modules\Tenant\Models\Empresa;
+use App\Modules\Usuario\Models\Usuario;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
@@ -28,6 +31,10 @@ final class FrasesManuais
     {
         return match (DescricaoAtividade::tryFrom((string) $atividade->description)) {
             DescricaoAtividade::ExportouExtrato, DescricaoAtividade::BaixouExtrato => [Conta::class => $this->propriedades($atividade)['conta_id'] ?? null],
+            DescricaoAtividade::ExportouAuditoria => [
+                Usuario::class => $this->filtrosExportados($atividade)['pessoa'] ?? null,
+                Empresa::class => $this->filtrosExportados($atividade)['unidade'] ?? null,
+            ],
             default => [],
         };
     }
@@ -74,6 +81,7 @@ final class FrasesManuais
             ],
             DescricaoAtividade::ExportouExtrato => $this->extrato('exportou', $quem, $p, $referencias),
             DescricaoAtividade::BaixouExtrato => $this->extrato('baixou', $quem, $p, $referencias),
+            DescricaoAtividade::ExportouAuditoria => $this->auditoria($quem, $p, $this->filtrosExportados($atividade), $referencias),
         };
     }
 
@@ -139,7 +147,7 @@ final class FrasesManuais
         $de = $this->texto($p['periodo_inicio'] ?? null);
         $ate = $this->texto($p['periodo_fim'] ?? null);
         $periodo = $de !== null && $ate !== null ? "{$de} a {$ate}" : null;
-        $formato = FormatoExportacao::tryFrom((string) ($p['formato'] ?? ''))?->label() ?? $this->texto($p['formato'] ?? null);
+        $formato = $this->formato($p['formato'] ?? null);
 
         $frase = "{$quem} {$verbo} o extrato"
             .($conta !== null ? " da conta '{$conta}'" : '')
@@ -151,6 +159,78 @@ final class FrasesManuais
             $periodo !== null ? new Mudanca('Período', null, $periodo) : null,
             $formato !== null ? new Mudanca('Formato', null, $formato) : null,
         ]))];
+    }
+
+    /**
+     * "exportou a auditoria de 01/12/2026 a 05/12/2026 em CSV"; um dia so (o PDF, ou a planilha
+     * de um dia) vira "do dia 05/12/2026". Os filtros vao no detalhe, com os nomes da rede.
+     *
+     * @param  array<string, mixed>  $p
+     * @param  array<string, mixed>  $filtros
+     * @return array{0: string, 1: list<Mudanca>}
+     */
+    private function auditoria(string $quem, array $p, array $filtros, Referencias $referencias): array
+    {
+        $de = $this->dia($p['de'] ?? null);
+        $ate = $this->dia($p['ate'] ?? null);
+        [$periodo, $naFrase] = match (true) {
+            $de === null || $ate === null => [null, null],
+            $de === $ate => [$de, "do dia {$de}"],
+            default => ["{$de} a {$ate}", "de {$de} a {$ate}"],
+        };
+        $formato = $this->formato($p['formato'] ?? null);
+
+        $nome = fn (string $classe, mixed $id): ?string => is_numeric($id)
+            ? ($referencias->nome($classe, (int) $id) ?? '#'.(int) $id)
+            : null;
+        $recorte = array_filter([
+            'Pessoa' => $nome(Usuario::class, $filtros['pessoa'] ?? null),
+            'Unidade' => $nome(Empresa::class, $filtros['unidade'] ?? null),
+            'Categoria' => CategoriaAuditoria::tryFrom((string) ($filtros['categoria'] ?? ''))?->label(),
+            'Módulo' => ModuloAuditoria::tryFrom((string) ($filtros['modulo'] ?? ''))?->label(),
+        ]);
+
+        $frase = "{$quem} exportou a auditoria"
+            .($naFrase !== null ? " {$naFrase}" : '')
+            .($formato !== null ? " em {$formato}" : '');
+
+        return [$frase, array_values(array_filter([
+            $periodo !== null ? new Mudanca('Período', null, $periodo) : null,
+            $formato !== null ? new Mudanca('Formato', null, $formato) : null,
+            $recorte !== [] ? new Mudanca('Filtros', null, implode(' · ', array_map(
+                fn (string $campo, string $valor): string => "{$campo}: {$valor}",
+                array_keys($recorte),
+                $recorte,
+            ))) : null,
+        ]))];
+    }
+
+    /** Rotulo do formato exportado: o da planilha ("CSV", "Excel (XLSX)") ou o proprio, em maiusculas ("PDF"). */
+    private function formato(mixed $valor): ?string
+    {
+        $texto = $this->texto($valor);
+
+        return $texto === null ? null : (FormatoExportacao::tryFrom($texto)?->label() ?? mb_strtoupper($texto));
+    }
+
+    /** `Y-m-d` gravado -> "05/12/2026"; o que nao for data fica como veio. */
+    private function dia(mixed $valor): ?string
+    {
+        $texto = $this->texto($valor);
+
+        if ($texto === null || preg_match('/^\d{4}-\d{2}-\d{2}$/', $texto) !== 1) {
+            return $texto;
+        }
+
+        return CarbonImmutable::createFromFormat('!Y-m-d', $texto)?->format('d/m/Y') ?? $texto;
+    }
+
+    /** @return array<string, mixed> os filtros gravados numa exportacao da auditoria */
+    private function filtrosExportados(Atividade $atividade): array
+    {
+        $filtros = $this->propriedades($atividade)['filtros'] ?? null;
+
+        return is_array($filtros) ? $filtros : [];
     }
 
     /** "de Joana", ou "#12" sem o "de" quando o nome nao e da rede. */

@@ -12,7 +12,7 @@ use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloA
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Descritores\Generico;
 use App\Modules\Auditoria\Narrador\Narrador;
-use App\Modules\Auditoria\Services\AuditoriaService;
+use App\Modules\Auditoria\Services\{AuditoriaService, ExportacaoAuditoriaService};
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Caixa\Services\CaixaService;
 use App\Modules\Conta\Models\{Conta, Exportacao};
@@ -548,6 +548,36 @@ class NarradorTest extends TestCase
 
         app(ExportacaoService::class)->registrarDownload(Exportacao::latest('id')->firstOrFail(), $conta);
         $this->assertSame("Maria baixou o extrato da conta '{$conta->nome}' de 01/07/2026 a 31/07/2026 em CSV", $this->ultimaLinha()->frase);
+    }
+
+    public function test_exportacao_da_auditoria_vira_frase_com_periodo_formato_e_filtros(): void
+    {
+        $joana = $this->pessoaDaRede('Joana');
+        $exportacao = app(ExportacaoAuditoriaService::class);
+
+        $exportacao->registrarPlanilha($this->a['usuario'], '2026-11-01', '2026-11-05', FormatoExportacao::Csv, new FiltrosAuditoria(
+            pessoa: $joana->id,
+            unidade: $this->a['empresa']->id,
+            categoria: CategoriaAuditoria::Acessos,
+            modulo: ModuloAuditoria::Vendas,
+        ));
+
+        $linha = $this->ultimaLinha();
+        $this->assertSame('Maria exportou a auditoria de 01/11/2026 a 05/11/2026 em CSV', $linha->frase);
+        $this->assertSame(CategoriaAuditoria::Exportacoes, $linha->categoria);
+        $this->assertSame([
+            'Período' => [null, '01/11/2026 a 05/11/2026'],
+            'Formato' => [null, 'CSV'],
+            'Filtros' => [null, 'Pessoa: Joana · Unidade: Matriz Centro · Categoria: Acessos · Módulo: Vendas'],
+        ], $this->mudancas($linha));
+
+        $exportacao->registrarPlanilha($this->a['usuario'], '2026-11-01', '2026-11-05', FormatoExportacao::Xlsx, new FiltrosAuditoria);
+        $this->assertSame('Maria exportou a auditoria de 01/11/2026 a 05/11/2026 em Excel (XLSX)', $this->ultimaLinha()->frase);
+
+        $exportacao->registrarPdf($this->a['usuario'], '2026-11-05', new FiltrosAuditoria);
+        $linha = $this->ultimaLinha();
+        $this->assertSame('Maria exportou a auditoria do dia 05/11/2026 em PDF', $linha->frase);
+        $this->assertSame(['Período' => [null, '05/11/2026'], 'Formato' => [null, 'PDF']], $this->mudancas($linha));
     }
 
     public function test_caixa_reaberto_vira_frase_com_o_motivo(): void
