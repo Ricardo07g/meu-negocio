@@ -24,7 +24,7 @@ use Symfony\Component\HttpFoundation\Response;
 class ProtegerContraBots
 {
     /** Mesma lista que o Laravel usa ao devolver um erro de validacao. */
-    private const CAMPOS_SENSIVEIS = ['password', 'password_confirmation', 'current_password'];
+    public const CAMPOS_SENSIVEIS = ['password', 'password_confirmation', 'current_password'];
 
     public const CHAVE_ERRO = 'guarda_bot';
 
