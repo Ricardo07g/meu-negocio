@@ -83,6 +83,28 @@ class IntegracaoTest extends TestCase
         }
     }
 
+    public function test_telas_publicas_carregam_o_script_dos_sinais(): void
+    {
+        // A suite roda com o GuardaBot desligado (phpunit.xml): liga aqui.
+        config(['guarda-bot.modo' => 'observar', 'guarda-bot.sinais_navegador.modo' => 'observar']);
+
+        foreach ([route('login'), route('registrar'), route('senha.solicitar'), route('senha.redefinir.form', 'token')] as $url) {
+            $this->get($url)
+                ->assertOk()
+                ->assertSee(route('guarda-bot.sinais'), escape: false);
+        }
+    }
+
+    public function test_script_dos_sinais_e_servido_pelo_app(): void
+    {
+        $resposta = $this->get(route('guarda-bot.sinais'));
+
+        // CSP so vai em documento HTML (CabecalhosSeguranca); o que protege o
+        // arquivo e o tipo certo com nosniff.
+        $resposta->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertStringStartsWith('text/javascript', (string) $resposta->headers->get('Content-Type'));
+    }
+
     public function test_desligado_as_telas_ficam_como_antes(): void
     {
         $this->get(route('login'))
