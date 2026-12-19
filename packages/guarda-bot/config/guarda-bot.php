@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Ricardo07g\GuardaBot\Detectores\{AgenteDeUsuario, Armadilha, CabecalhosDeNavegador};
+use Ricardo07g\GuardaBot\Detectores\{AgenteDeUsuario, Armadilha, CabecalhosDeNavegador, SinaisDoNavegador};
 
 return [
 
@@ -36,6 +36,11 @@ return [
 
     'sinais_navegador' => [
         'modo' => env('GUARDA_BOT_SINAIS_MODO', 'observar'),
+        // Campo do formulario (ou cabecalho, em AJAX) que leva a carga do script.
+        'campo' => 'guarda_bot_s',
+        'cabecalho' => 'X-Guarda-Bot',
+        'rota' => 'guarda-bot/sinais',
+        'tamanho_maximo' => 4096,
     ],
 
     'volume' => [
@@ -105,6 +110,7 @@ return [
         AgenteDeUsuario::class,
         CabecalhosDeNavegador::class,
         Armadilha::class,
+        SinaisDoNavegador::class,
     ],
 
     /*
@@ -142,6 +148,14 @@ return [
         'envio_rapido' => 40,
         'carimbo_vencido' => 40,
         'carimbo_de_outra_sessao' => 40,
+
+        // Sinais do navegador (prova de JavaScript)
+        'sem_prova_js' => 40,
+        'prova_js_invalida' => 40,
+        'navegador_automatizado' => 50,
+        'ambiente_incoerente' => 30,
+        'sem_interacao' => 20,
+        'eventos_sinteticos' => 20,
     ],
 
     /*

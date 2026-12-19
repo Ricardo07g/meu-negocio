@@ -20,7 +20,7 @@ class AvaliadorDeRiscoTest extends TestCase
 
     public function test_navegador_real_com_formulario_legitimo_tem_score_zero(): void
     {
-        $veredito = $this->avaliar($this->requisicao($this->cabecalhosDeNavegador(), $this->armadilha(), tokenDaSessao: self::TOKEN));
+        $veredito = $this->avaliar($this->requisicao($this->cabecalhosDeNavegador(), $this->armadilha() + $this->sinais(), tokenDaSessao: self::TOKEN));
 
         $this->assertSame(0, $veredito->score);
         $this->assertTrue($veredito->limpo());
@@ -30,7 +30,7 @@ class AvaliadorDeRiscoTest extends TestCase
     public function test_sinal_isolado_abaixo_do_limiar_nao_bloqueia(): void
     {
         // Gerenciador de senha: formulario enviado rapido, de resto tudo certo.
-        $veredito = $this->avaliar($this->requisicao($this->cabecalhosDeNavegador(), $this->armadilha(segundosAtras: 0), tokenDaSessao: self::TOKEN));
+        $veredito = $this->avaliar($this->requisicao($this->cabecalhosDeNavegador(), $this->armadilha(segundosAtras: 0) + $this->sinais(), tokenDaSessao: self::TOKEN));
 
         $this->assertSame(['envio_rapido' => 40], $veredito->motivos);
         $this->assertFalse($veredito->deveBloquear());
@@ -42,7 +42,7 @@ class AvaliadorDeRiscoTest extends TestCase
         $cabecalhos = $this->cabecalhosDeNavegador();
         unset($cabecalhos['Accept-Language']);
 
-        $veredito = $this->avaliar($this->requisicao($cabecalhos, $this->armadilha(segundosAtras: 0), tokenDaSessao: self::TOKEN));
+        $veredito = $this->avaliar($this->requisicao($cabecalhos, $this->armadilha(segundosAtras: 0) + $this->sinais(), tokenDaSessao: self::TOKEN));
 
         $this->assertSame(70, $veredito->score);
         $this->assertTrue($veredito->deveBloquear());

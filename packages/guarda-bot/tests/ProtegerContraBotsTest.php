@@ -98,7 +98,7 @@ class ProtegerContraBotsTest extends TestCase
 
         $this->withSession(['_token' => self::TOKEN])
             ->withHeaders($this->cabecalhosDeNavegador())
-            ->post('/formulario', ['email' => 'a@b.c'] + $this->armadilha())
+            ->post('/formulario', ['email' => 'a@b.c'] + $this->armadilha() + $this->sinais())
             ->assertOk()
             ->assertExactJson(['email' => 'a@b.c']);
 

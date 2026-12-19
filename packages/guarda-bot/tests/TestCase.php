@@ -7,8 +7,8 @@ namespace Ricardo07g\GuardaBot\Tests;
 use Illuminate\Http\Request;
 use Illuminate\Session\{ArraySessionHandler, Store};
 use Orchestra\Testbench\TestCase as Orchestra;
+use Ricardo07g\GuardaBot\{Carimbo, GuardaBotServiceProvider};
 use Ricardo07g\GuardaBot\Detectores\Armadilha;
-use Ricardo07g\GuardaBot\GuardaBotServiceProvider;
 
 abstract class TestCase extends Orchestra
 {
@@ -55,6 +55,27 @@ abstract class TestCase extends Orchestra
             (string) config('guarda-bot.armadilha.campo_tempo') => app(Armadilha::class)
                 ->carimbo(now()->subSeconds($segundosAtras)->getTimestampMs(), $token ?? ''),
         ];
+    }
+
+    /**
+     * Campo de sinais do navegador como o script o envia: base64url de um JSON
+     * com o carimbo, a prova (sha256 do carimbo) e, opcionalmente, bandeiras e
+     * contagem de interacao.
+     *
+     * @param  array<string, mixed>  $sobrescrever
+     * @return array<string, string>
+     */
+    protected function sinais(array $sobrescrever = [], ?string $token = self::TOKEN): array
+    {
+        $carimbo = app(Carimbo::class)->gerar(tokenDaSessao: $token ?? '');
+        $carga = array_replace(['v' => 1, 'd' => $carimbo, 'p' => hash('sha256', $carimbo)], $sobrescrever);
+
+        return [(string) config('guarda-bot.sinais_navegador.campo') => self::base64url(json_encode($carga, JSON_THROW_ON_ERROR))];
+    }
+
+    protected static function base64url(string $bruto): string
+    {
+        return rtrim(strtr(base64_encode($bruto), '+/', '-_'), '=');
     }
 
     /**

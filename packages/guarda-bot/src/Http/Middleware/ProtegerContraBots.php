@@ -53,6 +53,7 @@ class ProtegerContraBots
         // cheguem a um `$request->all()` ou a um mass assignment.
         $request->request->remove((string) config('guarda-bot.armadilha.campo'));
         $request->request->remove((string) config('guarda-bot.armadilha.campo_tempo'));
+        $request->request->remove((string) config('guarda-bot.sinais_navegador.campo'));
 
         return $next($request);
     }
