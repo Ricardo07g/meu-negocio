@@ -142,10 +142,11 @@ A armadilha tem duas partes: um campo invisível (honeypot) que só um robô pre
   (`carimbo_de_outra_sessao`) ou vencido (`carimbo_vencido`) gera no máximo um desses sinais, nessa
   ordem de prioridade, todos abaixo do limiar. Uma aba aberta há horas, com a sessão já expirada, seria
   os dois ao mesmo tempo, e não pode trancar ninguém.
-- **Envio rápido** (`envio_rapido`, abaixo de `GUARDA_BOT_TEMPO_MINIMO_MS`) é independente e também
-  fica abaixo do limiar: gerenciador de senha preenche o login em menos de um segundo.
-- **Formulário aberto antes de um deploy** que mudou o formato do carimbo vira `armadilha_invalida`:
-  abaixo do limiar, a pessoa entra.
+- **Envio rápido** (`envio_rapido`, abaixo de `GUARDA_BOT_TEMPO_MINIMO_MS`) é independente dos sinais
+  acima **quando o carimbo é legível**; carimbo ilegível vira só `armadilha_invalida`. Também fica
+  abaixo do limiar: gerenciador de senha preenche o login em menos de um segundo.
+- **Formulário aberto antes de um deploy** que mudou o formato do carimbo vira `armadilha_invalida`,
+  que não bloqueia sozinho.
 
 ## Sinais do navegador
 
@@ -156,7 +157,7 @@ evidências sobre o ambiente. O detector `SinaisDoNavegador` lê essa carga e de
 
 | Categoria | O quê | Para quê |
 |---|---|---|
-| Prova de JavaScript | o resumo SHA-256 (Web Crypto) de um desafio que o servidor emitiu, vinculado à sessão | provar que um motor de JavaScript rodou a página; não prova que há uma pessoa |
+| Prova de JavaScript | o resumo SHA-256 (Web Crypto) de um desafio que o servidor emitiu, vinculado à sessão | mostrar que o cliente executou o script da página (ou o imitou); não prova que há uma pessoa |
 | Ambiente | se o navegador declara automação, se há artefatos conhecidos de ferramentas de automação, indícios de navegador sem interface e incoerência entre o User-Agent e o que o navegador informa sobre si | reconhecer automação sem disfarce |
 | Interação, agregada | quantos eventos confiáveis (`isTrusted`) de teclado, toque e ponteiro houve, e se o envio veio de um clique gerado por script | distinguir envio por script de envio por pessoa |
 
@@ -171,17 +172,21 @@ para contorná-las.
   armadilha usa o próprio carimbo como desafio; outros formulários POST da mesma origem usam o desafio
   da página. Formulário GET (o campo iria para a URL) e formulário que envia para outra origem nunca
   recebem o campo.
-- **AJAX:** mande a carga no cabeçalho `X-Guarda-Bot`:
+- **AJAX:** mande a carga no cabeçalho `X-Guarda-Bot`, só para a própria origem:
 
   ```js
   const cabecalhos = { Accept: 'application/json' };
+  const mesmaOrigem = new URL(url, window.location.href).origin === window.location.origin;
 
-  if (window.GuardaBot) {
+  if (window.GuardaBot && mesmaOrigem) {
       cabecalhos[window.GuardaBot.cabecalho] = window.GuardaBot.carga();
   }
 
   fetch(url, { headers: cabecalhos });
   ```
+
+  Numa requisição para outra origem, um cabeçalho customizado força o *preflight* de CORS e entrega a
+  carga, com o desafio da sessão, a quem não é a sua aplicação.
 
 - **Envio por código:** use `form.requestSubmit()`, não `form.submit()`. O `submit()` não dispara o
   evento de envio, então o campo não é preenchido e o servidor vê `sem_prova_js`.
@@ -193,9 +198,14 @@ que o componente apareça várias vezes).
 
 - **Rota própria** `guarda-bot/sinais` (nome `guarda-bot.sinais`), fora do grupo `web`: sem sessão e sem
   cookie. A URL leva `?v=` com o hash do arquivo, então o cache pode ser longo. Resposta com
-  `Content-Type: text/javascript` e `X-Content-Type-Options: nosniff`.
+  `Content-Type: text/javascript` e `X-Content-Type-Options: nosniff`. Se o arquivo não puder ser lido,
+  a rota responde 500 sem cache (`no-store`), nunca um 200 vazio guardado por um ano.
 - **CSP estrita:** arquivo externo da própria origem, carregado com `defer`. Nada de script inline,
   atributo `on*=` ou origem nova. Cabe em `script-src 'self'` sem nonce. O script não faz requisições.
+- **CSP com `'strict-dynamic'`:** nessa política o navegador ignora `'self'`, e o script só carrega com
+  o nonce. Publique as views (`guarda-bot-views`) e acrescente o atributo `nonce` da sua política à tag
+  `<script>` de `sinais.blade.php`. Sem isso, o navegador bloqueia o script e todo POST chega como
+  `sem_prova_js`.
 - **Contexto seguro:** a Web Crypto (`crypto.subtle`) só existe em HTTPS ou em `localhost`. Em HTTP
   comum num outro endereço, a prova vai vazia e o servidor vê `prova_js_invalida` em toda requisição.
 - **Navegação comum não é avaliada:** GET e HEAD só passam pelo detector quando trazem o cabeçalho.
@@ -212,7 +222,8 @@ que o componente apareça várias vezes).
 | `eventos_sinteticos` | 20 | o envio veio de um clique gerado por script |
 
 Todos ficam abaixo do limiar de 70: nenhum bloqueia sozinho. Desafio vencido não invalida a prova
-(aba aberta há horas continua sendo uma pessoa).
+(aba aberta há horas continua sendo uma pessoa). A prova também não é de uso único: reenviada na mesma
+sessão, é aceita de novo.
 
 ### Limites honestos
 
@@ -225,6 +236,21 @@ Todos ficam abaixo do limiar de 70: nenhum bloqueia sozinho. Desafio vencido nã
 - **Quem navega sem JavaScript** gera `sem_prova_js`. Com os sinais em `ativo`, esse peso somado a
   outro sinal fraco pode alcançar o limiar do POST público. Ligue o `ativo` onde o JavaScript já é
   obrigatório (o Turnstile, por exemplo, exige JS).
+
+### Antes de ligar os sinais em `ativo`
+
+Cada sinal fica abaixo do limiar, mas, com os pesos padrão, algumas combinações que uma pessoa produz
+sem querer chegam a 70 no POST público:
+
+| Combinação | Score | Quando uma pessoa produz |
+|---|---|---|
+| `eventos_sinteticos` + `sem_interacao` + `envio_rapido` | 80 | gerenciador de senha que preenche e envia o formulário sozinho |
+| `ambiente_incoerente` + `envio_rapido` | 70 | navegador embutido num aplicativo, com preenchimento automático |
+| `sem_prova_js` + `sem_sec_fetch` | 70 | navegador antigo ou com JavaScript desligado, em HTTPS |
+
+Durante o `observar`, o log de cada veredito traz `score_se_ativo`: o score que a mesma requisição
+teria com os sinais em `ativo`. Procure ali os acessos legítimos que cruzariam o limiar e decida os
+pesos (ou o `GUARDA_BOT_LIMIAR`) **antes** de mudar `GUARDA_BOT_SINAIS_MODO` para `ativo`.
 
 ## Limite por volume
 
@@ -254,7 +280,7 @@ os eventos e só então fixe.
   sessão ao nível alto. Em `ativo`, toda requisição acima do limite é recusada e emite
   `RequisicaoRecusada`: um ouvinte deve agregar, não reagir a cada uma.
 - **Em `observar`:** conta e emite os eventos marcados como observação, com peso 0 no risco da sessão.
-  Nunca recusa.
+  Nunca recusa e não escreve no log: para registrar, ouça `VolumeExcedido`.
 
 ## Área logada e risco da sessão
 
@@ -268,7 +294,10 @@ Route::middleware(['auth', 'guarda-bot.sessao'])->group(function () {
 });
 ```
 
-- Requisição limpa não gera log nem escrita no cache.
+- Requisição limpa não gera log nem escrita no cache, e o nível da sessão nem é consultado: ela segue,
+  mesmo numa sessão já em médio ou alto. O middleware só consulta o nível quando a requisição traz
+  algum motivo. Agir sobre a sessão inteira (encerrá-la, suspender a conta) é papel da aplicação, ao
+  ouvir `AutomacaoSuspeita` (veja [Eventos](#eventos)).
 - Em `ativo`, risco médio ou alto vira a decisão `ExigirVerificacao`. O middleware **nunca recusa**:
   sinal de comportamento sozinho não tem força para barrar quem tem sessão.
 - O campo dos sinais é retirado da requisição antes do controller.
@@ -416,7 +445,7 @@ Cada capacidade tem a própria chave, com os mesmos três valores:
 | Valor | Comportamento |
 |---|---|
 | `desligado` | Não avalia nem conta; os componentes não renderizam nada. |
-| `observar` (padrão) | Avalia, registra no log e emite eventos marcados como observação. Nunca bloqueia nem pede verificação. Os motivos de um detector com modo próprio aparecem com **peso 0**. |
+| `observar` (padrão) | Avalia e emite eventos marcados como observação. O POST público e a área logada também registram o veredito no log; o volume só emite os eventos. Nunca bloqueia nem pede verificação. Os motivos de um detector com modo próprio aparecem com **peso 0**. |
 | `ativo` | Aplica os pesos. O POST público bloqueia a partir de `GUARDA_BOT_LIMIAR` (padrão 70): o formulário volta com uma mensagem genérica, e quem espera JSON recebe 403. O volume pede verificação e recusa; a área logada pede verificação. |
 
 - Valor desconhecido cai em `observar`: um erro de digitação não tranca usuários reais do lado de fora.
@@ -485,7 +514,8 @@ nunca é registrado.
 O widget do Turnstile precisa de `https://challenges.cloudflare.com` em `script-src` e `frame-src`.
 A armadilha usa um atributo `style` para sair da tela, então exige `'unsafe-inline'` em `style-src`
 (ou `style-src-attr`). Caso a sua CSP não permita, publique as views e esconda o campo por classe. O
-script dos sinais vem da própria origem e cabe em `script-src 'self'`.
+script dos sinais vem da própria origem e cabe em `script-src 'self'`; com `'strict-dynamic'`, ele
+precisa do nonce (veja [Onde ele roda](#onde-ele-roda)).
 
 ## Testes
 

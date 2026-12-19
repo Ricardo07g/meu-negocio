@@ -89,7 +89,12 @@ pacote Composer em `packages/guarda-bot/` (`ricardo07g/laravel-guarda-bot`, name
 - **POST público novo** no grupo `guest` precisa de `guarda-bot`: o `IntegracaoTest` lista as rotas
   e falha se aparecer uma sem ele.
 - Honeypot usa `style` inline para sair da tela — depende de `style-src 'unsafe-inline'` (ADR-0023).
-  O script dos sinais é arquivo da própria origem: sem nonce, sem `on*=`.
+  O script dos sinais é arquivo da própria origem: sem nonce, sem `on*=`. CSP com `'strict-dynamic'`
+  ignora `'self'`: aí a tag precisa de nonce (views publicadas), senão todo POST vira `sem_prova_js`.
+- **`guarda-bot.sessao` só consulta o nível com motivo na requisição**; requisição limpa segue mesmo
+  com a sessão em alto. Quem age sobre a sessão é o app (fase B), ouvindo `AutomacaoSuspeita`.
+- **Antes de `GUARDA_BOT_SINAIS_MODO=ativo`**, leia `score_se_ativo` no log: combinações humanas
+  (gerenciador de senha, webview, sem JS + sem `Sec-Fetch`) chegam a 70 com os pesos padrão.
 - **JS sem teste automatizado no repo**: mudou o `sinais.js`, valide no navegador real (o POST leva
   `guarda_bot_s` e o log não registra motivo de sinais para uma pessoa).
 
