@@ -1,7 +1,7 @@
 @php
     $perfilAcesso = $perfilAcesso ?? null;
     $perfilPermissoes = $perfilPermissoes ?? [];
-    $isAdmin = $perfilAcesso && $perfilAcesso->name === 'Admin';
+    $isAdmin = $perfilAcesso && $perfilAcesso->rede_id === null;
 @endphp
 
 <div class="card stretch stretch-full">

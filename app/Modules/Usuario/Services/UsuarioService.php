@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Usuario\Services;
 
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Actions\CriarUsuarioAction;
 use App\Modules\Usuario\DTOs\UsuarioData;
@@ -40,6 +41,9 @@ class UsuarioService
 
     public function atualizar(Usuario $usuario, UsuarioData $data): Usuario
     {
+        // Antes de qualquer escrita: perfil invalido nao deixa a edicao pela metade.
+        $perfil = $data->papel ? PerfilAcesso::atribuivelNaRede((int) $usuario->rede_id, $data->papel) : null;
+
         $campos = [
             'nome' => $data->nome,
             'email' => $data->email,
@@ -64,8 +68,8 @@ class UsuarioService
         $usuario->update($campos);
         $usuario->revalidarEmailSeAlterado();
 
-        if ($data->papel) {
-            $usuario->syncRoles([$data->papel]);
+        if ($perfil !== null) {
+            $usuario->syncRoles([$perfil]);
         }
 
         if ($data->empresas !== null) {

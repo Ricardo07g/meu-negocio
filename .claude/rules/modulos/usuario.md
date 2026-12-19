@@ -21,11 +21,15 @@ CRUD de usuarios da rede (admin) + "Meu Perfil" self-service. Usuario e a entida
 - `UsuarioController` — CRUD admin; `index/create/store/edit/update/destroy` (NAO ha `show` — sempre edicao). `authorize(...)` em cada metodo.
 - `PerfilController` — self-service "Meu Perfil": `index`, `atualizar` (nome/email), `atualizarSenha`.
 - `UsuarioService` — `listar` (paginate 20), `buscar`, `criar` (delega Action), `atualizar`, `excluir` (soft delete).
-- `CriarUsuarioAction` — valida plano (`ValidarPlanoAction->executar($rede, 'usuario')`), cria, `assignRole`, sincroniza pivot.
+- `CriarUsuarioAction` — valida plano (`ValidarPlanoAction->executar($rede, 'usuario')`), cria, atribui o perfil por `PerfilAcesso::atribuivelNaRede($rede->id, $papel)` (nunca `assignRole` com nome solto), sincroniza pivot.
 - `UsuarioData` (DTO unico criar/editar): `nome, email, ?password, ?empresa_id, ?papel, ?ativo, ?atende, ?empresas[]`.
 - `SalvarUsuarioRequest` (`isMethod('post')` decide criar/editar). `AtualizarPerfilRequest`, `AtualizarSenhaPerfilRequest` (self-service).
-- `UsuarioPolicy` — `viewAny/create` por permissao `usuario.*`; `update` exige mesma `rede_id` +
-  alcance (Admin alcanca toda a rede; nao-admin so quem compartilha empresa); `delete` exige mesma `rede_id`.
+- `UsuarioPolicy` — `viewAny/create` por permissao `usuario.*`; `update` **e `delete`** exigem mesma
+  `rede_id` + alcance (Admin alcanca toda a rede; nao-admin so quem compartilha empresa).
+  **Alcada sobre o Admin:** so um Admin atribui o perfil Admin (`create` recebe o papel escolhido —
+  o `store` autoriza `create` com ele; `alterarPapel` na edicao), altera o perfil de um Admin e edita
+  ou exclui um Admin. Qualquer grafia de "admin" conta (`PerfilAcesso::nomeReservado`). O form so
+  oferece o Admin a quem pode atribui-lo (`atribuirAdmin`).
   **Nao autorize por `$alvo->empresa_id`**: e preferencia de login, costuma ser nulo (a tela nem tem
   o campo) e `podeAcessarEmpresa(null)` devolve false ANTES de checar o papel — era o 403 que batia
   ate no Admin.
@@ -35,19 +39,19 @@ CRUD de usuarios da rede (admin) + "Meu Perfil" self-service. Usuario e a entida
   acessiveis (relacao `empresas()`). `empresa_id` na tabela e so a empresa default ao logar (preferencia, NAO barreira de tenancy).
   O form **nao tem** campo de empresa default — `CriarUsuarioAction`/`UsuarioService` preenchem com a
   primeira empresa do pivot (antes nascia nulo, e o usuario ficava sem unidade para abrir no login).
-- `SalvarUsuarioRequest`: nao-admin exige `empresas` array com `min:1`; Admin nao precisa de pivot (acessa tudo). `empresas.*` validados como pertencentes a propria `rede_id`.
+- `SalvarUsuarioRequest`: nao-admin exige `empresas` array com `min:1`; Admin nao precisa de pivot (acessa tudo). `empresa_id` e `empresas.*` validados como pertencentes a propria `rede_id` (sem rede, nenhuma e aceita).
 - Ao sincronizar pivot (Action e Service): o `sync` precisa preencher `rede_id` no pivot — `mapWithKeys(fn($id) => [(int)$id => ['rede_id' => $usuario->rede_id]])`.
 - `CriarUsuarioAction`: `atende` default = `($papel === 'Admin')` quando nao informado; `ativo` sempre true na criacao.
-- `Service::atualizar`: password so atualiza se informado; `syncRoles([papel])` so se papel presente; `empresas` so sincroniza se `!== null`.
+- `Service::atualizar`: password so atualiza se informado; `syncRoles([PerfilAcesso::atribuivelNaRede(...)])` so se papel presente (perfil de outra rede e recusado); `empresas` so sincroniza se `!== null`.
 - `scopeAtendentesDaEmpresa($empresaId)` — `atende=true` E (pivot contem a empresa OU Role `Admin`). Usado por Agenda/Venda.
 - `podeAcessarEmpresa(?int)`: null => false; Admin => true; senao checa pivot. Usado por TODAS as Policies.
 - Migration original cria `conta_id` (FK `contas`); renomeado para `rede_id`/`redes` por `Tenant/.../2026_03_22_300001_rename_contas_to_redes`. Cria tambem `password_reset_tokens` e `sessions`.
 - `sendPasswordResetNotification` sobrescrito para enviar `RecuperacaoSenhaMailable` (branding) em vez da notification default.
 - **`MustVerifyEmail`** (ADR-0022): `email_verified_at` fora do `$fillable` (use `markEmailAsVerified()`/`forceFill`). `sendEmailVerificationNotification` envia `VerificacaoEmailMailable`. `UsuarioService::criar` dispara o link (a Action NAO — ela tambem serve registro e seeders). `revalidarEmailSeAlterado()` depois do `update` (Service e `PerfilController`) zera a verificacao e reenvia quando o e-mail muda; o Perfil entao redireciona para `verificacao.aviso`.
-- **2FA (ADR-0022)**: colunas `two_factor_secret` (`encrypted`), `two_factor_recovery_codes` (`encrypted:array`), `two_factor_confirmed_at`, `two_factor_ultimo_passo` — todas fora do `$fillable` (o `DoisFatoresService` usa `forceFill`); segredo e codigos em `$hidden`. `temDoisFatoresAtivo()` = segredo + confirmado. `DoisFatoresController` (deste modulo): aba **Seguranca** do Meu Perfil (`perfil.dois-fatores.*`, partial `_dois-fatores`, abre por `?aba=seguranca`; **confirmar** (que liga o 2FA e derruba os outros aparelhos), regenerar e desativar exigem `senha_2fa` via `SenhaDoisFatoresRequest` (o `ConfirmarDoisFatoresRequest` estende e soma o `codigo`), que escolhe o **error bag pela rota** (`confirmar`/`codigos`/`desativar`) — os forms ficam lado a lado e o erro aparece no form certo (`@error('senha_2fa', 'desativar')`); cada um com throttle de prefixo proprio) + acoes do Admin `rede.exigir-2fa` (PATCH, `RedePolicy::configurarSeguranca`) e `usuarios.redefinir-2fa` (`UsuarioPolicy::redefinirDoisFatores` = Admin, mesma rede, nunca a si mesmo e **nunca outro Admin** — esse so o suporte, pelo comando `usuarios:redefinir-2fa`; a edicao de um Admin mostra "fale com o suporte"). **`UsuarioPolicy::alterarPapel`** (checada no `update` quando vem `papel`): Admin nao rebaixa outro Admin com 2FA ativo — fecha o contorno rebaixar->redefinir->promover; o `_form` trava o select (`data-papel-travado` + hidden `papel=Admin`).
+- **2FA (ADR-0022)**: colunas `two_factor_secret` (`encrypted`), `two_factor_recovery_codes` (`encrypted:array`), `two_factor_confirmed_at`, `two_factor_ultimo_passo` — todas fora do `$fillable` (o `DoisFatoresService` usa `forceFill`); segredo e codigos em `$hidden`. `temDoisFatoresAtivo()` = segredo + confirmado. `DoisFatoresController` (deste modulo): aba **Seguranca** do Meu Perfil (`perfil.dois-fatores.*`, partial `_dois-fatores`, abre por `?aba=seguranca`; **confirmar** (que liga o 2FA e derruba os outros aparelhos), regenerar e desativar exigem `senha_2fa` via `SenhaDoisFatoresRequest` (o `ConfirmarDoisFatoresRequest` estende e soma o `codigo`), que escolhe o **error bag pela rota** (`confirmar`/`codigos`/`desativar`) — os forms ficam lado a lado e o erro aparece no form certo (`@error('senha_2fa', 'desativar')`); cada um com throttle de prefixo proprio) + acoes do Admin `rede.exigir-2fa` (PATCH, `RedePolicy::configurarSeguranca`) e `usuarios.redefinir-2fa` (`UsuarioPolicy::redefinirDoisFatores` = Admin, mesma rede, nunca a si mesmo e **nunca outro Admin** — esse so o suporte, pelo comando `usuarios:redefinir-2fa`; a edicao de um Admin mostra "fale com o suporte"). **`UsuarioPolicy::alterarPapel`** (checada no `update` quando vem `papel`): recusa quem nao e Admin ao dar ou tirar o perfil Admin; e Admin nao rebaixa outro Admin com 2FA ativo — fecha o contorno rebaixar->redefinir->promover; o `_form` trava o select (`data-papel-travado` + hidden `papel=Admin`).
 - `TratamentoErros` nunca devolve segredo no `withInput()` (`camposQueNaoVoltam`: password, senha_atual, senha_2fa, codigo_recuperacao). **`codigo` volta de proposito**: e o SKU do form de Produto.
 - Rotas: `Route::resource('usuarios')->except(['show'])` sob `auth + verificar.rede + verificar.empresa`. **A URI de edicao e `usuarios/{id}/editar`** (resource localizado), nao `/edit`. Perfil: `GET/POST perfil` + `POST perfil/senha` (fora de `verificar.empresa`).
 
 ## Veja tambem
 - `.claude/rules/multi-tenant-seguranca.md` — RedeTrait, pivot `empresa_usuario`, `podeAcessarEmpresa`, camadas de autorizacao, Policies.
-- `.claude/rules/modulos/perfilacesso.md` — papeis/permissoes Spatie (slug `papel.*`).
+- `.claude/rules/modulos/perfilacesso.md` — perfis de acesso por rede (ADR-0025) e permissoes Spatie (slug `papel.*`).

@@ -77,9 +77,3 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Modules/PerfilAcesso/Requests/SalvarPerfilAcessoRequest.php
-
-		-
-			message: '#^Method App\\Modules\\PerfilAcesso\\Services\\PerfilAcessoService\:\:criar\(\) should return Spatie\\Permission\\Models\\Role but returns Spatie\\Permission\\Contracts\\Role\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Modules/PerfilAcesso/Services/PerfilAcessoService.php

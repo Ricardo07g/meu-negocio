@@ -62,6 +62,10 @@ Tudo em portugues: tabelas, models, controllers, campos, permissoes, rotas.
   parcela/baixa. -> `.claude/rules/modelo-financeiro.md`.
 - **BaseModel**: `App\Models\BaseModel` (Model + `RedeTrait`). Excecoes (Model direto): Plano, Rede.
   `Usuario` = Authenticatable rede-level. Caixa/Conta/Lancamento = BaseModel + EmpresaTrait.
+- **Perfis de acesso por rede (ADR-0025)**: `roles.rede_id` — cada rede ve/edita/atribui so os seus; o
+  `Admin` e o unico perfil de sistema (global, somente leitura, nome reservado). Model `PerfilAcesso`
+  (nunca `Spatie\...\Role` em `app/`/`database/`/`routes/`); resolva por
+  `admin()`/`daRede()`/`atribuivelNaRede()`.
 
 ### Padroes de codigo (resumo — detalhe na skill `padroes-projeto`)
 - **Controller fino**: request/response + `$this->authorize(...)`, delega a Service/Action;
@@ -180,7 +184,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **1266 testes** (4303 asserts) no app + **62** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **1393 testes** (4682 asserts) no app + **62** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -189,8 +193,9 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   codigo de recuperacao, exigencia da rede, alcada e isolamento do Admin) e o
   agendador HTTP, e a analise por IA (cache por hash, cota diaria, degradacao com provedor
   desligado e segmentacao RFM), e os cabecalhos de seguranca (todo script inline renderizado com o
-  nonce do cabecalho, modos de rollout da CSP, debug travado em producao), e o anti-bot (todo POST
-  publico protegido, robo barrado em modo ativo, navegador real passando).
+  nonce do cabecalho, modos de rollout da CSP, debug travado em producao), o anti-bot (todo POST
+  publico protegido, robo barrado em modo ativo, navegador real passando) e os perfis de acesso
+  por rede (isolamento, nome reservado, migracao reversivel e alcada sobre o perfil Admin).
 - `composer test` em **Postgres 17** (banco `meu_negocio_testes` do servico `pgsql`; `docker compose run
   --rm --no-deps app php artisan test`; o CI usa um servico postgres) — ADR-0027. Models **NAO usam `HasFactory`** —
   instancie via `XxxFactory::new()->create([...])`. Trait `tests/Concerns/CriaTenant.php`.
@@ -210,7 +215,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (25 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (26 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 
 ---

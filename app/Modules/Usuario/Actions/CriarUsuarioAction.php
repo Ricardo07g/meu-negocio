@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Usuario\Actions;
 
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Actions\ValidarPlanoAction;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\DTOs\UsuarioData;
@@ -20,6 +21,8 @@ class CriarUsuarioAction
         $this->validarAssentos($rede, $data);
 
         $papel = $data->papel;
+        // Resolvido antes de criar: perfil invalido nao deixa usuario orfao.
+        $perfil = PerfilAcesso::atribuivelNaRede($rede->id, (string) $papel);
 
         $usuario = Usuario::create([
             'rede_id' => $rede->id,
@@ -31,10 +34,11 @@ class CriarUsuarioAction
             'email' => $data->email,
             'password' => $data->password,
             'ativo' => true,
-            'atende' => $data->atende ?? ($papel === 'Admin'),
+            'atende' => $data->atende ?? ($papel === PerfilAcesso::ADMIN),
         ]);
 
-        $usuario->assignRole($papel);
+        // O model, nao o nome: por nome, o Spatie escolheria o perfil de qualquer rede.
+        $usuario->assignRole($perfil);
 
         if ($data->empresas !== null) {
             // Pivot empresa_usuario tem rede_id obrigatorio.

@@ -32,6 +32,7 @@ ADRs são imutáveis após aceitos. Mudanças de rumo viram um novo ADR que **su
 | [0022](0022-verificacao-de-email-e-2fa-totp.md) | Verificação de e-mail no cadastro e 2FA por app autenticador | Aceito |
 | [0023](0023-cabecalhos-de-seguranca-e-csp-com-nonce.md) | Cabeçalhos de segurança HTTP e CSP com nonce | Aceito |
 | [0024](0024-guarda-bot-pacote-anti-bot.md) | GuardaBot: anti-bot em camadas, como pacote Composer | Aceito |
+| [0025](0025-perfis-de-acesso-por-rede.md) | Perfis de acesso pertencem à rede | Aceito |
 | [0027](0027-postgres-como-banco-do-projeto.md) | Postgres 17 como banco do projeto (local, testes e CI primeiro) | Aceito |
 
 ## Como ler

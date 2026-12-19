@@ -12,7 +12,6 @@ use App\Modules\Venda\DTOs\RecebimentoData;
 use App\Modules\Venda\Services\VendaService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -32,7 +31,7 @@ class PermissoesTest extends TestCase
         // Cria papel "Profissional" SEM pagamento.editar (o seeder so cria
         // Admin master; demais perfis sao definidos pela UI). Aqui montamos
         // um cenario minimo: papel existe mas sem a permissao critica.
-        $papel = Role::firstOrCreate(['name' => 'Profissional', 'guard_name' => 'web']);
+        $papel = $this->garantirRole('Profissional', $contexto['rede']);
         $papel->syncPermissions(['pagamento.ver']); // permissoes apenas de leitura
 
         $profissional = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], 'Profissional');
