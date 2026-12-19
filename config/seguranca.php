@@ -12,6 +12,16 @@ declare(strict_types=1);
 |
 */
 
+/*
+ | Limites padrao do volume por balde ("suave,duro,janela_segundos"): valem sem a variavel e
+ | tambem quando ela vem malformada (App\Modules\Seguranca\Support\LimitesDeVolume).
+ */
+$volumePadrao = [
+    'clientes' => '150,500,600',
+    'exportacoes' => '10,30,3600',
+    'usuarios' => '60,200,600',
+];
+
 return [
 
     'csp' => [
@@ -52,5 +62,50 @@ return [
      | nem preload: o dominio pai (up.railway.app) nao e nosso.
      */
     'hsts_max_age' => (int) env('HSTS_MAX_AGE', 31536000),
+
+    /*
+     | Canal de log dos eventos de seguranca (suspensao, confirmacao de identidade,
+     | automacao...): o `seguranca` de config/logging.php, cujo destino sai do
+     | LOG_SEGURANCA_CANAIS. Sem GUARDA_BOT_LOG_CANAL, os vereditos do pacote vao para
+     | este mesmo canal (SegurancaServiceProvider). `?:`: variavel presente mas vazia
+     | tambem cai no padrao (um canal "" nao existe).
+     */
+    'log_canal' => env('SEGURANCA_LOG_CANAL') ?: 'seguranca',
+
+    /*
+     | Teto dos avisos por e-mail: ate `teto` avisos por janela (por rede e por usuario);
+     | o seguinte vira um unico resumo e o resto e retido ate a janela acabar.
+     */
+    'avisos' => [
+        'teto' => 10,
+        'janela_minutos' => 60,
+    ],
+
+    /*
+     | Confirmacao de identidade nas rotas criticas ("confirme que e voce"): codigo do 2FA ou
+     | senha, valida por `minutos` na sessao, com `tentativas` erros por `decaimento_segundos`.
+     | modo: ativo|desligado.
+     */
+    'confirmacao_identidade' => [
+        'modo' => env('CONFIRMACAO_IDENTIDADE_MODO', 'ativo'),
+        'minutos' => (int) env('CONFIRMACAO_IDENTIDADE_MINUTOS', 15),
+        'tentativas' => 5,
+        'decaimento_segundos' => 600,
+    ],
+
+    /*
+     | Limites do GuardaBot (`guarda-bot.volume`) por balde: "suave,duro,janela_segundos", por
+     | usuario. Acima do suave pede "confirme que e voce"; acima do duro recusa (e a politica do
+     | app age). Lidos por routes/web.php ao registrar as rotas: com `route:cache`, mudar a
+     | variavel pede um cache novo das rotas. Valor malformado (nao sao tres inteiros positivos
+     | com duro >= suave) cai no padrao, com aviso no canal `seguranca`.
+     */
+    'volume' => [
+        'clientes' => env('SEGURANCA_VOLUME_CLIENTES', $volumePadrao['clientes']),
+        'exportacoes' => env('SEGURANCA_VOLUME_EXPORTACOES', $volumePadrao['exportacoes']),
+        'usuarios' => env('SEGURANCA_VOLUME_USUARIOS', $volumePadrao['usuarios']),
+    ],
+
+    'volume_padrao' => $volumePadrao,
 
 ];

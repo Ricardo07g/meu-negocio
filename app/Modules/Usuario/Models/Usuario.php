@@ -32,6 +32,8 @@ use Spatie\Permission\Traits\HasRoles;
  * @property int|null $two_factor_ultimo_passo
  * @property string $password
  * @property bool $ativo
+ * @property Carbon|null $suspenso_em
+ * @property string|null $motivo_suspensao
  * @property bool $atende
  * @property string|null $remember_token
  * @property Carbon|null $created_at
@@ -68,10 +70,18 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
     /**
      * Fora da trilha de alteracoes: confirmar o e-mail ja e o acesso "Confirmou o e-mail", e
      * trocar o e-mail ja aparece como mudanca do e-mail (zerar a confirmacao e consequencia).
+     * A suspensao e a reativacao ja tem linha propria no log `acessos` (SuspensaoDeConta): as
+     * colunas tecnicas no diff so duplicariam a historia.
      *
      * @var list<string>
      */
-    protected array $atividadeIgnorar = ['email_verified_at'];
+    protected array $atividadeIgnorar = ['email_verified_at', 'suspenso_em', 'motivo_suspensao'];
+
+    /** Suspensa pela resposta ao GuardaBot (ver SuspensaoDeConta); `ativo` e outra coisa. */
+    public function estaSuspenso(): bool
+    {
+        return $this->suspenso_em !== null;
+    }
 
     protected function casts(): array
     {
@@ -82,6 +92,7 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
             'two_factor_ultimo_passo' => 'integer',
+            'suspenso_em' => 'datetime',
             'ativo' => 'boolean',
             'atende' => 'boolean',
         ];
@@ -194,6 +205,16 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
             });
     }
 
+    /**
+     * Quem tem o Admin de SISTEMA (perfil sem rede, ADR-0025) — mesma definicao do
+     * `atendentesDaEmpresa`. Um perfil de rede com o mesmo nome (gravado por fora do model)
+     * nunca conta.
+     */
+    public function scopeAdminsDoSistema(Builder $query): Builder
+    {
+        return $query->whereHas('roles', fn (Builder $perfil) => $perfil->whereNull('roles.rede_id')->where('roles.name', PerfilAcesso::ADMIN));
+    }
+
     // ███╗   ███╗███████╗████████╗██╗  ██╗ ██████╗ ██████╗ ███████╗
     // ████╗ ████║██╔════╝╚══██╔══╝██║  ██║██╔═══██╗██╔══██╗██╔════╝
     // ██╔████╔██║█████╗     ██║   ███████║██║   ██║██║  ██║███████╗
@@ -227,6 +248,20 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
         }
 
         return $this->empresas()->where('empresas.id', $empresaId)->exists();
+    }
+
+    /**
+     * Tem o Admin de SISTEMA (perfil sem rede)? Ao contrario do `hasRole('Admin')`, que
+     * compara so o nome, um perfil de rede homonimo nao passa. Usado onde o engano custa
+     * caro: quem nunca e suspenso e quem recebe os avisos de seguranca.
+     */
+    public function ehAdminDoSistema(): bool
+    {
+        return $this->roles->contains(
+            fn (mixed $perfil): bool => $perfil instanceof PerfilAcesso
+                && $perfil->rede_id === null
+                && $perfil->name === PerfilAcesso::ADMIN,
+        );
     }
 
     /**

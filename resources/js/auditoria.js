@@ -62,13 +62,22 @@ function ligarCarregarMais(raiz) {
         if (!link || carregando) return;
 
         carregando = true;
+        let encaminhado = false;
         mostrar('carregando');
 
         try {
+            // Cabecalhos e respostas 401/423 do GuardaBot pelo helper global (mn-admin.js), quando
+            // ele esta na pagina: 401 recarrega (o servidor manda ao login) e 423 leva a pessoa a
+            // confirmar a identidade — a tela para ali, sem "Tentar de novo".
+            const cabecalhos = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
             const resposta = await fetch(link.href, {
-                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                headers: window.MN?.cabecalhosAjax ? window.MN.cabecalhosAjax(cabecalhos) : cabecalhos,
                 credentials: 'same-origin',
             });
+            if (window.MN?.pedirConfirmacaoSeNecessario?.(resposta)) {
+                encaminhado = true;
+                return;
+            }
             if (resposta.status === 401 || resposta.status === 419) throw new SessaoExpirada();
             if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
 
@@ -102,6 +111,9 @@ function ligarCarregarMais(raiz) {
         } finally {
             carregando = false;
         }
+
+        // Recarregando ou indo confirmar a identidade: nada mais a observar nesta pagina.
+        if (encaminhado) return;
 
         // Reobservar dispara de novo se o rodape ainda estiver perto (bloco curto).
         if (!falhou) observar();

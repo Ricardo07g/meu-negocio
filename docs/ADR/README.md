@@ -35,7 +35,8 @@ ADRs são imutáveis após aceitos. Mudanças de rumo viram um novo ADR que **su
 | [0025](0025-perfis-de-acesso-por-rede.md) | Perfis de acesso pertencem à rede | Aceito |
 | [0026](0026-auditoria-por-rede-e-logs-estruturados.md) | Auditoria por rede e logs estruturados | Aceito |
 | [0027](0027-postgres-como-banco-do-projeto.md) | Postgres 17 como banco do projeto (local, testes e CI primeiro) | Aceito |
-| [0028](0028-auditoria-por-periodo.md) | Auditoria por período (1 a 31 dias) | Aceito |
+| [0028](0028-resposta-em-degraus-e-confirmacao-de-identidade.md) | Resposta em degraus e confirmação de identidade | Aceito |
+| [0029](0029-auditoria-por-periodo.md) | Auditoria por período (1 a 31 dias) | Aceito |
 
 ## Como ler
 

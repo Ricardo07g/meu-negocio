@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Ricardo07g\GuardaBot\Detectores;
 
-use Illuminate\Contracts\Encryption\{DecryptException, StringEncrypter};
 use Illuminate\Http\Request;
+use Ricardo07g\GuardaBot\{Carimbo, Sinal};
 use Ricardo07g\GuardaBot\Contratos\Detector;
-use Ricardo07g\GuardaBot\Sinal;
 
 /**
  * Honeypot + tempo minimo de preenchimento, renderizados pelo componente
@@ -16,21 +15,23 @@ use Ricardo07g\GuardaBot\Sinal;
  * - Campo invisivel preenchido: robo que preenche tudo o que encontra.
  * - Envio mais rapido que o minimo: script que posta assim que a pagina chega.
  *   Peso abaixo do limiar de proposito: gerenciador de senha tambem e rapido.
+ * - Carimbo vencido ou de outra sessao: formulario velho ou reaproveitado.
  * - Campos ausentes: o POST nao veio do formulario renderizado.
  *
  * So avalia metodos que alteram estado; GET nunca carrega a armadilha.
  */
 class Armadilha implements Detector
 {
-    public function __construct(private readonly StringEncrypter $encrypter) {}
+    public function __construct(private readonly Carimbo $carimbo) {}
 
     /**
-     * Valor do campo de tempo: a hora da renderizacao, em ms, criptografada
-     * (o robo nao consegue forjar um formulario "antigo").
+     * Valor do campo de tempo (ver Carimbo): hora da renderizacao + vinculo com
+     * a sessao, criptografados (o robo nao forja um formulario "antigo" nem
+     * reaproveita o carimbo de outra sessao).
      */
-    public function carimbo(?int $renderizadoEmMs = null): string
+    public function carimbo(?int $renderizadoEmMs = null, ?string $tokenDaSessao = null): string
     {
-        return $this->encrypter->encryptString((string) ($renderizadoEmMs ?? now()->getTimestampMs()));
+        return $this->carimbo->gerar($renderizadoEmMs, $tokenDaSessao);
     }
 
     public function avaliar(Request $request): array
@@ -52,29 +53,26 @@ class Armadilha implements Detector
             $sinais[] = new Sinal('armadilha_preenchida');
         }
 
-        $renderizadoEm = $this->ler($request->input($campoTempo));
+        $leitura = $this->carimbo->ler($request->input($campoTempo), $request);
 
-        if ($renderizadoEm === null) {
+        if ($leitura === null) {
             $sinais[] = new Sinal('armadilha_invalida');
-        } elseif (now()->getTimestampMs() - $renderizadoEm < (int) config('guarda-bot.armadilha.tempo_minimo_ms', 1500)) {
+
+            return $sinais;
+        }
+
+        // No maximo um sinal de carimbo: aba velha de sessao expirada seria os
+        // dois ao mesmo tempo e somaria acima do limiar.
+        if (! $leitura->daMesmaSessao) {
+            $sinais[] = new Sinal('carimbo_de_outra_sessao');
+        } elseif ($leitura->vencido) {
+            $sinais[] = new Sinal('carimbo_vencido');
+        }
+
+        if (now()->getTimestampMs() - $leitura->emitidoEmMs < (int) config('guarda-bot.armadilha.tempo_minimo_ms', 1500)) {
             $sinais[] = new Sinal('envio_rapido');
         }
 
         return $sinais;
-    }
-
-    private function ler(mixed $carimbo): ?int
-    {
-        if (! is_string($carimbo) || $carimbo === '') {
-            return null;
-        }
-
-        try {
-            $valor = $this->encrypter->decryptString($carimbo);
-        } catch (DecryptException) {
-            return null;
-        }
-
-        return ctype_digit($valor) ? (int) $valor : null;
     }
 }

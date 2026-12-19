@@ -1,4 +1,4 @@
-# ADR-0028 — Auditoria por período
+# ADR-0029 — Auditoria por período
 
 - **Status:** Aceito
 - **Data:** 2026-12-19

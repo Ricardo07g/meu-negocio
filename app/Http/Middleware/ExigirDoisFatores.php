@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Rede com `exigir_2fa` ligado (ADR-0022): quem ainda nao configurou o 2FA so
- * alcanca o proprio perfil — onde configura — ate ativar. Roda depois do
+ * alcanca o proprio perfil — onde configura — e a confirmacao de identidade (sem laco) — ate ativar. Roda depois do
  * `verificar.rede`, entao a rede ja existe e esta ativa.
  */
 class ExigirDoisFatores
@@ -23,7 +23,7 @@ class ExigirDoisFatores
             $usuario !== null
             && $usuario->rede?->exigir_2fa
             && ! $usuario->temDoisFatoresAtivo()
-            && ! $request->routeIs('perfil.*')
+            && ! $request->routeIs('perfil.*', 'identidade.*')
         ) {
             return redirect()
                 ->route('perfil.index', ['aba' => 'seguranca'])

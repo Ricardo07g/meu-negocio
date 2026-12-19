@@ -1,6 +1,12 @@
 import Calendar from '@toast-ui/calendar';
 import '@toast-ui/calendar/dist/toastui-calendar.min.css';
 
+// Helpers de AJAX do public/js/mn-admin.js (window.MN, carregado antes no layout): cabecalho
+// dos sinais do GuardaBot e 423 ("confirme que e voce" leva para a tela). Lidos a cada
+// chamada; sem eles, a chamada segue como antes.
+const cabecalhosAjax = (cabecalhos) => (window.MN?.cabecalhosAjax ? window.MN.cabecalhosAjax(cabecalhos) : cabecalhos);
+const pediuConfirmacao = (resp) => Boolean(window.MN?.pedirConfirmacaoSeNecessario?.(resp));
+
 document.addEventListener('DOMContentLoaded', function () {
     const calendarEl = document.getElementById('calendar');
     if (!calendarEl) return;
@@ -88,22 +94,24 @@ document.addEventListener('DOMContentLoaded', function () {
      * de encaixe reenvia com `forcar_horario`. Quem não tem só vê a recusa —
      * por isso a decisão de perguntar mora aqui e não no servidor.
      *
-     * Retorna a resposta ok, ou `null` quando o usuário desistiu do encaixe.
+     * Retorna a resposta ok, ou `null` quando o usuário desistiu do encaixe ou
+     * está indo confirmar a identidade (423).
      */
     async function enviarComEncaixe(url, method, corpo) {
         const enviar = (payload) => fetch(url, {
             method,
-            headers: {
+            headers: cabecalhosAjax({
                 'Content-Type': 'application/json',
                 'X-CSRF-TOKEN': csrf,
                 'X-Requested-With': 'XMLHttpRequest',
                 Accept: 'application/json',
-            },
+            }),
             body: JSON.stringify(payload),
         });
 
         let resp = await enviar(corpo);
         if (resp.ok) return resp;
+        if (pediuConfirmacao(resp)) return null;
 
         let err = await resp.json().catch(() => ({}));
 
@@ -113,6 +121,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             resp = await enviar(Object.assign({}, corpo, { forcar_horario: true }));
             if (resp.ok) return resp;
+            if (pediuConfirmacao(resp)) return null;
 
             err = await resp.json().catch(() => ({}));
         }
@@ -165,7 +174,8 @@ document.addEventListener('DOMContentLoaded', function () {
             + `&end=${encodeURIComponent(paraServidor(fim, '23:59:59'))}`;
 
         try {
-            const resp = await fetch(url, { headers: { Accept: 'application/json' } });
+            const resp = await fetch(url, { headers: cabecalhosAjax({ Accept: 'application/json' }) });
+            if (pediuConfirmacao(resp)) return;
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             const data = await resp.json();
 
@@ -507,16 +517,17 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             const resp = await fetch(url, {
                 method: 'PATCH',
-                headers: Object.assign(
+                headers: cabecalhosAjax(Object.assign(
                     {
                         'X-CSRF-TOKEN': csrf,
                         'X-Requested-With': 'XMLHttpRequest',
                         Accept: 'application/json',
                     },
                     corpo ? { 'Content-Type': 'application/json' } : {},
-                ),
+                )),
                 body: corpo ? JSON.stringify(corpo) : undefined,
             });
+            if (pediuConfirmacao(resp)) return;
             if (!resp.ok) {
                 const err = await resp.json().catch(() => ({}));
                 throw new Error(err.message || 'HTTP ' + resp.status);

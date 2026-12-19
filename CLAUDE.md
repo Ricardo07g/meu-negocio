@@ -94,6 +94,7 @@ da unidade + encaixe autorizado — ADR-0019),
 Pagamento, Despesa, Estoque, Produto, Venda (VendaEtapas + VendaProduto), FormaPagamento
 (formas por empresa + recebiveis de cartao — ADR-0009), Caixa, Dashboard,
 Auditoria (trilha por rede e relatorio diario so do Admin, com exportacao — ADR-0026),
+Seguranca (suspensao de conta, confirmacao de identidade e avisos por e-mail sobre o GuardaBot — ADR-0028),
 Assinatura (licenca por empresa + trial de 15 dias renovavel, so Admin ve — ADR-0013),
 **Ia** (analise por IA com driver trocavel, cache por hash e cota diaria por empresa — ADR-0021;
 primeira consumidora: carteira RFM em `clientes/carteira`), Arquivo (uploads genericos —
@@ -101,7 +102,7 @@ imagens/PDFs via trait `TemArquivos`, storage R2 — ADR-0008; imagens normaliza
 -> dominio de cada modulo em `.claude/rules/modulos/{modulo}.md` (lazy).
 
 ## Banco de Dados — tabelas
-planos, redes, empresas (com `plano_id` = licenca), usuarios, clientes, servicos, agendamentos, vendas_etapas, vendas_produto,
+planos, redes, empresas (com `plano_id` = licenca), usuarios (com `suspenso_em`/`motivo_suspensao`), clientes, servicos, agendamentos, vendas_etapas, vendas_produto,
 venda_produto_itens, **pagamentos, parcelas_pagamento, baixas_pagamento**, **despesas,
 parcelas_despesa, baixas_despesa, categorias_despesa**, produtos, categorias_produto,
 movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **recebiveis**,
@@ -149,11 +150,28 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   Cache hit e erro do provedor **nao** consomem franquia. ADR-0021.
 - **Anti-bot — pacote GuardaBot** (ADR-0024): todo POST publico (login, registro, recuperacao,
   redefinicao, 2FA) passa pelo middleware `guarda-bot`, que soma sinais locais (UA declarado,
-  cabecalhos incoerentes, honeypot + tempo minimo) num score 0-100. `GUARDA_BOT_MODO=desligado|
-  observar|ativo` — `observar` so registra (1o deploy); valor desconhecido cai em `observar`. A suite
+  cabecalhos incoerentes, honeypot + carimbo com validade e vinculo a sessao, prova de JS do script
+  do pacote) num score 0-100. `GUARDA_BOT_MODO=desligado|observar|ativo` — `observar` so registra
+  (1o deploy); valor desconhecido cai em `observar`. O pacote tambem traz `guarda-bot.volume` (limite
+  de acesso a dado sensivel), `guarda-bot.sessao` (risco da sessao na area logada) e eventos
+  (`AutomacaoSuspeita`, `VolumeExcedido`...), cada capacidade com modo proprio
+  (`GUARDA_BOT_SINAIS_MODO`, `_VOLUME_MODO`, `_AREA_LOGADA_MODO`, padrao `observar`) que
+  `GUARDA_BOT_MODO=desligado` **nao** desliga. O app ouve os eventos e responde em degraus
+  (modulo Seguranca, ADR-0028): risco alto suspende o usuario comum e avisa os Admins; o Admin nunca
+  e suspenso (so reautentica e avisa); `guarda-bot.volume`/`.sessao` cobrem clientes, exportacoes e
+  usuarios (limites em `config/seguranca.php`). Suspensao, confirmacao exigida por risco e avisos so
+  com `GUARDA_BOT_AREA_LOGADA_MODO=ativo`; `GUARDA_BOT_VOLUME_MODO=ativo` sozinho ja pede a confirmacao
+  no limite suave e recusa no duro. Em `observar` so registra (canal de log `seguranca`). A suite
   roda `desligado` (`phpunit.xml`). Configuracao guiada: `php artisan guarda-bot:instalar`;
-  conferencia: `guarda-bot:diagnosticar --ua=`. **Limite honesto:** agente de IA no Chrome real do
-  usuario nao e detectavel com confiabilidade — sinal de comportamento nunca bloqueia sozinho.
+  conferencia: `guarda-bot:diagnosticar --ua=`. **Limite honesto:** agente de IA no Chrome real do usuario nao e
+  detectavel com confiabilidade — a defesa e pegar o efeito (volume), nao a ferramenta; sinal de
+  comportamento nunca bloqueia sozinho.
+- **Confirmacao de identidade** (ADR-0028): rotas criticas (e-mail/senha do perfil, 2FA da rede,
+  usuarios, perfis, exportacoes) passam por `confirmar.identidade` — codigo do 2FA ou senha, valida
+  15 min na sessao, com limite de tentativas. Parametros: `:email` (so quando o e-mail muda) e
+  `:voltar` (downloads). `CONFIRMACAO_IDENTIDADE_MODO=desligado` desliga so a das rotas criticas; a
+  pedida por risco ou volume sai com `GUARDA_BOT_AREA_LOGADA_MODO`/`_VOLUME_MODO` em `observar`. Conta
+  suspensa so o Admin da rede reativa (Gestao de Usuarios).
 - **Turnstile** (Cloudflare) e o desafio do GuardaBot em login/registro/recuperacao: middleware
   `guarda-bot.turnstile` + `<x-guarda-bot::protecao />` (armadilha + widget) na view. **Desligado sem
   chave** (`TURNSTILE_SITE_KEY`/`SECRET_KEY` vazias): widget nao renderiza e o middleware passa
@@ -169,7 +187,7 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   `activitylog:clean` (`AUDITORIA_RETENCAO_DIAS`, 365 por padrao, igual para todos os planos). Registra
   alteracoes, acessos (inclusive troca de senha, so o fato) e exportacoes; **nunca** navegacao, senha,
   segredo ou codigo; CPF, nascimento e observacoes so como fato (`CamposForaDaTrilha::MASCARAR`).
-  Relatorio por periodo (1 a 31 dias, fuso de Sao Paulo) em `/auditoria`, so Admin (ADR-0028); exporta CSV/XLSX (ate 31 dias,
+  Relatorio por periodo (1 a 31 dias, fuso de Sao Paulo) em `/auditoria`, so Admin (ADR-0029); exporta CSV/XLSX (ate 31 dias,
   streaming) e PDF do dia (90 atividades mais recentes — o teto cabe em 128 MB; nao suba sem medir),
   10 exportacoes/min por pessoa. Logs em JSON no stderr (`LOG_STACK=stderr`) com `request_id` e ids do
   tenant (Context) — so ids, nunca PII. Registro novo: `.claude/rules/modulos/auditoria.md`.
@@ -188,14 +206,14 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 
 ## Testes
 - `tests/Feature/` por contexto (Auth, Venda, Pagamento, Caixa, MultiTenant, MultiEmpresa, Usuario,
-  Produto, Servico, Estoque, Despesa, Agenda, Dashboard, PerfilAcesso, Tenant, GuardaBot, **Auditoria** —
+  Produto, Servico, Estoque, Despesa, Agenda, Dashboard, PerfilAcesso, Tenant, GuardaBot, **Seguranca**, **Auditoria** —
   trilha, relatorio, exportacao e dados pessoais —, **Logs** — logs estruturados) + `_FactoriesSmokeTest`.
   O pacote GuardaBot tem a propria suite em `packages/guarda-bot/tests` (testbench).
 - **O que cada feature precisa ter de teste e uma regua, nao um conselho**:
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **1884 testes** (6775 asserts) no app + **62** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **2051 testes** (7700 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -227,7 +245,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (28 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (29 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 
 ---

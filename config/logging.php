@@ -59,9 +59,11 @@ return [
             'ignore_exceptions' => false,
         ],
 
-        // Log de seguranca: hoje so a tentativa de entrada com e-mail sem conta (com um hash do
-        // e-mail; senha errada e 2FA vao para a trilha de auditoria). Por padrao vai para o
-        // mesmo destino do log normal (LOG_STACK); LOG_SEGURANCA_CANAIS aponta outro.
+        // Log de seguranca: a tentativa de entrada com e-mail sem conta (com um hash do e-mail;
+        // senha errada e 2FA vao para a trilha de auditoria), os vereditos do pacote GuardaBot
+        // (incluem o IP do cliente) e os eventos do modulo Seguranca (suspensao, confirmacao de
+        // identidade...). Por padrao vai para o mesmo destino do log normal (LOG_STACK);
+        // LOG_SEGURANCA_CANAIS aponta outro.
         'seguranca' => [
             'driver' => 'stack',
             // `?:` (e nao o default do env): variavel presente mas vazia tambem cai no LOG_STACK.

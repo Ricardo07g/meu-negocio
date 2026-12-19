@@ -6,6 +6,8 @@ namespace App\Modules\Auth\Services;
 
 use App\Exceptions\NegocioException;
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Seguranca\Enums\TipoAviso;
+use App\Modules\Seguranca\Services\AvisosDeSeguranca;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Models\Usuario;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
@@ -35,6 +37,7 @@ class DoisFatoresService
 
     public function __construct(
         private Google2FA $google2fa,
+        private AvisosDeSeguranca $avisos,
     ) {}
 
     public function iniciar(Usuario $usuario): void
@@ -187,6 +190,7 @@ class DoisFatoresService
 
         $this->limpar($usuario);
         $this->registrar($usuario, DescricaoAtividade::DoisFatoresDesativado);
+        $this->avisos->avisarUsuario($usuario, TipoAviso::DoisFatoresDesligado);
     }
 
     /**
@@ -199,6 +203,7 @@ class DoisFatoresService
     {
         $this->limpar($alvo);
         $this->registrar($alvo, DescricaoAtividade::DoisFatoresRedefinidoPeloAdministrador);
+        $this->avisos->avisarUsuario($alvo, TipoAviso::DoisFatoresDesligado);
     }
 
     /**
@@ -215,6 +220,8 @@ class DoisFatoresService
             ->causedByAnonymous()
             ->withProperties(['motivo' => $motivo, 'operador' => $operador])
             ->log(DescricaoAtividade::DoisFatoresRedefinidoPeloSuporte->value);
+
+        $this->avisos->avisarUsuario($alvo, TipoAviso::DoisFatoresDesligado);
     }
 
     /** Politica da rede, ligada/desligada pelo Admin (autorizado no controller). */
@@ -231,6 +238,8 @@ class DoisFatoresService
             ->performedOn($rede)
             ->causedBy(auth()->user())
             ->log(($exigir ? DescricaoAtividade::RedePassouAExigirDoisFatores : DescricaoAtividade::RedeDeixouDeExigirDoisFatores)->value);
+
+        $this->avisos->avisarAdminsDaRede((int) $rede->getKey(), TipoAviso::ExigenciaDoisFatoresAlterada, excetoUsuarioId: auth()->id() ? (int) auth()->id() : null);
     }
 
     public function qrCodeSvg(Usuario $usuario): string

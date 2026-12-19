@@ -24,6 +24,27 @@
         </div>
     @endif
 
+    @if($usuario->estaSuspenso())
+        <div class="alert alert-danger mt-4 mb-0" role="alert">
+            <i class="feather-lock me-2"></i>Conta suspensa por segurança em {{ $usuario->suspenso_em->copy()->setTimezone((string) config('auditoria.fuso'))->format('d/m/Y H:i') }}.
+        </div>
+        @can('reativar-usuario', $usuario)
+            <div class="card mt-4">
+                <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div>
+                        <p class="fw-bold mb-1"><i class="feather-unlock me-2"></i>Reativar conta</p>
+                        <p class="fs-12 text-muted mb-0">Confirme que a atividade foi legítima. O usuário poderá entrar de novo.</p>
+                    </div>
+                    <form action="{{ route('usuarios.reativar', $usuario) }}" method="POST"
+                          data-confirm="Reativar a conta deste usuário? Ele poderá entrar de novo.">
+                        @csrf
+                        <button type="submit" class="btn btn-outline-primary"><i class="feather-unlock me-2"></i>Reativar conta</button>
+                    </form>
+                </div>
+            </div>
+        @endcan
+    @endif
+
     @if($usuario->temDoisFatoresAtivo())
         @can('redefinirDoisFatores', $usuario)
             <div class="card mt-4">

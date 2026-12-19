@@ -74,7 +74,7 @@ periodo (1 a 31 dias). Sobre o `spatie/laravel-activitylog` — ADR-0026.
   (id de outra rede vira "#id").
 
 ## Tela
-ADR-0028. Periodo `de`/`ate` (1 a 31 dias, `config('auditoria.tela_max_dias')`; fuso de Sao Paulo
+ADR-0029. Periodo `de`/`ate` (1 a 31 dias, `config('auditoria.tela_max_dias')`; fuso de Sao Paulo
 convertido por `DiaLocal::intervaloUtc`, nunca `whereDate`) em `Support/PeriodoAuditoria`, com atalhos
 (semana comeca na segunda) e setas. `?dia=` ainda vale (`de = ate`); com `de`/`ate`, eles vencem. Sem
 validacao de retencao: periodo antigo volta vazio.
@@ -110,4 +110,5 @@ caixa reaberto) ou `acessos` (pela `DescricaoAtividade::categoria()`).
 ## Logs estruturados
 `IdentificarRequisicao` poe `request_id` no Context (e no cabecalho `X-Request-Id`); o listener de
 `Authenticated` poe `usuario_id`/`rede_id`. **So ids no Context.** Canal `seguranca`
-(`LOG_SEGURANCA_CANAIS`): hoje so a tentativa de entrada com e-mail sem conta.
+(`LOG_SEGURANCA_CANAIS`): a tentativa de entrada com e-mail sem conta, os vereditos do pacote GuardaBot
+(incluem o IP do cliente) e os eventos do modulo Seguranca (ADR-0028).

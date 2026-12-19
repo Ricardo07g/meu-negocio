@@ -15,6 +15,8 @@ use App\Modules\FormaPagamento\Controllers\FormaPagamentoController;
 use App\Modules\Pagamento\Controllers\PagamentoController;
 use App\Modules\PerfilAcesso\Controllers\PerfilAcessoController;
 use App\Modules\Produto\Controllers\{CategoriaProdutoController, ProdutoArquivoController, ProdutoController};
+use App\Modules\Seguranca\Controllers\{ConfirmacaoDeIdentidadeController, SuspensaoController};
+use App\Modules\Seguranca\Support\LimitesDeVolume;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
 use App\Modules\Usuario\Controllers\{DoisFatoresController, PerfilController, UsuarioController};
@@ -54,7 +56,9 @@ Route::post('logout', [LoginController::class, 'logout'])->middleware('auth')->n
 
 // Confirmacao de e-mail (ADR-0022): fora do `verified`, senao quem nao confirmou nunca chegaria aqui.
 // Prefixo no throttle: sem ele a chave e so o usuario, e reenvio + link somavam no mesmo balde.
-Route::middleware(['auth', 'auth.session'])->group(function () {
+// `verificar.conta` derruba o suspenso/desativado tambem aqui; `verificacao.*` fica livre da
+// confirmacao de identidade exigida por risco (sem laco).
+Route::middleware(['auth', 'auth.session', 'verificar.conta'])->group(function () {
     Route::get('verificar-email', [VerificacaoEmailController::class, 'aviso'])->name('verificacao.aviso');
     Route::get('verificar-email/{id}/{hash}', [VerificacaoEmailController::class, 'verificar'])
         ->middleware(['signed', 'throttle:6,1,verificacao-link'])
@@ -67,12 +71,15 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
 // Rotas autenticadas com verificacao de rede (e de e-mail confirmado)
 // `auth.session`: sessao cai quando o hash da senha muda — e o que faz o logoutOtherDevices
 // derrubar os outros aparelhos ao ligar o 2FA (e qualquer troca/redefinicao de senha).
-Route::middleware(['auth', 'auth.session', 'verified:verificacao.aviso', 'verificar.rede', 'exigir.2fa'])->group(function () {
+Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede', 'exigir.2fa'])->group(function () {
 
     // Meu Perfil — self-service (fora do verificar.empresa, perfil nao depende de empresa selecionada)
+    // Trocar o e-mail (`:email` = so quando ele muda) e a senha pede "confirme que e voce".
     Route::get('perfil', [PerfilController::class, 'index'])->name('perfil.index');
-    Route::post('perfil', [PerfilController::class, 'atualizar'])->name('perfil.atualizar');
-    Route::post('perfil/senha', [PerfilController::class, 'atualizarSenha'])->name('perfil.senha');
+    Route::post('perfil', [PerfilController::class, 'atualizar'])
+        ->middleware('confirmar.identidade:email')->name('perfil.atualizar');
+    Route::post('perfil/senha', [PerfilController::class, 'atualizarSenha'])
+        ->middleware('confirmar.identidade')->name('perfil.senha');
 
     // 2FA self-service (aba Seguranca) — liberado pelo exigir.2fa via `perfil.*`
     // Acoes que conferem a senha tem limite proprio: sem ele, viram oraculo de forca bruta.
@@ -91,8 +98,24 @@ Route::middleware(['auth', 'auth.session', 'verified:verificacao.aviso', 'verifi
         ->middleware('throttle:5,1,2fa-desativar')
         ->name('perfil.dois-fatores.desativar');
 
+    // Confirmacao de identidade (GuardaBot fase B): fora do verificar.empresa e sem o middleware
+    // confirmar.identidade — a propria tela nao pode exigir confirmacao (laco).
+    Route::get('confirmar-identidade', [ConfirmacaoDeIdentidadeController::class, 'mostrar'])->name('identidade.confirmar');
+    Route::post('confirmar-identidade', [ConfirmacaoDeIdentidadeController::class, 'confirmar'])
+        ->middleware('throttle:10,1,confirmar-identidade')
+        ->name('identidade.confirmar.enviar');
+
     // Rotas que necessitam empresa
     Route::middleware(['verificar.empresa', 'aplicar.contexto.empresa'])->group(function () {
+
+        // GuardaBot nos dados sensiveis (fase B): `guarda-bot.sessao` avalia quem esta logado e
+        // `guarda-bot.volume` conta o acesso por usuario. Limites em config/seguranca.php
+        // (`volume`), lidos aqui ao registrar: com `route:cache`, mudar a variavel pede um
+        // cache novo das rotas. Valor malformado cai no padrao (LimitesDeVolume) em vez de
+        // derrubar toda requisicao do balde.
+        $volumeClientes = LimitesDeVolume::middleware('clientes');
+        $volumeExportacoes = LimitesDeVolume::middleware('exportacoes');
+        $volumeUsuarios = LimitesDeVolume::middleware('usuarios');
 
         Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
@@ -121,21 +144,23 @@ Route::middleware(['auth', 'auth.session', 'verified:verificacao.aviso', 'verifi
         Route::delete('vendas/etapas/{etapas}', [VendaController::class, 'excluirEtapas'])->name('vendas.excluir-etapas');
         Route::delete('vendas/produto/{vendaProduto}', [VendaController::class, 'excluirProduto'])->name('vendas.excluir-produto');
 
-        // Clientes
-        Route::get('clientes/buscar', [ClienteController::class, 'buscar'])->name('clientes.buscar');
-        // Antes do resource: senao `clientes/{cliente}` engoliria "carteira".
-        Route::get('clientes/carteira', [CarteiraController::class, 'index'])->name('clientes.carteira');
-        Route::post('clientes/carteira/analisar', [CarteiraController::class, 'analisar'])
-            ->middleware('throttle:10,1')
-            ->name('clientes.carteira.analisar');
-        Route::resource('clientes', ClienteController::class);
+        // Clientes (dado pessoal: alvo de raspagem)
+        Route::middleware(['guarda-bot.sessao', $volumeClientes])->group(function () {
+            Route::get('clientes/buscar', [ClienteController::class, 'buscar'])->name('clientes.buscar');
+            // Antes do resource: senao `clientes/{cliente}` engoliria "carteira".
+            Route::get('clientes/carteira', [CarteiraController::class, 'index'])->name('clientes.carteira');
+            Route::post('clientes/carteira/analisar', [CarteiraController::class, 'analisar'])
+                ->middleware('throttle:10,1')
+                ->name('clientes.carteira.analisar');
+            Route::resource('clientes', ClienteController::class);
+        });
 
         // Servicos
         Route::get('servicos/buscar', [ServicoController::class, 'buscar'])->name('servicos.buscar');
         Route::resource('servicos', ServicoController::class);
 
         // Financeiro (verificar plano)
-        Route::middleware(['verificar.plano:financeiro'])->group(function () {
+        Route::middleware(['verificar.plano:financeiro'])->group(function () use ($volumeExportacoes) {
             // Contas a Receber
             Route::get('pagamentos', [PagamentoController::class, 'index'])->name('pagamentos.index');
             Route::get('pagamentos/{pagamento}/recibo', [PagamentoController::class, 'recibo'])->name('pagamentos.recibo');
@@ -164,9 +189,16 @@ Route::middleware(['auth', 'auth.session', 'verified:verificacao.aviso', 'verifi
 
             // Contas financeiras (caixa, banco, carteira)
             Route::get('contas/{conta}/extrato', [ContaController::class, 'extrato'])->name('contas.extrato');
-            Route::post('contas/{conta}/exportar', [ContaController::class, 'exportar'])->name('contas.exportar');
+            // Exportar e baixar o extrato: confirmacao + GuardaBot. O status fica de fora: a tela
+            // consulta a cada 4 s enquanto processa, e contar isso estouraria o balde. Baixar e
+            // download (`:voltar`): confirmado, a pessoa volta ao extrato e repete.
+            Route::post('contas/{conta}/exportar', [ContaController::class, 'exportar'])
+                ->middleware(['confirmar.identidade', 'guarda-bot.sessao', $volumeExportacoes])
+                ->name('contas.exportar');
             Route::get('contas/{conta}/exportacoes/status', [ContaController::class, 'exportacoesStatus'])->name('contas.exportacoes.status');
-            Route::get('contas/{conta}/exportacoes/{exportacao}/baixar', [ContaController::class, 'baixarExportacao'])->name('contas.exportacoes.baixar');
+            Route::get('contas/{conta}/exportacoes/{exportacao}/baixar', [ContaController::class, 'baixarExportacao'])
+                ->middleware(['confirmar.identidade:voltar', 'guarda-bot.sessao', $volumeExportacoes])
+                ->name('contas.exportacoes.baixar');
             Route::delete('contas/{conta}/exportacoes/{exportacao}', [ContaController::class, 'excluirExportacao'])->name('contas.exportacoes.excluir');
             Route::patch('contas/{conta}/inativar', [ContaController::class, 'inativar'])->name('contas.inativar');
             Route::patch('contas/{conta}/reativar', [ContaController::class, 'reativar'])->name('contas.reativar');
@@ -208,22 +240,35 @@ Route::middleware(['auth', 'auth.session', 'verified:verificacao.aviso', 'verifi
         // Contratar/cancelar unidade e ato comercial do operador (painel de superusuario,
         // futuro; hoje `php artisan empresa:contratar`). O tenant so consulta e edita cadastro.
         Route::resource('empresas', EmpresaController::class)->only(['index', 'edit', 'update']);
-        Route::patch('rede/exigir-2fa', [DoisFatoresController::class, 'exigir'])->name('rede.exigir-2fa');
-        Route::post('usuarios/{usuario}/redefinir-2fa', [DoisFatoresController::class, 'redefinir'])->name('usuarios.redefinir-2fa');
-        Route::resource('usuarios', UsuarioController::class)->except(['show']);
-        Route::resource('perfis-acesso', PerfilAcessoController::class)->parameters(['perfis-acesso' => 'perfil_acesso']);
+        // Acoes criticas de gestao (quem entra, com que permissao, com que 2FA) pedem "confirme
+        // que e voce". Listar e abrir usuario contam volume. `middlewareFor` SUBSTITUI o que um
+        // metodo ja tinha: por isso o `edit`, que leva os dois, tem chamada propria.
+        Route::patch('rede/exigir-2fa', [DoisFatoresController::class, 'exigir'])
+            ->middleware('confirmar.identidade')->name('rede.exigir-2fa');
+        Route::post('usuarios/{usuario}/redefinir-2fa', [DoisFatoresController::class, 'redefinir'])
+            ->middleware('confirmar.identidade')->name('usuarios.redefinir-2fa');
+        Route::post('usuarios/{usuario}/reativar', [SuspensaoController::class, 'reativar'])
+            ->middleware('confirmar.identidade')->name('usuarios.reativar');
+        Route::resource('usuarios', UsuarioController::class)->except(['show'])
+            ->middlewareFor('index', $volumeUsuarios)
+            ->middlewareFor('edit', ['confirmar.identidade', $volumeUsuarios])
+            ->middlewareFor(['create', 'store', 'update', 'destroy'], 'confirmar.identidade');
+        Route::resource('perfis-acesso', PerfilAcessoController::class)->parameters(['perfis-acesso' => 'perfil_acesso'])
+            ->middlewareFor(['create', 'store', 'edit', 'update', 'destroy'], 'confirmar.identidade');
         Route::get('minha-assinatura', [AssinaturaController::class, 'index'])->name('assinatura.index');
         Route::post('minha-assinatura/transicionar', [AssinaturaController::class, 'transicionar'])->name('assinatura.transicionar');
         Route::post('minha-assinatura/renovar-teste', [AssinaturaController::class, 'renovarTeste'])->name('assinatura.renovar-teste');
         // Auditoria: so leitura (a trilha e imutavel — nao ha rota de editar ou excluir).
         Route::get('auditoria', [AuditoriaController::class, 'index'])->name('auditoria.index');
         // Gerar o arquivo custa (planilha de ate 20 000 linhas, PDF do dia): um balde por pessoa
-        // para as duas rotas — 10 por minuto, planilha e PDF somados.
+        // para as duas rotas — 10 por minuto, planilha e PDF somados. Levar a trilha da rede
+        // inteira e exportacao: confirmacao + o mesmo volume do extrato. Sao downloads
+        // (`:voltar`): confirmado, a pessoa volta a tela da auditoria e repete.
         Route::get('auditoria/exportar', [AuditoriaController::class, 'exportar'])
-            ->middleware('throttle:10,1,auditoria-exportar')
+            ->middleware(['throttle:10,1,auditoria-exportar', 'confirmar.identidade:voltar', $volumeExportacoes])
             ->name('auditoria.exportar');
         Route::get('auditoria/pdf', [AuditoriaController::class, 'pdf'])
-            ->middleware('throttle:10,1,auditoria-exportar')
+            ->middleware(['throttle:10,1,auditoria-exportar', 'confirmar.identidade:voltar', $volumeExportacoes])
             ->name('auditoria.pdf');
     });
 });

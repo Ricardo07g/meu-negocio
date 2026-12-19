@@ -10,6 +10,7 @@ use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloA
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Conta\Models\Conta;
+use App\Modules\Seguranca\Support\RotulosDeSeguranca;
 use App\Modules\Tenant\Models\Empresa;
 use App\Modules\Usuario\Models\Usuario;
 use Carbon\CarbonImmutable;
@@ -17,7 +18,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 /**
- * Frases dos registros manuais (acessos, 2FA, caixa reaberto, perfis, exportacoes),
+ * Frases dos registros manuais (acessos, 2FA, seguranca, caixa reaberto, perfis, exportacoes),
  * reconhecidos pela DescricaoAtividade — a mesma constante que quem grava usa. O detalhe
  * vem das propriedades que cada registro guarda.
  */
@@ -86,6 +87,21 @@ final class FrasesManuais
             DescricaoAtividade::BaixouExtrato => $this->extrato('baixou', $quem, $p, $referencias),
             DescricaoAtividade::ExportouAuditoria => $this->auditoria($quem, $p, $this->filtrosExportados($atividade), $referencias),
             DescricaoAtividade::AcaoNegada => [$this->acaoNegada($quem, $atividade, $registro, $p), []],
+            DescricaoAtividade::ContaSuspensa => [
+                "{$quem} suspendeu a conta {$this->de($alvo)} por segurança",
+                $this->so('Motivo', is_string($p['motivo'] ?? null) ? RotulosDeSeguranca::motivoDeSuspensao($p['motivo']) : null),
+            ],
+            DescricaoAtividade::ContaReativada => ["{$quem} reativou a conta {$this->de($alvo)}", []],
+            DescricaoAtividade::EntradaDeContaSuspensa => ["Tentativa de entrada na conta suspensa {$this->de($alvo)}", []],
+            DescricaoAtividade::IdentidadeConfirmada => ["{$quem} confirmou a identidade", []],
+            DescricaoAtividade::IdentidadeRecusada => ["{$quem} errou o código ou a senha ao confirmar a identidade", []],
+            DescricaoAtividade::AutomacaoDetectada => [
+                "{$quem} detectou atividade automatizada na sessão {$this->de($alvo)}",
+                [
+                    ...$this->so('Nível de risco', is_string($p['nivel'] ?? null) ? RotulosDeSeguranca::nivel($p['nivel']) : null),
+                    ...$this->so('Motivos', is_array($p['motivos'] ?? null) ? RotulosDeSeguranca::motivosDeAutomacao(array_values($p['motivos'])) : null),
+                ],
+            ],
         };
     }
 

@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Ricardo07g\GuardaBot\Http\Middleware;
 
 use Closure;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
-use Ricardo07g\GuardaBot\{AvaliadorDeRisco, Modo, Veredito};
+use Ricardo07g\GuardaBot\{AvaliadorDeRisco, Contexto, Modo, RegistroDeVeredito, RiscoDaSessao};
+use Ricardo07g\GuardaBot\Eventos\RequisicaoRecusada;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -24,11 +25,32 @@ use Symfony\Component\HttpFoundation\Response;
 class ProtegerContraBots
 {
     /** Mesma lista que o Laravel usa ao devolver um erro de validacao. */
-    private const CAMPOS_SENSIVEIS = ['password', 'password_confirmation', 'current_password'];
+    public const CAMPOS_SENSIVEIS = ['password', 'password_confirmation', 'current_password'];
 
     public const CHAVE_ERRO = 'guarda_bot';
 
-    public function __construct(private readonly AvaliadorDeRisco $avaliador) {}
+    /**
+     * Campos que nunca voltam ao formulario no bloqueio: as senhas e os campos
+     * do proprio pacote (armadilha e sinais), que a tela renderiza de novo.
+     *
+     * @return list<string>
+     */
+    public static function camposForaDoOldInput(): array
+    {
+        return [
+            ...self::CAMPOS_SENSIVEIS,
+            (string) config('guarda-bot.armadilha.campo'),
+            (string) config('guarda-bot.armadilha.campo_tempo'),
+            (string) config('guarda-bot.sinais_navegador.campo'),
+        ];
+    }
+
+    public function __construct(
+        private readonly AvaliadorDeRisco $avaliador,
+        private readonly RegistroDeVeredito $registro,
+        private readonly RiscoDaSessao $risco,
+        private readonly Dispatcher $eventos,
+    ) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -42,10 +64,14 @@ class ProtegerContraBots
         $bloquear = $modo === Modo::Ativo && $veredito->deveBloquear();
 
         if (! $veredito->limpo()) {
-            $this->registrar($request, $veredito, $modo, $bloquear);
+            $this->registro->registrar($request, $veredito, $modo, $bloquear ? 'bloqueada' : 'permitida');
+            // Sem persistir: a sessao de quem ainda nao entrou vira orfa no login.
+            $this->risco->registrar($request, $veredito->motivos, $modo === Modo::Observar, persistir: false);
         }
 
         if ($bloquear) {
+            $this->eventos->dispatch(new RequisicaoRecusada($veredito->motivos, Contexto::de($request)));
+
             return $this->recusar($request);
         }
 
@@ -53,6 +79,7 @@ class ProtegerContraBots
         // cheguem a um `$request->all()` ou a um mass assignment.
         $request->request->remove((string) config('guarda-bot.armadilha.campo'));
         $request->request->remove((string) config('guarda-bot.armadilha.campo_tempo'));
+        $request->request->remove((string) config('guarda-bot.sinais_navegador.campo'));
 
         return $next($request);
     }
@@ -66,22 +93,7 @@ class ProtegerContraBots
         }
 
         return back()
-            ->withInput($request->except(self::CAMPOS_SENSIVEIS))
+            ->withInput($request->except(self::camposForaDoOldInput()))
             ->withErrors([self::CHAVE_ERRO => $mensagem]);
-    }
-
-    private function registrar(Request $request, Veredito $veredito, Modo $modo, bool $bloqueou): void
-    {
-        $canal = config('guarda-bot.log_canal');
-
-        Log::channel(is_string($canal) && $canal !== '' ? $canal : null)->warning('guarda-bot: requisicao suspeita', [
-            'modo' => $modo->value,
-            'acao' => $bloqueou ? 'bloqueada' : 'permitida',
-            'score' => $veredito->score,
-            'motivos' => $veredito->motivos,
-            'metodo' => $request->method(),
-            'rota' => $request->route()?->getName() ?? $request->path(),
-            'ip' => $request->ip(),
-        ]);
     }
 }
