@@ -42,8 +42,9 @@ poda só volta vazio.
   primeiro bloco; os filtros passam a ser links (compartilháveis) e o resumo não some com o filtro.
 - **Cabeçalhos de grupo sem contagem** (por hora num dia, por dia num período): contar por hora local em
   SQL portável (SQLite e Postgres) não vale o custo. O JS remove o cabeçalho repetido na emenda dos blocos.
-- **Consultas extras por bloco:** cada bloco refaz a seleção das operações e a coluna Resumo agrega o
-  escopo; o teto de 31 dias e a paginação por bloco seguram o custo.
+- **Consultas extras por bloco:** cada bloco JSON refaz a seleção das operações partidas na fronteira e
+  as opções dos filtros (para saber se há várias unidades); a coluna Resumo (agregada no escopo) só roda
+  na tela inteira, não nos blocos. O teto de 31 dias e a paginação por bloco seguram o custo.
 - **Gaveta do Bootstrap 5.0.2:** o painel de detalhe e o resumo viram gaveta (offcanvas) em telas
   estreitas. O 5.0.2 deixa a gaveta com `visibility:hidden` se reaberta durante a animação de fechar, e
   prende o foco ao virar coluna; o JS espera o `hidden.bs.offcanvas` e limpa o estado à mão. Some se o
