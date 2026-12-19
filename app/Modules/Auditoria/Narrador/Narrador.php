@@ -78,7 +78,7 @@ final class Narrador
 
         $narradas = $lista->map(fn (Atividade $a): array => $this->narrarUma($a, $referencias, $formatador, $tipos[(int) $a->id] ?? []));
 
-        return $this->agrupar($narradas, $formatador);
+        return $this->agrupar($narradas);
     }
 
     /**
@@ -592,23 +592,23 @@ final class Narrador
      * @param  Collection<int, array{0: Atividade, 1: LinhaAuditoria, 2: array{int, int, int}, 3: array{registro: Registro, descritor: Descritor, quem: string}}>  $narradas
      * @return Collection<int, LinhaAuditoria>
      */
-    private function agrupar(Collection $narradas, Formatador $formatador): Collection
+    private function agrupar(Collection $narradas): Collection
     {
         $operacoes = [];
         foreach ($narradas as $narrada) {
             $operacoes[self::operacaoDe($narrada[0])][] = $narrada;
         }
 
-        return collect(array_values($operacoes))->map(function (array $itens) use ($formatador): LinhaAuditoria {
+        return collect(array_values($operacoes))->map(function (array $itens): LinhaAuditoria {
             usort($itens, fn (array $a, array $b): int => $b[2] <=> $a[2]);
-            $cobranca = $this->cobrancaDoAtendimento($itens, $formatador);
+            $cobranca = $this->cobrancaDoAtendimento($itens);
             if ($cobranca !== null) {
                 $itens = [$cobranca[0], ...array_filter($itens, fn (array $item): bool => $item !== $cobranca[0])];
             }
 
             $principal = array_shift($itens);
             usort($itens, fn (array $a, array $b): int => $a[2][2] <=> $b[2][2]);
-            $linha = $cobranca !== null ? $principal[1]->comFrase($cobranca[2]) : $principal[1];
+            $linha = $cobranca !== null ? $principal[1]->comFrase($cobranca[1]) : $principal[1];
 
             return $linha->comSubItens(array_map(fn (array $item): LinhaAuditoria => $item[1], $itens));
         });
@@ -621,9 +621,9 @@ final class Narrador
      * na criacao do titulo, nunca o estado atual do banco.
      *
      * @param  list<array{0: Atividade, 1: LinhaAuditoria, 2: array{int, int, int}, 3: array{registro: Registro, descritor: Descritor, quem: string}}>  $itens
-     * @return array{0: array, 1: array, 2: string}|null [titulo (principal), agendamento, frase]
+     * @return array{0: array, 1: string}|null [titulo (principal), frase]
      */
-    private function cobrancaDoAtendimento(array $itens, Formatador $formatador): ?array
+    private function cobrancaDoAtendimento(array $itens): ?array
     {
         $tipoAgendamento = (new Agendamento)->getMorphClass();
         $tipoPagamento = (new Pagamento)->getMorphClass();
@@ -648,7 +648,7 @@ final class Narrador
                 $ctx = $agendamento[3];
                 $valor = Formatador::dinheiro($atributos['valor_total']);
 
-                return [$titulo, $agendamento, "{$ctx['quem']} cobrou o atendimento {$ctx['descritor']->identificacao($ctx['registro'])} — {$valor}"];
+                return [$titulo, "{$ctx['quem']} cobrou o atendimento {$ctx['descritor']->identificacao($ctx['registro'])} — {$valor}"];
             }
         }
 

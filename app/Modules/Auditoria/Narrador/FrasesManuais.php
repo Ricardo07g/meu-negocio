@@ -112,7 +112,11 @@ final class FrasesManuais
         $legivel = trim(str_replace(['.', '_', '-'], ' ', $rota));
 
         if ($verbo === null) {
-            return trim("{$quem} tentou acessar {$legivel}, sem permissão", ' ');
+            $comRegistro = $atividade->subject_type !== null && is_numeric($atividade->subject_id)
+                ? ' para '.$registro->alvo()
+                : '';
+
+            return trim("{$quem} tentou acessar a tela «{$legivel}»{$comRegistro}, sem permissão");
         }
 
         $recurso = $partes[0] ?? '';

@@ -9,7 +9,7 @@ use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\{Cache, RateLimiter};
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
@@ -33,12 +33,15 @@ final class RegistroDeNegacoes
     public static function registrar(HttpException $e, Request $request): void
     {
         try {
+            // Antes de tocar no guard: resolver o usuario num 404/419 reviveria a sessao pelo
+            // cookie do "manter conectado" (e gravaria uma entrada) a partir do callback de erro.
+            if ($e->getStatusCode() !== 403 || ! $e->getPrevious() instanceof AuthorizationException) {
+                return;
+            }
+
             $usuario = $request->user();
 
-            if ($e->getStatusCode() !== 403
-                || ! $e->getPrevious() instanceof AuthorizationException
-                || ! $usuario instanceof Usuario
-                || ! $usuario->rede_id) {
+            if (! $usuario instanceof Usuario || ! $usuario->rede_id) {
                 return;
             }
 
@@ -51,11 +54,11 @@ final class RegistroDeNegacoes
                 return;
             }
 
-            $contador = "auditoria:negacao:{$usuario->getKey()}:hora";
-            Cache::add($contador, 0, now()->addHour());
-            if (Cache::increment($contador) > self::TETO_POR_HORA) {
+            $teto = "auditoria:negacao:{$usuario->getKey()}:hora";
+            if (RateLimiter::tooManyAttempts($teto, self::TETO_POR_HORA)) {
                 return;
             }
+            RateLimiter::hit($teto, 3600);
 
             $logger = activity(CategoriaAuditoria::Acessos->value)
                 ->causedBy($usuario)

@@ -200,7 +200,9 @@ class AcaoNegadaTest extends TestCase
         $this->get(route('auditoria.index'))->assertForbidden();
         $b = $this->criarRede('b');
 
-        $this->assertSame((int) $this->a['rede']->id, (int) $this->negadas()->sole()->rede_id);
+        $linha = $this->negadas()->sole();
+        $this->assertSame((int) $this->a['rede']->id, (int) $linha->rede_id);
+        $this->assertSame((int) $this->a['empresa']->id, (int) $linha->empresa_id, 'A unidade em contexto, como nas outras linhas de acesso.');
 
         $this->actingAs($b['usuario']);
         $this->assertSame(0, Atividade::where('description', DescricaoAtividade::AcaoNegada->value)->count());
@@ -246,5 +248,33 @@ class AcaoNegadaTest extends TestCase
 
         $this->delete(route('produtos.destroy', $produto))->assertForbidden();
         $this->assertCount(0, $this->negadas(), 'A gravacao falhou de verdade; so a resposta sobreviveu.');
+    }
+
+    public function test_404_com_cookie_de_manter_conectado_nao_revive_a_sessao_nem_grava_entrada(): void
+    {
+        Route::middleware('web')->get('/_teste/nao-achou', fn () => abort(404));
+        auth()->logout();
+        $this->colega->forceFill(['remember_token' => 'token-de-teste'])->saveQuietly();
+        $this->app['auth']->forgetGuards();
+        $nome = auth()->guard('web')->getRecallerName();
+        $this->assertSame(0, Atividade::withoutGlobalScopes()->where('description', DescricaoAtividade::Entrou->value)->count());
+
+        $this->withCookie($nome, $this->colega->id.'|token-de-teste|'.$this->colega->getAuthPassword())
+            ->get('/_teste/nao-achou')->assertNotFound();
+
+        $this->assertSame(0, Atividade::withoutGlobalScopes()->where('description', DescricaoAtividade::Entrou->value)->count());
+        $this->assertCount(0, $this->negadas());
+    }
+
+    public function test_rota_desconhecida_com_registro_cita_o_registro_na_frase(): void
+    {
+        $produto = $this->produto();
+        $this->actingAs($this->colega);
+        activity('acessos')->causedBy($this->colega)->performedOn($produto)
+            ->withProperties(['rota' => 'produtos.duplicar', 'metodo' => 'POST'])->log(DescricaoAtividade::AcaoNegada->value);
+
+        $frase = app(Narrador::class)->narrar($this->negadas(), (int) $this->a['rede']->id)->sole()->frase;
+
+        $this->assertSame("Colega Teste tentou acessar a tela «produtos duplicar» para o produto 'Produto exemplo', sem permissão", $frase);
     }
 }
