@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ricardo07g\GuardaBot\Tests;
 
 use Illuminate\Support\Facades\Route;
+use Ricardo07g\GuardaBot\Http\Controllers\ScriptDosSinais;
 
 class ScriptDosSinaisTest extends TestCase
 {
@@ -21,6 +22,25 @@ class ScriptDosSinaisTest extends TestCase
 
         $resposta->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->assertStringContainsString('GuardaBot', (string) $resposta->getContent());
+    }
+
+    public function test_arquivo_ilegivel_responde_500_sem_cache(): void
+    {
+        $this->app->bind(ScriptDosSinais::class, fn () => new ScriptDosSinais('/caminho/que/nao/existe/sinais.js'));
+
+        $resposta = $this->get(route('guarda-bot.sinais'))->assertStatus(500);
+
+        // Nunca um 200 vazio guardado por um ano: o navegador nao buscaria de novo.
+        $cache = (string) $resposta->headers->get('Cache-Control');
+        $this->assertStringContainsString('no-store', $cache);
+        $this->assertStringNotContainsString('max-age', $cache);
+        $this->assertStringNotContainsString('immutable', $cache);
+    }
+
+    public function test_versao_sem_arquivo_e_fixa_e_nao_quebra(): void
+    {
+        $this->assertSame('0', ScriptDosSinais::versao('/caminho/que/nao/existe/sinais.js'));
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{12}$/', ScriptDosSinais::versao());
     }
 
     public function test_rota_responde_no_caminho_configurado(): void

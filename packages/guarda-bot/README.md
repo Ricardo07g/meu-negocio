@@ -245,7 +245,8 @@ os eventos e só então fixe.
 - **Atrás de proxy**, `$request->ip()` só é o IP real se os proxies confiáveis estiverem configurados
   (`trustProxies`). Sem isso, todos os anônimos caem no balde do proxy.
 - **Parâmetros validados:** balde não vazio, inteiros positivos e `limite_duro >= limite_suave`. Um erro
-  de digitação lança exceção em vez de virar "recusa tudo".
+  de digitação ou um parâmetro faltando lança `InvalidArgumentException` com o formato esperado, em vez
+  de virar "recusa tudo".
 - **Passou do suave:** `VolumeExcedido` com nível médio, uma vez, no cruzamento; o motivo
   `volume_suave` entra no risco da sessão. Em `ativo`, a aplicação recebe a decisão
   `ExigirVerificacao` (veja [Respondendo às decisões](#respondendo-às-decisões)).

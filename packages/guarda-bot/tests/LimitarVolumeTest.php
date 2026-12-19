@@ -191,7 +191,7 @@ class LimitarVolumeTest extends TestCase
     }
 
     /**
-     * @return array<string, array{string}>
+     * @return array<string, array{?string}>
      */
     public static function parametrosInvalidos(): array
     {
@@ -201,14 +201,19 @@ class LimitarVolumeTest extends TestCase
             'duro nao numerico' => ['clientes,3,abc'],
             'janela zero' => ['clientes,3,5,0'],
             'balde vazio' => [',3,5'],
+            'sem parametros' => [null],
+            'dois pontos sem nada' => [''],
+            'so o balde' => ['clientes'],
+            'sem o limite duro' => ['clientes,3'],
         ];
     }
 
     #[DataProvider('parametrosInvalidos')]
-    public function test_parametros_invalidos_lancam_excecao(string $parametros): void
+    public function test_parametros_invalidos_lancam_excecao(?string $parametros): void
     {
         $this->withoutExceptionHandling();
-        Route::middleware(['web', 'guarda-bot.volume:'.$parametros])->get('/invalida', fn () => 'ok');
+        $middleware = $parametros === null ? 'guarda-bot.volume' : 'guarda-bot.volume:'.$parametros;
+        Route::middleware(['web', $middleware])->get('/invalida', fn () => 'ok');
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('guarda-bot.volume');

@@ -23,7 +23,9 @@
   'use strict';
 
   // Script incluido duas vezes na mesma pagina: a primeira copia ja cuida de tudo.
-  if (window.GuardaBot) {
+  // So conta a copia de verdade: um elemento com id `GuardaBot` tambem aparece
+  // em `window.GuardaBot` e nao pode desligar o script.
+  if (window.GuardaBot && typeof window.GuardaBot.carga === 'function') {
     return;
   }
 

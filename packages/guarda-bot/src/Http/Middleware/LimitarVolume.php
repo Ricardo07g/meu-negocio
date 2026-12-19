@@ -35,7 +35,11 @@ class LimitarVolume
         private readonly RespostaADecisao $resposta,
     ) {}
 
-    public function handle(Request $request, Closure $next, string $balde, string $limiteSuave, string $limiteDuro, string $janela = '60'): Response
+    /**
+     * Parametros opcionais na assinatura de proposito: middleware sem argumentos
+     * (ou incompleto) cai na mesma excecao amigavel, nunca num ArgumentCountError.
+     */
+    public function handle(Request $request, Closure $next, ?string $balde = null, ?string $limiteSuave = null, ?string $limiteDuro = null, ?string $janela = null): Response
     {
         $modo = Modo::de('volume.modo');
 
@@ -43,7 +47,7 @@ class LimitarVolume
             return $next($request);
         }
 
-        [$suave, $duro, $segundos] = $this->parametros($balde, $limiteSuave, $limiteDuro, $janela);
+        [$balde, $suave, $duro, $segundos] = $this->parametros($balde, $limiteSuave, $limiteDuro, $janela);
         $pesoSuave = $this->peso('volume_suave', 40);
         $pesoDuro = $this->peso('volume_duro', 100);
 
@@ -87,24 +91,26 @@ class LimitarVolume
     }
 
     /**
-     * @return array{int, int, int} suave, duro, janela em segundos
+     * @return array{string, int, int, int} balde, suave, duro, janela em segundos
      */
-    private function parametros(string $balde, string $limiteSuave, string $limiteDuro, string $janela): array
+    private function parametros(?string $balde, ?string $limiteSuave, ?string $limiteDuro, ?string $janela): array
     {
-        $inteiro = static fn (string $valor): int|false => filter_var($valor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $inteiro = static fn (?string $valor): int|false => $valor === null
+            ? false
+            : filter_var($valor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 
         $suave = $inteiro($limiteSuave);
         $duro = $inteiro($limiteDuro);
-        $segundos = $inteiro($janela);
+        $segundos = $inteiro($janela ?? '60');
 
-        if (trim($balde) === '' || $suave === false || $duro === false || $segundos === false || $duro < $suave) {
+        if ($balde === null || trim($balde) === '' || $suave === false || $duro === false || $segundos === false || $duro < $suave) {
             throw new InvalidArgumentException(
                 'Middleware guarda-bot.volume mal configurado: use {balde},{limite_suave},{limite_duro},{janela_segundos} '
                 .'com balde nao vazio, inteiros positivos e limite_duro >= limite_suave.'
             );
         }
 
-        return [$suave, $duro, $segundos];
+        return [$balde, $suave, $duro, $segundos];
     }
 
     private function peso(string $motivo, int $padrao): int
