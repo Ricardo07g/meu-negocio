@@ -8,6 +8,7 @@ use App\Enums\StatusParcela;
 use App\Exceptions\NegocioException;
 use App\Modules\Pagamento\DTOs\RenegociarParcelaData;
 use App\Modules\Pagamento\Models\{Pagamento, ParcelaPagamento};
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -58,9 +59,11 @@ class PagamentoService
             };
         }
 
-        if (! empty($filtros['mes_referencia'])) {
-            $mes = $filtros['mes_referencia']; // formato Y-m
-            $query->whereRaw("DATE_FORMAT(mes_referencia, '%Y-%m') = ?", [$mes]);
+        // Mes de referencia (Y-m): intervalo de datas, portavel entre bancos. Valor invalido e ignorado.
+        $mes = $filtros['mes_referencia'] ?? null;
+        if (is_string($mes) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $mes) === 1) {
+            $inicio = CarbonImmutable::createFromFormat('!Y-m', $mes);
+            $query->whereBetween('mes_referencia', [$inicio->toDateString(), $inicio->endOfMonth()->toDateString()]);
         }
 
         return $query->paginate($perPage)->withQueryString();
