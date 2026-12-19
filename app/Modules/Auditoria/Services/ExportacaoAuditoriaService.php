@@ -143,7 +143,7 @@ class ExportacaoAuditoriaService
     {
         $posicao = array_flip(array_map(fn (Atividade $atividade): int => (int) $atividade->id, $atividades));
 
-        return $this->narrador->narrar($atividades, $redeId)
+        return $this->narrador->narrar($atividades, $redeId, juntar: false)
             ->flatMap(fn (LinhaAuditoria $linha): array => [$linha, ...$linha->subItens])
             ->sortBy(fn (LinhaAuditoria $linha): int => $posicao[$linha->id])
             ->values()

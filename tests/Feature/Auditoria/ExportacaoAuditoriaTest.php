@@ -274,6 +274,41 @@ class ExportacaoAuditoriaTest extends TestCase
         ], $this->frases($linhas));
     }
 
+    /** A juncao e so da leitura (tela e PDF): a planilha segue 1:1 com a trilha. */
+    public function test_planilha_nao_junta_as_linhas_do_mesmo_registro_na_operacao(): void
+    {
+        $servico = ServicoFactory::new()->create(['rede_id' => $this->a['rede']->id, 'nome' => 'Corte', 'valor' => 50]);
+        $this->ontemAs('10:00');
+
+        $this->numaOperacao(function () use ($servico): void {
+            $servico->update(['valor' => 60]);
+            $servico->update(['valor' => 70]);
+        });
+        $this->travelTo(CarbonImmutable::parse(self::HOJE.' 15:00:00', self::SP)->utc());
+
+        $this->assertSame([
+            "Maria Souza alterou o preço do serviço 'Corte' de R$ 50,00 para R$ 60,00",
+            "Maria Souza alterou o preço do serviço 'Corte' de R$ 60,00 para R$ 70,00",
+        ], $this->frases($this->linhasDoCsv($this->planilha()->assertOk())));
+    }
+
+    public function test_pdf_junta_as_linhas_do_mesmo_registro_na_operacao(): void
+    {
+        $servico = ServicoFactory::new()->create(['rede_id' => $this->a['rede']->id, 'nome' => 'Corte', 'valor' => 50]);
+        $this->ontemAs('10:00');
+
+        $this->numaOperacao(function () use ($servico): void {
+            $servico->update(['valor' => 60]);
+            $servico->update(['valor' => 70]);
+        });
+        $this->travelTo(CarbonImmutable::parse(self::HOJE.' 15:00:00', self::SP)->utc());
+
+        $html = $this->htmlDoPdf(['dia' => self::ONTEM]);
+
+        $this->assertStringContainsString('de R$ 50,00 para R$ 70,00', $html);
+        $this->assertStringNotContainsString('para R$ 60,00', $html);
+    }
+
     public function test_filtros_da_tela_valem_na_planilha(): void
     {
         $this->registrar(self::ONTEM.' 09:00', $this->a['usuario'], $this->a['usuario'], DescricaoAtividade::Saiu->value, 'acessos');

@@ -50,9 +50,11 @@ final class Narrador
 
     /**
      * @param  iterable<Atividade>  $atividades  uma pagina da trilha, na ordem de exibicao
+     * @param  bool  $juntar  junta as linhas do mesmo registro dentro de uma operacao (so na leitura;
+     *                        a planilha passa `false` para ficar 1:1 com o banco)
      * @return Collection<int, LinhaAuditoria> uma por operacao, na ordem recebida
      */
-    public function narrar(iterable $atividades, int $redeId): Collection
+    public function narrar(iterable $atividades, int $redeId, bool $juntar = true): Collection
     {
         /** @var Collection<int, Atividade> $lista */
         $lista = collect($atividades)
@@ -69,6 +71,10 @@ final class Narrador
         $referencias->carregar($this->afetados($lista));
         $referencias->carregar($this->citados($lista, $referencias));
         $tipos = $this->tiposDeAtencao($lista->pluck('id')->map(fn (mixed $id): int => (int) $id)->all(), $redeId);
+
+        if ($juntar) {
+            [$lista, $tipos] = $this->juntarDoMesmoRegistro($lista, $tipos);
+        }
 
         $narradas = $lista->map(fn (Atividade $a): array => $this->narrarUma($a, $referencias, $formatador, $tipos[(int) $a->id] ?? []));
 
@@ -254,6 +260,125 @@ final class Narrador
             )),
             $porAtividade,
         );
+    }
+
+    // ── Juncao ────────────────────────────────────────────────────────────
+
+    /**
+     * Na mesma operacao, as linhas de um mesmo registro viram uma: created + updated(s) e um
+     * created com os valores finais; updated + updated, um updated com as mudancas combinadas
+     * (primeiro "antes", ultimo "depois"; o campo que volta ao inicio sai). Exclusao e registro
+     * manual nao se juntam. Os pontos de atencao da linha juntada sao a uniao dos originais.
+     * So leitura: nada muda no banco.
+     *
+     * @param  Collection<int, Atividade>  $lista
+     * @param  array<int, list<TipoPontoDeAtencao>>  $tipos
+     * @return array{0: Collection<int, Atividade>, 1: array<int, list<TipoPontoDeAtencao>>}
+     */
+    private function juntarDoMesmoRegistro(Collection $lista, array $tipos): array
+    {
+        $grupos = [];
+        $posicao = [];
+
+        foreach ($lista as $atividade) {
+            if (! $this->juntavel($atividade)) {
+                $grupos[] = [$atividade];
+
+                continue;
+            }
+
+            $chave = self::operacaoDe($atividade).'|'.$atividade->subject_type.'|'.$atividade->subject_id;
+            if (isset($posicao[$chave])) {
+                $grupos[$posicao[$chave]][] = $atividade;
+            } else {
+                $posicao[$chave] = count($grupos);
+                $grupos[] = [$atividade];
+            }
+        }
+
+        $juntas = [];
+        foreach ($grupos as $grupo) {
+            if (count($grupo) === 1) {
+                $juntas[] = $grupo[0];
+
+                continue;
+            }
+
+            usort($grupo, fn (Atividade $a, Atividade $b): int => (int) $a->id <=> (int) $b->id);
+            $junta = $this->juntar($grupo);
+            $uniao = [];
+            foreach ($grupo as $original) {
+                array_push($uniao, ...($tipos[(int) $original->id] ?? []));
+            }
+            $tipos[(int) $junta->id] = array_values(array_filter(
+                TipoPontoDeAtencao::cases(),
+                fn (TipoPontoDeAtencao $tipo): bool => in_array($tipo, $uniao, true),
+            ));
+            $juntas[] = $junta;
+        }
+
+        return [new Collection($juntas), $tipos];
+    }
+
+    private function juntavel(Atividade $atividade): bool
+    {
+        return $atividade->batch_uuid !== null
+            && is_numeric($atividade->subject_id)
+            && $atividade->subject_type !== null
+            && DescricaoAtividade::tryFrom((string) $atividade->description) === null
+            && in_array($this->evento($atividade), ['created', 'updated'], true);
+    }
+
+    /**
+     * @param  list<Atividade>  $grupo  do mesmo registro, por ordem de gravacao
+     */
+    private function juntar(array $grupo): Atividade
+    {
+        $criado = false;
+        $novos = [];
+        $antigos = [];
+
+        foreach ($grupo as $atividade) {
+            [$n, $a] = $this->diff($atividade);
+            if ($this->evento($atividade) === 'created') {
+                $criado = true;
+            }
+            foreach ($n as $campo => $valor) {
+                if (! array_key_exists($campo, $antigos)) {
+                    $antigos[$campo] = array_key_exists($campo, $a) ? $a[$campo] : null;
+                }
+                $novos[$campo] = $valor;
+            }
+        }
+
+        $junta = clone $grupo[0];
+        $propriedades = collect($junta->properties instanceof Collection ? $junta->properties->all() : []);
+
+        if ($criado) {
+            $junta->event = 'created';
+            $propriedades->forget('old');
+        } else {
+            foreach ($antigos as $campo => $antes) {
+                if (self::igual($antes, $novos[$campo])) {
+                    unset($antigos[$campo], $novos[$campo]);
+                }
+            }
+            $junta->event = 'updated';
+            $propriedades->put('old', $antigos);
+        }
+
+        $junta->properties = $propriedades->put('attributes', $novos);
+
+        return $junta;
+    }
+
+    private static function igual(mixed $a, mixed $b): bool
+    {
+        if ($a === $b) {
+            return true;
+        }
+
+        return is_numeric($a) && is_numeric($b) ? (float) $a === (float) $b : false;
     }
 
     // ── Uma atividade ─────────────────────────────────────────────────────

@@ -87,7 +87,7 @@ class CobrancaDoAtendimentoNarradaTest extends TestCase
 
         $frases = collect($principal->subItens)->pluck('frase')->implode(' | ');
         $this->assertStringContainsString('finalizou o agendamento', $frases, 'O "finalizou" continua entre os sub-itens.');
-        $this->assertGreaterThanOrEqual(5, count($principal->subItens));
+        $this->assertCount(3, $principal->subItens);
     }
 
     public function test_o_valor_vem_da_trilha_e_nao_do_estado_atual_do_banco(): void
