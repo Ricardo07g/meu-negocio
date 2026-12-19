@@ -14,6 +14,7 @@ use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as Consulta;
 use Illuminate\Support\{Collection, LazyCollection};
+use Illuminate\Support\Facades\DB;
 
 /**
  * Leitura da trilha de auditoria para o relatorio diario do dono da rede e para a exportacao
@@ -374,14 +375,19 @@ class AuditoriaService
     }
 
     /**
-     * Chave da operacao em SQL: o lote, ou a propria linha quando nao ha lote. `cast(... as
-     * char)` funciona igual no MySQL e no SQLite (afinidade de texto).
+     * Chave da operacao em SQL: o lote, ou a propria linha quando nao ha lote. O tipo do texto
+     * muda por driver: no Postgres `batch_uuid` e `uuid` e o `coalesce` exige o mesmo tipo dos
+     * dois lados, entao os dois viram `text`; `char` e o texto do MySQL e `text` o do SQLite.
      */
     private function operacao(): string
     {
         $tabela = (new Atividade)->getTable();
 
-        return "coalesce({$tabela}.batch_uuid, cast({$tabela}.id as char))";
+        return match (DB::connection()->getDriverName()) {
+            'pgsql' => "coalesce(cast({$tabela}.batch_uuid as text), cast({$tabela}.id as text))",
+            'mysql', 'mariadb' => "coalesce({$tabela}.batch_uuid, cast({$tabela}.id as char))",
+            default => "coalesce({$tabela}.batch_uuid, cast({$tabela}.id as text))",
+        };
     }
 
     private function redeId(Rede|int $rede): int

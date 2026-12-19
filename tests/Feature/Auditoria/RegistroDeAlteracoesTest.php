@@ -270,15 +270,20 @@ class RegistroDeAlteracoesTest extends TestCase
     }
 
     /**
-     * Texto com byte que nao e UTF-8 valido (o SQLite aceita gravar no registro): a linha da
-     * trilha e gravada mesmo assim, com o byte trocado pelo caractere de substituicao.
+     * Texto com byte que nao e UTF-8 valido chegando nas propriedades da atividade (o banco real
+     * recusa grava-lo na coluna do registro de origem, entao a regra e provada pela atividade):
+     * a linha da trilha e gravada mesmo assim, com o byte trocado pelo caractere de substituicao.
      */
     public function test_texto_com_utf8_invalido_nao_perde_a_linha_de_alteracao(): void
     {
         $a = $this->criarRede('a');
         $cliente = ClienteFactory::new()->create(['rede_id' => $a['rede']->id, 'nome' => 'Ana']);
 
-        $cliente->update(['nome' => "Ana \xC3 Souza"]);
+        activity('alteracoes')
+            ->performedOn($cliente)
+            ->event('updated')
+            ->withProperties(['attributes' => ['nome' => "Ana \xC3 Souza"], 'old' => ['nome' => 'Ana']])
+            ->log('updated');
 
         $linha = $this->atividadesDe($cliente, 'updated')->latest('id')->firstOrFail();
         $this->assertSame("Ana \u{FFFD} Souza", $linha->properties['attributes']['nome']);
