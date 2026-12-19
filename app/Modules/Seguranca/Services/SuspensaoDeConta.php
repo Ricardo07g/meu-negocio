@@ -6,14 +6,15 @@ namespace App\Modules\Seguranca\Services;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Usuario\Models\Usuario;
-use Illuminate\Support\Facades\{DB, Log};
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
  * Suspensao de conta (GuardaBot parte 2, fase B). Quem decide suspender e o
- * chamador; aqui so se aplica: marca a conta, gira o remember_token (derruba o
- * "lembrar de mim") e, com sessoes no banco, apaga as sessoes do usuario. As
- * sessoes em outros drivers caem na proxima requisicao (`verificar.conta`).
+ * chamador; aqui so se aplica: marca a conta e gira o remember_token (derruba o
+ * "lembrar de mim"). As sessoes abertas caem na proxima requisicao, com qualquer
+ * driver (`verificar.conta`), e a pessoa ve a mensagem no login. Apagar as sessoes
+ * no banco faria essa requisicao chegar sem sessao: login sem explicacao nenhuma.
  *
  * Trilha (log `acessos`): a suspensao e do sistema (sem causer), com o motivo; a reativacao,
  * de quem reativou. As colunas `suspenso_em`/`motivo_suspensao` ficam fora do diff automatico.
@@ -50,10 +51,6 @@ class SuspensaoDeConta
         // o model do controller).
         $usuario->forceFill($marcas)->syncOriginalAttributes(array_keys($marcas));
 
-        if (config('session.driver') === 'database') {
-            DB::table(config('session.table', 'sessions'))->where('user_id', $usuario->getKey())->delete();
-        }
-
         // A protecao ja valeu: a trilha vem depois e uma falha dela nao desfaz a suspensao.
         $this->registrarNaTrilha(fn () => activity('acessos')
             ->performedOn($usuario)
@@ -68,6 +65,18 @@ class SuspensaoDeConta
         ]);
 
         return true;
+    }
+
+    /**
+     * Consulta o banco, nao a instancia: o ouvinte suspende um usuario carregado de novo, e o
+     * `$request->user()` da requisicao que disparou o evento continua com o estado antigo.
+     */
+    public function suspensaNoBanco(int|string $usuarioId): bool
+    {
+        return Usuario::withoutGlobalScopes()
+            ->whereKey($usuarioId)
+            ->whereNotNull('suspenso_em')
+            ->exists();
     }
 
     /**

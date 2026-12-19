@@ -180,25 +180,24 @@ class SuspensaoTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_sessoes_no_banco_do_suspenso_sao_apagadas(): void
+    /**
+     * Quem encerra a sessao e o `verificar.conta`, na proxima requisicao, com a mensagem. Apagar
+     * a sessao no banco faria essa requisicao chegar sem sessao: login sem explicacao nenhuma.
+     */
+    public function test_suspender_nao_apaga_as_sessoes_no_banco(): void
     {
         config(['session.driver' => 'database']);
-        ['usuario' => $alvo, 'rede' => $rede, 'empresa' => $empresa] = $this->criarRede();
-        $outro = $this->criarUsuarioComum($rede, $empresa);
-
-        foreach ([$alvo, $outro] as $i => $u) {
-            DB::table('sessions')->insert([
-                'id' => 'sessao-'.$i,
-                'user_id' => $u->id,
-                'payload' => '',
-                'last_activity' => now()->getTimestamp(),
-            ]);
-        }
+        $alvo = $this->criarRede()['usuario'];
+        DB::table('sessions')->insert([
+            'id' => 'sessao-do-alvo',
+            'user_id' => $alvo->id,
+            'payload' => '',
+            'last_activity' => now()->getTimestamp(),
+        ]);
 
         $this->servico()->suspender($alvo, 'volume');
 
-        $this->assertSame(0, DB::table('sessions')->where('user_id', $alvo->id)->count());
-        $this->assertSame(1, DB::table('sessions')->where('user_id', $outro->id)->count());
+        $this->assertSame(1, DB::table('sessions')->where('user_id', $alvo->id)->count());
     }
 
     public function test_falha_na_trilha_nao_desfaz_a_suspensao(): void

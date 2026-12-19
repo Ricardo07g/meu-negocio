@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
-use App\Modules\Seguranca\Services\{ConfirmacaoDeIdentidade, SuspensaoDeConta};
+use App\Modules\Seguranca\Services\{ConfirmacaoDeIdentidade, EncerramentoDeSessao, SuspensaoDeConta};
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Ricardo07g\GuardaBot\Modo;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -21,6 +20,7 @@ class VerificarSituacaoDaConta
 {
     public function __construct(
         private ConfirmacaoDeIdentidade $confirmacao,
+        private EncerramentoDeSessao $encerramento,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -32,7 +32,7 @@ class VerificarSituacaoDaConta
         }
 
         if (! $usuario->ativo || $usuario->estaSuspenso()) {
-            return $this->derrubar($request, $usuario->estaSuspenso() ? SuspensaoDeConta::MENSAGEM : 'Sua conta está desativada.');
+            return $this->encerramento->encerrar($request, $usuario->estaSuspenso() ? SuspensaoDeConta::MENSAGEM : 'Sua conta está desativada.');
         }
 
         if ($this->confirmacaoExigida($request)) {
@@ -53,18 +53,5 @@ class VerificarSituacaoDaConta
             && $request->hasSession()
             && ! $this->confirmacao->rotaLivre($request)
             && $this->confirmacao->exigida($request);
-    }
-
-    private function derrubar(Request $request, string $mensagem): Response
-    {
-        Auth::guard()->logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
-
-        if ($request->expectsJson()) {
-            return response()->json(['message' => $mensagem], 401);
-        }
-
-        return redirect()->route('login')->withErrors(['email' => $mensagem]);
     }
 }

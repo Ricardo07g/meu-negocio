@@ -86,8 +86,12 @@ class VolumeNasRotasTest extends TestCase
         $this->assertFalse($comum->refresh()->estaSuspenso());
         Mail::assertNothingSent();
 
-        // Passou do duro: recusa, suspende e avisa os Admins da rede (nunca o proprio).
-        $this->get(route('clientes.index'))->assertStatus(429);
+        // Passou do duro: recusa, suspende e avisa os Admins da rede (nunca o proprio). A
+        // propria requisicao que suspendeu ja encerra a sessao, com a mensagem generica.
+        $this->get(route('clientes.index'))
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors(['email' => 'Sua conta está suspensa por segurança. Fale com o administrador da sua rede.']);
+        $this->assertGuest();
 
         $comum->refresh();
         $this->assertTrue($comum->estaSuspenso());
@@ -96,10 +100,6 @@ class VolumeNasRotasTest extends TestCase
             $this->assertSame($comum->nome, $aviso->detalhes['usuario']);
         }
         Mail::assertNotSent(AvisoDeSegurancaMailable::class, fn ($m) => $m->hasTo($comum->email));
-
-        // Na proxima requisicao a sessao cai.
-        $this->get(route('clientes.index'))->assertRedirect(route('login'));
-        $this->assertGuest();
     }
 
     public function test_volume_ativo_no_admin_nao_suspende_e_exige_a_confirmacao(): void

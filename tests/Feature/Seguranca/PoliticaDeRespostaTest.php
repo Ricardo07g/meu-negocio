@@ -494,18 +494,53 @@ class PoliticaDeRespostaTest extends TestCase
     {
         [$ctx, $comum] = $this->logarComum();
 
+        // A requisicao que suspende ja encerra a sessao, com a mensagem generica.
         $this->withHeader('User-Agent', 'curl/8.5.0')
             ->get('/_teste/area-logada')
-            ->assertRedirect(route('identidade.confirmar'));
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors(['email' => self::MENSAGEM_SUSPENSO]);
+        $this->assertGuest();
 
         $comum->refresh();
         $this->assertTrue($comum->estaSuspenso());
         $this->assertSame('automacao', $comum->motivo_suspensao);
         $this->assertCount(1, $this->avisos(TipoAviso::UsuarioSuspenso, $ctx['usuario']->email));
 
-        $this->get('/_teste/area-logada')
+        // E nao volta: o login de quem esta suspenso e recusado.
+        $this->post(route('login'), ['email' => $comum->email, 'password' => 'password'])
+            ->assertSessionHasErrors(['email' => self::MENSAGEM_SUSPENSO]);
+        $this->assertGuest();
+    }
+
+    /**
+     * O ouvinte suspende uma instancia nova do usuario; a da requisicao continua "ativa". A
+     * resposta do app confere no banco: a requisicao que suspendeu nao e servida, nem com a
+     * confirmacao ainda valida.
+     */
+    public function test_requisicao_que_suspende_nao_e_servida_mesmo_com_a_confirmacao_valida(): void
+    {
+        [, $comum] = $this->logarComum();
+        $this->withSession([ConfirmacaoDeIdentidade::CHAVE_CONFIRMADA_EM => now()->timestamp]);
+
+        $this->withHeader('User-Agent', 'curl/8.5.0')
+            ->get('/_teste/area-logada')
             ->assertRedirect(route('login'))
             ->assertSessionHasErrors(['email' => self::MENSAGEM_SUSPENSO]);
+
+        $this->assertGuest();
+        $this->assertTrue($comum->refresh()->estaSuspenso());
+    }
+
+    public function test_requisicao_json_que_suspende_recebe_401(): void
+    {
+        $this->logarComum();
+        $this->withSession([ConfirmacaoDeIdentidade::CHAVE_CONFIRMADA_EM => now()->timestamp]);
+
+        $this->withHeader('User-Agent', 'curl/8.5.0')
+            ->getJson('/_teste/area-logada')
+            ->assertStatus(401)
+            ->assertJson(['message' => self::MENSAGEM_SUSPENSO]);
+
         $this->assertGuest();
     }
 
