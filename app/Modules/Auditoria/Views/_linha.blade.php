@@ -1,47 +1,57 @@
-{{-- Uma operacao na linha do tempo. O resumo (hora, quem, frase, selos) abre o detalhe com
-     <details> nativo — sem JS, funciona com teclado e na CSP com nonce. O detalhe traz o antes
-     e depois, os outros registros da mesma operacao e a origem (IP, navegador, requisicao).
-     Parametro: $linha (LinhaAuditoria). --}}
+{{-- Uma operacao na linha do tempo. O resumo (hora, quem, frase, alertas) abre o detalhe com
+     <details> nativo — sem JS, funciona com teclado e na CSP com nonce; com o JS da tela, o
+     mesmo detalhe (`.aud-detalhe`) e copiado para o painel da direita. O detalhe traz o antes e
+     depois, os outros registros da mesma operacao e a origem (IP, navegador, requisicao).
+
+     Operacao partida pela fronteira do cursor: a paginacao segue por linha de proposito (lotes
+     de requisicoes simultaneas se intercalam no tempo; esticar a pagina ate o fim de um lote
+     faria o cursor pular linhas de outra operacao). A linha avisa dos dois lados — `$partidas`,
+     de AuditoriaService::operacoesPartidas.
+     Parametros: $linha (LinhaAuditoria), $periodo, $partidas, $variasUnidades. --}}
 @php
     $tiposDaLinha = $linha->tiposDaOperacao();
-    $continuaNaProxima = $linha->operacao !== null && in_array($linha->operacao, $partidas['proxima'], true);
-    $comecouNaAnterior = $linha->operacao !== null && in_array($linha->operacao, $partidas['anterior'], true);
+    $continuaDepois = $linha->operacao !== null && in_array($linha->operacao, $partidas['proxima'], true);
+    $comecouAntes = $linha->operacao !== null && in_array($linha->operacao, $partidas['anterior'], true);
     $navegadorResumido = \App\Modules\Auditoria\Support\Navegador::resumir($linha->navegador);
     $ehAcesso = $linha->categoria === \App\Modules\Auditoria\Enums\CategoriaAuditoria::Acessos;
     $totalSubItens = count($linha->subItens);
+    $dataCurta = $periodo->umDia() ? null : $linha->momento->format('d/m');
 @endphp
 <li class="aud-item {{ $tiposDaLinha !== [] ? 'aud-item-atencao' : '' }}" id="atividade-{{ $linha->id }}">
     <details>
         <summary>
-            <span class="aud-hora d-none d-md-block">{{ $linha->hora }}</span>
+            <span class="aud-hora d-none d-md-block">{{ $linha->hora }}@if($dataCurta)<span class="aud-hora-data">{{ $dataCurta }}</span>@endif</span>
             @include('auditoria::_avatar', ['pessoaId' => $linha->pessoaId, 'nome' => $linha->pessoa, 'tipoAtor' => $linha->tipoAtor])
             <span style="min-width: 0;">
-                <span class="aud-quem"><span class="d-md-none">{{ $linha->hora }} · </span>{{ $linha->pessoa }}</span>
                 <span class="aud-frase">{{ $linha->frase }}</span>
-                <span class="aud-selos">
+                <span class="aud-meta-linha">
+                    <span class="d-md-none">{{ $dataCurta ? $dataCurta.' ' : '' }}{{ $linha->hora }} · </span><span class="aud-quem">{{ $linha->pessoa }}</span>
                     @if($ehAcesso)
-                        <span class="badge bg-soft-secondary text-secondary"><i class="feather-log-in me-1"></i>Acesso</span>
+                        · <span><i class="feather-log-in me-1"></i>Acesso</span>
                     @elseif($linha->modulo !== null)
-                        <span class="badge bg-soft-primary text-primary"><i class="{{ $linha->modulo->icone() }} me-1"></i>{{ $linha->modulo->label() }}</span>
+                        · <span><i class="{{ $linha->modulo->icone() }} me-1"></i>{{ $linha->modulo->label() }}</span>
                     @endif
                     @if($variasUnidades && $linha->unidade !== null)
-                        <span class="badge bg-soft-secondary text-secondary"><i class="feather-home me-1"></i>{{ $linha->unidade }}</span>
+                        · <span><i class="feather-home me-1"></i>{{ $linha->unidade }}</span>
                     @endif
-                    @foreach($tiposDaLinha as $tipo)
-                        <span class="badge bg-soft-{{ $tipo->cor() }} text-{{ $tipo->cor() }}"><i class="{{ $tipo->icone() }} me-1"></i>{{ $tipo->label() }}</span>
-                    @endforeach
                     @if($totalSubItens > 0)
-                        <span class="badge bg-light text-muted">+{{ $totalSubItens }} {{ $totalSubItens === 1 ? 'registro' : 'registros' }} nesta operação</span>
+                        · +{{ $totalSubItens }} {{ $totalSubItens === 1 ? 'registro' : 'registros' }} nesta operação
                     @endif
-                    @if($comecouNaAnterior)
-                        <span class="aud-partida"><i class="feather-corner-left-up"></i>começou na página anterior</span>
+                    @if($comecouAntes)
+                        <span class="aud-partida"><i class="feather-corner-left-up"></i>começou mais acima</span>
                     @endif
-                    @if($continuaNaProxima)
-                        <span class="aud-partida"><i class="feather-corner-right-down"></i>continua na próxima página</span>
+                    @if($continuaDepois)
+                        <span class="aud-partida"><i class="feather-corner-right-down"></i>continua mais abaixo</span>
                     @endif
                 </span>
             </span>
-            <i class="feather-chevron-right aud-chevron" aria-hidden="true"></i>
+            @if($tiposDaLinha !== [])
+                <span class="aud-alertas">
+                    @foreach($tiposDaLinha as $tipo)
+                        <span class="badge bg-soft-{{ $tipo->cor() }} text-{{ $tipo->cor() }}"><i class="{{ $tipo->icone() }} me-1"></i>{{ $tipo->label() }}</span>
+                    @endforeach
+                </span>
+            @endif
         </summary>
 
         <div class="aud-detalhe">

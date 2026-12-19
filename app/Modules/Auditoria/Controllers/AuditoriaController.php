@@ -9,6 +9,7 @@ use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Narrador;
 use App\Modules\Auditoria\Requests\{ExportarAuditoriaRequest, ExportarPdfAuditoriaRequest, FiltrarAuditoriaRequest, RecorteAuditoriaRequest};
 use App\Modules\Auditoria\Services\{AuditoriaService, ExportacaoAuditoriaService};
+use App\Modules\Auditoria\Support\PeriodoAuditoria;
 use App\Traits\TratamentoErros;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\{JsonResponse, RedirectResponse, Response};
@@ -16,9 +17,9 @@ use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Relatorio diario da auditoria: o que o dono da rede e a equipe fizeram num dia — na tela,
- * numa planilha de um periodo ou no PDF do dia. So o Admin (AtividadePolicy); a rede e sempre
- * a de quem consulta.
+ * Relatorio da auditoria: o que o dono da rede e a equipe fizeram num periodo (de 1 a 31 dias)
+ * — na tela, numa planilha de um periodo ou no PDF do dia. So o Admin (AtividadePolicy); a rede
+ * e sempre a de quem consulta.
  */
 class AuditoriaController extends Controller
 {
@@ -30,29 +31,52 @@ class AuditoriaController extends Controller
         private readonly ExportacaoAuditoriaService $exportacao,
     ) {}
 
-    /** JsonResponse: falha num pedido JSON/AJAX sai do `tratarErro` como JSON. */
+    /**
+     * A tela de um periodo (1 a 31 dias) com os filtros — ou, num pedido JSON (o "Carregar
+     * mais" do JS), so o proximo bloco da linha do tempo: `html` com os itens e `proxima` com o
+     * endereco do bloco seguinte (null no fim). O bloco nao traz a coluna Resumo nem vira a
+     * "ultima tela" para onde um recorte invalido volta.
+     *
+     * JsonResponse: falha num pedido JSON/AJAX sai do `tratarErro` como JSON.
+     */
     public function index(FiltrarAuditoriaRequest $request): View|RedirectResponse|JsonResponse
     {
         $this->authorize('viewAny', Atividade::class);
 
         try {
             $rede = (int) $request->user()->rede_id;
-            $dia = $request->periodo()->de;
-            $hoje = $request->hoje();
+            $periodo = $request->periodo();
             $filtros = $request->filtros();
+            [$de, $ate] = [$periodo->de, $periodo->ate];
 
-            $atividades = $this->service->paginaDoPeriodo($rede, $dia, $dia, $filtros, $request->cursor())->withQueryString();
+            $atividades = $this->service->paginaDoPeriodo($rede, $de, $ate, $filtros, $request->cursor())->withQueryString();
             $linhas = $this->narrador->narrar($atividades->items(), $rede);
-            $partidas = $this->service->operacoesPartidas($rede, $dia, $dia, $filtros, $atividades);
-            $resumo = $this->service->resumoDoDia($rede, $dia, $filtros);
-            $pontos = $this->narrador->narrarPontos($resumo->pontos, $rede);
+            $partidas = $this->service->operacoesPartidas($rede, $de, $ate, $filtros, $atividades);
             ['pessoas' => $pessoas, 'unidades' => $unidades] = $this->service->opcoesDosFiltros($rede);
+            $variasUnidades = $unidades->count() > 1;
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'html' => view('auditoria::_itens', compact('periodo', 'linhas', 'partidas', 'variasUnidades'))->render(),
+                    'proxima' => $atividades->nextPageUrl(),
+                ]);
+            }
+
+            // O cabecalho da linha do tempo conta com todos os filtros; a coluna Resumo (e o
+            // "Todas as pessoas" dela) so com o escopo — periodo e unidade.
+            $totais = $this->service->totais($rede, $de, $ate, $filtros);
+            $totaisDoEscopo = $filtros->escopo()->parametros() === $filtros->parametros()
+                ? $totais
+                : $this->service->totais($rede, $de, $ate, $filtros->escopo());
+            $resumo = $this->service->resumoDoPeriodo($rede, $de, $ate, $filtros);
+            $atalhos = PeriodoAuditoria::atalhos($periodo->hoje);
 
             // Para onde um recorte invalido volta (RecorteAuditoriaRequest::getRedirectUrl).
             $request->session()->put(RecorteAuditoriaRequest::ULTIMA_TELA, $request->fullUrl());
 
             return view('auditoria::index', compact(
-                'dia', 'hoje', 'filtros', 'atividades', 'linhas', 'partidas', 'resumo', 'pontos', 'pessoas', 'unidades',
+                'periodo', 'atalhos', 'filtros', 'atividades', 'linhas', 'partidas', 'totais', 'totaisDoEscopo',
+                'resumo', 'pessoas', 'unidades', 'variasUnidades',
             ));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar a auditoria');

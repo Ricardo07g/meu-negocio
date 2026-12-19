@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Auditoria;
 
 use App\Enums\{StatusAgendamento, StatusDespesa, StatusPagamento};
-use App\Modules\Auditoria\DTOs\{FiltrosAuditoria, PontoDeAtencao, ResumoDoDia};
+use App\Modules\Auditoria\DTOs\{FiltrosAuditoria, PontoDeAtencao, ResumoDoDia, ResumoDoPeriodo};
 use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Narrador;
@@ -483,7 +483,8 @@ class RelatorioAuditoriaTest extends TestCase
 
         $this->get(route('auditoria.index', ['dia' => self::ONTEM]))
             ->assertOk()
-            ->assertViewHas('resumo', fn (ResumoDoDia $r) => $r->atividades === 1);
+            ->assertViewHas('resumo', fn (ResumoDoPeriodo $r) => $r->porPessoa->sum('atividades') === 1)
+            ->assertViewHas('totais', ['atividades' => 1, 'operacoes' => 1]);
     }
 
     /** A tela mostra as frases do Narrador; tentativa sem login nao e atribuida ao "Sistema". */
@@ -497,7 +498,7 @@ class RelatorioAuditoriaTest extends TestCase
         $this->get(route('auditoria.index', ['dia' => self::ONTEM]))
             ->assertOk()
             ->assertViewHas('linhas', fn ($linhas) => $linhas->count() === 2)
-            ->assertSeeInOrder(['11:00', 'Maria saiu do sistema', '10:00', 'Não identificado', 'Tentativa de entrada com senha incorreta na conta de Maria'])
+            ->assertSeeInOrder(['11:00', 'Maria saiu do sistema', '10:00', 'Tentativa de entrada com senha incorreta na conta de Maria', 'Não identificado'])
             // O rotulo de quem fez (linha da tela) e "Nao identificado", nunca "Sistema".
             ->assertSee('data-tipo-ator="nao_identificado"', false)
             ->assertDontSee('data-tipo-ator="sistema"', false);
