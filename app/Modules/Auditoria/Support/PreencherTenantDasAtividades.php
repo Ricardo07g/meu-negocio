@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auditoria\Support;
 
+use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade};
 use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Database\Connection;
@@ -12,29 +13,40 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Preenche `rede_id` (e, quando o registro afetado diz, `empresa_id`) das linhas antigas da
- * activity_log, gravadas antes de a trilha ter tenant.
+ * Prepara as linhas antigas da activity_log, gravadas antes de a trilha ter tenant e
+ * categoria: preenche `rede_id` (e, quando o registro afetado diz, `empresa_id`) e troca o
+ * log `default` pela categoria da trilha.
  *
  * So query builder (sem models de atividade, escopos ou eventos) e idempotente: so mexe em
- * linha com a coluna ainda nula, entao rodar de novo nao muda nada.
+ * linha com a coluna ainda nula (ou ainda no log `default`), entao rodar de novo nao muda nada.
  *
- * Ordem da rede: o causer (quando e um Usuario — inclusive excluido) e, na falta, o registro
- * afetado: o proprio id quando ele e uma Rede, ou a coluna `rede_id` da tabela dele. A
- * empresa vem so do registro afetado (o id quando e uma Empresa, ou a coluna `empresa_id`), e
- * apenas se ele for da MESMA rede ja gravada na linha. Tipo que nao resolve para um model com
- * tabela (classe renomeada/removida, model sem rede como o Plano) fica como esta.
+ * Ordem da rede, a mesma do `creating` da Atividade: o registro afetado (o proprio id quando
+ * ele e uma Rede, ou a coluna `rede_id` da tabela dele) e, na falta, o causer (quando e um
+ * Usuario — inclusive excluido). A empresa vem so do registro afetado (o id quando e uma
+ * Empresa, ou a coluna `empresa_id`), apenas se ele for da MESMA rede ja gravada na linha e
+ * nunca de um Usuario (o `empresa_id` dele e so a preferencia de login). Tipo que nao resolve
+ * para um model com tabela (classe renomeada/removida, model sem rede como o Plano) fica
+ * como esta.
+ *
+ * Categoria: criar/alterar/excluir vao para `alteracoes`; os registros manuais, para a
+ * categoria da DescricaoAtividade deles (acessos e 2FA em `acessos`, caixa reaberto em
+ * `alteracoes`). Descricao que a trilha nao conhece fica no `default`.
  */
 final class PreencherTenantDasAtividades
 {
+    /** O log das linhas gravadas antes de a trilha ter categoria (o padrao do Spatie). */
+    private const LOG_SEM_CATEGORIA = 'default';
+
     public function __invoke(): void
     {
         $conexao = DB::connection(config('activitylog.database_connection'));
         $tabela = (string) config('activitylog.table_name');
 
         $conexao->transaction(function () use ($conexao, $tabela): void {
-            $this->redePeloCauser($conexao, $tabela);
             $this->redePeloRegistroAfetado($conexao, $tabela);
+            $this->redePeloCauser($conexao, $tabela);
             $this->empresaPeloRegistroAfetado($conexao, $tabela);
+            $this->categoriaDoLogDefault($conexao, $tabela);
         });
     }
 
@@ -89,6 +101,11 @@ final class PreencherTenantDasAtividades
             }
 
             [$classe, $tabelaAlvo, $chave] = $alvo;
+
+            if (is_a($classe, Usuario::class, true)) {
+                continue;
+            }
+
             $coluna = is_a($classe, Empresa::class, true) ? $chave : 'empresa_id';
             $schema = $conexao->getSchemaBuilder();
 
@@ -107,6 +124,28 @@ final class PreencherTenantDasAtividades
                         ->whereColumn("{$tabelaAlvo}.{$chave}", "{$tabela}.subject_id")
                         ->whereColumn("{$tabelaAlvo}.rede_id", "{$tabela}.rede_id"),
                 ]);
+        }
+    }
+
+    private function categoriaDoLogDefault(Connection $conexao, string $tabela): void
+    {
+        $eventos = ['created', 'updated', 'deleted'];
+
+        $conexao->table($tabela)
+            ->where('log_name', self::LOG_SEM_CATEGORIA)
+            ->where(fn ($q) => $q->whereIn('event', $eventos)->orWhereIn('description', $eventos))
+            ->update(['log_name' => CategoriaAuditoria::Alteracoes->value]);
+
+        $porCategoria = [];
+        foreach (DescricaoAtividade::cases() as $descricao) {
+            $porCategoria[$descricao->categoria()->value][] = $descricao->value;
+        }
+
+        foreach ($porCategoria as $categoria => $descricoes) {
+            $conexao->table($tabela)
+                ->where('log_name', self::LOG_SEM_CATEGORIA)
+                ->whereIn('description', $descricoes)
+                ->update(['log_name' => $categoria]);
         }
     }
 

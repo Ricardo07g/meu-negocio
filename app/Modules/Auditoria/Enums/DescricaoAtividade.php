@@ -83,6 +83,24 @@ enum DescricaoAtividade: string
         return array_map(fn (self $caso): string => $caso->value, $casos);
     }
 
+    /** Em que log (categoria da trilha) o registro e gravado. */
+    public function categoria(): CategoriaAuditoria
+    {
+        return match ($this) {
+            self::Entrou, self::Saiu, self::RedefiniuASenha, self::ConfirmouOEmail,
+            self::SenhaIncorreta, self::ContaInativa, self::CodigoIncorreto,
+            self::DoisFatoresAtivado, self::DoisFatoresDesativado,
+            self::DoisFatoresRedefinidoPeloAdministrador, self::DoisFatoresRedefinidoPeloSuporte,
+            self::CodigoDeRecuperacaoUsado, self::CodigosDeRecuperacaoRegenerados,
+            self::RedePassouAExigirDoisFatores, self::RedeDeixouDeExigirDoisFatores => CategoriaAuditoria::Acessos,
+
+            self::CaixaReaberto, self::CriouPerfilDeAcesso, self::AlterouPerfilDeAcesso,
+            self::ExcluiuPerfilDeAcesso, self::AtribuiuPerfilAoUsuario, self::AlterouPerfilDoUsuario => CategoriaAuditoria::Alteracoes,
+
+            self::ExportouExtrato, self::BaixouExtrato, self::ExportouAuditoria => CategoriaAuditoria::Exportacoes,
+        };
+    }
+
     public function ehTentativaDeEntrada(): bool
     {
         return in_array($this, self::tentativasDeEntrada(), true);

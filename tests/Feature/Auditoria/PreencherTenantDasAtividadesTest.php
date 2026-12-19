@@ -90,12 +90,13 @@ class PreencherTenantDasAtividadesTest extends TestCase
             'causer_type' => (new Usuario)->getMorphClass(),
             'causer_id' => $b['usuario']->id,
         ]);
-        // Rede pelo causer (A); o registro afetado e de B: a empresa de B nao entra numa linha de A.
-        $empresaDeOutraRede = $this->linhaAntiga([
+        // Rede pelo causer (A) quando o registro afetado nao diz a rede (sem a coluna): a
+        // empresa de B nao entra numa linha de A.
+        $semRedeNoRegistro = $this->linhaAntiga([
             'causer_type' => (new Usuario)->getMorphClass(),
             'causer_id' => $a['usuario']->id,
-            'subject_type' => (new Conta)->getMorphClass(),
-            'subject_id' => $this->contaDa($b['empresa'])->id,
+            'subject_type' => (new Plano)->getMorphClass(),
+            'subject_id' => Plano::query()->value('id'),
         ]);
 
         (new PreencherTenantDasAtividades)();
@@ -104,7 +105,80 @@ class PreencherTenantDasAtividadesTest extends TestCase
         $this->assertSame([null, null], $this->tenantDa($semRede));
         $this->assertSame([null, null], $this->tenantDa($sujeitoApagado));
         $this->assertSame([$a['rede']->id, null], $this->tenantDa($jaPreenchida));
-        $this->assertSame([$a['rede']->id, null], $this->tenantDa($empresaDeOutraRede));
+        $this->assertSame([$a['rede']->id, null], $this->tenantDa($semRedeNoRegistro));
+    }
+
+    /**
+     * Como no `creating` da trilha: a linha e da rede do registro afetado, mesmo que quem fez
+     * seja de outra rede — o diff e do registro, e quem fez nao leva a linha para a rede dele.
+     */
+    public function test_o_registro_afetado_vence_quem_fez(): void
+    {
+        $a = $this->criarRede('a');
+        $b = $this->criarRede('b');
+
+        $linha = $this->linhaAntiga([
+            'causer_type' => (new Usuario)->getMorphClass(),
+            'causer_id' => $a['usuario']->id,
+            'subject_type' => (new Conta)->getMorphClass(),
+            'subject_id' => $this->contaDa($b['empresa'])->id,
+        ]);
+
+        (new PreencherTenantDasAtividades)();
+
+        $this->assertSame([$b['rede']->id, $b['empresa']->id], $this->tenantDa($linha));
+    }
+
+    /** Usuario e de nivel de rede: `usuarios.empresa_id` e so a preferencia de login. */
+    public function test_usuario_como_registro_afetado_nao_ganha_unidade(): void
+    {
+        $a = $this->criarRede('a');
+        $this->assertNotNull($a['usuario']->empresa_id);
+
+        $linha = $this->linhaAntiga(['subject_type' => (new Usuario)->getMorphClass(), 'subject_id' => $a['usuario']->id]);
+
+        (new PreencherTenantDasAtividades)();
+
+        $this->assertSame([$a['rede']->id, null], $this->tenantDa($linha));
+    }
+
+    /**
+     * Linha antiga sem categoria (log `default`) ganha a da trilha: criar/alterar/excluir e a
+     * reabertura do caixa vao para `alteracoes`; acessos e 2FA, para `acessos`. O resto fica.
+     */
+    public function test_linha_antiga_do_log_default_ganha_a_categoria(): void
+    {
+        $this->criarRede('a');
+
+        $linhas = [
+            'alteracoes' => [
+                $this->linhaAntiga(['description' => 'created', 'event' => 'created']),
+                $this->linhaAntiga(['description' => 'updated', 'event' => 'updated']),
+                $this->linhaAntiga(['description' => 'deleted', 'event' => 'deleted']),
+                $this->linhaAntiga(['description' => 'Caixa reaberto']),
+            ],
+            'acessos' => [
+                $this->linhaAntiga(['description' => 'Verificação em duas etapas ativada']),
+                $this->linhaAntiga(['description' => 'Verificação em duas etapas desativada']),
+                $this->linhaAntiga(['description' => 'Verificação em duas etapas redefinida pelo administrador']),
+                $this->linhaAntiga(['description' => 'Verificação em duas etapas redefinida pelo suporte']),
+                $this->linhaAntiga(['description' => 'Código de recuperação usado no login']),
+                $this->linhaAntiga(['description' => 'Códigos de recuperação regenerados']),
+                $this->linhaAntiga(['description' => 'Rede passou a exigir verificação em duas etapas']),
+                $this->linhaAntiga(['description' => 'Rede deixou de exigir verificação em duas etapas']),
+            ],
+            'default' => [$this->linhaAntiga(['description' => 'algo que a trilha nao conhece'])],
+            'exportacoes' => [$this->linhaAntiga(['log_name' => 'exportacoes', 'description' => 'created', 'event' => 'created'])],
+        ];
+
+        (new PreencherTenantDasAtividades)();
+
+        foreach ($linhas as $categoria => $ids) {
+            foreach ($ids as $id) {
+                $linha = DB::table('activity_log')->where('id', $id)->first(['log_name', 'description']);
+                $this->assertSame($categoria, $linha->log_name, $linha->description);
+            }
+        }
     }
 
     public function test_rodado_de_novo_nao_muda_nada(): void
@@ -113,6 +187,8 @@ class PreencherTenantDasAtividadesTest extends TestCase
         $this->linhaAntiga(['causer_type' => (new Usuario)->getMorphClass(), 'causer_id' => $a['usuario']->id]);
         $this->linhaAntiga(['subject_type' => (new Conta)->getMorphClass(), 'subject_id' => $this->contaDa($a['empresa'])->id]);
         $this->linhaAntiga(['subject_type' => 'App\\Modules\\Fantasma\\Models\\Fantasma', 'subject_id' => 1]);
+        $this->linhaAntiga(['subject_type' => (new Usuario)->getMorphClass(), 'subject_id' => $a['usuario']->id, 'description' => 'updated', 'event' => 'updated']);
+        $this->linhaAntiga(['description' => 'Verificação em duas etapas ativada']);
 
         (new PreencherTenantDasAtividades)();
         $depoisDaPrimeira = DB::table('activity_log')->orderBy('id')->get()->toArray();
