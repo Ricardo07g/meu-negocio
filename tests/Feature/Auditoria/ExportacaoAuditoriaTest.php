@@ -629,6 +629,8 @@ class ExportacaoAuditoriaTest extends TestCase
         $this->assertStringContainsString('Segunda do dia', $html);
         $this->assertStringNotContainsString('Primeira do dia', $html);
         $this->assertStringContainsString('as 2 atividades mais recentes de 3', $html);
+        $this->assertStringContainsString('A operação mais antiga desta lista pode estar incompleta', $html);
+        $this->assertStringContainsString('exporte a planilha deste dia', $html);
     }
 
     public function test_pdf_de_dia_futuro_e_recusado(): void

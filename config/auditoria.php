@@ -22,7 +22,12 @@ return [
     'exportacao_max_dias' => 31,
     'exportacao_max_linhas' => 20000,
 
-    /* Teto de linhas do PDF do dia. */
-    'pdf_max_linhas' => 2000,
+    /*
+     * Teto de atividades do PDF do dia (as mais recentes). O dompdf monta o documento inteiro
+     * na memoria: 90 e o que cabe com folga no limite padrao do PHP (128 MB), no pior caso
+     * medido — cadastro de cliente com todos os campos, IP e navegador, ~90 MB de pico. O dia
+     * inteiro vai pela planilha.
+     */
+    'pdf_max_linhas' => 90,
 
 ];

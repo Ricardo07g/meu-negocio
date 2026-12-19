@@ -418,7 +418,7 @@ class AtividadeTest extends TestCase
         $this->assertSame('America/Sao_Paulo', config('auditoria.fuso'));
         $this->assertSame(31, config('auditoria.exportacao_max_dias'));
         $this->assertSame(20000, config('auditoria.exportacao_max_linhas'));
-        $this->assertSame(2000, config('auditoria.pdf_max_linhas'));
+        $this->assertSame(90, config('auditoria.pdf_max_linhas'));
     }
 
     /** @return array{auditoria: int, activitylog: int} */

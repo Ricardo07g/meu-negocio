@@ -106,7 +106,7 @@
 @if($cortado)
     <div class="aviso">
         Este PDF mostra as {{ $limite }} atividades mais recentes de {{ $resumo->atividades }} do dia.
-        Para ver todas, exporte a planilha deste dia ou use os filtros.
+        A operação mais antiga desta lista pode estar incompleta. Para o dia inteiro, exporte a planilha deste dia.
     </div>
 @endif
 

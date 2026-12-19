@@ -48,5 +48,8 @@
         <a href="{{ route('auditoria.pdf', $parametrosDaTela()) }}" class="btn btn-sm btn-outline-primary w-100">
             <i class="feather-printer me-1"></i>PDF do dia
         </a>
+        <p class="fs-11 text-muted mt-2 mb-0">
+            As {{ config('auditoria.pdf_max_linhas') }} atividades mais recentes; para o dia inteiro, use a planilha.
+        </p>
     </div>
 </div>
