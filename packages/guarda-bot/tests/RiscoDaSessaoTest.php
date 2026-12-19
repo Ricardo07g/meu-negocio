@@ -9,9 +9,9 @@ use Illuminate\Cache\{ArrayStore, Repository as CacheRepository};
 use Illuminate\Contracts\Cache\{Factory, Repository};
 use Illuminate\Http\Request;
 use Illuminate\Session\{ArraySessionHandler, Store};
-use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\{Cache, Event, Log};
+use Ricardo07g\GuardaBot\{Contexto, NivelDeRisco, RiscoDaSessao};
 use Ricardo07g\GuardaBot\Eventos\AutomacaoSuspeita;
-use Ricardo07g\GuardaBot\{NivelDeRisco, RiscoDaSessao};
 use RuntimeException;
 
 class RiscoDaSessaoTest extends TestCase
@@ -19,6 +19,22 @@ class RiscoDaSessaoTest extends TestCase
     private function risco(): RiscoDaSessao
     {
         return $this->app->make(RiscoDaSessao::class);
+    }
+
+    /**
+     * Chaves de risco gravadas na loja padrao (ArrayStore dos testes).
+     *
+     * @return list<string>
+     */
+    private function chavesDeRisco(): array
+    {
+        $loja = Cache::store(config('guarda-bot.cache_store'))->getStore();
+        $guardado = (fn () => $this->storage)->call($loja);
+
+        return array_values(array_filter(
+            array_map('strval', array_keys($guardado)),
+            fn (string $chave) => str_contains($chave, 'guarda-bot:risco:'),
+        ));
     }
 
     private function comSessao(): Request
@@ -97,13 +113,40 @@ class RiscoDaSessaoTest extends TestCase
 
     public function test_motivos_expiram_depois_da_janela(): void
     {
+        Event::fake([AutomacaoSuspeita::class]);
         $request = $this->comSessao();
 
-        $this->assertSame(NivelDeRisco::Medio, $this->risco()->registrar($request, ['volume_suave' => 40], false));
+        $this->risco()->registrar($request, ['automacao_declarada' => 100], false);
+        $this->travel(20)->minutes();
+        $this->risco()->registrar($request, ['sem_accept_language' => 10], false);
+        $this->travel(11)->minutes();
 
-        $this->travel(31)->minutes();
-
+        // t0+31: A (forte) venceu pelo carimbo, B (20 min) ainda esta na janela.
+        // O TTL foi renovado pela gravacao de B, entao so o filtro de tempo derruba A.
         $this->assertSame(NivelDeRisco::Baixo, $this->risco()->nivel($request));
+
+        $this->travel(20)->minutes();
+        $this->assertSame(NivelDeRisco::Baixo, $this->risco()->nivel($request));
+    }
+
+    public function test_registrar_sem_motivo_com_peso_nao_grava_no_cache(): void
+    {
+        $request = $this->comSessao();
+        $chave = 'guarda-bot:risco:'.Contexto::de($request)->sessao;
+
+        $this->risco()->registrar($request, [], false);
+        $this->risco()->registrar($request, ['x' => 0], true);
+
+        $this->assertNull(Cache::store(config('guarda-bot.cache_store'))->get($chave));
+    }
+
+    public function test_falta_de_prova_js_com_volume_suave_fica_em_medio(): void
+    {
+        $request = $this->comSessao();
+
+        $this->risco()->registrar($request, ['sem_prova_js' => 40], false);
+
+        $this->assertSame(NivelDeRisco::Medio, $this->risco()->registrar($request, ['volume_suave' => 40], false));
     }
 
     public function test_motivo_repetido_mantem_o_maior_peso(): void
@@ -135,6 +178,7 @@ class RiscoDaSessaoTest extends TestCase
         $this->assertSame(NivelDeRisco::Alto, $this->risco()->registrar($request, ['automacao_declarada' => 100], false));
         $this->assertSame(NivelDeRisco::Baixo, $this->risco()->nivel($request));
         $this->assertSame(NivelDeRisco::Baixo, $this->risco()->registrar($request, [], false));
+        $this->assertSame([], $this->chavesDeRisco());
     }
 
     public function test_falha_no_cache_nao_derruba_a_requisicao(): void
@@ -162,10 +206,14 @@ class RiscoDaSessaoTest extends TestCase
             }
         };
 
+        Log::spy();
+
         $risco = new RiscoDaSessao($fabrica, $this->app->make('events'));
 
         $this->assertSame(NivelDeRisco::Alto, $risco->registrar($this->comSessao(), ['automacao_declarada' => 100], false));
         $this->assertSame(NivelDeRisco::Baixo, $risco->nivel($this->comSessao()));
+
+        Log::shouldHaveReceived('warning')->atLeast()->once();
     }
 
     public function test_evento_carrega_o_contexto_sem_dado_pessoal(): void
@@ -180,6 +228,11 @@ class RiscoDaSessaoTest extends TestCase
         $request->setLaravelSession($sessao);
 
         $this->risco()->registrar($request, ['automacao_declarada' => 100], true);
+
+        $this->app['router']->get('/painel/{id}', fn () => 'ok');
+        $semNome = Request::create('/painel/token-secreto', 'GET');
+        $semNome->setRouteResolver(fn () => $this->app['router']->getRoutes()->match($semNome));
+        $this->assertSame('painel/{id}', Contexto::de($semNome)->rota);
 
         Event::assertDispatched(AutomacaoSuspeita::class, function (AutomacaoSuspeita $e) use ($sessao) {
             return $e->contexto->usuarioId === 7

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ricardo07g\GuardaBot;
 
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 
 /**
  * Onde um evento aconteceu, sem dado pessoal: ids, hash da sessao e rota.
@@ -27,7 +28,22 @@ final readonly class Contexto
         return new self(
             usuarioId: $request->user()?->getAuthIdentifier(),
             sessao: $sessao,
-            rota: $request->route()?->getName() ?? $request->path(),
+            rota: self::rota($request),
         );
+    }
+
+    /**
+     * Nome da rota; sem nome, o molde da URI (nunca o valor dos parametros,
+     * que pode ser token); so sem rota resolvida, o path.
+     */
+    private static function rota(Request $request): string
+    {
+        $rota = $request->route();
+
+        if ($rota instanceof Route) {
+            return $rota->getName() ?? $rota->uri();
+        }
+
+        return $request->path();
     }
 }

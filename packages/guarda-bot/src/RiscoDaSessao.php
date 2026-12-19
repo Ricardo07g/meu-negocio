@@ -29,16 +29,28 @@ final class RiscoDaSessao
     {
         $contexto = Contexto::de($request);
         $agora = now()->getTimestamp();
-        $janela = $this->ler($contexto);
-        $anterior = $this->calcular($this->pesos($janela));
+        $guardada = $this->ler($contexto);
+        $anterior = $this->calcular($this->pesos($guardada));
 
+        // So motivo com peso entra na janela: peso 0 nao grava nem renova tempo.
         $novos = [];
         foreach ($motivos as $motivo => $peso) {
-            $novos[(string) $motivo] = ['peso' => max(0, (int) $peso), 'em' => $agora];
+            if ((int) $peso > 0) {
+                $novos[(string) $motivo] = ['peso' => (int) $peso, 'em' => $agora];
+            }
         }
 
-        $janela = $this->mesclar($janela ?? [], $novos);
-        $this->gravar($contexto, $janela);
+        if ($novos === []) {
+            return $anterior;
+        }
+
+        $janela = $this->mesclar($guardada ?? [], $novos);
+
+        // `$guardada` nulo = sem sessao ou leitura falhou: nao grava, para nao
+        // sobrescrever uma janela que nao conseguimos ler.
+        if ($guardada !== null) {
+            $this->gravar($contexto, $janela);
+        }
 
         $pesos = $this->pesos($janela);
         $nivel = $this->calcular($pesos);
