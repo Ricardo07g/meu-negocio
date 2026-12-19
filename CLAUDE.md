@@ -52,6 +52,8 @@ Tudo em portugues: tabelas, models, controllers, campos, permissoes, rotas.
   parcela/baixa. -> `.claude/rules/modelo-financeiro.md`.
 - **BaseModel**: `App\Models\BaseModel` (Model + `RedeTrait`). Excecoes (Model direto): Plano, Rede.
   `Usuario` = Authenticatable rede-level. Caixa/Conta/Lancamento = BaseModel + EmpresaTrait.
+- **Auditoria por rede (ADR-0026)**: `activity_log` tem `rede_id`/`empresa_id`; leia sempre pelo model
+  `App\Modules\Auditoria\Models\Atividade` (imutavel, escopo por rede). So o Admin consulta.
 - **Perfis de acesso por rede (ADR-0025)**: `roles.rede_id` — cada rede ve/edita/atribui so os seus; o
   `Admin` e o unico perfil de sistema (global, somente leitura, nome reservado). Model `PerfilAcesso`
   (nunca `Spatie\...\Role` em `app/`/`database/`/`routes/`); resolva por
@@ -81,6 +83,7 @@ Agenda (agendamento e operacao, venda e financeiro: cobranca na finalizacao — 
 da unidade + encaixe autorizado — ADR-0019),
 Pagamento, Despesa, Estoque, Produto, Venda (VendaEtapas + VendaProduto), FormaPagamento
 (formas por empresa + recebiveis de cartao — ADR-0009), Caixa, Dashboard,
+Auditoria (trilha por rede e relatorio diario so do Admin, com exportacao — ADR-0026),
 Assinatura (licenca por empresa + trial de 15 dias renovavel, so Admin ve — ADR-0013),
 **Ia** (analise por IA com driver trocavel, cache por hash e cota diaria por empresa — ADR-0021;
 primeira consumidora: carteira RFM em `clientes/carteira`), Arquivo (uploads genericos —
@@ -93,7 +96,7 @@ venda_produto_itens, **pagamentos, parcelas_pagamento, baixas_pagamento**, **des
 parcelas_despesa, baixas_despesa, categorias_despesa**, produtos, categorias_produto,
 movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **recebiveis**,
 **contas**, **lancamentos**, **exportacoes**, **faturas**, **horarios_atendimento**,
-**arquivos** (polimorfica), **analises_ia** (polimorfica; cache + historico + razao de consumo de IA).
+**arquivos** (polimorfica), **activity_log** (auditoria; com `rede_id`/`empresa_id`), **analises_ia** (polimorfica; cache + historico + razao de consumo de IA).
 -> convencoes de migration em `.claude/rules/banco-de-dados.md` e skill `criar-migration`.
 
 ## Traits
@@ -144,6 +147,12 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   nova no navegador entra em `config/seguranca.php`. `CSP_MODO=ativo|relatorio|desligado`
   (`relatorio` = so avisa no console; use no 1o deploy de mudanca de politica). O cookie
   `XSRF-TOKEN` nao e emitido (`VerificarCsrf`): o JS usa o meta `csrf-token`.
+- **Auditoria** (ADR-0026): trilha por rede no banco (`activity_log`), imutavel, podada por
+  `activitylog:clean` (`AUDITORIA_RETENCAO_DIAS`, 365 por padrao, igual para todos os planos). Registra
+  alteracoes, acessos e exportacoes; **nunca** navegacao, senha, segredo ou codigo. Relatorio por dia
+  (fuso de Sao Paulo) em `/auditoria`, so Admin; exporta CSV/XLSX (ate 31 dias, streaming) e PDF do dia.
+  Logs em JSON no stderr (`LOG_STACK=stderr`) com `request_id` e ids do tenant (Context) — so ids, nunca
+  PII. Registro novo: `.claude/rules/modulos/auditoria.md`.
 
 ## Seeds (ao registrar)
 Conta nova nasce **enxuta**: 1 categoria `Geral`, 1 `Produto exemplo`, 1 `Servico exemplo`,
@@ -165,14 +174,15 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **1325 testes** (4185 asserts) cobrindo CRUD, isolamento multi-tenant/empresa, autorizacao
+- **1676 testes** (5564 asserts) cobrindo CRUD, isolamento multi-tenant/empresa, autorizacao
   (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
   validacao), recuperacao de senha (inclusive falha de envio que nao vaza cadastro), verificacao
   de e-mail (link assinado, expirado, adulterado e de outro usuario), 2FA (desafio, anti-replay,
   codigo de recuperacao, exigencia da rede, alcada e isolamento do Admin) e o
-  agendador HTTP, e a analise por IA (cache por hash, cota diaria, degradacao com provedor
+  agendador HTTP, a auditoria (tenant da trilha, imutabilidade, narracao, relatorio, exportacao e
+  logs estruturados), e a analise por IA (cache por hash, cota diaria, degradacao com provedor
   desligado e segmentacao RFM), e os cabecalhos de seguranca (todo script inline renderizado com o
   nonce do cabecalho, modos de rollout da CSP, debug travado em producao), e os perfis de acesso
   por rede (isolamento, nome reservado, migracao reversivel e alcada sobre o perfil Admin).
@@ -191,7 +201,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (24 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (25 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 
 ---

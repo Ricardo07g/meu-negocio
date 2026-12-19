@@ -104,6 +104,14 @@ Single DB + colunas de tenant, em dois niveis:
 - `usuarios.atende` (flag operacional de atendente) e **independente** do Role — nao e autorizacao.
 - Toda Policy precisa estar registrada em `app/Providers/AppServiceProvider.php` (`$policies`).
 
+## Auditoria (`activity_log`)
+- A `activity_log` **tem `rede_id`** (e `empresa_id`). **Leia sempre pelo model `Atividade`**
+  (`App\Modules\Auditoria\Models\Atividade`), nunca por `DB::table('activity_log')` nem pelo `Activity`
+  do Spatie.
+- Fora de uma requisicao (exportacao, comando, job) nao ha usuario logado e o escopo nao filtra: filtre
+  `rede_id` **explicitamente**. So o `Admin` consulta (`AtividadePolicy`). Detalhe em
+  `.claude/rules/modulos/auditoria.md`.
+
 ## Isolamento — invioláveis
 - Global scopes filtram `rede_id`/`empresa_id` automaticamente; auto-assign no evento `creating`.
 - **Nunca** confiar em input para tenant — sempre o usuario logado/contexto.
