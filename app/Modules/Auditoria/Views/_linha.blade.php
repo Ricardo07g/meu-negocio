@@ -14,7 +14,7 @@
     <details>
         <summary>
             <span class="aud-hora d-none d-md-block">{{ $linha->hora }}</span>
-            @include('auditoria::_avatar', ['pessoaId' => $linha->pessoaId, 'nome' => $linha->pessoa])
+            @include('auditoria::_avatar', ['pessoaId' => $linha->pessoaId, 'nome' => $linha->pessoa, 'tipoAtor' => $linha->tipoAtor])
             <span style="min-width: 0;">
                 <span class="aud-quem"><span class="d-md-none">{{ $linha->hora }} · </span>{{ $linha->pessoa }}</span>
                 <span class="aud-frase">{{ $linha->frase }}</span>

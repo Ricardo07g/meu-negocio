@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Auditoria\Narrador;
 
 use App\Modules\Auditoria\DTOs\{LinhaAuditoria, Mudanca, PontoDeAtencao};
-use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria, TipoPontoDeAtencao};
+use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria, TipoAtor, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Descritores\Generico;
 use App\Modules\Tenant\Models\Empresa;
@@ -231,7 +231,7 @@ final class Narrador
     {
         $descritor = $this->descritorDe($atividade->subject_type);
         $manual = DescricaoAtividade::tryFrom((string) $atividade->description);
-        [$pessoaId, $pessoa, $quem] = $this->pessoa($atividade, $referencias, $manual);
+        [$pessoaId, $pessoa, $quem, $tipoAtor] = $this->pessoa($atividade, $referencias, $manual);
 
         [$novos, $antigos] = $this->diff($atividade);
         $subjectId = is_numeric($atividade->subject_id) ? (int) $atividade->subject_id : null;
@@ -265,6 +265,7 @@ final class Narrador
             hora: $momento->format('H:i'),
             pessoaId: $pessoaId,
             pessoa: $pessoa,
+            tipoAtor: $tipoAtor,
             frase: $frase,
             modulo: ModuloAuditoria::doTipoDeRegistro($atividade->subject_type),
             entidade: $atividade->subject_type !== null ? Str::ucfirst(Formatador::semArtigo($descritor->entidade())) : null,
@@ -289,7 +290,7 @@ final class Narrador
      * (console, fila). O sujeito da frase sai do ramo, nunca do texto: uma pessoa chamada
      * "Sistema" continua sendo uma pessoa.
      *
-     * @return array{0: ?int, 1: string, 2: string}
+     * @return array{0: ?int, 1: string, 2: string, 3: TipoAtor}
      */
     private function pessoa(Atividade $atividade, Referencias $referencias, ?DescricaoAtividade $manual): array
     {
@@ -297,13 +298,13 @@ final class Narrador
             $id = (int) $atividade->causer_id;
             $nome = $atividade->causer_nome ?: ($referencias->nome(Usuario::class, $id) ?? "Usuário #{$id}");
 
-            return [$id, $nome, $nome];
+            return [$id, $nome, $nome, TipoAtor::Pessoa];
         }
 
         return match (true) {
-            $manual === DescricaoAtividade::DoisFatoresRedefinidoPeloSuporte => [null, 'Suporte', 'O suporte'],
-            $manual?->ehTentativaDeEntrada() === true => [null, 'Não identificado', 'Alguém não identificado'],
-            default => [null, 'Sistema', 'O sistema'],
+            $manual === DescricaoAtividade::DoisFatoresRedefinidoPeloSuporte => [null, 'Suporte', 'O suporte', TipoAtor::Suporte],
+            $manual?->ehTentativaDeEntrada() === true => [null, 'Não identificado', 'Alguém não identificado', TipoAtor::NaoIdentificado],
+            default => [null, 'Sistema', 'O sistema', TipoAtor::Sistema],
         };
     }
 

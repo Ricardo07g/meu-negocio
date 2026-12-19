@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auditoria\DTOs;
 
-use App\Modules\Auditoria\Enums\{CategoriaAuditoria, ModuloAuditoria, TipoPontoDeAtencao};
+use App\Modules\Auditoria\Enums\{CategoriaAuditoria, ModuloAuditoria, TipoAtor, TipoPontoDeAtencao};
 use Carbon\CarbonImmutable;
 
 /**
@@ -16,6 +16,7 @@ final readonly class LinhaAuditoria
 {
     /**
      * @param  CarbonImmutable  $momento  no fuso da auditoria
+     * @param  TipoAtor  $tipoAtor  pessoa, sistema, suporte ou nao identificado
      * @param  ?int  $pessoaId  quem agiu logado (null: sistema, suporte ou tentativa sem login)
      * @param  ?string  $entidade  rotulo do registro afetado ("Venda", "Cliente")
      * @param  ?string  $unidade  nome da empresa da atividade (null: atividade da rede)
@@ -30,6 +31,7 @@ final readonly class LinhaAuditoria
         public string $hora,
         public ?int $pessoaId,
         public string $pessoa,
+        public TipoAtor $tipoAtor,
         public string $frase,
         public ?ModuloAuditoria $modulo,
         public ?string $entidade,
@@ -48,7 +50,7 @@ final readonly class LinhaAuditoria
     public function comSubItens(array $subItens): self
     {
         return new self(
-            $this->id, $this->momento, $this->hora, $this->pessoaId, $this->pessoa, $this->frase,
+            $this->id, $this->momento, $this->hora, $this->pessoaId, $this->pessoa, $this->tipoAtor, $this->frase,
             $this->modulo, $this->entidade, $this->unidade, $this->categoria, $this->tiposDeAtencao,
             $this->mudancas, $this->ip, $this->navegador, $this->requestId, $this->operacao, $subItens,
         );

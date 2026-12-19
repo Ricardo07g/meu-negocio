@@ -8,7 +8,7 @@ use App\Enums\{FormatoExportacao, StatusAgendamento};
 use App\Enums\{StatusVendaProduto, TipoMovimentoEstoque};
 use App\Enums\TipoFormaPagamento;
 use App\Modules\Auditoria\DTOs\{FiltrosAuditoria, LinhaAuditoria, Mudanca};
-use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria, TipoPontoDeAtencao};
+use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria, TipoAtor, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Descritores\Generico;
 use App\Modules\Auditoria\Narrador\Narrador;
@@ -415,6 +415,25 @@ class NarradorTest extends TestCase
             $this->assertSame($frase, $linha->frase, $descricao->name);
             $this->assertSame($pessoa, $linha->pessoa, $descricao->name);
             $this->assertSame(CategoriaAuditoria::Acessos, $linha->categoria, $descricao->name);
+        }
+    }
+
+    /** O tipo de quem agiu e um valor proprio: a view nao adivinha pelo texto exibido. */
+    public function test_a_linha_expoe_o_tipo_de_quem_agiu(): void
+    {
+        $joana = $this->pessoaDaRede('Joana');
+
+        $casos = [
+            [DescricaoAtividade::Saiu, $joana, $joana, TipoAtor::Pessoa],
+            [DescricaoAtividade::SenhaIncorreta, $joana, null, TipoAtor::NaoIdentificado],
+            [DescricaoAtividade::DoisFatoresRedefinidoPeloSuporte, $joana, null, TipoAtor::Suporte],
+            [DescricaoAtividade::CaixaReaberto, $joana, null, TipoAtor::Sistema],
+        ];
+
+        foreach ($casos as [$descricao, $sujeito, $causer, $tipo]) {
+            $this->gravar('acessos', $sujeito, $causer, $descricao->value, []);
+
+            $this->assertSame($tipo, $this->ultimaLinha()->tipoAtor, $descricao->name);
         }
     }
 
