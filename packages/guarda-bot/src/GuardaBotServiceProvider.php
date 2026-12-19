@@ -10,7 +10,7 @@ use Illuminate\Support\ServiceProvider;
 use Ricardo07g\GuardaBot\Console\{DiagnosticarGuardaBot, InstalarGuardaBot};
 use Ricardo07g\GuardaBot\Contratos\RespostaADecisao;
 use Ricardo07g\GuardaBot\Http\Controllers\ScriptDosSinais;
-use Ricardo07g\GuardaBot\Http\Middleware\{LimitarVolume, ProtegerContraBots, VerificarTurnstile};
+use Ricardo07g\GuardaBot\Http\Middleware\{AvaliarSessao, LimitarVolume, ProtegerContraBots, VerificarTurnstile};
 use Ricardo07g\GuardaBot\Respostas\RespostaPadrao;
 
 /**
@@ -23,7 +23,8 @@ use Ricardo07g\GuardaBot\Respostas\RespostaPadrao;
  * - Rota `guarda-bot.sinais` (GET), que serve o script dos sinais do
  *   navegador fora do grupo `web`: sem sessao nem cookie.
  * - Middlewares `guarda-bot` (pontuacao de risco), `guarda-bot.turnstile`
- *   (desafio) e `guarda-bot.volume` (limite de acesso a dados sensiveis).
+ *   (desafio), `guarda-bot.volume` (limite de acesso a dados sensiveis) e
+ *   `guarda-bot.sessao` (risco da sessao na area logada).
  *   Prefixados para nao colidir com aliases da aplicacao.
  * - Comandos `guarda-bot:instalar` e `guarda-bot:diagnosticar`.
  */
@@ -47,6 +48,7 @@ class GuardaBotServiceProvider extends ServiceProvider
         $router->aliasMiddleware('guarda-bot', ProtegerContraBots::class);
         $router->aliasMiddleware('guarda-bot.turnstile', VerificarTurnstile::class);
         $router->aliasMiddleware('guarda-bot.volume', LimitarVolume::class);
+        $router->aliasMiddleware('guarda-bot.sessao', AvaliarSessao::class);
 
         // Com as rotas em cache, esta ja esta dentro do cache.
         if (! ($this->app instanceof CachesRoutes && $this->app->routesAreCached())) {

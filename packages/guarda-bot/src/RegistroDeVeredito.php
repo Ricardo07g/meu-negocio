@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Ricardo07g\GuardaBot;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Unico lugar que escreve o aviso `guarda-bot: requisicao suspeita`, no canal
+ * `log_canal`, para o POST publico e para a area logada.
+ */
+final class RegistroDeVeredito
+{
+    public function registrar(Request $request, Veredito $veredito, Modo $modo, string $acao): void
+    {
+        $canal = config('guarda-bot.log_canal');
+
+        Log::channel(is_string($canal) && $canal !== '' ? $canal : null)->warning('guarda-bot: requisicao suspeita', [
+            'modo' => $modo->value,
+            'acao' => $acao,
+            'score' => $veredito->score,
+            'motivos' => $veredito->motivos,
+            'metodo' => $request->method(),
+            'rota' => $request->route()?->getName() ?? $request->path(),
+            'ip' => $request->ip(),
+        ]);
+    }
+}

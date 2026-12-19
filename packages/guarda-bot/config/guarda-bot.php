@@ -49,6 +49,8 @@ return [
 
     'area_logada' => [
         'modo' => env('GUARDA_BOT_AREA_LOGADA_MODO', 'observar'),
+        // A armadilha (honeypot + tempo) e de formulario publico: fica de fora.
+        'detectores' => [AgenteDeUsuario::class, CabecalhosDeNavegador::class, SinaisDoNavegador::class],
     ],
 
     /*

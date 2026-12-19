@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Ricardo07g\GuardaBot\Tests;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\{Event, Log};
 use Mockery;
 use Mockery\MockInterface;
+use Ricardo07g\GuardaBot\Eventos\{AutomacaoSuspeita, RequisicaoRecusada};
 use Ricardo07g\GuardaBot\Http\Middleware\ProtegerContraBots;
+use Ricardo07g\GuardaBot\NivelDeRisco;
 
 class ProtegerContraBotsTest extends TestCase
 {
@@ -133,5 +135,29 @@ class ProtegerContraBotsTest extends TestCase
         $this->withHeaders($this->curl())->post('/formulario')->assertOk();
 
         $log->shouldHaveReceived('warning')->once();
+    }
+
+    public function test_bloqueio_no_modo_ativo_emite_requisicao_recusada(): void
+    {
+        config(['guarda-bot.modo' => 'ativo']);
+        $this->espiarLog();
+        Event::fake();
+
+        $this->from('/entrar')->withHeaders($this->curl())->post('/formulario');
+
+        Event::assertDispatchedTimes(RequisicaoRecusada::class, 1);
+        Event::assertDispatched(RequisicaoRecusada::class, fn (RequisicaoRecusada $e) => array_key_exists('automacao_declarada', $e->motivos)
+            && $e->contexto->rota === 'formulario');
+    }
+
+    public function test_sinal_no_post_publico_alimenta_o_risco_da_sessao(): void
+    {
+        $this->espiarLog();
+        Event::fake();
+
+        $this->withHeaders($this->curl())->post('/formulario', ['email' => 'a@b.c'])->assertOk();
+
+        Event::assertDispatched(AutomacaoSuspeita::class, fn (AutomacaoSuspeita $e) => $e->nivel === NivelDeRisco::Alto && $e->observacao === true);
+        Event::assertNotDispatched(RequisicaoRecusada::class);
     }
 }
