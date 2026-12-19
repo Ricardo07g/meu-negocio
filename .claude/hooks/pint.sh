@@ -22,12 +22,14 @@ case "$file" in
   *) exit 0 ;;
 esac
 
-rel=$(hook_relativo "$file")   # relativo ao root = /var/www/html no container
+rel=$(hook_relativo "$file")   # relativo a raiz deste checkout
+dir=$(hook_dir_container)      # essa raiz dentro do container (worktree incluida)
+[ -z "$dir" ] && exit 0        # checkout fora do volume do container: nada a fazer
 container="${MEUNEGOCIO_APP_CONTAINER:-meu-negocio-app}"
 
 if command -v docker >/dev/null 2>&1 \
    && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$container"; then
-  docker exec "$container" vendor/bin/pint "$rel" >/dev/null 2>&1 || true
+  docker exec -w "$dir" "$container" vendor/bin/pint "$rel" >/dev/null 2>&1 || true
 fi
 
 exit 0

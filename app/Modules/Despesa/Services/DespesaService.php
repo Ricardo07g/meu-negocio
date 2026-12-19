@@ -9,6 +9,8 @@ use App\Exceptions\NegocioException;
 use App\Modules\Despesa\Actions\CriarDespesaComParcelasAction;
 use App\Modules\Despesa\DTOs\CriarDespesaData;
 use App\Modules\Despesa\Models\{Despesa, ParcelaDespesa};
+use App\Support\Busca;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -38,10 +40,10 @@ class DespesaService
         if (! empty($filtros['q'])) {
             $q = $filtros['q'];
             $query->where(function ($sub) use ($q) {
-                $sub->where('id', $q)
-                    ->orWhere('nome', 'like', "%{$q}%")
-                    ->orWhere('fornecedor_nome', 'like', "%{$q}%")
-                    ->orWhere('documento', 'like', "%{$q}%");
+                $sub->when(Busca::pareceId($q), fn ($porId) => $porId->where('id', $q))
+                    ->orWhereLike('nome', Busca::termo($q))
+                    ->orWhereLike('fornecedor_nome', Busca::termo($q))
+                    ->orWhereLike('documento', Busca::termo($q));
             });
         }
 
@@ -62,9 +64,11 @@ class DespesaService
             };
         }
 
-        if (! empty($filtros['mes_referencia'])) {
-            $mes = $filtros['mes_referencia'];
-            $query->whereRaw("DATE_FORMAT(mes_referencia, '%Y-%m') = ?", [$mes]);
+        // Mes de referencia (Y-m): intervalo de datas, portavel entre bancos. Valor invalido e ignorado.
+        $mes = $filtros['mes_referencia'] ?? null;
+        if (is_string($mes) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $mes) === 1) {
+            $inicio = CarbonImmutable::createFromFormat('!Y-m', $mes);
+            $query->whereBetween('mes_referencia', [$inicio->toDateString(), $inicio->endOfMonth()->toDateString()]);
         }
 
         return $query->paginate($perPage)->withQueryString();

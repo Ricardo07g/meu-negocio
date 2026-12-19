@@ -6,6 +6,7 @@ namespace App\Modules\Produto\Services;
 
 use App\Modules\Produto\DTOs\ProdutoData;
 use App\Modules\Produto\Models\Produto;
+use App\Support\Busca;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class ProdutoService
@@ -17,10 +18,10 @@ class ProdutoService
         if (! empty($filtros['q'])) {
             $q = $filtros['q'];
             $query->where(function ($sub) use ($q) {
-                $sub->where('nome', 'like', "%{$q}%")
-                    ->orWhere('codigo', 'like', "%{$q}%")
-                    ->orWhere('codigo_barras', 'like', "%{$q}%")
-                    ->orWhere('descricao', 'like', "%{$q}%");
+                $sub->whereLike('nome', Busca::termo($q))
+                    ->orWhereLike('codigo', Busca::termo($q))
+                    ->orWhereLike('codigo_barras', Busca::termo($q))
+                    ->orWhereLike('descricao', Busca::termo($q));
             });
         }
 

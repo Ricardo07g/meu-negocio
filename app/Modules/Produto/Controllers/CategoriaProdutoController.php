@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Produto\DTOs\CategoriaProdutoData;
 use App\Modules\Produto\Models\CategoriaProduto;
 use App\Modules\Produto\Requests\SalvarCategoriaProdutoRequest;
+use App\Support\Busca;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{RedirectResponse, Request};
 use Illuminate\View\View;
@@ -25,7 +26,7 @@ class CategoriaProdutoController extends Controller
             $query = CategoriaProduto::withCount('produtos')->orderBy('descricao');
 
             if (! empty($filtros['q'])) {
-                $query->where('descricao', 'like', '%'.$filtros['q'].'%');
+                $query->whereLike('descricao', Busca::termo($filtros['q']));
             }
 
             if (isset($filtros['ativo']) && $filtros['ativo'] !== '') {

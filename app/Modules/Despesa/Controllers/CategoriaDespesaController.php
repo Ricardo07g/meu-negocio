@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Despesa\DTOs\CategoriaDespesaData;
 use App\Modules\Despesa\Models\CategoriaDespesa;
 use App\Modules\Despesa\Requests\SalvarCategoriaDespesaRequest;
+use App\Support\Busca;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{RedirectResponse, Request};
 use Illuminate\View\View;
@@ -25,7 +26,7 @@ class CategoriaDespesaController extends Controller
             $query = CategoriaDespesa::withCount('despesas')->orderBy('descricao');
 
             if (! empty($filtros['q'])) {
-                $query->where('descricao', 'like', '%'.$filtros['q'].'%');
+                $query->whereLike('descricao', Busca::termo($filtros['q']));
             }
 
             if (isset($filtros['ativo']) && $filtros['ativo'] !== '') {
