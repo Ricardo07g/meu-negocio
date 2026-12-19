@@ -392,6 +392,7 @@ class NarradorTest extends TestCase
         $casos = [
             [DescricaoAtividade::Entrou, $joana, $joana, ['via' => 'senha', 'lembrar_me' => false], 'Joana entrou no sistema', 'Joana'],
             [DescricaoAtividade::Entrou, $joana, $joana, ['via' => 'senha+2fa', 'lembrar_me' => true], 'Joana entrou no sistema com verificação em duas etapas', 'Joana'],
+            [DescricaoAtividade::Entrou, $joana, $joana, ['via' => 'lembrar_me', 'lembrar_me' => true], "Joana voltou a entrar pelo 'manter conectado'", 'Joana'],
             [DescricaoAtividade::Saiu, $joana, $joana, [], 'Joana saiu do sistema', 'Joana'],
             [DescricaoAtividade::RedefiniuASenha, $joana, $joana, [], 'Joana redefiniu a senha', 'Joana'],
             [DescricaoAtividade::ConfirmouOEmail, $joana, $joana, [], 'Joana confirmou o e-mail', 'Joana'],
@@ -444,6 +445,15 @@ class NarradorTest extends TestCase
         $this->assertSame([
             'Forma de entrada' => [null, 'Senha e verificação em duas etapas'],
             'Manter conectado' => [null, 'Sim'],
+        ], $this->mudancas($this->ultimaLinha()));
+    }
+
+    public function test_entrada_pelo_manter_conectado_detalha_a_forma(): void
+    {
+        $this->gravar('acessos', $this->a['usuario'], $this->a['usuario'], DescricaoAtividade::Entrou->value, ['via' => 'lembrar_me', 'lembrar_me' => true]);
+
+        $this->assertSame([
+            'Forma de entrada' => [null, "Pelo 'manter conectado', sem digitar a senha"],
         ], $this->mudancas($this->ultimaLinha()));
     }
 

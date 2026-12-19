@@ -7,7 +7,8 @@ namespace App\Modules\Auditoria\Support;
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Auth\Events\{Login, Logout, PasswordReset, Verified};
-use Illuminate\Support\Facades\Log;
+use Illuminate\Auth\SessionGuard;
+use Illuminate\Support\Facades\{Auth, Log};
 
 /**
  * Acessos na trilha de auditoria (log `acessos`): entradas, saidas e tentativas.
@@ -21,22 +22,38 @@ class RegistroDeAcessos
     /** Chave do atributo da requisicao que o desafio do 2FA marca antes de autenticar. */
     public const VIA_DA_ENTRADA = 'acesso_via';
 
+    /** `properties.via` da entrada pelo cookie do "manter conectado". */
+    public const VIA_LEMBRAR_ME = 'lembrar_me';
+
     public static function entrou(Login $evento): void
     {
         if (! $evento->user instanceof Usuario) {
             return;
         }
 
-        $via = request()->attributes->get(self::VIA_DA_ENTRADA);
-
         activity('acessos')
             ->performedOn($evento->user)
             ->causedBy($evento->user)
             ->withProperties([
-                'via' => $via === 'senha+2fa' ? 'senha+2fa' : 'senha',
+                'via' => self::via($evento),
                 'lembrar_me' => (bool) $evento->remember,
             ])
             ->log(DescricaoAtividade::Entrou->value);
+    }
+
+    /**
+     * Como entrou: pelo cookie do "manter conectado" (o guard revive a sessao e dispara o
+     * mesmo evento, sem senha), pela senha e o codigo do 2FA, ou so pela senha.
+     */
+    private static function via(Login $evento): string
+    {
+        $guard = Auth::guard($evento->guard);
+
+        if ($guard instanceof SessionGuard && $guard->viaRemember()) {
+            return self::VIA_LEMBRAR_ME;
+        }
+
+        return request()->attributes->get(self::VIA_DA_ENTRADA) === 'senha+2fa' ? 'senha+2fa' : 'senha';
     }
 
     public static function saiu(Logout $evento): void

@@ -8,6 +8,7 @@ use App\Enums\FormatoExportacao;
 use App\Modules\Auditoria\DTOs\Mudanca;
 use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloAuditoria};
 use App\Modules\Auditoria\Models\Atividade;
+use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Conta\Models\Conta;
 use App\Modules\Tenant\Models\Empresa;
 use App\Modules\Usuario\Models\Usuario;
@@ -91,6 +92,10 @@ final class FrasesManuais
      */
     private function entrou(string $quem, array $p): array
     {
+        if (($p['via'] ?? null) === RegistroDeAcessos::VIA_LEMBRAR_ME) {
+            return ["{$quem} voltou a entrar pelo 'manter conectado'", [new Mudanca('Forma de entrada', null, "Pelo 'manter conectado', sem digitar a senha")]];
+        }
+
         $comDoisFatores = ($p['via'] ?? null) === 'senha+2fa';
         $mudancas = [new Mudanca('Forma de entrada', null, $comDoisFatores ? 'Senha e verificação em duas etapas' : 'Senha')];
 

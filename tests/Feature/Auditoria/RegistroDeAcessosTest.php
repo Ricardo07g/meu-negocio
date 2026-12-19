@@ -12,7 +12,8 @@ use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\{DB, Log, Password, URL};
+use Illuminate\Support\Facades\{Auth, DB, Log, Password, URL};
+use Illuminate\Support\Str;
 use Monolog\Handler\TestHandler;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\Concerns\CriaTenant;
@@ -64,6 +65,28 @@ class RegistroDeAcessosTest extends TestCase
         $this->assertSame('senha', $linha->properties['via']);
         $this->assertFalse($linha->properties['lembrar_me']);
         $this->assertNull($linha->empresa_id);
+    }
+
+    /**
+     * Voltar pelo cookie do "manter conectado" (sessao expirada, navegador reaberto) tambem
+     * dispara o evento de entrada, mas sem senha: a linha diz que foi pelo cookie.
+     */
+    public function test_voltar_pelo_manter_conectado_registra_a_entrada_pelo_cookie(): void
+    {
+        $a = $this->criarRede('a');
+        $usuario = $a['usuario'];
+        $usuario->forceFill(['remember_token' => Str::random(60)])->save();
+        $cookie = Auth::guard('web')->getRecallerName();
+
+        $this->withCookie($cookie, $usuario->id.'|'.$usuario->remember_token.'|'.$usuario->getAuthPassword())
+            ->get(route('dashboard'))
+            ->assertOk();
+
+        $this->assertAuthenticatedAs($usuario);
+        $linha = $this->umAcesso('Entrou');
+        $this->assertSame($a['rede']->id, $linha->rede_id);
+        $this->assertSame($usuario->id, $linha->causer_id);
+        $this->assertSame('lembrar_me', $linha->properties['via']);
     }
 
     public function test_entrar_com_dois_fatores_registra_via_senha_mais_2fa(): void
