@@ -67,7 +67,7 @@
             @endif
         </section>
 
-        <section class="card mb-0 aud-cartao" aria-labelledby="aud-titulo-pessoas">
+        <section class="card mb-0 aud-cartao aud-cartao-pessoas" aria-labelledby="aud-titulo-pessoas">
             <div class="aud-cartao-cab">
                 <h2 id="aud-titulo-pessoas">{{ $periodo->umDia() ? 'Pessoas do dia' : 'Pessoas no período' }}</h2>
                 <span class="badge rounded-pill aud-neutro" data-total-pessoas>{{ $resumo->porPessoa->count() }}</span>
@@ -107,7 +107,7 @@
                 @if($resumo->porPessoa->isEmpty())
                     <p class="aud-vazio-lat">Ninguém da equipe agiu logado {{ $noPeriodo }} — só tentativas de entrada ou tarefas automáticas do sistema.</p>
                 @endif
-                <p class="aud-vazio-lat" data-busca-vazia hidden>Ninguém com esse nome neste período.</p>
+                <p class="aud-vazio-lat" data-busca-vazia hidden>Ninguém com esse nome {{ $noPeriodo }}.</p>
             </div>
         </section>
     </div>

@@ -595,7 +595,7 @@ class TelaAuditoriaTest extends TestCase
                 'data-pessoa-nome="Maria Souza"', '1 ação',
             ], false)
             ->assertSee('data-busca-pessoa', false)
-            ->assertSee('Ninguém com esse nome neste período.');
+            ->assertSee('Ninguém com esse nome neste dia.');
 
         $this->assertNaMesmaTag($resposta, 'data-pessoa-nome="João Lima"', $this->href($this->periodo(self::ONTEM, self::ONTEM, ['pessoa' => $joao->id, 'categoria' => 'alteracoes'])));
         $this->assertNaMesmaTag($resposta, 'data-pessoa-todas', 'aria-current="true"');
