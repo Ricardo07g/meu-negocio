@@ -66,7 +66,7 @@ class LimitarVolumeTest extends TestCase
 
         Event::assertDispatchedTimes(VolumeExcedido::class, 1);
         Event::assertDispatched(VolumeExcedido::class, fn (VolumeExcedido $e) => $e->nivel === NivelDeRisco::Medio
-            && $e->contagem === 4 && $e->limite === 3 && $e->balde === 'clientes' && $e->observacao === false);
+            && $e->contagem === 4 && $e->limite === 3 && $e->janela === 60 && $e->balde === 'clientes' && $e->observacao === false);
     }
 
     public function test_passar_do_limite_duro_emite_alto_e_recusa_no_modo_ativo(): void
@@ -141,6 +141,9 @@ class LimitarVolumeTest extends TestCase
 
         $this->assertSame(409, $status[3]);
         Event::assertDispatchedTimes(VerificacaoExigida::class, 1);
+        Event::assertDispatched(VerificacaoExigida::class, fn (VerificacaoExigida $e) => $e->origem === 'volume'
+            && $e->motivos === ['volume_suave' => 40]
+            && $e->nivel === NivelDeRisco::Medio);
     }
 
     public function test_exigir_verificacao_com_o_binding_padrao_segue_sem_evento(): void

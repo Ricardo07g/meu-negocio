@@ -29,6 +29,22 @@ class ProtegerContraBots
 
     public const CHAVE_ERRO = 'guarda_bot';
 
+    /**
+     * Campos que nunca voltam ao formulario no bloqueio: as senhas e os campos
+     * do proprio pacote (armadilha e sinais), que a tela renderiza de novo.
+     *
+     * @return list<string>
+     */
+    public static function camposForaDoOldInput(): array
+    {
+        return [
+            ...self::CAMPOS_SENSIVEIS,
+            (string) config('guarda-bot.armadilha.campo'),
+            (string) config('guarda-bot.armadilha.campo_tempo'),
+            (string) config('guarda-bot.sinais_navegador.campo'),
+        ];
+    }
+
     public function __construct(
         private readonly AvaliadorDeRisco $avaliador,
         private readonly RegistroDeVeredito $registro,
@@ -77,7 +93,7 @@ class ProtegerContraBots
         }
 
         return back()
-            ->withInput($request->except(self::CAMPOS_SENSIVEIS))
+            ->withInput($request->except(self::camposForaDoOldInput()))
             ->withErrors([self::CHAVE_ERRO => $mensagem]);
     }
 }

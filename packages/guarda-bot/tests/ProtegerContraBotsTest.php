@@ -19,6 +19,9 @@ class ProtegerContraBotsTest extends TestCase
         $router->post('/formulario', fn (Request $request) => response()->json($request->all()))
             ->middleware(['web', 'guarda-bot'])
             ->name('formulario');
+
+        // Sem nome: o log usa o molde da URI, nunca o valor do parametro.
+        $router->post('/convite/{token}', fn () => 'ok')->middleware(['web', 'guarda-bot']);
     }
 
     private function curl(): array
@@ -90,6 +93,32 @@ class ProtegerContraBotsTest extends TestCase
             ->assertSessionHasErrors(ProtegerContraBots::CHAVE_ERRO)
             ->assertSessionHasInput('email', 'a@b.c')
             ->assertSessionMissing('_old_input.password');
+    }
+
+    public function test_bloqueio_nao_devolve_os_campos_do_pacote_ao_formulario(): void
+    {
+        config(['guarda-bot.modo' => 'ativo']);
+        $this->espiarLog();
+
+        $this->from('/entrar')
+            ->withHeaders($this->curl())
+            ->post('/formulario', ['email' => 'a@b.c'] + $this->armadilha() + $this->sinais())
+            ->assertRedirect('/entrar')
+            ->assertSessionHasInput('email', 'a@b.c')
+            ->assertSessionMissing('_old_input.'.config('guarda-bot.armadilha.campo'))
+            ->assertSessionMissing('_old_input.'.config('guarda-bot.armadilha.campo_tempo'))
+            ->assertSessionMissing('_old_input.'.config('guarda-bot.sinais_navegador.campo'));
+    }
+
+    public function test_log_de_rota_sem_nome_usa_o_molde_da_uri(): void
+    {
+        $log = $this->espiarLog();
+
+        $this->withHeaders($this->curl())->post('/convite/token-secreto')->assertOk();
+
+        $log->shouldHaveReceived('warning')->once()->with('guarda-bot: requisicao suspeita', Mockery::on(
+            fn (array $contexto): bool => $contexto['rota'] === 'convite/{token}',
+        ));
     }
 
     public function test_modo_ativo_registra_o_bloqueio(): void

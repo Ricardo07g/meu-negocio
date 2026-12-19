@@ -82,7 +82,7 @@ class AvaliarSessao
             return null;
         }
 
-        $this->eventos->dispatch(new VerificacaoExigida($nivel, Contexto::de($request)));
+        $this->eventos->dispatch(new VerificacaoExigida($nivel, Contexto::de($request), 'sessao', $veredito->motivos));
 
         return $resposta;
     }

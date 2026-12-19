@@ -57,11 +57,11 @@ class LimitarVolume
         $observacao = $modo === Modo::Observar;
 
         if ($contagem === $suave + 1) {
-            $this->sinalizar($request, $balde, $contagem, $suave, NivelDeRisco::Medio, 'volume_suave', $pesoSuave, $contexto, $observacao);
+            $this->sinalizar($request, new VolumeExcedido($balde, $contagem, $suave, $segundos, NivelDeRisco::Medio, $contexto, $observacao), 'volume_suave', $pesoSuave);
         }
 
         if ($contagem === $duro + 1) {
-            $this->sinalizar($request, $balde, $contagem, $duro, NivelDeRisco::Alto, 'volume_duro', $pesoDuro, $contexto, $observacao);
+            $this->sinalizar($request, new VolumeExcedido($balde, $contagem, $duro, $segundos, NivelDeRisco::Alto, $contexto, $observacao), 'volume_duro', $pesoDuro);
         }
 
         if ($observacao || $contagem <= $suave) {
@@ -78,7 +78,7 @@ class LimitarVolume
         $resposta = $this->resposta->responder($request, Decisao::ExigirVerificacao, NivelDeRisco::Medio);
 
         if ($resposta !== null) {
-            $this->eventos->dispatch(new VerificacaoExigida(NivelDeRisco::Medio, $contexto));
+            $this->eventos->dispatch(new VerificacaoExigida(NivelDeRisco::Medio, $contexto, 'volume', ['volume_suave' => $pesoSuave]));
 
             return $resposta;
         }
@@ -112,12 +112,12 @@ class LimitarVolume
         return (int) config("guarda-bot.pesos.{$motivo}", $padrao);
     }
 
-    private function sinalizar(Request $request, string $balde, int $contagem, int $limite, NivelDeRisco $nivel, string $motivo, int $peso, Contexto $contexto, bool $observacao): void
+    private function sinalizar(Request $request, VolumeExcedido $evento, string $motivo, int $peso): void
     {
-        $this->eventos->dispatch(new VolumeExcedido($balde, $contagem, $limite, $nivel, $contexto, $observacao));
+        $this->eventos->dispatch($evento);
 
         // Em observar o peso e 0: o volume nunca sobe o risco da sessao.
-        $this->risco->registrar($request, [$motivo => $observacao ? 0 : $peso], $observacao);
+        $this->risco->registrar($request, [$motivo => $evento->observacao ? 0 : $peso], $evento->observacao);
     }
 
     /**

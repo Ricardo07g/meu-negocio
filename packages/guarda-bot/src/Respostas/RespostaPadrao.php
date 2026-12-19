@@ -38,7 +38,7 @@ final class RespostaPadrao implements RespostaADecisao
         }
 
         return back()
-            ->withInput($request->except(ProtegerContraBots::CAMPOS_SENSIVEIS))
+            ->withInput($request->except(ProtegerContraBots::camposForaDoOldInput()))
             ->withErrors([ProtegerContraBots::CHAVE_ERRO => $mensagem]);
     }
 }

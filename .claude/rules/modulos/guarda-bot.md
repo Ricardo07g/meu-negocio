@@ -39,7 +39,8 @@ pacote Composer em `packages/guarda-bot/` (`ricardo07g/laravel-guarda-bot`, name
   throttle → `guarda-bot` → `guarda-bot.turnstile`.
 - `RiscoDaSessao` (janela de motivos por sessão no cache → `NivelDeRisco` baixo/médio/alto) e
   `Contexto` (usuário, hash da sessão, nome/molde da rota — sem dado pessoal).
-- Eventos (`Eventos\`): `AutomacaoSuspeita`, `VolumeExcedido`, `VerificacaoExigida`,
+- Eventos (`Eventos\`): `AutomacaoSuspeita`, `VolumeExcedido` (com `janela` em segundos),
+  `VerificacaoExigida` (com `origem` `volume`|`sessao` e `motivos` da requisição) e
   `RequisicaoRecusada`. `Contratos\RespostaADecisao` (binding padrão `RespostaPadrao`, só recusa) é
   onde o app responde a `Decisao::ExigirVerificacao`.
 - Componentes: `<x-guarda-bot::protecao />` (armadilha + Turnstile), `::armadilha`, `::turnstile`,

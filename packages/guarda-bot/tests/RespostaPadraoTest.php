@@ -50,6 +50,20 @@ class RespostaPadraoTest extends TestCase
         $this->assertStringStartsWith('text/plain', (string) $resposta->headers->get('Content-Type'));
     }
 
+    public function test_recusar_em_post_nao_devolve_os_campos_do_pacote(): void
+    {
+        Route::middleware('web')->post('/enviar', fn (Request $request) => (new RespostaPadrao)
+            ->responder($request, Decisao::Recusar, NivelDeRisco::Alto));
+
+        $this->from('/formulario')
+            ->post('/enviar', ['nome' => 'Ana', 'website' => '', 'guarda_bot_t' => 'carimbo', 'guarda_bot_s' => 'carga'], ['X-CSRF-TOKEN' => 'x'])
+            ->assertRedirect('/formulario')
+            ->assertSessionHasInput('nome', 'Ana')
+            ->assertSessionMissing('_old_input.website')
+            ->assertSessionMissing('_old_input.guarda_bot_t')
+            ->assertSessionMissing('_old_input.guarda_bot_s');
+    }
+
     public function test_recusar_em_post_volta_com_erro_e_sem_a_senha(): void
     {
         Route::middleware('web')->post('/enviar', fn (Request $request) => (new RespostaPadrao)

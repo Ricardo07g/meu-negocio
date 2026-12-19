@@ -25,7 +25,8 @@ final class RegistroDeVeredito
             'score_se_ativo' => $veredito->scoreSeAtivo,
             'motivos' => $veredito->motivos,
             'metodo' => $request->method(),
-            'rota' => $request->route()?->getName() ?? $request->path(),
+            // Nome da rota, ou o molde da URI: o valor de um parametro pode ser token.
+            'rota' => Contexto::de($request)->rota,
             'ip' => $request->ip(),
         ]);
     }

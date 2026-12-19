@@ -116,7 +116,8 @@ No formulário, dentro do `<form>`:
 ```
 
 A armadilha já inclui o script dos [sinais do navegador](#sinais-do-navegador). Os campos da armadilha
-e o campo dos sinais são retirados da requisição antes de chegar ao controller.
+e o campo dos sinais são retirados da requisição antes de chegar ao controller e, num bloqueio, não
+voltam ao formulário (como as senhas).
 
 Para conferir a configuração efetiva (o modo de cada capacidade aparece numa linha; valor desconhecido
 é apontado) e simular um User-Agent:
@@ -313,8 +314,8 @@ busca o que precisar pelo id.
 | Evento | Quando | Campos |
 |---|---|---|
 | `AutomacaoSuspeita` | o nível da sessão sobe | `nivel`, `motivos` (a janela inteira, motivo => peso), `contexto`, `observacao` |
-| `VolumeExcedido` | um balde cruza o limite suave ou o duro | `balde`, `contagem`, `limite`, `nivel`, `contexto`, `observacao` |
-| `VerificacaoExigida` | a aplicação de fato pediu uma verificação (devolveu uma resposta para `ExigirVerificacao`) | `nivel`, `contexto` |
+| `VolumeExcedido` | um balde cruza o limite suave ou o duro | `balde`, `contagem`, `limite`, `janela` (segundos), `nivel`, `contexto`, `observacao` |
+| `VerificacaoExigida` | a aplicação de fato pediu uma verificação (devolveu uma resposta para `ExigirVerificacao`) | `nivel`, `contexto`, `origem` (`volume` ou `sessao`), `motivos` (os da requisição, motivo => peso; no volume, `volume_suave`) |
 | `RequisicaoRecusada` | o modo `ativo` recusou a requisição | `motivos`, `contexto` |
 
 Todos ficam em `Ricardo07g\GuardaBot\Eventos`. O `contexto` traz `usuarioId` (ou `null`), `sessao` (um
@@ -460,7 +461,8 @@ requisição segue (*fail-open*) e um aviso vai para o log.
 
 **Log:** use `GUARDA_BOT_LOG_CANAL` para mandar os vereditos a um canal próprio. São registrados modo,
 ação, score, `score_se_ativo` (o score se toda capacidade em `observar` estivesse em `ativo`), motivos,
-método, rota e IP. O corpo da requisição nunca é registrado.
+método, rota (o nome, ou o molde da URI, nunca o valor dos parâmetros) e IP. O corpo da requisição
+nunca é registrado.
 
 ## Variáveis de ambiente
 

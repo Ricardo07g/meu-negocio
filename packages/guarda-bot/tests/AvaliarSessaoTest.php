@@ -89,7 +89,10 @@ class AvaliarSessaoTest extends TestCase
 
         $this->withHeaders(['User-Agent' => 'curl/8.5.0'])->get('/painel')->assertStatus(409);
 
-        Event::assertDispatched(VerificacaoExigida::class, fn (VerificacaoExigida $e) => $e->nivel === NivelDeRisco::Alto && $e->contexto->usuarioId === 7);
+        Event::assertDispatched(VerificacaoExigida::class, fn (VerificacaoExigida $e) => $e->nivel === NivelDeRisco::Alto
+            && $e->contexto->usuarioId === 7
+            && $e->origem === 'sessao'
+            && ($e->motivos['automacao_declarada'] ?? null) === 100);
         Event::assertNotDispatched(RequisicaoRecusada::class);
     }
 
