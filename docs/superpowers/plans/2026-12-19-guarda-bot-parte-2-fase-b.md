@@ -26,7 +26,8 @@ app, registra os listeners e define o gate `reativar-usuario`. Os middlewares do
 8.12, além de 9, 10 e 14. O pacote já está pronto na branch do PR #45; esta branch parte dela.
 
 ## Fora desta fase (registrado)
-- **Seção 8.10, trilha do #43:** o model `Atividade`, o relatório diário com pontos de atenção e o canal de
+- **Atualização:** o #43 entrou na `main` durante a execução; a seção 8.10 virou a Task 4b.
+- **Seção 8.10, trilha do #43 (texto original):** o model `Atividade`, o relatório diário com pontos de atenção e o canal de
   log `seguranca` do #43 ainda não existem na `main`. Nesta fase:
   - os eventos vão para o log, no canal de `config('seguranca.log_canal')`;
   - suspensão, reativação e confirmação vão para o `activity()` do spatie, como o `DoisFatoresService` já faz.
@@ -352,6 +353,62 @@ app, registra os listeners e define o gate `reativar-usuario`. Os middlewares do
 - [ ] **Steps 2 a 4:** falha, implementação, passa.
 - [ ] **Step 5:** commit `feat(seguranca): resposta em degraus aos eventos do GuardaBot`.
 
+### Task 4b: Trilha de auditoria e canal `seguranca` (seção 8.10, agora que o #43 está na `main`)
+
+**Contexto:** a `main` trouxe o módulo `Auditoria`:
+- o model `Atividade`, imutável, com `rede_id` resolvido pelo subject e pelo causer;
+- as categorias por `log_name` (`acessos`, `alteracoes`, `exportacoes`);
+- o enum `DescricaoAtividade` com `categoria()` exaustivo;
+- o `Narrador` com `FrasesManuais::narrar` exaustivo;
+- os pontos de atenção (`TipoPontoDeAtencao` + `AuditoriaService`), que aparecem na tela `auditoria.index`, o "relatório do dia";
+- o canal de log `seguranca` (`LOG_SEGURANCA_CANAIS`), com o padrão `['evento' => 'x.y', ...]` e hash no lugar de PII.
+
+As Tasks 1, 3 e 4 gravaram `activity()` sem `log_name`, com `->event(...)`. Na `main`, isso não ganha categoria nem frase.
+
+**Files:**
+- Modify:
+  - `app/Modules/Auditoria/Enums/DescricaoAtividade.php`: cases novos, todos na categoria `Acessos`:
+    - `ContaSuspensa`;
+    - `ContaReativada`;
+    - `EntradaDeContaSuspensa` (o login recusado do suspenso);
+    - `IdentidadeConfirmada`;
+    - `IdentidadeRecusada`;
+    - `AutomacaoDetectada`.
+
+    O valor de cada um é a frase curta, no estilo dos existentes.
+  - `app/Modules/Auditoria/Narrador/FrasesManuais.php`: um ramo por case, mais `Narrador::pessoa()` se for preciso. As linhas da suspensão e da automação são do sistema (`TipoAtor::Sistema`); a tentativa de entrada do suspenso segue o padrão `NaoIdentificado` das tentativas. Mostrar `nivel` e os nomes dos motivos (traduzidos, sem dado bruto) em `Mudanca`.
+  - `app/Modules/Auditoria/Enums/TipoPontoDeAtencao.php`: o case `Automacao`, com `label`, `cor` `danger`, `icone` e `restringir`. Ele filtra `log_name='acessos'` e `description` em `AutomacaoDetectada` e `ContaSuspensa`.
+  - **`SuspensaoDeConta`, `ConfirmacaoDeIdentidade` e `ResponderAAutomacao`** passam a gravar:
+    - o formato: `activity('acessos')->performedOn($usuario)->causedBy(...|causedByAnonymous())->withProperties([...])->log(DescricaoAtividade::X->value)`;
+    - o `causedBy`: o próprio usuário na confirmação e o Admin na reativação; sem causer, a linha é do sistema;
+    - as `properties`: `motivo` na suspensão, `nivel` e `motivos` (só os nomes) na automação.
+  - **`LoginController`:** a recusa do suspenso grava `RegistroDeAcessos::tentativa($u, DescricaoAtividade::EntradaDeContaSuspensa)`, como já é feito para a `ContaInativa`.
+  - **`ResponderAAutomacao`:**
+    - `AutomacaoSuspeita` **não marcado como observação**, com `usuarioId` e nível médio ou alto, vira uma linha `AutomacaoDetectada` com o usuário como subject;
+    - evento de observação vai **só** para o log `seguranca` (Ruling 7).
+  - **`Usuario` ou `CamposForaDaTrilha`:** `suspenso_em` e `motivo_suspensao` ficam fora do diff automático do `RegistraAtividade`. A linha manual já conta a história, e a coluna técnica duplicaria a linha.
+  - **`config/seguranca.php`:** `log_canal => env('SEGURANCA_LOG_CANAL', 'seguranca')`.
+  - **Logs do módulo:** passam a usar a chave `evento` com notação de ponto (`seguranca.suspensao`, `seguranca.identidade_recusada`, `seguranca.automacao`...).
+  - **`SegurancaServiceProvider::boot`:** se `config('guarda-bot.log_canal')` for nulo, aponta para o `config('seguranca.log_canal')`. Assim os vereditos do pacote também caem no canal `seguranca`, sem variável nova em produção.
+- Create: `tests/Feature/Seguranca/TrilhaDeSegurancaTest.php`.
+
+- [ ] **Step 1: testes que falham:**
+  - `test_suspensao_grava_linha_de_acesso_da_rede_com_motivo`: confere `log_name`, `description`, `rede_id` e a frase narrada;
+  - `test_reativacao_grava_linha_com_o_admin_como_autor`;
+  - `test_confirmacao_e_recusa_gravam_linhas`;
+  - `test_login_de_suspenso_grava_tentativa`;
+  - `test_automacao_ativa_grava_linha_e_vira_ponto_de_atencao` (via `AuditoriaService::resumoDoDia`);
+  - `test_automacao_em_observacao_nao_grava_linha`;
+  - `test_linha_de_uma_rede_nao_aparece_na_outra`;
+  - `test_colunas_de_suspensao_nao_duplicam_no_diff_automatico`;
+  - `test_vereditos_do_pacote_usam_o_canal_seguranca_por_padrao`.
+- [ ] **Steps 2 a 4:** falha, implementação, passa. Rodar também `--filter='Auditoria|Seguranca|Narrador'`.
+- [ ] **Step 5:** commit `feat(seguranca): eventos de seguranca na trilha de auditoria e no canal seguranca`.
+
+**Ajustes nas tarefas seguintes:**
+- **Task 7:** `auditoria.exportar` e `auditoria.pdf` também recebem `confirmar.identidade` e `guarda-bot.volume:exportacoes,…`.
+- **Task 8:** documenta a trilha.
+
 ### Task 5: Reativação pela gestão de usuários
 
 **Files:**
@@ -431,6 +488,9 @@ app, registra os listeners e define o gate `reativar-usuario`. Os middlewares do
   - `phpunit.xml`: `GUARDA_BOT_SINAIS_MODO=desligado`, `GUARDA_BOT_VOLUME_MODO=desligado` e
     `GUARDA_BOT_AREA_LOGADA_MODO=desligado`.
 - Create: `tests/Feature/Seguranca/RotasProtegidasTest.php`.
+- Também (decidido depois do merge do #43):
+  - `auditoria.exportar` e `auditoria.pdf` recebem `confirmar.identidade` e `guarda-bot.volume:exportacoes,…`;
+  - toda chamada AJAX do app (`initAjaxSearch`, carteira, `resources/js/calendar.js`) trata o 423 indo para `confirmar_url`.
 
 - [ ] **Step 1: testes que falham.**
   - Uma tabela de rota → middlewares esperados, conferida por `Route::getRoutes()->getByName($nome)->gatherMiddleware()`:
