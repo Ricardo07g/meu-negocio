@@ -61,7 +61,7 @@ class BuscaSemDiferenciarMaiusculaTest extends TestCase
     private function nomesDaListagem(string $html): array
     {
         return array_values(array_filter(
-            ['Ana Souza', 'Érica Lima', 'Plano 500', 'Desconto 50%'],
+            ['Ana Souza', 'Érica Lima', 'João Silva', 'Plano 500', 'Desconto 50%'],
             fn (string $nome) => str_contains($html, e($nome)),
         ));
     }
@@ -80,6 +80,20 @@ class BuscaSemDiferenciarMaiusculaTest extends TestCase
         $this->criar($tipo, 'Érica Lima');
 
         $this->assertSame(['Érica Lima'], $this->buscar($rota, 'ÉRICA'));
+    }
+
+    /**
+     * A letra acentuada fica no meio da palavra e so o termo esta em maiuscula: `ilike` com
+     * collation `C` nao casa `Ã` com `ã` (o caso "ÉRICA" acima passa ate assim, porque o `É`
+     * ja esta maiusculo nos dois lados). Prova o locale do banco; no SQLite o LIKE so ignora
+     * maiuscula ASCII, entao isto vale a partir da troca.
+     */
+    #[DataProvider('buscas')]
+    public function test_busca_ignora_maiuscula_de_acentuada_no_meio_da_palavra(string $rota, string $tipo): void
+    {
+        $this->criar($tipo, 'João Silva');
+
+        $this->assertSame(['João Silva'], $this->buscar($rota, 'JOÃO'));
     }
 
     /**
