@@ -12,6 +12,16 @@ declare(strict_types=1);
 |
 */
 
+/*
+ | Limites padrao do volume por balde ("suave,duro,janela_segundos"): valem sem a variavel e
+ | tambem quando ela vem malformada (App\Modules\Seguranca\Support\LimitesDeVolume).
+ */
+$volumePadrao = [
+    'clientes' => '150,500,600',
+    'exportacoes' => '10,30,3600',
+    'usuarios' => '60,200,600',
+];
+
 return [
 
     'csp' => [
@@ -87,12 +97,15 @@ return [
      | Limites do GuardaBot (`guarda-bot.volume`) por balde: "suave,duro,janela_segundos", por
      | usuario. Acima do suave pede "confirme que e voce"; acima do duro recusa (e a politica do
      | app age). Lidos por routes/web.php ao registrar as rotas: com `route:cache`, mudar a
-     | variavel pede um cache novo das rotas.
+     | variavel pede um cache novo das rotas. Valor malformado (nao sao tres inteiros positivos
+     | com duro >= suave) cai no padrao, com aviso no canal `seguranca`.
      */
     'volume' => [
-        'clientes' => env('SEGURANCA_VOLUME_CLIENTES', '150,500,600'),
-        'exportacoes' => env('SEGURANCA_VOLUME_EXPORTACOES', '10,30,3600'),
-        'usuarios' => env('SEGURANCA_VOLUME_USUARIOS', '60,200,600'),
+        'clientes' => env('SEGURANCA_VOLUME_CLIENTES', $volumePadrao['clientes']),
+        'exportacoes' => env('SEGURANCA_VOLUME_EXPORTACOES', $volumePadrao['exportacoes']),
+        'usuarios' => env('SEGURANCA_VOLUME_USUARIOS', $volumePadrao['usuarios']),
     ],
+
+    'volume_padrao' => $volumePadrao,
 
 ];

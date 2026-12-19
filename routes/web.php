@@ -16,6 +16,7 @@ use App\Modules\Pagamento\Controllers\PagamentoController;
 use App\Modules\PerfilAcesso\Controllers\PerfilAcessoController;
 use App\Modules\Produto\Controllers\{CategoriaProdutoController, ProdutoArquivoController, ProdutoController};
 use App\Modules\Seguranca\Controllers\{ConfirmacaoDeIdentidadeController, SuspensaoController};
+use App\Modules\Seguranca\Support\LimitesDeVolume;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
 use App\Modules\Usuario\Controllers\{DoisFatoresController, PerfilController, UsuarioController};
@@ -110,10 +111,11 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         // GuardaBot nos dados sensiveis (fase B): `guarda-bot.sessao` avalia quem esta logado e
         // `guarda-bot.volume` conta o acesso por usuario. Limites em config/seguranca.php
         // (`volume`), lidos aqui ao registrar: com `route:cache`, mudar a variavel pede um
-        // cache novo das rotas.
-        $volumeClientes = 'guarda-bot.volume:clientes,'.config('seguranca.volume.clientes');
-        $volumeExportacoes = 'guarda-bot.volume:exportacoes,'.config('seguranca.volume.exportacoes');
-        $volumeUsuarios = 'guarda-bot.volume:usuarios,'.config('seguranca.volume.usuarios');
+        // cache novo das rotas. Valor malformado cai no padrao (LimitesDeVolume) em vez de
+        // derrubar toda requisicao do balde.
+        $volumeClientes = LimitesDeVolume::middleware('clientes');
+        $volumeExportacoes = LimitesDeVolume::middleware('exportacoes');
+        $volumeUsuarios = LimitesDeVolume::middleware('usuarios');
 
         Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
