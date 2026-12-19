@@ -69,7 +69,9 @@
                             <td data-label="Nome">{{ $usuario->nome }}</td>
                             <td data-label="Email">{{ $usuario->email }}</td>
                             <td data-label="Status">
-                                @if($usuario->ativo)
+                                @if($usuario->estaSuspenso())
+                                    <span class="badge bg-soft-danger text-danger">Suspenso</span>
+                                @elseif($usuario->ativo)
                                     <span class="badge bg-soft-success text-success">Ativo</span>
                                 @else
                                     <span class="badge bg-soft-secondary text-secondary">Inativo</span>

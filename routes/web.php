@@ -15,7 +15,7 @@ use App\Modules\FormaPagamento\Controllers\FormaPagamentoController;
 use App\Modules\Pagamento\Controllers\PagamentoController;
 use App\Modules\PerfilAcesso\Controllers\PerfilAcessoController;
 use App\Modules\Produto\Controllers\{CategoriaProdutoController, ProdutoArquivoController, ProdutoController};
-use App\Modules\Seguranca\Controllers\ConfirmacaoDeIdentidadeController;
+use App\Modules\Seguranca\Controllers\{ConfirmacaoDeIdentidadeController, SuspensaoController};
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
 use App\Modules\Usuario\Controllers\{DoisFatoresController, PerfilController, UsuarioController};
@@ -220,6 +220,8 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         Route::resource('empresas', EmpresaController::class)->only(['index', 'edit', 'update']);
         Route::patch('rede/exigir-2fa', [DoisFatoresController::class, 'exigir'])->name('rede.exigir-2fa');
         Route::post('usuarios/{usuario}/redefinir-2fa', [DoisFatoresController::class, 'redefinir'])->name('usuarios.redefinir-2fa');
+        Route::post('usuarios/{usuario}/reativar', [SuspensaoController::class, 'reativar'])
+            ->middleware('confirmar.identidade')->name('usuarios.reativar');
         Route::resource('usuarios', UsuarioController::class)->except(['show']);
         Route::resource('perfis-acesso', PerfilAcessoController::class)->parameters(['perfis-acesso' => 'perfil_acesso']);
         Route::get('minha-assinatura', [AssinaturaController::class, 'index'])->name('assinatura.index');
