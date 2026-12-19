@@ -30,10 +30,13 @@
  * - `MN.cabecalhosAjax({...})` devolve os cabecalhos da chamada mais o dos
  *   sinais do navegador, quando o script do GuardaBot esta na pagina
  *   (`<x-guarda-bot::sinais />`, no layout logado). Sem ele, devolve os mesmos.
- * - `MN.pedirConfirmacaoSeNecessario(resposta)`: 423 e o servidor pedindo
- *   "confirme que e voce" (`{message, confirmar_url}`). Leva a pessoa para a
- *   tela — so endereco da propria origem — e devolve true para quem chamou
- *   parar ali; qualquer outra resposta devolve false.
+ * - `MN.pedirConfirmacaoSeNecessario(resposta)`: trata as respostas em que a
+ *   tela nao tem mais o que fazer e devolve true para quem chamou parar ali
+ *   (sem tentar de novo); qualquer outra resposta devolve false.
+ *   - 423: o servidor pedindo "confirme que e voce" (`{message, confirmar_url}`).
+ *     Leva a pessoa para a tela — so endereco da propria origem.
+ *   - 401: a sessao acabou (conta suspensa ou desativada, ou login vencido).
+ *     Recarrega a pagina: o servidor manda para o login.
  */
 
 (function () {
@@ -178,7 +181,18 @@
     // `clone()`: o corpo continua legivel para quem chamou. O destino vem da resposta e
     // so e seguido se for da propria origem.
     function pedirConfirmacaoSeNecessario(resposta) {
-        if (!resposta || resposta.status !== 423) {
+        if (!resposta) {
+            return false;
+        }
+
+        // Sessao encerrada pelo servidor: insistir na chamada so repete o 401.
+        if (resposta.status === 401) {
+            window.location.reload();
+
+            return true;
+        }
+
+        if (resposta.status !== 423) {
             return false;
         }
 

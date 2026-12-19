@@ -347,17 +347,19 @@ document.addEventListener('DOMContentLoaded', function () {
         botao.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Analisando...';
         caixaErro.classList.add('d-none');
 
-        // Cabecalho dos sinais do GuardaBot e 423 ("confirme que e voce"): mn-admin.js.
+        // Cabecalho dos sinais do GuardaBot, 423 ("confirme que e voce") e 401 (sessao
+        // encerrada): mn-admin.js. Sem ele, a chamada segue como antes.
+        var cabecalhos = {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': token,
+            'X-Requested-With': 'XMLHttpRequest',
+            'Accept': 'application/json'
+        };
         fetch(url, {
             method: 'POST',
-            headers: MN.cabecalhosAjax({
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': token,
-                'X-Requested-With': 'XMLHttpRequest',
-                'Accept': 'application/json'
-            })
+            headers: window.MN ? MN.cabecalhosAjax(cabecalhos) : cabecalhos
         })
-        .then(function (r) { return MN.pedirConfirmacaoSeNecessario(r) ? null : r.json(); })
+        .then(function (r) { return window.MN && MN.pedirConfirmacaoSeNecessario(r) ? null : r.json(); })
         .then(function (dados) {
             // Indo para a tela de confirmacao: nada a mostrar aqui.
             if (dados === null) return;

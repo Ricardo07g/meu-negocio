@@ -694,11 +694,13 @@
             clearTimeout(timer);
             if (q.length < 2) { dropdown.style.display = 'none'; return; }
             timer = setTimeout(function() {
-                // Cabecalho dos sinais do GuardaBot e 423 ("confirme que e voce"): mn-admin.js.
+                // Cabecalho dos sinais do GuardaBot, 423 ("confirme que e voce") e 401 (sessao
+                // encerrada): mn-admin.js. Sem ele, a busca segue como antes.
+                var cabecalhos = { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
                 fetch(config.url + '?q=' + encodeURIComponent(q), {
-                    headers: MN.cabecalhosAjax({ 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' })
+                    headers: window.MN ? MN.cabecalhosAjax(cabecalhos) : cabecalhos
                 })
-                .then(function(r) { return MN.pedirConfirmacaoSeNecessario(r) ? null : r.json(); })
+                .then(function(r) { return window.MN && MN.pedirConfirmacaoSeNecessario(r) ? null : r.json(); })
                 .then(function(items) {
                     if (items === null) return;
                     if (!items.length) {
