@@ -17,7 +17,7 @@ class ConfirmarIdentidadeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'valor' => ['required', 'string', 'max:64'],
+            'valor' => ['required', 'string', 'max:255'],
         ];
     }
 

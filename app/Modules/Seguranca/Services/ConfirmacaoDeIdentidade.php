@@ -97,7 +97,7 @@ class ConfirmacaoDeIdentidade
         $limite = (int) config('seguranca.confirmacao_identidade.tentativas', 5);
 
         if (RateLimiter::tooManyAttempts($chave, $limite)) {
-            return $this->estourar($usuario);
+            return ResultadoConfirmacao::Aguardar;
         }
 
         if ($this->confere($usuario, $valor)) {
@@ -127,6 +127,14 @@ class ConfirmacaoDeIdentidade
             ->log('Confirmação de identidade recusada');
 
         return $erros >= $limite ? $this->estourar($usuario) : ResultadoConfirmacao::Recusada;
+    }
+
+    /** Minutos (arredondados para cima, minimo 1) ate o limite de tentativas liberar. */
+    public function minutosParaTentarDeNovo(Usuario $usuario): int
+    {
+        $segundos = RateLimiter::availableIn('confirmacao-identidade:'.$usuario->getKey());
+
+        return max(1, (int) ceil($segundos / 60));
     }
 
     private function confere(Usuario $usuario, string $valor): bool

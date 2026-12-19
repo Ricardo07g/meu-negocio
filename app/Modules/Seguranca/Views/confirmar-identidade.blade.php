@@ -29,10 +29,10 @@
                             </label>
                             @if($metodo === 'codigo')
                                 <input type="text" id="valor" name="valor" inputmode="numeric" autocomplete="one-time-code"
-                                       class="form-control @error('valor') is-invalid @enderror" maxlength="64" required autofocus>
+                                       class="form-control @error('valor') is-invalid @enderror" required autofocus>
                             @else
                                 <input type="password" id="valor" name="valor" autocomplete="current-password"
-                                       class="form-control @error('valor') is-invalid @enderror" maxlength="64" required autofocus>
+                                       class="form-control @error('valor') is-invalid @enderror" required autofocus>
                             @endif
                             @error('valor') <div class="invalid-feedback">{{ $message }}</div> @enderror
                         </div>

@@ -9,6 +9,7 @@ use App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Event, Route};
+use Illuminate\Support\Facades\Hash;
 use Spatie\Activitylog\Models\Activity;
 use Tests\Concerns\DoisFatores;
 use Tests\TestCase;
@@ -244,5 +245,36 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
     public function test_valor_vazio_e_recusado_na_validacao(): void
     {
         $this->confirmarCom('')->assertSessionHasErrors('valor');
+    }
+
+    public function test_depois_de_estourar_o_login_e_a_senha_certa_nao_deslogam_de_novo(): void
+    {
+        Event::fake([ConfirmacaoDeIdentidadeEstourada::class]);
+        $this->get('/teste-critico');
+        for ($i = 0; $i < 5; $i++) {
+            $this->confirmarCom('errada');
+        }
+        $this->assertGuest();
+        Event::assertDispatchedTimes(ConfirmacaoDeIdentidadeEstourada::class, 1);
+
+        $this->actingAs($this->usuario);
+        $this->get('/teste-critico');
+        $this->confirmarCom('password')->assertSessionHasErrors(['valor']);
+        $this->assertAuthenticated();
+        $this->assertStringContainsString('Muitas tentativas', session('errors')->first('valor'));
+        Event::assertDispatchedTimes(ConfirmacaoDeIdentidadeEstourada::class, 1);
+
+        $this->travel(11)->minutes();
+
+        $this->confirmarCom('password')->assertRedirect(url('/teste-critico'));
+        $this->assertAuthenticated();
+    }
+
+    public function test_senha_longa_confirma(): void
+    {
+        $this->usuario->forceFill(['password' => Hash::make(str_repeat('a', 80))])->save();
+        $this->get('/teste-critico');
+
+        $this->confirmarCom(str_repeat('a', 80))->assertRedirect(url('/teste-critico'));
     }
 }

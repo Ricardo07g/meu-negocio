@@ -50,6 +50,12 @@ class ConfirmacaoDeIdentidadeController extends Controller
                     ->with('erro', 'Não foi possível confirmar sua identidade. Entre novamente.');
             }
 
+            if ($resultado === ResultadoConfirmacao::Aguardar) {
+                $minutos = $this->service->minutosParaTentarDeNovo($request->user());
+
+                return back()->withErrors(['valor' => "Muitas tentativas. Tente novamente em {$minutos} minutos."]);
+            }
+
             if ($resultado === ResultadoConfirmacao::Recusada) {
                 return back()->withErrors(['valor' => 'Código ou senha inválidos.']);
             }
