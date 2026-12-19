@@ -36,6 +36,7 @@ Donas de pequenos salões, clínicas e profissionais autônomos costumam viver c
 - **Financeiro** modelado como Título + Parcela + Baixa: aceita pagamento à vista, à prazo, parcial e renegociação.
 - **Caixa diário** com abertura/fechamento, sangria, reforço e estorno automático ao cancelar venda.
 - **Estoque** com movimentos de entrada/saída/ajuste vinculados a vendas de produto.
+- **Auditoria** por rede: o dono consulta, dia a dia, o que ele e a equipe fizeram (alterações, acessos, exportações), com pontos de atenção e exportação em CSV/XLSX/PDF ([ADR-0026](docs/ADR/0026-auditoria-por-rede-e-logs-estruturados.md)).
 - **Multi-tenant single-DB** com isolamento por `rede_id` e `empresa_id` via Eloquent global scopes.
 
 Stack moderna (PHP 8.3 + Laravel 13), código em português, padrões consistentes módulo a módulo.
@@ -257,6 +258,8 @@ alguns pontos, e os segredos vivem só nas variáveis da plataforma — nunca no
 | `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | Remetente, num domínio **verificado** no provedor (DKIM + SPF + MX de return-path). |
 | `LOG_STACK` | `stderr` — logs em JSON (uma linha por evento, com `request_id`, `usuario_id`, `rede_id` e `empresa_id` em `extra`) direto para o log da plataforma. O mesmo `request_id` volta no cabeçalho `X-Request-Id`. |
 | `LOG_SEGURANCA_CANAIS` | Canais do log de segurança (login recusado, 2FA etc.), separados por vírgula. Vazio, segue o `LOG_STACK`. |
+| `AUDITORIA_RETENCAO_DIAS` | Dias que a trilha de auditoria fica guardada, a mesma para todos os planos (padrão 365). A poda diária roda pelo agendador (`activitylog:clean`). Vazio ou inválido volta ao padrão. |
+| `AUDITORIA_FUSO` | Fuso do "dia" do relatório de auditoria (padrão `America/Sao_Paulo`; o app roda em UTC). |
 | `R2_*` | Bucket, credenciais e URL pública do Cloudflare R2 ([ADR-0008](docs/ADR/0008-armazenamento-de-arquivos-r2.md)). |
 | `CRON_TOKEN` | Segredo compartilhado com o gatilho do agendador HTTP. Vazio, o endpoint responde 404. |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | Anti-bot nos formulários públicos. Vazias, o recurso se desliga por inteiro. |
