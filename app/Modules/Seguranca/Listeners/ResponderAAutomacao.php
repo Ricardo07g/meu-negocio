@@ -1,0 +1,195 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Seguranca\Listeners;
+
+use App\Modules\Seguranca\Enums\TipoAviso;
+use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
+use App\Modules\Seguranca\Services\{AvisosDeSeguranca, ConfirmacaoDeIdentidade, SuspensaoDeConta};
+use App\Modules\Usuario\Models\Usuario;
+use Illuminate\Support\Facades\{Cache, Log};
+use Psr\Log\LoggerInterface;
+use Ricardo07g\GuardaBot\{Contexto, Modo, NivelDeRisco};
+use Ricardo07g\GuardaBot\Eventos\{AutomacaoSuspeita, RequisicaoRecusada, VerificacaoExigida, VolumeExcedido};
+
+/**
+ * Resposta em degraus aos eventos do GuardaBot (parte 2, fase B; spec 8.7). O pacote
+ * detecta e emite; o app decide:
+ *
+ * - risco alto em usuario comum: suspende a conta e avisa os Admins da rede;
+ * - risco alto em Admin: NUNCA suspende — exige a confirmacao de identidade nesta sessao
+ *   e avisa os Admins da rede (ele incluso), no maximo uma vez por hora;
+ * - evento de observacao, area logada fora do `ativo`, nivel abaixo do alto ou evento sem
+ *   usuario: so registra.
+ *
+ * Sincrono de proposito: a confirmacao exigida e gravada na sessao da requisicao que
+ * disparou o evento. O envio dos e-mails ja sai da requisicao (AvisosDeSeguranca).
+ */
+class ResponderAAutomacao
+{
+    public const MOTIVO_AUTOMACAO = 'automacao';
+
+    public const MOTIVO_CONFIRMACAO_ESTOURADA = 'confirmacao_estourada';
+
+    public function __construct(
+        private SuspensaoDeConta $suspensao,
+        private AvisosDeSeguranca $avisos,
+        private ConfirmacaoDeIdentidade $confirmacao,
+    ) {}
+
+    public function aoDetectar(AutomacaoSuspeita $evento): void
+    {
+        $this->log()->info('GuardaBot: risco da sessão subiu', [
+            'nivel' => $evento->nivel->value,
+            'motivos' => array_keys($evento->motivos),
+            'usuario_id' => $evento->contexto->usuarioId,
+            'rota' => $evento->contexto->rota,
+            'observacao' => $evento->observacao,
+        ]);
+
+        if ($evento->observacao
+            || ! $this->areaLogadaAtiva()
+            || $evento->nivel !== NivelDeRisco::Alto
+            || $evento->contexto->usuarioId === null) {
+            return;
+        }
+
+        $usuario = $this->usuario($evento->contexto->usuarioId);
+
+        if ($usuario === null) {
+            return;
+        }
+
+        if ($usuario->hasRole('Admin')) {
+            // So na sessao que subiu de nivel: outra sessao do mesmo Admin nao e marcada daqui.
+            if ($this->eDaSessaoAtual($evento->contexto)) {
+                $this->confirmacao->exigir(request());
+
+                $this->log()->warning('Confirmação de identidade exigida por risco', [
+                    'usuario_id' => $usuario->getKey(),
+                ]);
+            }
+
+            $this->avisarAutomacaoAlta($usuario);
+
+            return;
+        }
+
+        $this->suspender($usuario, self::MOTIVO_AUTOMACAO);
+    }
+
+    /** Estourar a confirmacao conta como evidencia forte (spec 8.8): mesma regra Admin x comum. */
+    public function aoEstourarConfirmacao(ConfirmacaoDeIdentidadeEstourada $evento): void
+    {
+        if (! $this->areaLogadaAtiva()) {
+            return;
+        }
+
+        $usuario = $this->usuario($evento->usuarioId);
+
+        if ($usuario === null) {
+            return;
+        }
+
+        // A sessao de quem estourou ja e encerrada pela tela de confirmacao: no Admin, so o aviso.
+        if ($usuario->hasRole('Admin')) {
+            $this->avisarAutomacaoAlta($usuario);
+
+            return;
+        }
+
+        $this->suspender($usuario, self::MOTIVO_CONFIRMACAO_ESTOURADA);
+    }
+
+    /** `VolumeExcedido`, `VerificacaoExigida` e `RequisicaoRecusada`: so registro. */
+    public function registrar(object $evento): void
+    {
+        $dados = match (true) {
+            $evento instanceof VolumeExcedido => [
+                'balde' => $evento->balde,
+                'contagem' => $evento->contagem,
+                'limite' => $evento->limite,
+                'janela' => $evento->janela,
+                'nivel' => $evento->nivel->value,
+                'observacao' => $evento->observacao,
+                ...$this->contexto($evento->contexto),
+            ],
+            $evento instanceof VerificacaoExigida => [
+                'nivel' => $evento->nivel->value,
+                'origem' => $evento->origem,
+                'motivos' => array_keys($evento->motivos),
+                ...$this->contexto($evento->contexto),
+            ],
+            $evento instanceof RequisicaoRecusada => [
+                'motivos' => array_keys($evento->motivos),
+                ...$this->contexto($evento->contexto),
+            ],
+            default => null,
+        };
+
+        if ($dados !== null) {
+            $this->log()->info('GuardaBot: '.class_basename($evento), $dados);
+        }
+    }
+
+    private function suspender(Usuario $usuario, string $motivo): void
+    {
+        // Ja suspenso: nao avisa de novo.
+        if (! $this->suspensao->suspender($usuario, $motivo)) {
+            return;
+        }
+
+        // O link vai num botao do e-mail: so dado do servidor, nunca entrada da requisicao.
+        $this->avisos->avisarAdminsDaRede((int) $usuario->rede_id, TipoAviso::UsuarioSuspenso, [
+            'usuario' => (string) $usuario->nome,
+            'link' => route('usuarios.edit', $usuario),
+        ]);
+    }
+
+    private function avisarAutomacaoAlta(Usuario $usuario): void
+    {
+        if (! Cache::add('seguranca:aviso-alto:'.$usuario->getKey(), 1, 3600)) {
+            return;
+        }
+
+        $this->avisos->avisarAdminsDaRede((int) $usuario->rede_id, TipoAviso::AutomacaoAlta, [
+            'usuario' => (string) $usuario->nome,
+        ]);
+    }
+
+    /**
+     * Sem global scope de proposito: o ouvinte pode rodar fora do contexto da rede do
+     * usuario. A rede usada a seguir (avisos) e a do proprio usuario carregado.
+     */
+    private function usuario(int|string $id): ?Usuario
+    {
+        return Usuario::withoutGlobalScopes()
+            ->whereKey($id)
+            ->whereNull('deleted_at')
+            ->first();
+    }
+
+    private function eDaSessaoAtual(Contexto $contexto): bool
+    {
+        $atual = Contexto::de(request())->sessao;
+
+        return $atual !== null && $contexto->sessao !== null && hash_equals($atual, $contexto->sessao);
+    }
+
+    private function areaLogadaAtiva(): bool
+    {
+        return Modo::de('area_logada.modo') === Modo::Ativo;
+    }
+
+    /** @return array{usuario_id: int|string|null, rota: string} */
+    private function contexto(Contexto $contexto): array
+    {
+        return ['usuario_id' => $contexto->usuarioId, 'rota' => $contexto->rota];
+    }
+
+    private function log(): LoggerInterface
+    {
+        return Log::channel(config('seguranca.log_canal'));
+    }
+}

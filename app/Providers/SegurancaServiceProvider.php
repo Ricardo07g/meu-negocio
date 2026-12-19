@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Providers;
+
+use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
+use App\Modules\Seguranca\Listeners\ResponderAAutomacao;
+use App\Modules\Seguranca\Services\RespostaDoApp;
+use App\Modules\Usuario\Models\Usuario;
+use Illuminate\Support\Facades\{Event, Gate};
+use Illuminate\Support\ServiceProvider;
+use Ricardo07g\GuardaBot\Contratos\RespostaADecisao;
+use Ricardo07g\GuardaBot\Eventos\{AutomacaoSuspeita, RequisicaoRecusada, VerificacaoExigida, VolumeExcedido};
+
+/**
+ * Politica de seguranca do app sobre o GuardaBot (parte 2, fase B): a resposta as
+ * decisoes do pacote, os ouvintes dos eventos e o gate da reativacao de conta.
+ */
+class SegurancaServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        // O pacote liga a resposta padrao com `bindIf`; este bind vence em qualquer ordem.
+        $this->app->bind(RespostaADecisao::class, RespostaDoApp::class);
+    }
+
+    public function boot(): void
+    {
+        Event::listen(AutomacaoSuspeita::class, [ResponderAAutomacao::class, 'aoDetectar']);
+        Event::listen(ConfirmacaoDeIdentidadeEstourada::class, [ResponderAAutomacao::class, 'aoEstourarConfirmacao']);
+        Event::listen(VolumeExcedido::class, [ResponderAAutomacao::class, 'registrar']);
+        Event::listen(VerificacaoExigida::class, [ResponderAAutomacao::class, 'registrar']);
+        Event::listen(RequisicaoRecusada::class, [ResponderAAutomacao::class, 'registrar']);
+
+        // Reativar conta suspensa: Admin da mesma rede, nunca a propria conta.
+        Gate::define('reativar-usuario', fn (Usuario $ator, Usuario $alvo): bool => $ator->hasRole('Admin')
+            && (int) $ator->rede_id === (int) $alvo->rede_id
+            && ! $ator->is($alvo));
+    }
+}

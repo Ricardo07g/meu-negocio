@@ -30,16 +30,7 @@ class ConfirmarIdentidade
             return $next($request);
         }
 
-        $this->confirmacao->guardarDestino($request);
-
-        if ($request->expectsJson()) {
-            return response()->json([
-                'message' => 'Confirme sua identidade para continuar.',
-                'confirmar_url' => route('identidade.confirmar'),
-            ], 423);
-        }
-
-        return redirect()->route('identidade.confirmar');
+        return $this->confirmacao->pedir($request);
     }
 
     private function campoMudou(Request $request, string $campo): bool

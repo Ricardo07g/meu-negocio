@@ -102,6 +102,18 @@ class SuspensaoTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_suspenso_na_verificacao_de_email_tambem_cai(): void
+    {
+        $usuario = $this->criarRede()['usuario'];
+        $this->servico()->suspender($usuario, 'volume');
+
+        $this->actingAs($usuario->refresh())
+            ->get(route('verificacao.aviso'))
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors(['email' => self::MENSAGEM]);
+        $this->assertGuest();
+    }
+
     public function test_usuario_desativado_com_sessao_aberta_tambem_cai(): void
     {
         $usuario = $this->criarRede()['usuario'];

@@ -54,7 +54,9 @@ Route::post('logout', [LoginController::class, 'logout'])->middleware('auth')->n
 
 // Confirmacao de e-mail (ADR-0022): fora do `verified`, senao quem nao confirmou nunca chegaria aqui.
 // Prefixo no throttle: sem ele a chave e so o usuario, e reenvio + link somavam no mesmo balde.
-Route::middleware(['auth', 'auth.session'])->group(function () {
+// `verificar.conta` derruba o suspenso/desativado tambem aqui; `verificacao.*` fica livre da
+// confirmacao de identidade exigida por risco (sem laco).
+Route::middleware(['auth', 'auth.session', 'verificar.conta'])->group(function () {
     Route::get('verificar-email', [VerificacaoEmailController::class, 'aviso'])->name('verificacao.aviso');
     Route::get('verificar-email/{id}/{hash}', [VerificacaoEmailController::class, 'verificar'])
         ->middleware(['signed', 'throttle:6,1,verificacao-link'])

@@ -161,6 +161,16 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
             ->assertSessionHas('sucesso', 'Identidade confirmada. Repita a ação.');
     }
 
+    public function test_get_em_json_volta_para_a_pagina_que_fez_a_chamada(): void
+    {
+        // Busca AJAX: voltar para a URL da chamada mostraria JSON cru depois de confirmar.
+        $this->from('/tela-com-busca')->getJson('/teste-critico')->assertStatus(423);
+
+        $this->confirmarCom('password')
+            ->assertRedirect(url('/tela-com-busca'))
+            ->assertSessionMissing('sucesso');
+    }
+
     public function test_exigir_pela_api_derruba_a_confirmacao_valida(): void
     {
         $this->get('/teste-critico');
