@@ -13,6 +13,7 @@ use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\{Context, DB, Route};
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CriaTenant;
 use Tests\TestCase;
 
@@ -236,29 +237,53 @@ class AtividadeTest extends TestCase
         $this->assertSame('original', DB::table('activity_log')->where('id', $atividade->id)->value('description'));
     }
 
-    /** Update/increment/upsert em massa nao passam pelo model: o builder recusa. */
-    public function test_escrita_em_massa_e_recusada_mas_o_delete_em_massa_continua(): void
+    /**
+     * Escrita em massa nao passa pelo model: o builder recusa cada atalho que vira um UPDATE
+     * (ou um INSERT por cima de uma linha existente).
+     *
+     * @return array<string, array{\Closure(int): mixed}>
+     */
+    public static function escritasEmMassa(): array
+    {
+        return [
+            'update' => [fn (int $id) => Atividade::query()->where('id', $id)->update(['description' => 'adulterada'])],
+            'increment' => [fn (int $id) => Atividade::query()->where('id', $id)->increment('subject_id')],
+            'decrement' => [fn (int $id) => Atividade::query()->where('id', $id)->decrement('subject_id')],
+            'upsert' => [fn (int $id) => Atividade::query()->upsert([['id' => $id, 'log_name' => 'x', 'description' => 'adulterada']], ['id'], ['description'])],
+            'touch' => [fn (int $id) => Atividade::query()->where('id', $id)->touch()],
+            'touch de coluna' => [fn (int $id) => Atividade::query()->where('id', $id)->touch('created_at')],
+            'incrementEach' => [fn (int $id) => Atividade::query()->where('id', $id)->incrementEach(['subject_id' => 1])],
+            'decrementEach' => [fn (int $id) => Atividade::query()->where('id', $id)->decrementEach(['subject_id' => 1])],
+            'updateOrInsert' => [fn (int $id) => Atividade::query()->updateOrInsert(['id' => $id], ['description' => 'adulterada'])],
+            'updateFrom' => [fn (int $id) => Atividade::query()->where('id', $id)->updateFrom(['description' => 'adulterada'])],
+        ];
+    }
+
+    #[DataProvider('escritasEmMassa')]
+    public function test_escrita_em_massa_e_recusada(\Closure $tentativa): void
+    {
+        $a = $this->criarRede('a');
+        $atividade = activity()->performedOn($a['rede'])->log('original');
+        $antes = DB::table('activity_log')->where('id', $atividade->id)->first();
+
+        try {
+            $tentativa($atividade->id);
+            $this->fail('A trilha de auditoria aceitou uma escrita em massa.');
+        } catch (AtividadeImutavelException) {
+            // esperado
+        }
+
+        $this->assertEquals($antes, DB::table('activity_log')->where('id', $atividade->id)->first());
+    }
+
+    /** A poda por retencao apaga em massa: o delete em massa continua liberado. */
+    public function test_delete_em_massa_continua_liberado(): void
     {
         $a = $this->criarRede('a');
         $atividade = activity()->performedOn($a['rede'])->log('original');
 
-        foreach ([
-            fn () => Atividade::query()->update(['description' => 'adulterada']),
-            fn () => Atividade::query()->where('id', $atividade->id)->increment('id'),
-            fn () => Atividade::query()->where('id', $atividade->id)->decrement('id'),
-            fn () => Atividade::query()->upsert([['id' => $atividade->id, 'description' => 'x']], ['id'], ['description']),
-        ] as $tentativa) {
-            try {
-                $tentativa();
-                $this->fail('A trilha de auditoria aceitou uma escrita em massa.');
-            } catch (AtividadeImutavelException) {
-                // esperado
-            }
-        }
-
-        $this->assertSame('original', DB::table('activity_log')->where('id', $atividade->id)->value('description'));
-
         Atividade::query()->where('id', $atividade->id)->delete();
+
         $this->assertFalse(DB::table('activity_log')->where('id', $atividade->id)->exists());
     }
 
