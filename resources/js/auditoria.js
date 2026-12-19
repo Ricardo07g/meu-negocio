@@ -27,7 +27,8 @@ if (raiz) {
 /**
  * "Carregar mais" busca o proximo bloco (o mesmo endereco do link, em JSON) e emenda os itens
  * no fim da lista. O rodape dispara sozinho quando chega perto (IntersectionObserver); o botao
- * continua para quem prefere clicar ou usa teclado. Falha nao apaga nada: oferece tentar de novo.
+ * continua para quem prefere clicar ou usa teclado. Falha nao apaga nada: oferece tentar de novo
+ * — ou, com a sessao vencida (401/419), recarregar a pagina, porque tentar de novo nao adianta.
  */
 function ligarCarregarMais(raiz) {
     const lista = raiz.querySelector('[data-lista-auditoria]');
@@ -39,7 +40,8 @@ function ligarCarregarMais(raiz) {
     const fim = rodape.querySelector('[data-fim-lista]');
     const carregandoEl = criarCarregando();
     const falhaEl = criarFalha(() => carregar(true));
-    rodape.append(carregandoEl, falhaEl);
+    const expiradaEl = criarSessaoExpirada();
+    rodape.append(carregandoEl, falhaEl, expiradaEl);
 
     let carregando = false;
     let falhou = false;
@@ -49,6 +51,8 @@ function ligarCarregarMais(raiz) {
 
     rodape.addEventListener('click', (evento) => {
         if (!evento.target.closest('[data-carregar-mais]')) return;
+        // Ctrl/Cmd/Shift/Alt + clique (ou outro botao) e do navegador: abrir o bloco em outra aba.
+        if (evento.button !== 0 || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
         evento.preventDefault();
         carregar(true);
     });
@@ -65,13 +69,19 @@ function ligarCarregarMais(raiz) {
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 credentials: 'same-origin',
             });
+            if (resposta.status === 401 || resposta.status === 419) throw new SessaoExpirada();
             if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
 
             const bloco = await resposta.json();
             if (typeof bloco?.html !== 'string') throw new Error('bloco sem html');
 
+            // `proxima` nulo e o fim; preenchido mas recusado (outra origem, malformado) e falha
+            // — nunca "fim", que esconderia o resto do periodo. Confere ANTES de emendar, para o
+            // "Tentar de novo" nao repetir o bloco.
+            const proxima = bloco.proxima == null ? null : mesmaOrigem(bloco.proxima);
+            if (bloco.proxima != null && !proxima) throw new Error('proxima recusada');
+
             const novos = emendar(lista, bloco.html);
-            const proxima = mesmaOrigem(bloco.proxima);
             falhou = false;
 
             if (proxima) {
@@ -84,10 +94,11 @@ function ligarCarregarMais(raiz) {
 
             // Quem clicou continua de onde parou: o foco vai para a primeira acao nova.
             if (peloUsuario) novos[0]?.querySelector('summary')?.focus({ preventScroll: true });
-        } catch {
+        } catch (erro) {
             falhou = true;
-            mostrar('falha');
-            if (peloUsuario) falhaEl.querySelector('button')?.focus({ preventScroll: true });
+            const expirou = erro instanceof SessaoExpirada;
+            mostrar(expirou ? 'expirada' : 'falha');
+            if (peloUsuario) (expirou ? expiradaEl.querySelector('a') : falhaEl.querySelector('button'))?.focus({ preventScroll: true });
         } finally {
             carregando = false;
         }
@@ -101,8 +112,9 @@ function ligarCarregarMais(raiz) {
         if (link) link.hidden = estado !== 'pronto';
         carregandoEl.hidden = estado !== 'carregando';
         falhaEl.hidden = estado !== 'falha';
+        expiradaEl.hidden = estado !== 'expirada';
         if (fim) fim.hidden = estado !== 'fim';
-        if (estado === 'fim') observador?.disconnect();
+        if (estado === 'fim' || estado === 'expirada') observador?.disconnect();
     }
 
     // Na tela larga a lista rola dentro do proprio cartao: o observador olha para ele. No
@@ -121,6 +133,9 @@ function ligarCarregarMais(raiz) {
     larga.addEventListener('change', observar);
     observar();
 }
+
+/** A sessao venceu (401 sem login, 419 token expirado): so recarregar resolve. */
+class SessaoExpirada extends Error {}
 
 /** Emenda o bloco no fim da lista e devolve as acoes novas. */
 function emendar(lista, html) {
@@ -188,12 +203,36 @@ function criarFalha(tentarDeNovo) {
     return el;
 }
 
+function criarSessaoExpirada() {
+    const el = document.createElement('div');
+    el.className = 'aud-falha';
+    el.setAttribute('role', 'alert');
+    el.dataset.sessaoExpirada = '';
+    el.hidden = true;
+
+    const texto = document.createElement('span');
+    texto.textContent = 'Sua sessão expirou — recarregue a página.';
+
+    const link = document.createElement('a');
+    link.href = window.location.href;
+    link.className = 'btn btn-sm btn-light';
+    link.textContent = 'Recarregar a página';
+
+    el.append(texto, link);
+
+    return el;
+}
+
 // ── Painel de detalhe ────────────────────────────────────────────────────────
 
 /**
  * Clicar (ou Enter) numa acao mostra o detalhe dela no painel em vez de abrir o <details> na
  * propria linha. Na tela larga o painel e a terceira coluna e a primeira acao ja comeca
  * escolhida; abaixo disso ele e uma gaveta pela direita.
+ *
+ * Na coluna o foco fica na lista, entao quem usa leitor de tela nao "ve" o painel mudar: a
+ * regiao `aria-live` anuncia "Detalhe: <frase>" e o <summary> escolhido leva `aria-current`.
+ * Na gaveta nao precisa — o foco entra nela, rotulada pelo titulo.
  */
 function ligarPainel(raiz) {
     const painel = raiz.querySelector('#aud-painel');
@@ -203,6 +242,12 @@ function ligarPainel(raiz) {
 
     const comColuna = window.matchMedia(COM_PAINEL);
     let escolhida = null;
+
+    const anuncio = document.createElement('p');
+    anuncio.className = 'visually-hidden';
+    anuncio.setAttribute('aria-live', 'polite');
+    anuncio.dataset.painelAnuncio = '';
+    raiz.append(anuncio);
     // O 5.0.2 termina de fechar (`visibility: hidden` em linha) depois da animacao, mesmo que a
     // gaveta tenha sido reaberta no meio dela: abrir enquanto fecha a deixaria invisivel. Quem
     // escolhe outra acao nesse intervalo espera o `hidden`.
@@ -218,7 +263,8 @@ function ligarPainel(raiz) {
 
         evento.preventDefault();
         escolher(item);
-        if (!comColuna.matches) abrirGaveta(item);
+        if (comColuna.matches) anuncio.textContent = `Detalhe: ${fraseDa(item)}`;
+        else abrirGaveta(item);
     });
 
     // A gaveta fechou (botao, Esc ou veu): o foco volta para a acao escolhida.
@@ -241,10 +287,12 @@ function ligarPainel(raiz) {
         if (escolhida) {
             escolhida.classList.remove('aud-item-escolhida');
             escolhida.removeAttribute('aria-current');
+            escolhida.querySelector('summary')?.removeAttribute('aria-current');
         }
         escolhida = item;
         item.classList.add('aud-item-escolhida');
         item.setAttribute('aria-current', 'true');
+        item.querySelector('summary')?.setAttribute('aria-current', 'true');
 
         conteudo.replaceChildren(montarDetalhe(item));
         conteudo.scrollTop = 0; // coluna: o cartao rola por dentro
@@ -289,9 +337,10 @@ function montarDetalhe(item) {
     }
     cabecalho.append(quem);
 
-    const frase = document.createElement('h3');
+    // h6: abaixo do h5 da gaveta ("Detalhe da acao") e do da linha do tempo.
+    const frase = document.createElement('h6');
     frase.className = 'aud-painel-frase';
-    frase.textContent = resumo.querySelector('.aud-frase')?.textContent.trim() ?? '';
+    frase.textContent = fraseDa(item);
     cabecalho.append(frase);
 
     const selos = resumo.querySelector('.aud-alertas');
@@ -307,6 +356,10 @@ function montarDetalhe(item) {
     if (detalhe) fragmento.append(detalhe.cloneNode(true));
 
     return fragmento;
+}
+
+function fraseDa(item) {
+    return item.querySelector('summary .aud-frase')?.textContent.trim() ?? '';
 }
 
 /** "18/12 10:42" num periodo, "10:42" num dia. */
