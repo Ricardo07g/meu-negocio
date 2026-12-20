@@ -13,6 +13,18 @@
     (Google Authenticator, Microsoft Authenticator, Authy...). Mesmo que alguém descubra sua senha, não entra sem o celular.
 </p>
 
+{{-- O unico aviso da exigencia (o middleware nao manda flash): vale para quem nao comecou e para
+     quem saiu no meio da configuracao (QR na tela) e foi trazido de volta. --}}
+@if($redeExige && ! $usuario->temDoisFatoresAtivo())
+    <div class="alert alert-info d-flex gap-2 mb-4" role="alert">
+        <i class="feather-shield mt-1" aria-hidden="true"></i>
+        <span>
+            Sua rede exige a verificação em duas etapas. Configure abaixo para voltar a usar o sistema:
+            leva uns 2 minutos e você precisa do celular com um aplicativo autenticador.
+        </span>
+    </div>
+@endif
+
 @if($usuario->temDoisFatoresAtivo())
     <div class="alert alert-success d-flex align-items-center gap-2 mb-4" role="alert">
         <i class="feather-check-circle"></i>
@@ -63,6 +75,14 @@
                     @csrf @method('DELETE')
                     <p class="fw-semibold mb-1">Desativar</p>
                     <p class="fs-12 text-muted">O login volta a pedir só a senha.</p>
+                    {{-- O que se perde ao desativar (ADR-0030): a barreira de exportacao e, para o Admin,
+                         a tela Seguranca > Configuracoes, que so muda com o codigo do app. --}}
+                    @if($usuario->rede?->exigir_2fa_exportar)
+                        <p class="fs-12 text-warning">Sem ela, você não consegue exportar extratos nem relatórios.</p>
+                    @endif
+                    @can('configurarSeguranca', $usuario->rede)
+                        <p class="fs-12 text-warning">Sem ela, você não consegue mudar as configurações de segurança da rede.</p>
+                    @endcan
                     <input type="password" name="senha_2fa" class="form-control mb-3 @error('senha_2fa', 'desativar') is-invalid @enderror"
                            placeholder="Sua senha" autocomplete="current-password" required>
                     @error('senha_2fa', 'desativar') <div class="invalid-feedback mb-3">{{ $message }}</div> @enderror
@@ -112,12 +132,6 @@
         <p class="fs-12 text-muted mt-3 mb-0">Ao ativar, você sai da conta nos outros aparelhos e navegadores — eles vão pedir login com o código.</p>
     </form>
 @else
-    @if($redeExige)
-        <div class="alert alert-warning mb-4" role="alert">
-            Sua rede exige a verificação em duas etapas. Configure-a para continuar usando o sistema.
-        </div>
-    @endif
-
     <form action="{{ route('perfil.dois-fatores.iniciar') }}" method="POST" data-form-2fa="iniciar">
         @csrf
         <button type="submit" class="btn btn-primary"><i class="feather-shield me-2"></i>Configurar verificação em duas etapas</button>

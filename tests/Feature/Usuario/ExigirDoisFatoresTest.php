@@ -37,6 +37,50 @@ class ExigirDoisFatoresTest extends TestCase
         $this->get(route('dashboard'))->assertOk();
     }
 
+    public function test_com_exigencia_o_aviso_aparece_uma_vez_e_sem_alerta_de_erro(): void
+    {
+        $contexto = $this->criarRede();
+        $contexto['rede']->forceFill(['exigir_2fa' => true])->save();
+        $funcionario = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa']);
+        $this->actingAs($funcionario);
+
+        // Regra da empresa nao e erro: o redirecionamento nao leva flash de erro (que viraria
+        // faixa amarela + janela vermelha "Erro"); quem explica e o aviso da aba Seguranca.
+        $this->get(route('clientes.index'))
+            ->assertRedirect(route('perfil.index', ['aba' => 'seguranca']))
+            ->assertSessionMissing('erro');
+
+        $html = $this->get(route('perfil.index', ['aba' => 'seguranca']))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($html, 'Sua rede exige a verificação em duas etapas'));
+        $this->assertStringContainsString('Configure abaixo para voltar a usar o sistema', $html);
+    }
+
+    public function test_com_exigencia_quem_comecou_a_configurar_ainda_ve_o_aviso(): void
+    {
+        $contexto = $this->criarRede();
+        $contexto['rede']->forceFill(['exigir_2fa' => true])->save();
+        $funcionario = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa']);
+        $this->actingAs($funcionario);
+
+        // Clicou em "Configurar" (QR na tela) e saiu sem confirmar: ao voltar, segue explicado.
+        $this->post(route('perfil.dois-fatores.iniciar'))->assertRedirect();
+        $this->get(route('clientes.index'))->assertRedirect(route('perfil.index', ['aba' => 'seguranca']));
+
+        $html = $this->get(route('perfil.index', ['aba' => 'seguranca']))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($html, 'Configure abaixo para voltar a usar o sistema'));
+    }
+
+    public function test_com_exigencia_chamada_ajax_recebe_403_em_json(): void
+    {
+        $contexto = $this->criarRede();
+        $contexto['rede']->forceFill(['exigir_2fa' => true])->save();
+        $funcionario = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa']);
+
+        $this->actingAs($funcionario)->getJson(route('clientes.buscar', ['q' => 'a']))
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Sua rede exige a verificação em duas etapas. Configure-a no Meu Perfil para continuar.');
+    }
+
     public function test_com_exigencia_quem_ja_tem_2fa_segue_normal(): void
     {
         $contexto = $this->criarRedeAutenticada();

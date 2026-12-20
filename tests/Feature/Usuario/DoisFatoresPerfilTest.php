@@ -28,6 +28,41 @@ class DoisFatoresPerfilTest extends TestCase
             ->assertSee('Configurar verificação em duas etapas');
     }
 
+    public function test_desativar_avisa_que_sem_2fa_nao_exporta_quando_a_rede_exige(): void
+    {
+        $contexto = $this->criarRede();
+        $contexto['rede']->forceFill(['exigir_2fa_exportar' => true])->save();
+        $funcionario = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa']);
+        $this->ativarDoisFatores($funcionario);
+
+        $this->actingAs($funcionario)->get(route('perfil.index', ['aba' => 'seguranca']))
+            ->assertOk()
+            ->assertSee('Sem ela, você não consegue exportar extratos nem relatórios.')
+            ->assertDontSee('mudar as configurações de segurança da rede');
+    }
+
+    public function test_desativar_nao_avisa_de_exportacao_quando_a_rede_nao_exige(): void
+    {
+        $contexto = $this->criarRede();
+        $funcionario = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa']);
+        $this->ativarDoisFatores($funcionario);
+
+        $this->actingAs($funcionario)->get(route('perfil.index', ['aba' => 'seguranca']))
+            ->assertOk()
+            ->assertSee('O login volta a pedir só a senha.')
+            ->assertDontSee('Sem ela, você não consegue exportar');
+    }
+
+    public function test_desativar_avisa_o_admin_que_perde_as_configuracoes_de_seguranca(): void
+    {
+        $contexto = $this->criarRede();
+        $this->ativarDoisFatores($contexto['usuario']);
+
+        $this->actingAs($contexto['usuario'])->get(route('perfil.index', ['aba' => 'seguranca']))
+            ->assertOk()
+            ->assertSee('Sem ela, você não consegue mudar as configurações de segurança da rede.');
+    }
+
     public function test_iniciar_grava_segredo_pendente_e_mostra_o_qr(): void
     {
         $usuario = $this->criarRedeAutenticada()['usuario'];
