@@ -48,6 +48,7 @@ use Illuminate\Mail\Markdown;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\{Blade, Context, Event, Gate, RateLimiter, Route};
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class AppServiceProvider extends ServiceProvider
@@ -94,6 +95,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         GuardaDeDebug::aplicar($this->app);
+
+        // Regra unica de senha do sistema (registro, redefinicao, Admin e Meu Perfil).
+        Password::defaults(fn () => Password::min(10)->letters()->numbers());
 
         foreach ($this->policies as $model => $policy) {
             Gate::policy($model, $policy);
