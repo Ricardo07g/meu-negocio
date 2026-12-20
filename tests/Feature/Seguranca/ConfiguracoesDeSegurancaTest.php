@@ -13,7 +13,10 @@ use App\Modules\Seguranca\Mail\AvisoDeSegurancaMailable;
 use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Vite;
+use Illuminate\Support\{Arr, HtmlString};
 use Illuminate\Support\Facades\{Mail, Route};
+use Illuminate\Support\Facades\Vite as ViteFacade;
 use Illuminate\Testing\TestResponse;
 use PragmaRX\Google2FA\Google2FA;
 use Spatie\Activitylog\Models\Activity;
@@ -177,6 +180,33 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         foreach ($chaves as $tag) {
             $this->assertMatchesRegularExpression('/\sdisabled\b/', $tag);
         }
+    }
+
+    public function test_tela_carrega_o_script_da_janela_e_dos_detalhes(): void
+    {
+        $this->adminComDoisFatores();
+
+        // O TestCase desliga o Vite (o CI nao roda build); aqui ele so escreve os entries pedidos,
+        // para provar que o `@vite` da tela chega ao HTML (e nao a um @stack que o layout nao tem).
+        ViteFacade::clearResolvedInstance();
+        $this->swap(Vite::class, new class extends Vite
+        {
+            public function __invoke($entrypoints, $buildDirectory = null): HtmlString
+            {
+                return new HtmlString(collect(Arr::wrap($entrypoints))
+                    ->map(fn (string $entry): string => '<script type="module" data-entry="'.e($entry).'"></script>')
+                    ->implode(''));
+            }
+        });
+
+        $this->get(route('seguranca.configuracoes'))->assertOk()
+            ->assertSee('data-entry="resources/js/seguranca-configuracoes.js"', false);
+
+        // Fora do `input` do Vite o build nao gera o arquivo, e a tela da 500 em producao.
+        $this->assertStringContainsString(
+            "'resources/js/seguranca-configuracoes.js'",
+            (string) file_get_contents(base_path('vite.config.js')),
+        );
     }
 
     public function test_nao_admin_nao_ve_a_tela_nem_altera(): void
