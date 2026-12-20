@@ -23,8 +23,8 @@ Ao validar a tela de Configurações com perfis diferentes, o dono notou três c
 
 1. Um componente de código em 6 espaços, com verificação automática no sexto dígito, nas **quatro**
    telas que pedem o código do aplicativo.
-2. Alinhar o "Confirme que é você" ao visual do login: card centralizado e recuperação num link à
-   parte.
+2. Alinhar o "Confirme que é você" ao visual do login: card centralizado e a ajuda "Precisa de
+   ajuda?" com a recuperação.
 3. Com o item de exportação ligado, o Admin escolhe **como** o código é pedido: uma vez a cada 15
    minutos (padrão, igual a hoje) ou a cada download.
 4. O ⓘ do item explica os três estados, inclusive o **desligado**, que continua pedindo senha ou código.
@@ -80,13 +80,25 @@ espaço ativo fica realçado na cor primária (`#3454d1`). Estados visuais:
 
 | Tela | Hoje | Depois |
 |---|---|---|
-| Login › Verificação em duas etapas (`auth::dois-fatores`) | campo único + botão | 6 espaços, verifica sozinho; recuperação segue num link à parte |
-| Confirme que é você (`seguranca::confirmar-identidade`) | campo único que aceita código **ou** recuperação | card centralizado como o login, 6 espaços, recuperação num link à parte; **quem não tem 2FA continua com o campo de senha + botão** |
+| Login › Verificação em duas etapas (`auth::dois-fatores`) | campo único + botão | 6 espaços, verifica sozinho; "Precisa de ajuda?" com a recuperação |
+| Confirme que é você (`seguranca::confirmar-identidade`) | campo único que aceita código **ou** recuperação | card centralizado como o login, 6 espaços, "Precisa de ajuda?" com a recuperação; **quem não tem 2FA continua com o campo de senha + botão** |
 | Janela das Configurações (SweetAlert) | campo único + "Ativar" | 6 espaços; o sexto dígito confirma; "Cancelar" fica |
 | Ativar no Meu Perfil (`_dois-fatores`) | código e senha lado a lado | **senha primeiro, código depois**; o sexto dígito envia; com a senha vazia, **nada é enviado nem contado como erro**: o código fica nos espaços e o foco vai à senha com "Digite sua senha para concluir" (Enter na senha envia) |
 
-O código de recuperação **não** entra nos 6 espaços: tem campo e botão próprios, abertos pelo
-**botão** "Perdi o celular: usar código de recuperação".
+**Ajuda e código de recuperação — Opção A, escolhida pelo dono.** O código de recuperação **não**
+entra nos 6 espaços. Abaixo deles fica o **botão "Precisa de ajuda?"**, que abre duas respostas em
+linguagem simples:
+
+- **"O código não funciona":** confira se o horário do celular está automático e use o código
+  novo que aparecer (muda a cada 30 s).
+- **"Perdi ou troquei de celular":** campo e botão do código de recuperação, mais o que fazer sem
+  os códigos: "peça ao administrador da sua empresa"; quem é Admin lê "fale com o suporte do Meu
+  Negócio", porque o 2FA de Admin só o suporte redefine.
+
+**Depois do 2º erro**, o botão chama a atenção (cor de aviso) e passa a dizer "Está com dificuldade?
+Veja as opções". A ajuda aparece no login e no "Confirme que é você" para quem tem 2FA. Não
+aparece na janela das Configurações, onde a recuperação não vale e a mensagem de erro já dá a dica
+do horário, nem no Meu Perfil, onde a pessoa está ativando.
 
 **"Voltar" e ações secundárias são sempre botões, nunca link de texto** (decisão do dono). O público
 inclui idosos, que não reconhecem link minimalista como ação. Nas telas deste trabalho, "Voltar" e
