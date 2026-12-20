@@ -18,11 +18,10 @@
     </form>
 
     <div class="mt-4">
-        <x-ajuda-codigo :admin="$admin" :chamando="$chamando" :acao="route('login.dois-fatores')" campo="codigo_recuperacao"
-                        rotulo-botao="Entrar com o código de recuperação" />
-        @error('codigo_recuperacao')
-            <div class="text-danger fs-12 mt-2">{{ $message }}</div>
-        @enderror
+        <x-ajuda-codigo :admin="$admin" :chamando="$chamando" :acao="route('login.dois-fatores')" campo="codigo_recuperacao" rotulo-botao="Entrar com o código de recuperação"
+                        :erro="$errors->first('codigo_recuperacao')">
+            <x-guarda-bot::armadilha />
+        </x-ajuda-codigo>
     </div>
 
     <div class="mt-4">

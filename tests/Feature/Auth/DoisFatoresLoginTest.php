@@ -341,4 +341,34 @@ class DoisFatoresLoginTest extends TestCase
             ->assertRedirect(route('dashboard'));
         $this->assertAuthenticatedAs($usuario);
     }
+
+    public function test_formulario_de_recuperacao_leva_a_armadilha_do_anti_bot(): void
+    {
+        $usuario = $this->criarRede()['usuario'];
+        $this->ativarDoisFatores($usuario);
+        $this->entrarComSenha($usuario);
+
+        config(['guarda-bot.modo' => 'observar']); // `desligado` nao renderiza a armadilha
+        $html = $this->get(route('login.dois-fatores'))->getContent();
+        $form = strstr(substr($html, (int) strpos($html, 'data-ajuda-painel')), 'codigo_recuperacao', true);
+
+        $this->assertStringContainsString('<form', $form);
+        $this->assertStringContainsString('guarda_bot_t', $form, 'armadilha do GuardaBot dentro do form de recuperacao');
+        $this->assertGreaterThanOrEqual(2, substr_count($html, 'guarda_bot_t'));
+    }
+
+    public function test_erro_do_codigo_de_recuperacao_volta_com_o_painel_aberto(): void
+    {
+        $usuario = $this->criarRede()['usuario'];
+        $this->ativarDoisFatores($usuario);
+        $this->entrarComSenha($usuario);
+
+        $this->post(route('login.dois-fatores'), ['codigo_recuperacao' => 'ERRADO-ERRADO']);
+        $html = $this->get(route('login.dois-fatores'))->getContent();
+
+        $this->assertDoesNotMatchRegularExpression('/data-ajuda-painel\s+hidden/', $html);
+        $this->assertStringContainsString('aria-expanded="true"', $html);
+        $this->assertMatchesRegularExpression('/<details\s+open\s*>\s*<summary[^>]*>Perdi/', $html);
+        $this->assertMatchesRegularExpression('/name="codigo_recuperacao".*?Código inválido\./s', $html);
+    }
 }

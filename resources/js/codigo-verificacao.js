@@ -128,7 +128,10 @@ function ligarEnvioAutomatico(raiz) {
 }
 
 function iniciar() {
-    let focou = false;
+    // Erro do codigo de recuperacao: o painel ja volta aberto e o foco vai para o campo dele.
+    const campoComErro = document.querySelector('[data-ajuda-erro]');
+    let focou = campoComErro !== null;
+    campoComErro?.focus();
     document.querySelectorAll('[data-codigo-verificacao]').forEach((raiz) => {
         if (raiz.dataset.codigoMontado) return;
         raiz.dataset.codigoMontado = '1';
