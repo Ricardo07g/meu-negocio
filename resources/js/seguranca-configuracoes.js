@@ -80,7 +80,9 @@ function abrirJanela(chave, urlBase) {
     const ativar = chave.getAttribute('aria-checked') !== 'true';
     const estado = { encerrada: false };
     const { conteudo, raizCodigo } = montarConteudo(chave, ativar);
-    const painel = montarCodigo(raizCodigo, { aoCompletar: () => Swal.clickConfirm() });
+    const painel = montarCodigo(raizCodigo, {
+        aoCompletar: () => { if (!estado.encerrada) Swal.clickConfirm(); },
+    });
     const campo = raizCodigo.querySelector('input');
     const janela = { campo, painel, estado };
 
@@ -165,6 +167,8 @@ function montarConteudo(chave, ativar) {
  */
 async function enviar(Swal, janela, chave, urlBase, ativar) {
     const { campo, painel } = janela;
+    // Sessao encerrada: nada mais e enviado e o aviso do bloqueio nunca e sobrescrito.
+    if (janela.estado.encerrada) return false;
     const codigo = campo.value.replace(/\D/g, '');
     if (codigo.length !== 6) return recusar(painel, MENSAGENS.formato);
 
@@ -230,17 +234,24 @@ function recusar(painel, mensagem, restantes) {
 
 /**
  * Conta bloqueada: so a mensagem do servidor fica na janela. Nada de novo envio (campo travado,
- * Confirmar escondido); o Cancelar vira "Ir para o login" e fechar a janela leva ao login.
+ * Confirmar escondido pelo estilo, `data-estado="encerrada"` na raiz do codigo); o Cancelar vira "Ir para o login" e fechar a janela leva ao login.
  */
 function encerrar(Swal, janela, mensagem) {
     janela.estado.encerrada = true;
     janela.painel.erro(mensagem);
     janela.campo.readOnly = true;
+    janela.campo.disabled = true;
+    janela.campo.closest('[data-codigo-verificacao]')?.setAttribute('data-estado', 'encerrada');
     Swal.hideLoading();
-    Swal.getConfirmButton().hidden = true;
+
+    // O SweetAlert 9.7.1 mostra os botoes com `style.display` inline (vence o atributo `hidden`)
+    // e reabilita depois do `preConfirm`: esconde-se pelo estilo; o `enviar` tambem recusa reenvio.
+    const confirmar = Swal.getConfirmButton();
+    confirmar.style.display = 'none';
+    confirmar.disabled = true;
 
     const cancelar = Swal.getCancelButton();
-    cancelar.hidden = false;
+    cancelar.style.display = 'inline-block';
     cancelar.disabled = false;
     cancelar.textContent = 'Ir para o login';
 
