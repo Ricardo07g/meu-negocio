@@ -30,6 +30,7 @@ final class Rede extends Descritor
             'nome' => 'o nome',
             'status' => 'a situação',
             'exigir_2fa' => 'a exigência de verificação em duas etapas',
+            'exigir_2fa_exportar' => 'a exigência de verificação em duas etapas para exportar',
         ];
     }
 

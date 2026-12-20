@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string $nome
  * @property StatusRede $status
  * @property bool $exigir_2fa
+ * @property bool $exigir_2fa_exportar
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -42,6 +43,7 @@ class Rede extends Model
         return [
             'status' => StatusRede::class,
             'exigir_2fa' => 'boolean',
+            'exigir_2fa_exportar' => 'boolean',
         ];
     }
 

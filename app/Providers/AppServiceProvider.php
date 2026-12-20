@@ -31,6 +31,8 @@ use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\PerfilAcesso\Policies\PerfilAcessoPolicy;
 use App\Modules\Produto\Models\{CategoriaProduto, Produto};
 use App\Modules\Produto\Policies\{CategoriaProdutoPolicy, ProdutoPolicy};
+use App\Modules\Seguranca\Configuracoes\CatalogoDeSeguranca;
+use App\Modules\Seguranca\Configuracoes\Itens\{DoisFatoresObrigatorio, DoisFatoresParaExportar, SenhaForte};
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Servico\Policies\ServicoPolicy;
 use App\Modules\Tenant\Models\{Empresa, Fatura, Rede};
@@ -83,6 +85,13 @@ class AppServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        // Catalogo das configuracoes de seguranca da rede: a ordem aqui e a da tela.
+        $this->app->singleton(CatalogoDeSeguranca::class, fn ($app): CatalogoDeSeguranca => new CatalogoDeSeguranca([
+            new SenhaForte,
+            $app->make(DoisFatoresObrigatorio::class),
+            $app->make(DoisFatoresParaExportar::class),
+        ]));
+
         // Provedor de IA por config. Trocar de modelo e trocar `IA_DRIVER` — nenhum
         // service, tela ou teste conhece o provedor, so o contrato.
         $this->app->bind(Ia::class, fn (): Ia => match ((string) config('ia.driver')) {

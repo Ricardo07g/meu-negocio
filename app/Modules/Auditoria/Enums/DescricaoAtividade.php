@@ -47,6 +47,8 @@ enum DescricaoAtividade: string
     case CodigosDeRecuperacaoRegenerados = 'Códigos de recuperação regenerados';
     case RedePassouAExigirDoisFatores = 'Rede passou a exigir verificação em duas etapas';
     case RedeDeixouDeExigirDoisFatores = 'Rede deixou de exigir verificação em duas etapas';
+    case RedePassouAExigirDoisFatoresParaExportar = 'Rede passou a exigir verificação em duas etapas para exportar';
+    case RedeDeixouDeExigirDoisFatoresParaExportar = 'Rede deixou de exigir verificação em duas etapas para exportar';
 
     /** Usuario logado recebeu 403 de uma Policy/Gate (rota e metodo nas propriedades; nunca o payload). */
     case AcaoNegada = 'Ação negada por falta de permissão';
@@ -95,6 +97,7 @@ enum DescricaoAtividade: string
             self::DoisFatoresRedefinidoPeloAdministrador,
             self::DoisFatoresRedefinidoPeloSuporte,
             self::RedeDeixouDeExigirDoisFatores,
+            self::RedeDeixouDeExigirDoisFatoresParaExportar,
         ];
     }
 
@@ -118,6 +121,7 @@ enum DescricaoAtividade: string
             self::DoisFatoresRedefinidoPeloAdministrador, self::DoisFatoresRedefinidoPeloSuporte,
             self::CodigoDeRecuperacaoUsado, self::CodigosDeRecuperacaoRegenerados,
             self::RedePassouAExigirDoisFatores, self::RedeDeixouDeExigirDoisFatores,
+            self::RedePassouAExigirDoisFatoresParaExportar, self::RedeDeixouDeExigirDoisFatoresParaExportar,
             self::AcaoNegada,
             self::ContaSuspensa, self::ContaReativada, self::EntradaDeContaSuspensa,
             self::IdentidadeConfirmada, self::IdentidadeRecusada, self::AutomacaoDetectada => CategoriaAuditoria::Acessos,

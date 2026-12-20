@@ -1,0 +1,268 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Seguranca;
+
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
+use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemDeSeguranca, NivelDeSeguranca};
+use App\Modules\Seguranca\Enums\TipoAviso;
+use App\Modules\Seguranca\Mail\AvisoDeSegurancaMailable;
+use App\Modules\Tenant\Models\Rede;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Defer\DeferredCallbackCollection;
+use Illuminate\Support\Facades\{DB, Mail, Schema};
+use LogicException;
+use Spatie\Activitylog\Models\Activity;
+use Tests\Concerns\CriaTenant;
+use Tests\TestCase;
+
+class CatalogoDeSegurancaTest extends TestCase
+{
+    use CriaTenant;
+    use RefreshDatabase;
+
+    private function catalogo(): CatalogoDeSeguranca
+    {
+        return $this->app->make(CatalogoDeSeguranca::class);
+    }
+
+    private function ligar(Rede $rede, bool $obrigatoria, bool $exportar): void
+    {
+        $rede->forceFill(['exigir_2fa' => $obrigatoria, 'exigir_2fa_exportar' => $exportar])->save();
+    }
+
+    public function test_catalogo_lista_os_tres_itens_na_ordem(): void
+    {
+        $chaves = array_map(fn (ItemDeSeguranca $i) => $i->chave(), $this->catalogo()->itens());
+
+        $this->assertSame(['senha_forte', 'dois_fatores_obrigatorio', 'dois_fatores_exportar'], $chaves);
+        $this->assertNull($this->catalogo()->item('inexistente'));
+        $this->assertSame('dois_fatores_exportar', $this->catalogo()->item('dois_fatores_exportar')?->chave());
+    }
+
+    public function test_nota_e_nivel_nas_quatro_combinacoes(): void
+    {
+        $rede = $this->criarRede()['rede'];
+
+        foreach ([
+            [false, false, 20, NivelDeSeguranca::Basica, 'Básica'],
+            [false, true, 50, NivelDeSeguranca::Boa, 'Boa'],
+            [true, false, 70, NivelDeSeguranca::Forte, 'Forte'],
+            [true, true, 100, NivelDeSeguranca::Excelente, 'Excelente'],
+        ] as [$obrigatoria, $exportar, $nota, $nivel, $rotulo]) {
+            $this->ligar($rede, $obrigatoria, $exportar);
+
+            $this->assertSame($nota, $this->catalogo()->nota($rede));
+            $this->assertSame($nivel, NivelDeSeguranca::daNota($nota));
+            $this->assertSame($rotulo, $nivel->rotulo());
+        }
+    }
+
+    public function test_limites_e_cores_dos_niveis(): void
+    {
+        $this->assertSame(NivelDeSeguranca::Basica, NivelDeSeguranca::daNota(39));
+        $this->assertSame(NivelDeSeguranca::Boa, NivelDeSeguranca::daNota(40));
+        $this->assertSame(NivelDeSeguranca::Boa, NivelDeSeguranca::daNota(69));
+        $this->assertSame(NivelDeSeguranca::Forte, NivelDeSeguranca::daNota(70));
+        $this->assertSame(NivelDeSeguranca::Forte, NivelDeSeguranca::daNota(99));
+        $this->assertSame(NivelDeSeguranca::Excelente, NivelDeSeguranca::daNota(100));
+        $this->assertSame('#b42318', NivelDeSeguranca::Basica->cor());
+        $this->assertSame('#a15c07', NivelDeSeguranca::Boa->cor());
+        $this->assertSame('#0f6b37', NivelDeSeguranca::Forte->cor());
+        $this->assertSame('#0f6b37', NivelDeSeguranca::Excelente->cor());
+    }
+
+    public function test_item_novo_no_catalogo_mantem_a_escala(): void
+    {
+        $rede = $this->criarRede()['rede'];
+        $this->ligar($rede, true, true);
+
+        $fantasma = new class implements ItemDeSeguranca
+        {
+            public function chave(): string
+            {
+                return 'fantasma';
+            }
+
+            public function nome(): string
+            {
+                return 'Fantasma';
+            }
+
+            public function descricao(): string
+            {
+                return '';
+            }
+
+            public function icone(): string
+            {
+                return 'feather-x';
+            }
+
+            public function peso(): int
+            {
+                return 100;
+            }
+
+            public function sempreAtivo(): bool
+            {
+                return false;
+            }
+
+            public function oQueMuda(): array
+            {
+                return [];
+            }
+
+            public function semIsso(): string
+            {
+                return '';
+            }
+
+            public function comoFunciona(): string
+            {
+                return '';
+            }
+
+            public function ativo(Rede $rede): bool
+            {
+                return false;
+            }
+
+            public function definir(Rede $rede, bool $ativo): void {}
+        };
+
+        $catalogo = new CatalogoDeSeguranca([...$this->catalogo()->itens(), $fantasma]);
+
+        $this->assertSame(50, $catalogo->nota($rede));
+    }
+
+    public function test_faltam_vem_do_maior_peso_para_o_menor(): void
+    {
+        $rede = $this->criarRede()['rede'];
+        $this->ligar($rede, false, false);
+
+        $this->assertSame(
+            ['dois_fatores_obrigatorio', 'dois_fatores_exportar'],
+            array_map(fn (ItemDeSeguranca $i) => $i->chave(), $this->catalogo()->faltam($rede)),
+        );
+
+        $this->ligar($rede, true, false);
+        $this->assertSame(
+            ['dois_fatores_exportar'],
+            array_map(fn (ItemDeSeguranca $i) => $i->chave(), $this->catalogo()->faltam($rede)),
+        );
+
+        $this->ligar($rede, true, true);
+        $this->assertSame([], $this->catalogo()->faltam($rede));
+    }
+
+    public function test_senha_forte_nao_pode_ser_definida(): void
+    {
+        $rede = $this->criarRede()['rede'];
+        $senha = $this->catalogo()->item('senha_forte');
+
+        $this->assertTrue($senha->sempreAtivo());
+        $this->assertTrue($senha->ativo($rede));
+
+        $this->expectException(LogicException::class);
+        $senha->definir($rede, false);
+    }
+
+    public function test_ligar_exigencia_para_exportar_grava_registra_e_avisa_os_outros_admins(): void
+    {
+        Mail::fake();
+        $a = $this->criarRede('a');
+        $outroAdmin = $this->criarUsuarioComum($a['rede'], $a['empresa'], PerfilAcesso::ADMIN);
+        $this->actingAs($a['usuario']);
+
+        $this->catalogo()->item('dois_fatores_exportar')->definir($a['rede'], true);
+
+        $this->assertTrue($a['rede']->fresh()->exigir_2fa_exportar);
+
+        $atividade = Activity::query()->where('description', DescricaoAtividade::RedePassouAExigirDoisFatoresParaExportar->value)->first();
+        $this->assertNotNull($atividade);
+        $this->assertSame($a['usuario']->id, $atividade->causer_id);
+        $this->assertSame($a['rede']->id, (int) $atividade->subject_id);
+
+        // Os avisos saem por defer(): fora de uma requisicao, dispara-se a fila na mao.
+        $this->app->make(DeferredCallbackCollection::class)->invoke();
+
+        $destinatarios = Mail::sent(AvisoDeSegurancaMailable::class, fn (AvisoDeSegurancaMailable $m) => $m->tipo === TipoAviso::ExigenciaDoisFatoresExportarAlterada)
+            ->flatMap(fn ($m) => collect($m->to)->pluck('address'))->all();
+        $this->assertSame([$outroAdmin->email], $destinatarios);
+
+        $this->catalogo()->item('dois_fatores_exportar')->definir($a['rede'], false);
+
+        $this->assertFalse($a['rede']->fresh()->exigir_2fa_exportar);
+        $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar->value)->count());
+    }
+
+    public function test_mesmo_valor_nao_registra(): void
+    {
+        Mail::fake();
+        $a = $this->criarRedeAutenticada();
+
+        $this->catalogo()->item('dois_fatores_exportar')->definir($a['rede'], false);
+
+        $this->assertSame(0, Activity::query()->whereIn('description', [
+            DescricaoAtividade::RedePassouAExigirDoisFatoresParaExportar->value,
+            DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar->value,
+        ])->count());
+        Mail::assertNothingSent();
+    }
+
+    public function test_dois_fatores_obrigatorio_delega_ao_servico_da_rede(): void
+    {
+        Mail::fake();
+        $a = $this->criarRedeAutenticada();
+
+        $this->catalogo()->item('dois_fatores_obrigatorio')->definir($a['rede'], true);
+
+        $this->assertTrue($a['rede']->fresh()->exigir_2fa);
+        $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::RedePassouAExigirDoisFatores->value)->count());
+    }
+
+    public function test_ligar_na_rede_a_nao_mexe_na_rede_b(): void
+    {
+        Mail::fake();
+        $b = $this->criarRede('b');
+        $a = $this->criarRede('a');
+        $this->actingAs($a['usuario']);
+
+        $this->catalogo()->item('dois_fatores_exportar')->definir($a['rede'], true);
+
+        $this->assertFalse($b['rede']->fresh()->exigir_2fa_exportar);
+        $this->assertSame(20, $this->catalogo()->nota($b['rede']->fresh()));
+        $this->assertSame(50, $this->catalogo()->nota($a['rede']->fresh()));
+    }
+
+    public function test_coluna_fora_do_fillable(): void
+    {
+        $rede = $this->criarRede()['rede'];
+
+        $rede->fill(['exigir_2fa_exportar' => true])->save();
+
+        $this->assertFalse($rede->fresh()->exigir_2fa_exportar);
+    }
+
+    public function test_migration_desce_e_sobe(): void
+    {
+        $migration = require base_path('app/Modules/Tenant/Migrations/2026_12_20_100001_add_exigir_2fa_exportar_to_redes_table.php');
+
+        $this->assertTrue(Schema::hasColumn('redes', 'exigir_2fa_exportar'));
+
+        $migration->down();
+
+        try {
+            $this->assertFalse(Schema::hasColumn('redes', 'exigir_2fa_exportar'));
+        } finally {
+            $migration->up();
+        }
+
+        $this->assertTrue(Schema::hasColumn('redes', 'exigir_2fa_exportar'));
+        $this->assertFalse((bool) DB::table('redes')->where('exigir_2fa_exportar', true)->exists());
+    }
+}
