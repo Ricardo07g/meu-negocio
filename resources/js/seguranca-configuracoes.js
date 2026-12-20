@@ -37,6 +37,7 @@ const raiz = document.querySelector('[data-configuracoes-seguranca]');
 if (raiz) {
     ligarDetalhes(raiz);
     ligarChaves(raiz);
+    ligarModos(raiz);
 }
 
 // ── (i) Detalhes ─────────────────────────────────────────────────────────────
@@ -71,15 +72,76 @@ function ligarChaves(raiz) {
             return;
         }
 
-        abrirJanela(chave, urlBase);
+        const ativar = chave.getAttribute('aria-checked') !== 'true';
+        const { conteudo, raizCodigo } = montarConteudo(chave, ativar);
+
+        abrirJanela({
+            conteudo,
+            raizCodigo,
+            foco: chave,
+            titulo: `${ativar ? 'Ativar' : 'Desativar'} ${minusculaInicial(chave.dataset.nome || '')}?`,
+            confirmar: ativar ? 'Ativar' : 'Desativar',
+            cor: ativar ? '#3454d1' : '#d33',
+            perigo: !ativar,
+            url: `${urlBase}/${encodeURIComponent(chave.dataset.chave || '')}`,
+            corpo: (codigo) => ({ ativa: ativar, codigo }),
+        });
     });
 }
 
-function abrirJanela(chave, urlBase) {
+// ── Modo (radio) -> janela do codigo ─────────────────────────────────────────
+
+function ligarModos(raiz) {
+    const urlBase = raiz.dataset.urlBase || '';
+
+    raiz.addEventListener('change', (evento) => {
+        const radio = evento.target.closest('[data-modos-seguranca] input[type="radio"]');
+        if (!radio || !raiz.contains(radio) || radio.disabled) return;
+
+        const grupo = radio.closest('[data-modos-seguranca]');
+        const anterior = grupo.dataset.modoAtual || '';
+        const voltar = () => {
+            grupo.querySelectorAll('input[type="radio"]').forEach((r) => { r.checked = r.value === anterior; });
+        };
+
+        if (typeof window.Swal === 'undefined') {
+            console.error('[seguranca] SweetAlert2 (Swal) nao carregado');
+            voltar();
+            return;
+        }
+
+        const conteudo = elemento('div', 'seg-janela-corpo');
+        const efeito = elemento('div', 'seg-janela-efeito');
+        efeito.append(elemento('p', 'mb-0', radio.dataset.efeito || ''));
+        const raizCodigo = criarCodigo({ name: 'codigo', rotulo: 'Código do aplicativo autenticador', id: 'seg-janela-codigo' });
+        conteudo.append(
+            efeito,
+            elemento('p', 'seg-janela-rotulo', 'Código do aplicativo autenticador'),
+            raizCodigo,
+            elemento('p', 'seg-janela-ajuda', AJUDA),
+        );
+
+        abrirJanela({
+            conteudo,
+            raizCodigo,
+            foco: radio,
+            titulo: radio.value === 'cada_download'
+                ? 'Pedir o código a cada download?'
+                : 'Pedir o código uma vez a cada 15 minutos?',
+            confirmar: 'Confirmar',
+            cor: '#3454d1',
+            perigo: false,
+            url: `${urlBase}/${encodeURIComponent(grupo.dataset.chave || '')}/modo`,
+            corpo: (codigo) => ({ modo: radio.value, codigo }),
+            aoCancelar: voltar,
+        });
+    });
+}
+
+function abrirJanela(opcoes) {
     const Swal = window.Swal;
-    const ativar = chave.getAttribute('aria-checked') !== 'true';
+    const { conteudo, raizCodigo } = opcoes;
     const estado = { encerrada: false };
-    const { conteudo, raizCodigo } = montarConteudo(chave, ativar);
     const painel = montarCodigo(raizCodigo, {
         aoCompletar: () => { if (!estado.encerrada) Swal.clickConfirm(); },
     });
@@ -87,17 +149,17 @@ function abrirJanela(chave, urlBase) {
     const janela = { campo, painel, estado };
 
     const customClass = { popup: 'seg-janela' };
-    if (!ativar) customClass.icon = 'seg-janela-icone-desligar';
+    if (opcoes.perigo) customClass.icon = 'seg-janela-icone-desligar';
 
     Swal.fire({
         icon: 'warning',
-        titleText: `${ativar ? 'Ativar' : 'Desativar'} ${minusculaInicial(chave.dataset.nome || '')}?`,
+        titleText: opcoes.titulo,
         html: conteudo,
         showCancelButton: true,
         reverseButtons: true,
-        confirmButtonText: ativar ? 'Ativar' : 'Desativar',
+        confirmButtonText: opcoes.confirmar,
         cancelButtonText: 'Cancelar',
-        confirmButtonColor: ativar ? '#3454d1' : '#d33',
+        confirmButtonColor: opcoes.cor,
         cancelButtonColor: '#6c757d',
         customClass,
         // Com a requisicao correndo, a janela nao fecha por Esc nem por clique fora (os botoes
@@ -119,9 +181,10 @@ function abrirJanela(chave, urlBase) {
 
                 return;
             }
-            if (chave.isConnected) chave.focus();
+            opcoes.aoCancelar?.();
+            if (opcoes.foco.isConnected) opcoes.foco.focus();
         },
-        preConfirm: () => enviar(Swal, janela, chave, urlBase, ativar),
+        preConfirm: () => enviar(Swal, janela, opcoes),
     });
 }
 
@@ -165,7 +228,7 @@ function montarConteudo(chave, ativar) {
  * janela aberta e destrava os botoes; uma Promise que nunca resolve mantem a janela travada
  * enquanto a pagina recarrega ou sai para a confirmacao de identidade.
  */
-async function enviar(Swal, janela, chave, urlBase, ativar) {
+async function enviar(Swal, janela, opcoes) {
     const { campo, painel } = janela;
     // Sessao encerrada: nada mais e enviado e o aviso do bloqueio nunca e sobrescrito.
     if (janela.estado.encerrada) return false;
@@ -186,11 +249,11 @@ async function enviar(Swal, janela, chave, urlBase, ativar) {
             'X-Requested-With': 'XMLHttpRequest',
             'X-CSRF-TOKEN': token,
         };
-        resposta = await fetch(`${urlBase}/${encodeURIComponent(chave.dataset.chave || '')}`, {
+        resposta = await fetch(opcoes.url, {
             method: 'PATCH',
             headers: window.MN?.cabecalhosAjax ? window.MN.cabecalhosAjax(cabecalhos) : cabecalhos,
             credentials: 'same-origin',
-            body: JSON.stringify({ ativa: ativar, codigo }),
+            body: JSON.stringify(opcoes.corpo(codigo)),
         });
     } catch (erro) {
         return recusar(painel, MENSAGENS.semConexao);

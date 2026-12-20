@@ -6,7 +6,7 @@ namespace App\Modules\Seguranca\Services;
 
 use App\Modules\Auth\Enums\ResultadoCodigo;
 use App\Modules\Auth\Services\DoisFatoresService;
-use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemDeSeguranca};
+use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemComModos, ItemDeSeguranca};
 use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, ResultadoConfirmacao};
 use App\Modules\Seguranca\Exceptions\{CodigoRecusadoNasConfiguracoes, ContaBloqueadaNasConfiguracoes};
 use App\Modules\Usuario\Models\Usuario;
@@ -28,6 +28,10 @@ class ConfiguracoesDeSeguranca
     public const MSG_SEMPRE_ATIVA = 'Esta configuração é padrão do sistema e não pode ser alterada.';
 
     public const MSG_SEM_DOIS_FATORES = 'Para mudar as configurações de segurança, ative a verificação em duas etapas na sua conta.';
+
+    public const MSG_MODO_INVALIDO = 'Escolha uma das opções de como o código é pedido.';
+
+    public const MSG_ITEM_DESLIGADO = 'Ligue o item antes de escolher como o código é pedido.';
 
     public const MSG_CODIGO_INVALIDO = 'Código inválido. Confira o horário do celular e tente o código atual do aplicativo.';
 
@@ -62,7 +66,71 @@ class ConfiguracoesDeSeguranca
             throw ValidationException::withMessages(['configuracao' => self::MSG_SEM_DOIS_FATORES]);
         }
 
-        // Consome o passo do codigo mesmo que o estado ja seja o pedido (spec 8.3, passos 4 e 5).
+        $this->conferirCodigoOuRecusar($autor, $chave, $codigo);
+
+        $rede = $autor->rede;
+
+        // Mesmo estado: sucesso sem gravar, sem trilha e sem aviso.
+        if ($item->ativo($rede) === $ativa) {
+            return ['item' => $item, 'mudou' => false];
+        }
+
+        DB::transaction(fn () => $item->definir($rede, $ativa));
+
+        return ['item' => $item, 'mudou' => true];
+    }
+
+    /**
+     * Muda o "como" de um item ligado (ex.: como o codigo e pedido para exportar). Mesmas recusas
+     * e mesmo contador de erros de `alterar`; as recusas de modo e de item desligado vem antes do
+     * codigo e nao contam como erro dele.
+     *
+     * @return array{item: ItemDeSeguranca&ItemComModos, mudou: bool}
+     *
+     * @throws ValidationException autor sem 2FA, modo fora da lista ou item desligado
+     * @throws CodigoRecusadoNasConfiguracoes
+     * @throws ContaBloqueadaNasConfiguracoes
+     * @throws NotFoundHttpException chave fora do catalogo ou item sem modos
+     */
+    public function alterarModo(Usuario $autor, string $chave, string $modo, string $codigo): array
+    {
+        $item = $this->catalogo->item($chave);
+
+        if (! $item instanceof ItemComModos) {
+            abort(404);
+        }
+
+        if (! $autor->temDoisFatoresAtivo()) {
+            throw ValidationException::withMessages(['configuracao' => self::MSG_SEM_DOIS_FATORES]);
+        }
+
+        if (! array_key_exists($modo, $item->modos())) {
+            throw ValidationException::withMessages(['configuracao' => self::MSG_MODO_INVALIDO]);
+        }
+
+        $rede = $autor->rede;
+
+        if (! $item->ativo($rede)) {
+            throw ValidationException::withMessages(['configuracao' => self::MSG_ITEM_DESLIGADO]);
+        }
+
+        $this->conferirCodigoOuRecusar($autor, $chave, $codigo);
+
+        if ($item->modo($rede) === $modo) {
+            return ['item' => $item, 'mudou' => false];
+        }
+
+        DB::transaction(fn () => $item->definirModo($rede, $modo));
+
+        return ['item' => $item, 'mudou' => true];
+    }
+
+    /**
+     * Consome o passo do codigo mesmo que o estado ja seja o pedido (spec 8.3, passos 4 e 5).
+     * Erro soma no contador da conta (o 5o bloqueia); acerto zera.
+     */
+    private function conferirCodigoOuRecusar(Usuario $autor, string $chave, string $codigo): void
+    {
         $resultado = $this->doisFatores->conferirCodigo($autor, $codigo);
 
         if ($resultado !== ResultadoCodigo::Valido) {
@@ -85,16 +153,5 @@ class ConfiguracoesDeSeguranca
         }
 
         RateLimiter::clear(ConfirmacaoDeIdentidade::chaveDasTentativas($autor));
-
-        $rede = $autor->rede;
-
-        // Mesmo estado: sucesso sem gravar, sem trilha e sem aviso.
-        if ($item->ativo($rede) === $ativa) {
-            return ['item' => $item, 'mudou' => false];
-        }
-
-        DB::transaction(fn () => $item->definir($rede, $ativa));
-
-        return ['item' => $item, 'mudou' => true];
     }
 }

@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace App\Modules\Seguranca\Configuracoes\Itens;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
-use App\Modules\Seguranca\Configuracoes\ItemDeSeguranca;
-use App\Modules\Seguranca\Enums\TipoAviso;
+use App\Modules\Seguranca\Configuracoes\{ItemComModos, ItemDeSeguranca};
+use App\Modules\Seguranca\Enums\{ModoExportacao, TipoAviso};
 use App\Modules\Seguranca\Services\AvisosDeSeguranca;
 use App\Modules\Tenant\Models\Rede;
 use LogicException;
 
 /** `redes.exigir_2fa_exportar`: a barreira nas exportacoes le esta coluna (exportar.exige.2fa). */
-final class DoisFatoresParaExportar implements ItemDeSeguranca
+final class DoisFatoresParaExportar implements ItemComModos, ItemDeSeguranca
 {
     public function __construct(private readonly AvisosDeSeguranca $avisos) {}
 
@@ -48,7 +48,11 @@ final class DoisFatoresParaExportar implements ItemDeSeguranca
 
     public function oQueMuda(): array
     {
-        return ['Quem tem a verificação digita o código ao exportar, como já acontece hoje. Quem não tem é levado a configurá-la antes de conseguir exportar.'];
+        return [
+            'Desligado: para exportar, o sistema pede a senha ou o código do aplicativo. A confirmação vale por 15 minutos neste navegador.',
+            'Ligado — a cada 15 minutos: só o código do aplicativo, nunca a senha. Depois dele, a pessoa exporta à vontade por 15 minutos neste navegador.',
+            'Ligado — a cada download: cada download pede um código novo do aplicativo. No extrato, o código é pedido na hora de baixar o arquivo; pedir a exportação não pede.',
+        ];
     }
 
     public function semIsso(): string
@@ -58,7 +62,7 @@ final class DoisFatoresParaExportar implements ItemDeSeguranca
 
     public function comoFunciona(): string
     {
-        return 'Vale para todas as exportações: extrato de conta e relatório de auditoria (CSV, Excel e PDF).';
+        return 'Vale para extrato de conta (planilha) e relatório de auditoria (planilha e PDF). Com o item ligado, quem não tem a verificação não exporta até configurar no Meu Perfil.';
     }
 
     public function ativo(Rede $rede): bool
@@ -83,6 +87,46 @@ final class DoisFatoresParaExportar implements ItemDeSeguranca
             ->performedOn($rede)
             ->causedBy(auth()->user())
             ->log(($ativo ? DescricaoAtividade::RedePassouAExigirDoisFatoresParaExportar : DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar)->value);
+
+        $this->avisos->avisarAdminsDaRede(
+            (int) $rede->getKey(),
+            TipoAviso::ExigenciaDoisFatoresExportarAlterada,
+            excetoUsuarioId: auth()->id() ? (int) auth()->id() : null,
+        );
+    }
+
+    public function modos(): array
+    {
+        $modos = [];
+        foreach (ModoExportacao::cases() as $modo) {
+            $modos[$modo->value] = $modo->rotulo();
+        }
+
+        return $modos;
+    }
+
+    public function modo(Rede $rede): string
+    {
+        return $rede->exigir_2fa_exportar_modo->value;
+    }
+
+    public function definirModo(Rede $rede, string $modo): void
+    {
+        $novo = ModoExportacao::from($modo);
+        $atual = $rede->exigir_2fa_exportar_modo;
+
+        if ($atual === $novo) {
+            return;
+        }
+
+        // Fora do $fillable da Rede de proposito, como a propria exigencia.
+        $rede->forceFill(['exigir_2fa_exportar_modo' => $novo])->save();
+
+        activity('acessos')
+            ->performedOn($rede)
+            ->causedBy(auth()->user())
+            ->withProperties(['de' => $atual->value, 'para' => $novo->value])
+            ->log(DescricaoAtividade::ModoDaExportacaoAlterado->value);
 
         $this->avisos->avisarAdminsDaRede(
             (int) $rede->getKey(),

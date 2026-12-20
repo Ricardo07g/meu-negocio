@@ -49,6 +49,7 @@ enum DescricaoAtividade: string
     case RedeDeixouDeExigirDoisFatores = 'Rede deixou de exigir verificação em duas etapas';
     case RedePassouAExigirDoisFatoresParaExportar = 'Rede passou a exigir verificação em duas etapas para exportar';
     case RedeDeixouDeExigirDoisFatoresParaExportar = 'Rede deixou de exigir verificação em duas etapas para exportar';
+    case ModoDaExportacaoAlterado = 'Mudou como o código é pedido para exportar';
 
     /** Usuario logado recebeu 403 de uma Policy/Gate (rota e metodo nas propriedades; nunca o payload). */
     case AcaoNegada = 'Ação negada por falta de permissão';
@@ -129,6 +130,7 @@ enum DescricaoAtividade: string
             self::CodigoDeRecuperacaoUsado, self::CodigosDeRecuperacaoRegenerados,
             self::RedePassouAExigirDoisFatores, self::RedeDeixouDeExigirDoisFatores,
             self::RedePassouAExigirDoisFatoresParaExportar, self::RedeDeixouDeExigirDoisFatoresParaExportar,
+            self::ModoDaExportacaoAlterado,
             self::AcaoNegada,
             self::ContaSuspensa, self::ContaReativada, self::EntradaDeContaSuspensa,
             self::IdentidadeConfirmada, self::IdentidadeRecusada, self::AutomacaoDetectada,

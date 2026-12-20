@@ -18,7 +18,8 @@
     `button.chave-seguranca[role=switch][aria-checked][data-chave][data-nome][data-peso]` com
     `data-o-que-muda`/`data-sem-isso` em JSON (`disabled` quando o Admin nao tem 2FA); cada (i)
     `button[data-detalhe-seguranca][aria-expanded][aria-controls]`, painel com `hidden`. A janela
-    do codigo e o SweetAlert do tema, montado pelo JS (estilo `.seg-janela*` abaixo).
+    do codigo e o SweetAlert do tema, montado pelo JS (estilo `.seg-janela*` abaixo). Item com modos:
+    `fieldset[data-modos-seguranca][data-chave][data-modo-atual]` com radios `input[type=radio][data-rotulo][data-efeito]`.
     CSP com nonce (ADR-0023): nenhum script inline aqui.
 --}}
 @php
@@ -66,6 +67,15 @@
     .chave-seguranca:focus-visible,
     .seg-info:focus-visible { outline: 3px solid color-mix(in srgb, var(--cor-destaque) 35%, transparent); outline-offset: 2px; }
     .seg-trava { display: inline-flex; align-items: center; gap: .25rem; font-size: 12px; color: var(--cor-texto-muted); }
+
+    .seg-modos { margin: .75rem 0 0 3.25rem; padding: .625rem .875rem; border: 1px solid var(--cor-borda); border-radius: 10px; min-width: 0; }
+    .seg-modos .seg-rotulo { float: none; width: auto; padding: 0; }
+    .seg-modo { display: flex; align-items: flex-start; gap: .625rem; padding: .375rem 0; font-size: 13.5px; cursor: pointer; }
+    .seg-modo input { margin-top: .2rem; flex-shrink: 0; }
+    .seg-modo small { display: block; font-size: 12px; color: var(--cor-texto-muted); }
+    .seg-modo:has(input:disabled) { cursor: not-allowed; opacity: .6; }
+    .seg-modos-aviso { margin: .25rem 0 0; font-size: 12px; color: var(--cor-texto-muted); }
+    @media (max-width: 767.98px) { .seg-modos { margin-left: 0; } }
 
     .seg-detalhe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .875rem; margin: .75rem 0 0 3.25rem; padding: .75rem .875rem; border: 1px solid var(--cor-borda); border-radius: 10px; background: var(--cor-fundo-escuro); font-size: 12.5px; line-height: 1.55; }
     .seg-detalhe[hidden] { display: none; }
@@ -192,6 +202,31 @@
                                         @endif
                                     </div>
                                 </div>
+
+                                @if($item['modos'] !== null)
+                                    @php
+                                        $explicacoes = [
+                                            'janela' => 'Depois do código, a pessoa exporta à vontade por 15 minutos neste navegador.',
+                                            'cada_download' => 'Todo download pede o código de novo. Mais seguro e mais trabalhoso.',
+                                        ];
+                                        $modosLiberados = $podeAlterar && $item['ativo'];
+                                    @endphp
+                                    <fieldset class="seg-modos" data-modos-seguranca data-chave="{{ $item['chave'] }}" data-nome="{{ $item['nome'] }}"
+                                              data-modo-atual="{{ $item['modo'] }}" @unless($item['ativo']) aria-describedby="seg-modos-aviso-{{ $item['chave'] }}" @endunless>
+                                        <legend class="seg-rotulo">Como pedir o código</legend>
+                                        @foreach($item['modos'] as $valor => $rotulo)
+                                            <label class="seg-modo">
+                                                <input type="radio" name="modo-{{ $item['chave'] }}" value="{{ $valor }}"
+                                                       data-rotulo="{{ $rotulo }}" data-efeito="{{ $explicacoes[$valor] ?? '' }}"
+                                                       @checked($item['modo'] === $valor) @disabled(! $modosLiberados)>
+                                                <span>{{ $rotulo }} <small>{{ $explicacoes[$valor] ?? '' }}</small></span>
+                                            </label>
+                                        @endforeach
+                                        @unless($item['ativo'])
+                                            <p class="seg-modos-aviso" id="seg-modos-aviso-{{ $item['chave'] }}">Ligue o item para escolher como o código é pedido.</p>
+                                        @endunless
+                                    </fieldset>
+                                @endif
 
                                 <div class="seg-detalhe" id="{{ $painel }}" hidden>
                                     <div>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Tenant\Models;
 
 use App\Enums\StatusRede;
+use App\Modules\Seguranca\Enums\ModoExportacao;
 use App\Modules\Usuario\Models\Usuario;
 use App\Traits\RegistraAtividade;
 use Illuminate\Database\Eloquent\{Collection, Model, SoftDeletes};
@@ -20,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property StatusRede $status
  * @property bool $exigir_2fa
  * @property bool $exigir_2fa_exportar
+ * @property ModoExportacao $exigir_2fa_exportar_modo
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -44,6 +46,7 @@ class Rede extends Model
             'status' => StatusRede::class,
             'exigir_2fa' => 'boolean',
             'exigir_2fa_exportar' => 'boolean',
+            'exigir_2fa_exportar_modo' => ModoExportacao::class,
         ];
     }
 
