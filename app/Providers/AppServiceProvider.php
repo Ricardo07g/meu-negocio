@@ -9,6 +9,7 @@ use App\Modules\Agenda\Policies\AgendamentoPolicy;
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Policies\AtividadePolicy;
 use App\Modules\Auditoria\Support\{RegistroDeAcessos, RegistroDeNegacoes};
+use App\Modules\Auth\Support\PendenciaDoisFatores;
 use App\Modules\Caixa\Models\Caixa;
 use App\Modules\Caixa\Policies\CaixaPolicy;
 use App\Modules\Cliente\Models\Cliente;
@@ -49,7 +50,7 @@ use Illuminate\Http\Request;
 use Illuminate\Mail\Markdown;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\{Blade, Context, Event, Gate, RateLimiter, Route};
-use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\{ServiceProvider, Str};
 use Illuminate\Validation\Rules\Password;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -155,9 +156,32 @@ class AppServiceProvider extends ServiceProvider
             return null;
         });
 
-        // Desafio do 2FA (ADR-0022): balde proprio por IP. O `throttle:5,1` numerico
-        // e compartilhado entre rotas, entao login + 4 codigos errados davam 429 antes
-        // do teto da pendencia (PendenciaDoisFatores), que e a protecao de verdade.
-        RateLimiter::for('dois-fatores', fn (Request $request) => Limit::perMinute(10)->by('2fa|'.$request->ip()));
+        // Desafio do 2FA (ADR-0022): 10/min por login pendente + IP e 30/min por IP. So por IP, a
+        // 11a pessoa da mesma clinica tomava 429 com o codigo certo quando a rede exige 2FA (todo
+        // login passa por aqui). A protecao de verdade e o teto de erros da pendencia
+        // (PendenciaDoisFatores); este limite so segura rajada. Sem pendencia, o balde e o do IP.
+        RateLimiter::for('dois-fatores', function (Request $request): array {
+            $pendente = (new PendenciaDoisFatores($request->session()))->idPendente() ?? '-';
+
+            return [
+                Limit::perMinute(10)->by('2fa|'.$pendente.'|'.$request->ip()),
+                Limit::perMinute(30)->by('2fa-ip|'.$request->ip()),
+            ];
+        });
+
+        // Login: 5 tentativas por minuto por PESSOA (e-mail + IP) e 20 por IP. O `throttle:5,1`
+        // antigo era so por IP — e compartilhado com registro e recuperacao —, entao a sexta
+        // pessoa da mesma clinica (mesmo Wi-Fi) tomava 429 com a senha certa. O teto por IP
+        // segura a varredura de muitos e-mails a partir de um endereco.
+        // A chave le o e-mail ANTES da validacao: valor que nao e texto (lista) vira vazio em vez de 500.
+        RateLimiter::for('login', function (Request $request): array {
+            $email = $request->input('email');
+            $email = is_string($email) ? Str::transliterate(Str::lower(trim(mb_substr($email, 0, 255)))) : '';
+
+            return [
+                Limit::perMinute(5)->by('login|'.$email.'|'.$request->ip()),
+                Limit::perMinute(20)->by('login-ip|'.$request->ip()),
+            ];
+        });
     }
 }

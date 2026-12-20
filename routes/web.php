@@ -32,7 +32,7 @@ Route::get('/', fn () => auth()->check() ? redirect()->route('dashboard') : view
 // Rota POST nova aqui precisa dele — o IntegracaoTest do GuardaBot confere.
 Route::middleware('guest')->group(function () {
     Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
-    Route::post('login', [LoginController::class, 'login'])->middleware(['throttle:5,1', 'guarda-bot', 'guarda-bot.turnstile']);
+    Route::post('login', [LoginController::class, 'login'])->middleware(['throttle:login', 'guarda-bot', 'guarda-bot.turnstile']);
     Route::get('registrar', [RegistrarController::class, 'showRegistrationForm'])->name('registrar');
     Route::post('registrar', [RegistrarController::class, 'register'])->middleware(['throttle:5,1', 'guarda-bot', 'guarda-bot.turnstile']);
 
@@ -46,7 +46,7 @@ Route::middleware('guest')->group(function () {
         ->middleware(['throttle:5,1', 'guarda-bot', 'guarda-bot.turnstile'])
         ->name('senha.solicitar.enviar');
     Route::get('redefinir-senha/{token}', [RedefinirSenhaController::class, 'showResetForm'])->name('senha.redefinir.form');
-    // Prefixo no throttle: sem ele o balde seria o mesmo do login/registro (mesma chave).
+    // Prefixo no throttle: sem ele o balde seria o mesmo do registro/recuperacao (mesma chave).
     Route::post('redefinir-senha', [RedefinirSenhaController::class, 'reset'])
         ->middleware(['throttle:5,1,redefinir-senha', 'guarda-bot'])
         ->name('senha.redefinir');

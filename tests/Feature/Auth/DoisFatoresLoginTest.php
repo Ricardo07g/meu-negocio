@@ -34,6 +34,33 @@ class DoisFatoresLoginTest extends TestCase
         $this->assertAuthenticatedAs($usuario);
     }
 
+    public function test_onze_pessoas_do_mesmo_escritorio_passam_pelo_codigo_no_mesmo_minuto(): void
+    {
+        // Com a rede exigindo 2FA, todo login passa pelo desafio. O limite e por pessoa: antes era
+        // 10/min por IP, e a 11a pessoa da mesma clinica tomava 429 com o codigo certo.
+        $contexto = $this->criarRede();
+
+        for ($i = 1; $i <= 11; $i++) {
+            $pessoa = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa']);
+            $this->ativarDoisFatores($pessoa);
+
+            $this->entrarComSenha($pessoa)->assertRedirect(route('login.dois-fatores'));
+            $this->post(route('login.dois-fatores'), ['codigo' => $this->codigoAtual($pessoa)])
+                ->assertRedirect(route('dashboard'));
+            $this->assertAuthenticatedAs($pessoa);
+            auth()->logout();
+        }
+    }
+
+    public function test_desafio_sem_login_pendente_continua_limitado_por_ip(): void
+    {
+        for ($i = 0; $i < 10; $i++) {
+            $this->post(route('login.dois-fatores'), ['codigo' => '000000'])->assertRedirect();
+        }
+
+        $this->post(route('login.dois-fatores'), ['codigo' => '000000'])->assertStatus(429);
+    }
+
     public function test_senha_certa_com_2fa_nao_autentica_antes_do_desafio(): void
     {
         $usuario = $this->criarRede()['usuario'];
