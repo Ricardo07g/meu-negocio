@@ -52,6 +52,15 @@ painel "o que muda / sem isso / como funciona" por item.
 - **Nota é relativa ao catálogo:** acrescentar itens reduz a nota de redes existentes até que ativem
   o novo; é o efeito desejado, mas pode surpreender.
 - **Exportação mais lenta com a exigência ligada** (um código do app por janela de 15 min).
+- **Desligar o próprio 2FA tem custo visível:** o Meu Perfil avisa, antes de desativar, que sem ele a
+  pessoa não exporta (com a exigência de exportação ligada) e que o Admin perde a tela de configurações.
+- **A exigência de 2FA fala uma vez só:** quem é barrado vai ao Meu Perfil sem flash de erro — o aviso
+  da aba Segurança explica, ao lado do botão de configurar (antes eram faixa, janela "Erro" e aviso).
+- **Limites de tentativa por pessoa, não por escritório:** com a exigência ligada, todo login passa pelo
+  desafio do código. Login (5/min por e-mail + IP, 20/min por IP) e desafio (10/min por login pendente
+  + IP, 30/min por IP) deixaram de barrar a sexta/décima primeira pessoa da mesma clínica. Força bruta
+  distribuída por muitos IPs segue contida pelo GuardaBot, pelo Turnstile e pelo teto de erros da
+  pendência do 2FA — não por estes limites.
 - **SweetAlert do tema** (9.7.1) não tem `isConfirmed`: o JS lê `result.value`.
 
 ## Alternativas consideradas
