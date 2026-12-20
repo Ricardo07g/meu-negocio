@@ -422,7 +422,9 @@ class PoliticaDeRespostaTest extends TestCase
         $this->estourarConfirmacao();
 
         $this->assertFalse($comum->refresh()->estaSuspenso());
-        Mail::assertNothingSent();
+        // Nenhum aviso da resposta a automacao; so o do bloqueio da conta (5 erros), que e outra regra.
+        Mail::assertNotSent(AvisoDeSegurancaMailable::class, fn ($m) => in_array($m->tipo, [TipoAviso::UsuarioSuspenso, TipoAviso::AutomacaoAlta], true));
+        $this->assertTrue($comum->estaBloqueado());
     }
 
     // ---------------------------------------------------------------- resposta do app ao pacote

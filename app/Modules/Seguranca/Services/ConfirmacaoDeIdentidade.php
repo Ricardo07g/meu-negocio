@@ -6,7 +6,7 @@ namespace App\Modules\Seguranca\Services;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Auth\Services\DoisFatoresService;
-use App\Modules\Seguranca\Enums\ResultadoConfirmacao;
+use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, ResultadoConfirmacao};
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Http\Request;
@@ -50,6 +50,7 @@ class ConfirmacaoDeIdentidade
 
     public function __construct(
         private DoisFatoresService $doisFatores,
+        private BloqueioDeConta $bloqueio,
     ) {}
 
     /**
@@ -265,8 +266,14 @@ class ConfirmacaoDeIdentidade
         return $this->doisFatores->usarCodigoRecuperacao($usuario, trim($valor)) ? 'recuperacao' : null;
     }
 
-    private function estourar(Usuario $usuario): ResultadoConfirmacao
+    /**
+     * Cinco erros: a conta e bloqueada ANTES de qualquer outra coisa (a protecao nao espera o
+     * evento); o chamador encerra a sessao e mostra a mensagem do bloqueio.
+     */
+    private function estourar(Usuario $usuario, OrigemDoBloqueio $origem = OrigemDoBloqueio::Confirmacao): ResultadoConfirmacao
     {
+        $this->bloqueio->bloquear($usuario, $origem);
+
         Log::channel(config('seguranca.log_canal'))->warning('Confirmação de identidade: tentativas esgotadas', [
             'evento' => 'seguranca.identidade_estourada',
             'usuario_id' => $usuario->getKey(),

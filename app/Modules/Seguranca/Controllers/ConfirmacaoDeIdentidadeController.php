@@ -7,7 +7,7 @@ namespace App\Modules\Seguranca\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Seguranca\Enums\ResultadoConfirmacao;
 use App\Modules\Seguranca\Requests\ConfirmarIdentidadeRequest;
-use App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade;
+use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfirmacaoDeIdentidade};
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{RedirectResponse, Request};
 use Illuminate\Support\Facades\Auth;
@@ -20,6 +20,7 @@ class ConfirmacaoDeIdentidadeController extends Controller
 
     public function __construct(
         private ConfirmacaoDeIdentidade $service,
+        private BloqueioDeConta $bloqueio,
     ) {}
 
     public function mostrar(Request $request): View|RedirectResponse
@@ -54,7 +55,8 @@ class ConfirmacaoDeIdentidadeController extends Controller
     {
         try {
             // Sem trim: a senha vale como foi digitada (o codigo do 2FA e normalizado no service).
-            $resultado = $this->service->tentar($request, $request->user(), (string) $request->input('valor'));
+            $usuario = $request->user();
+            $resultado = $this->service->tentar($request, $usuario, (string) $request->input('valor'));
 
             if ($resultado === ResultadoConfirmacao::Estourada) {
                 Auth::logout();
@@ -62,7 +64,7 @@ class ConfirmacaoDeIdentidadeController extends Controller
                 $request->session()->regenerateToken();
 
                 return redirect()->route('login')
-                    ->with('erro', 'Não foi possível confirmar sua identidade. Entre novamente.');
+                    ->with('erro', $this->bloqueio->mensagem($usuario));
             }
 
             if ($resultado === ResultadoConfirmacao::Aguardar) {

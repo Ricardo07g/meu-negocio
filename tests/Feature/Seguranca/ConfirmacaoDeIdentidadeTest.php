@@ -6,7 +6,7 @@ namespace Tests\Feature\Seguranca;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
-use App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade;
+use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfirmacaoDeIdentidade};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Event, Route};
@@ -145,7 +145,8 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
         }
         $this->confirmarCom('errada')
             ->assertRedirect(route('login'))
-            ->assertSessionHas('erro', 'Não foi possível confirmar sua identidade. Entre novamente.');
+            ->assertSessionHas('erro', app(BloqueioDeConta::class)->mensagem($this->usuario->refresh()));
+        $this->assertTrue($this->usuario->estaBloqueado());
 
         $this->assertGuest();
         Event::assertDispatched(
@@ -290,14 +291,18 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
         $this->assertGuest();
         Event::assertDispatchedTimes(ConfirmacaoDeIdentidadeEstourada::class, 1);
 
+        // A conta ficou bloqueada: uma sessao aberta antes do bloqueio cai no proximo pedido,
+        // sem disparar o evento de novo.
         $this->actingAs($this->usuario);
-        $this->get('/teste-critico');
-        $this->confirmarCom('password')->assertSessionHasErrors(['valor']);
-        $this->assertAuthenticated();
-        $this->assertStringContainsString('Muitas tentativas', session('errors')->first('valor'));
+        $this->get('/teste-critico')->assertRedirect(route('login'));
+        $this->assertGuest();
         Event::assertDispatchedTimes(ConfirmacaoDeIdentidadeEstourada::class, 1);
 
+        // Passado o bloqueio, a pessoa entra de novo e confirma com a senha certa.
         $this->travel(11)->minutes();
+        $this->actingAs($this->usuario->refresh())
+            ->withSession([BloqueioDeConta::CHAVE_AUTENTICADO_EM => now()->getTimestamp()]);
+        $this->get('/teste-critico');
 
         $this->confirmarCom('password')->assertRedirect(url('/teste-critico'));
         $this->assertAuthenticated();

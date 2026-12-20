@@ -544,4 +544,143 @@ class BloqueioDeContaTest extends TestCase
         $this->linhaDoBloqueio();
         Exceptions::assertReported(\RuntimeException::class);
     }
+
+    // ── Gatilhos: login e "Confirme que e voce" (Task 5) ──────────────────
+
+    private function errarNoDesafio(int $vezes, Usuario $usuario): void
+    {
+        $errado = $this->codigoAtual($usuario) === '000000' ? '111111' : '000000';
+
+        for ($i = 0; $i < $vezes; $i++) {
+            $this->post(route('login.dois-fatores'), ['codigo' => $errado]);
+        }
+    }
+
+    public function test_quinto_erro_no_login_bloqueia(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $this->ativarDoisFatores($joana);
+        $this->travelTo(Carbon::parse('2026-12-20 15:42:00', 'UTC'));
+
+        $this->post(route('login'), ['email' => $joana->email, 'password' => 'password'])
+            ->assertRedirect(route('login.dois-fatores'));
+        $this->errarNoDesafio(4, $joana);
+        $this->assertFalse($joana->refresh()->estaBloqueado());
+
+        $this->errarNoDesafio(1, $joana);
+
+        $this->assertTrue($joana->refresh()->estaBloqueado());
+        $this->assertSame('login', $this->linhaDoBloqueio()->properties['origem']);
+        $this->assertGuest();
+
+        // O redirecionamento do 5o erro ja carrega a mensagem do bloqueio.
+        $this->post(route('login'), ['email' => $joana->email, 'password' => 'password'])
+            ->assertSessionHasErrors(['email' => $this->mensagem('12:52')]);
+        $this->assertGuest();
+    }
+
+    public function test_quinto_erro_no_login_mostra_a_mensagem_do_bloqueio(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $this->ativarDoisFatores($joana);
+        $this->travelTo(Carbon::parse('2026-12-20 15:42:00', 'UTC'));
+
+        $this->post(route('login'), ['email' => $joana->email, 'password' => 'password']);
+        $this->errarNoDesafio(4, $joana);
+        $errado = $this->codigoAtual($joana) === '000000' ? '111111' : '000000';
+
+        $this->post(route('login.dois-fatores'), ['codigo' => $errado])
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('erro', $this->mensagem('12:52'));
+    }
+
+    public function test_desafio_aberto_de_conta_bloqueada_mostra_a_mensagem_do_bloqueio(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $this->ativarDoisFatores($joana);
+        $this->travelTo(Carbon::parse('2026-12-20 15:42:00', 'UTC'));
+
+        $this->post(route('login'), ['email' => $joana->email, 'password' => 'password'])
+            ->assertRedirect(route('login.dois-fatores'));
+        $this->servico()->bloquear($joana->refresh(), OrigemDoBloqueio::Confirmacao);
+
+        $this->get(route('login.dois-fatores'))
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('erro', $this->mensagem('12:52'));
+        $this->assertGuest();
+    }
+
+    public function test_codigo_enviado_a_um_desafio_de_conta_bloqueada_mostra_a_mensagem_do_bloqueio(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $this->ativarDoisFatores($joana);
+        $this->travelTo(Carbon::parse('2026-12-20 15:42:00', 'UTC'));
+
+        $this->post(route('login'), ['email' => $joana->email, 'password' => 'password']);
+        $this->servico()->bloquear($joana->refresh(), OrigemDoBloqueio::Confirmacao);
+
+        $this->post(route('login.dois-fatores'), ['codigo' => $this->codigoAtual($joana)])
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('erro', $this->mensagem('12:52'));
+        $this->assertGuest();
+    }
+
+    public function test_quinto_erro_na_confirmacao_encerra_e_bloqueia(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-20 15:42:00', 'UTC'));
+        [, $joana] = $this->redeComJoana();
+        $this->actingAs($joana);
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->post(route('identidade.confirmar.enviar'), ['valor' => 'errada'])->assertSessionHasErrors('valor');
+        }
+        $this->assertFalse($joana->refresh()->estaBloqueado());
+
+        $this->post(route('identidade.confirmar.enviar'), ['valor' => 'errada'])
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('erro', $this->mensagem('12:52'));
+
+        $this->assertGuest();
+        $this->assertTrue($joana->refresh()->estaBloqueado());
+        $this->assertSame('confirmacao', $this->linhaDoBloqueio()->properties['origem']);
+    }
+
+    public function test_confirmacao_exigida_por_risco_segue_a_mesma_regra(): void
+    {
+        config(['guarda-bot.area_logada.modo' => 'ativo']);
+        $this->travelTo(Carbon::parse('2026-12-20 15:42:00', 'UTC'));
+        [, $joana] = $this->redeComJoana();
+        $this->actingAs($joana);
+        $sessao = [ConfirmacaoDeIdentidade::CHAVE_EXIGIDA => true];
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->withSession($sessao)->post(route('identidade.confirmar.enviar'), ['valor' => 'errada'])
+                ->assertSessionHasErrors('valor');
+        }
+
+        $this->withSession($sessao)->post(route('identidade.confirmar.enviar'), ['valor' => 'errada'])
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('erro', $this->mensagem('12:52'));
+
+        $this->assertGuest();
+        $this->assertTrue($joana->refresh()->estaBloqueado());
+        $this->assertSame('confirmacao', $this->linhaDoBloqueio()->properties['origem']);
+    }
+
+    public function test_senha_errada_de_quem_nao_tem_2fa_tambem_bloqueia(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $this->assertFalse($joana->temDoisFatoresAtivo());
+        $this->actingAs($joana);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('identidade.confirmar.enviar'), ['valor' => 'senha-errada-123']);
+        }
+
+        $this->assertGuest();
+        $this->assertTrue($joana->refresh()->estaBloqueado());
+        $this->post(route('login'), ['email' => $joana->email, 'password' => 'password'])
+            ->assertSessionHasErrors('email');
+        $this->assertGuest();
+    }
 }

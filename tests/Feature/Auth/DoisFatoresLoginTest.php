@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Auth;
 
 use App\Modules\Auth\Services\DoisFatoresService;
+use App\Modules\Seguranca\Services\BloqueioDeConta;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -209,7 +210,8 @@ class DoisFatoresLoginTest extends TestCase
         $errado = $this->codigoAtual($usuario) === '000000' ? '111111' : '000000';
         $this->post(route('login.dois-fatores'), ['codigo' => $errado])
             ->assertRedirect(route('login'))
-            ->assertSessionHas('erro', 'Muitas tentativas inválidas. Entre com email e senha novamente.');
+            ->assertSessionHas('erro', app(BloqueioDeConta::class)->mensagem($usuario->refresh()));
+        $this->assertTrue($usuario->estaBloqueado());
         $this->assertGuest();
     }
 
