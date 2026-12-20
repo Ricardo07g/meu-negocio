@@ -1,6 +1,6 @@
 # Código do 2FA em 6 espaços, modos da exportação e limites de erro — design
 
-Data: 2026-12-20 · Status: em revisão pelo dono · Continua: ADR-0030 (Segurança › Configurações),
+Data: 2026-12-20 · Status: aprovado pelo dono · Continua: ADR-0030 (Segurança › Configurações),
 ADR-0028 (confirmação de identidade), ADR-0022 (2FA).
 Protótipo aprovado como direção: `.superpowers/prototipos/codigo-6-espacos-e-exportacao.html` (local).
 
@@ -29,8 +29,9 @@ Ao validar a tela de Configurações com perfis diferentes, o dono notou três c
    minutos (padrão, igual a hoje) ou a cada download.
 4. O ⓘ do item explica os três estados, inclusive o **desligado**, que continua pedindo senha ou código.
 5. Mostrar as **tentativas que restam** onde o erro tem consequência.
-6. Fechar o ponto frouxo: errar o código na janela das Configurações passa a ter teto.
-7. Avisar a pessoa por e-mail quando alguém **acerta a senha e esgota os erros do código** no login.
+6. Uma regra única de bloqueio: **5 erros de confirmação em qualquer lugar encerram a sessão e
+   bloqueiam a conta por 10 minutos**, com e-mail à pessoa e aos Admins e registro na auditoria e no
+   log de segurança.
 
 ## 3. Não-objetivos
 
@@ -161,26 +162,60 @@ Hoje:
 
 Mudanças:
 
-1. **Janela das Configurações passa a dividir o teto do "Confirme que é você"**: 5 erros em 10
-   minutos, somados entre as duas, encerram a sessão com a mesma mensagem e o mesmo evento. A janela
-   mostra quantas tentativas restam a partir do primeiro erro, e o throttle de 5/min continua como
-   freio de rajada.
-   O contador é o que já existe (`confirmacao-identidade:{usuario}` no `RateLimiter`): **por pessoa**,
-   não por sessão, zera num acerto e expira em 10 min. Conta igual código do app, código de
-   recuperação e senha (quem não tem 2FA). Encerrar a sessão no 5º erro das Configurações não perde
-   nada, porque a mudança só seria gravada com o código certo.
-2. **Mostrar as tentativas que restam** depois do primeiro erro: no login ("Restam N tentativas";
-   esgotou, volta à senha), no "Confirme que é você" e na janela das Configurações ("Restam N
-   tentativas. Depois disso, sua sessão é encerrada").
-3. **Aviso de senha provavelmente vazada:** quando o login esgota os 5 erros do código, a pessoa
-   recebe um e-mail ("alguém acertou sua senha e errou o código do aplicativo; se não foi você, troque
-   a senha"). O gatilho é o momento em que a pendência do login estoura (`PendenciaDoisFatores`).
-   Quem chegou até ali passou pela senha certa e pelas proteções do login. O teto de 1 por hora é
-   por usuário e vale entre pendências: várias tentativas na mesma hora geram um e-mail só. O fato também vai para a trilha de auditoria. Regras do e-mail:
-   - teto de 1 por hora por usuário, seguindo o padrão de `AvisosDeSeguranca`;
-   - envio via `defer()`;
-   - falha de envio não derruba o login;
-   - o texto não traz IP nem dado técnico; o horário sai no fuso de São Paulo.
+### 7.1 Regra única de bloqueio (decisão do dono)
+
+> **5 erros na confirmação, em qualquer lugar (login, "Confirme que é você" ou janela das
+> Configurações), encerram a sessão e bloqueiam a conta por 10 minutos.**
+
+- **Os dois contadores que já existem disparam o bloqueio:**
+  - **login:** o 5º erro da pendência (`PendenciaDoisFatores::MAXIMO_DE_ERROS`);
+  - **confirmação:** o 5º erro em 10 min do contador `confirmacao-identidade:{usuario}`, por pessoa,
+    que zera num acerto.
+
+  A janela das Configurações passa a **somar no contador da confirmação**: hoje ela erra sem teto,
+  a 5/min, e o throttle de 5/min continua como freio de rajada. No contador da confirmação contam
+  código do app, código de recuperação e, para quem não tem 2FA, a senha. *(Decisão do autor: a
+  senha errada na confirmação segue a mesma regra.)*
+- **O bloqueio é da conta, não do navegador nem do endereço:**
+  - todas as sessões dela caem na próxima requisição (como faz o `verificar.conta` com a conta
+    suspensa);
+  - o login com a senha certa é recusado até o fim do bloqueio;
+  - durante o bloqueio, a conta não recebe código nenhum.
+- **Mensagem do bloqueio só para quem acertou a senha:** "Por segurança, esta conta está bloqueada
+  até as HH:MM por causa de várias tentativas com o código errado. Se não foi você, redefina sua
+  senha." Quem erra a senha vê o "Credenciais inválidas." de sempre, para não revelar quais contas
+  existem nem quais estão bloqueadas. Horário no fuso de São Paulo.
+- **Saída do dono legítimo:** "Esqueci minha senha" funciona durante o bloqueio, e redefinir a
+  senha **libera a conta na hora**. Não há desbloqueio manual pelo Admin: o bloqueio termina
+  sozinho.
+- **Anti-robô:** quando a confirmação foi exigida pelo risco da sessão (GuardaBot), vale a mesma
+  regra.
+- **O bloqueio precisa durar mesmo com o cache limpo ou o app reiniciado.** Onde guardar fica com
+  quem implementa; se for coluna, entra em `ImportadorDoSqlite::TIPOS` e roda em SQLite e Postgres.
+- **E-mails** (via `defer()`; falha de envio não derruba nada; sem IP nem dado técnico; horário no
+  fuso de São Paulo):
+  - **para a pessoa:** "alguém tentou entrar ou confirmar uma ação na sua conta e errou o código do
+    aplicativo 5 vezes; a conta ficou bloqueada por 10 minutos. Se não foi você, troque a senha";
+  - **para os Admins da rede**, sem a própria pessoa se ela for Admin: "a conta de Fulano ficou
+    bloqueada por 10 minutos por erros no código; ela libera sozinha";
+  - **no máximo 1 aviso por hora por pessoa**, seguindo o teto de `AvisosDeSeguranca`.
+- **Registro:**
+  - **trilha de auditoria:** um caso novo de `DescricaoAtividade`, que aparece como **ponto de
+    atenção** no relatório do Admin;
+  - **log de segurança:** canal `seguranca`, só ids e o lugar (login, confirmação ou configurações),
+    nunca senha nem código.
+- **Muda uma decisão do ADR-0028**, que só encerrava a sessão: a implementação registra a mudança num
+  ADR novo.
+
+### 7.2 Tentativas que restam
+
+Depois do primeiro erro, a tela diz quanto falta:
+
+- **no login, no "Confirme que é você" e na janela das Configurações:** "Restam N tentativas. Depois
+  disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos";
+- **com 1 restante:** "Resta 1 tentativa…".
+
+O botão "Precisa de ajuda?" chama a atenção a partir do 2º erro (seção 5).
 
 ## 8. Fora do escopo, mas preservado
 
@@ -206,11 +241,16 @@ Mudanças:
   - a senha não vale;
   - `contas.exportar` segue a confirmação normal;
   - o modo "a cada 15 minutos" continua como hoje.
-- **Limites:**
-  - a janela das Configurações encerra a sessão no 5º erro, somado com o "Confirme que é você";
-  - as tentativas restantes aparecem;
-  - o login esgotado manda um e-mail (e só um por hora) e grava a trilha;
-  - falha de envio não derruba.
+- **Bloqueio:**
+  - o 5º erro em cada lugar (login, confirmação, Configurações, risco) encerra a sessão e bloqueia por 10 min;
+  - a janela das Configurações soma no contador da confirmação;
+  - senha certa durante o bloqueio recebe a mensagem com o horário, e senha errada recebe a mensagem de sempre;
+  - as outras sessões da conta caem;
+  - redefinir a senha libera na hora, e o bloqueio expira sozinho;
+  - e-mails à pessoa e aos outros Admins, no máximo 1 por hora por pessoa, sem que a falha de envio derrube nada;
+  - trilha (ponto de atenção) e log;
+  - isolamento entre redes nos avisos;
+  - as tentativas restantes aparecem.
 - **Componente — clique real nas quatro telas:**
   - digitar, colar, apagar;
   - o sexto dígito envia uma vez;
@@ -242,11 +282,11 @@ Mudanças:
    segue a confirmação normal (senha ou código, 15 min). Alternativa: pedir o código também ao pedir,
    o que dá dois códigos por extrato.
 2. **A passagem de "a cada download" expira em 5 minutos** se não for usada.
-3. **A janela das Configurações divide o teto de 5 erros em 10 min com o "Confirme que é você"**, e o
-   5º erro encerra a sessão. Alternativa: teto próprio sem encerrar a sessão.
+3. **A senha errada na confirmação (quem não tem 2FA) também conta para o bloqueio.**
 4. **Tentativas restantes visíveis** depois do primeiro erro. Ajuda a pessoa, mas também diz ao
    atacante quanto falta; o teto é baixo o bastante para isso não pesar.
-5. **E-mail de "senha provavelmente vazada"** no 5º erro do código no login, no máximo 1 por hora.
+5. **O bloqueio derruba todas as sessões da conta** (não só a que errou), e o Admin não desbloqueia
+   antes da hora: quem quer liberar redefine a senha.
 6. **Sem JavaScript, o botão de enviar continua existindo.** Com o componente ativo, ele some.
 7. **O modo não muda a nota** (+30 pts em qualquer modo).
 8. **No modo "a cada download", a passagem vale para um download exato** (mesma URL), não para
