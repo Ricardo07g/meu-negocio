@@ -91,22 +91,27 @@ class RotasProtegidasTest extends TestCase
 
     public function test_exportacoes_pedem_confirmacao_e_contam_volume(): void
     {
+        // `exportar.exige.2fa` antes da confirmacao: a rede pode exigir o 2FA para exportar
+        // (comportamento no ExportacaoExigeDoisFatoresTest).
         $this->assertMiddlewaresEmOrdem(
             ['contas.exportar'],
-            ['verificar.plano:financeiro', 'confirmar.identidade', 'guarda-bot.sessao', self::VOLUME_EXPORTACOES],
+            ['verificar.plano:financeiro', 'exportar.exige.2fa', 'confirmar.identidade', 'guarda-bot.sessao', self::VOLUME_EXPORTACOES],
         );
 
         // Downloads (GET que devolve anexo): `:voltar` — depois de confirmar, a pessoa volta para
         // a pagina de onde clicou, nunca para a URL do arquivo.
         $this->assertMiddlewaresEmOrdem(
             ['contas.exportacoes.baixar'],
-            ['verificar.plano:financeiro', 'confirmar.identidade:voltar', 'guarda-bot.sessao', self::VOLUME_EXPORTACOES],
+            ['verificar.plano:financeiro', 'exportar.exige.2fa', 'confirmar.identidade:voltar', 'guarda-bot.sessao', self::VOLUME_EXPORTACOES],
         );
 
         $this->assertMiddlewaresEmOrdem(
             ['auditoria.exportar', 'auditoria.pdf'],
-            ['confirmar.identidade:voltar', self::VOLUME_EXPORTACOES],
+            ['exportar.exige.2fa', 'confirmar.identidade:voltar', self::VOLUME_EXPORTACOES],
         );
+
+        // A barreira e so das exportacoes: consultar o status ou o extrato nao passa por ela.
+        $this->assertSemMiddleware(['contas.exportacoes.status', 'contas.extrato', 'auditoria.index'], 'exportar.exige.2fa');
         $this->assertSemMiddleware(['contas.exportacoes.baixar', 'auditoria.exportar', 'auditoria.pdf'], 'confirmar.identidade');
 
         // O balde proprio da geracao do arquivo continua.

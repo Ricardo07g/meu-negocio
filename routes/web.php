@@ -15,7 +15,7 @@ use App\Modules\FormaPagamento\Controllers\FormaPagamentoController;
 use App\Modules\Pagamento\Controllers\PagamentoController;
 use App\Modules\PerfilAcesso\Controllers\PerfilAcessoController;
 use App\Modules\Produto\Controllers\{CategoriaProdutoController, ProdutoArquivoController, ProdutoController};
-use App\Modules\Seguranca\Controllers\{ConfirmacaoDeIdentidadeController, SuspensaoController};
+use App\Modules\Seguranca\Controllers\{ConfirmacaoDeIdentidadeController, ExportacaoExigeDoisFatoresController, SuspensaoController};
 use App\Modules\Seguranca\Support\LimitesDeVolume;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
@@ -104,6 +104,9 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
     Route::post('confirmar-identidade', [ConfirmacaoDeIdentidadeController::class, 'confirmar'])
         ->middleware('throttle:10,1,confirmar-identidade')
         ->name('identidade.confirmar.enviar');
+    // Para onde o `exportar.exige.2fa` manda quem nao tem o 2FA (qualquer perfil, sem empresa).
+    Route::get('seguranca/exportacao-exige-2fa', [ExportacaoExigeDoisFatoresController::class, 'mostrar'])
+        ->name('seguranca.exportacao-exige-2fa');
 
     // Rotas que necessitam empresa
     Route::middleware(['verificar.empresa', 'aplicar.contexto.empresa'])->group(function () {
@@ -192,12 +195,13 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             // Exportar e baixar o extrato: confirmacao + GuardaBot. O status fica de fora: a tela
             // consulta a cada 4 s enquanto processa, e contar isso estouraria o balde. Baixar e
             // download (`:voltar`): confirmado, a pessoa volta ao extrato e repete.
+            // `exportar.exige.2fa` (antes da confirmacao): a rede pode exigir o 2FA para exportar.
             Route::post('contas/{conta}/exportar', [ContaController::class, 'exportar'])
-                ->middleware(['confirmar.identidade', 'guarda-bot.sessao', $volumeExportacoes])
+                ->middleware(['exportar.exige.2fa', 'confirmar.identidade', 'guarda-bot.sessao', $volumeExportacoes])
                 ->name('contas.exportar');
             Route::get('contas/{conta}/exportacoes/status', [ContaController::class, 'exportacoesStatus'])->name('contas.exportacoes.status');
             Route::get('contas/{conta}/exportacoes/{exportacao}/baixar', [ContaController::class, 'baixarExportacao'])
-                ->middleware(['confirmar.identidade:voltar', 'guarda-bot.sessao', $volumeExportacoes])
+                ->middleware(['exportar.exige.2fa', 'confirmar.identidade:voltar', 'guarda-bot.sessao', $volumeExportacoes])
                 ->name('contas.exportacoes.baixar');
             Route::delete('contas/{conta}/exportacoes/{exportacao}', [ContaController::class, 'excluirExportacao'])->name('contas.exportacoes.excluir');
             Route::patch('contas/{conta}/inativar', [ContaController::class, 'inativar'])->name('contas.inativar');
@@ -263,12 +267,13 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         // Gerar o arquivo custa (planilha de ate 20 000 linhas, PDF do dia): um balde por pessoa
         // para as duas rotas — 10 por minuto, planilha e PDF somados. Levar a trilha da rede
         // inteira e exportacao: confirmacao + o mesmo volume do extrato. Sao downloads
-        // (`:voltar`): confirmado, a pessoa volta a tela da auditoria e repete.
+        // (`:voltar`): confirmado, a pessoa volta a tela da auditoria e repete. Antes da
+        // confirmacao, `exportar.exige.2fa` (a rede pode exigir o 2FA para exportar).
         Route::get('auditoria/exportar', [AuditoriaController::class, 'exportar'])
-            ->middleware(['throttle:10,1,auditoria-exportar', 'confirmar.identidade:voltar', $volumeExportacoes])
+            ->middleware(['throttle:10,1,auditoria-exportar', 'exportar.exige.2fa', 'confirmar.identidade:voltar', $volumeExportacoes])
             ->name('auditoria.exportar');
         Route::get('auditoria/pdf', [AuditoriaController::class, 'pdf'])
-            ->middleware(['throttle:10,1,auditoria-exportar', 'confirmar.identidade:voltar', $volumeExportacoes])
+            ->middleware(['throttle:10,1,auditoria-exportar', 'exportar.exige.2fa', 'confirmar.identidade:voltar', $volumeExportacoes])
             ->name('auditoria.pdf');
     });
 });

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Exceptions\{ConflitoAgendamentoException, EmpresaNaoEncontradaException, NegocioException, PlanoLimiteException, TenantNaoEncontradoException};
-use App\Http\Middleware\{AgruparAtividadesDaRequisicao, AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ConfirmarIdentidade, ExigirDoisFatores, IdentificarRequisicao, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede, VerificarSituacaoDaConta};
+use App\Http\Middleware\{AgruparAtividadesDaRequisicao, AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ConfirmarIdentidade, ExigirDoisFatores, ExigirDoisFatoresParaExportar, IdentificarRequisicao, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede, VerificarSituacaoDaConta};
 use App\Modules\Arquivo\Console\LimparRascunhosArquivo;
 use App\Modules\Auth\Console\RedefinirDoisFatores;
 use App\Modules\Conta\Console\LimparExportacoes;
@@ -66,6 +66,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'verificar.rede' => VerificarRede::class,
             'exigir.2fa' => ExigirDoisFatores::class,
             'confirmar.identidade' => ConfirmarIdentidade::class,
+            'exportar.exige.2fa' => ExigirDoisFatoresParaExportar::class,
             'verificar.empresa' => VerificarEmpresa::class,
             'aplicar.contexto.empresa' => AplicarContextoEmpresa::class,
             'verificar.plano' => VerificarPlano::class,

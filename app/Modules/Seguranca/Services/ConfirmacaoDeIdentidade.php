@@ -18,11 +18,21 @@ use Symfony\Component\HttpFoundation\Response;
  * "Confirme que e voce" (GuardaBot parte 2, fase B): janela de N minutos por sessao,
  * com codigo do 2FA (ou de recuperacao) ou a senha, e limite de tentativas. A Task de
  * risco usa `exigir()` para forcar a confirmacao; o middleware `confirmar.identidade`
- * usa `valida()` nas rotas criticas.
+ * usa `valida()` nas rotas criticas e o `exportar.exige.2fa`, `validaPorSegundoFator()`.
  */
 class ConfirmacaoDeIdentidade
 {
     public const CHAVE_CONFIRMADA_EM = 'seguranca.identidade_confirmada_em';
+
+    /**
+     * Como a janela foi aberta: `codigo` (app autenticador), `recuperacao` (codigo de
+     * recuperacao) ou `senha`. Gravada junto com CHAVE_CONFIRMADA_EM; sessao sem ela (aberta
+     * antes desta marca) vale como aberta por senha.
+     */
+    public const CHAVE_CONFIRMADA_POR = 'seguranca.identidade_confirmada_por';
+
+    /** Os caminhos de `CHAVE_CONFIRMADA_POR` que sao segundo fator. */
+    private const SEGUNDO_FATOR = ['codigo', 'recuperacao'];
 
     public const CHAVE_EXIGIDA = 'seguranca.confirmacao_exigida';
 
@@ -53,6 +63,17 @@ class ConfirmacaoDeIdentidade
         $em = $session->get(self::CHAVE_CONFIRMADA_EM);
 
         return is_int($em) && now()->timestamp - $em <= $this->minutos() * 60;
+    }
+
+    /**
+     * Janela valida E aberta por segundo fator (codigo do app ou de recuperacao, nunca a senha):
+     * o que a exportacao pede quando a rede exige a verificacao em duas etapas para exportar.
+     * Uma janela aberta com a senha — por exemplo, antes de a pessoa ligar o 2FA — nao serve.
+     */
+    public function validaPorSegundoFator(Request $request): bool
+    {
+        return $this->valida($request)
+            && in_array($request->session()->get(self::CHAVE_CONFIRMADA_POR), self::SEGUNDO_FATOR, true);
     }
 
     /** Forca a confirmacao na proxima rota critica, mesmo dentro da janela. */
@@ -164,8 +185,11 @@ class ConfirmacaoDeIdentidade
             return ResultadoConfirmacao::Aguardar;
         }
 
-        if ($this->confere($usuario, $valor)) {
+        $conferidaPor = $this->confere($usuario, $valor);
+
+        if ($conferidaPor !== null) {
             $request->session()->put(self::CHAVE_CONFIRMADA_EM, now()->timestamp);
+            $request->session()->put(self::CHAVE_CONFIRMADA_POR, $conferidaPor);
             $request->session()->forget(self::CHAVE_EXIGIDA);
             RateLimiter::clear($chave);
 
@@ -200,10 +224,15 @@ class ConfirmacaoDeIdentidade
         return max(1, (int) ceil($segundos / 60));
     }
 
-    private function confere(Usuario $usuario, string $valor): bool
+    /**
+     * Qual caminho conferiu (`codigo`, `recuperacao` ou `senha`), ou null se nenhum.
+     *
+     * @return 'codigo'|'recuperacao'|'senha'|null
+     */
+    private function confere(Usuario $usuario, string $valor): ?string
     {
         if ($this->metodo($usuario) === 'senha') {
-            return Hash::check($valor, (string) $usuario->password);
+            return Hash::check($valor, (string) $usuario->password) ? 'senha' : null;
         }
 
         // Codigo do app: exatamente 6 digitos (espacos ignorados). O resto e codigo de recuperacao,
@@ -211,9 +240,11 @@ class ConfirmacaoDeIdentidade
         // pelo hifen gastava uma tentativa de TOTP com um codigo de recuperacao valido.
         $codigo = preg_replace('/\s+/', '', $valor) ?? '';
 
-        return preg_match('/^\d{6}$/', $codigo) === 1
-            ? $this->doisFatores->verificarCodigo($usuario, $codigo)
-            : $this->doisFatores->usarCodigoRecuperacao($usuario, trim($valor));
+        if (preg_match('/^\d{6}$/', $codigo) === 1) {
+            return $this->doisFatores->verificarCodigo($usuario, $codigo) ? 'codigo' : null;
+        }
+
+        return $this->doisFatores->usarCodigoRecuperacao($usuario, trim($valor)) ? 'recuperacao' : null;
     }
 
     private function estourar(Usuario $usuario): ResultadoConfirmacao
