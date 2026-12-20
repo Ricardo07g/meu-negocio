@@ -62,6 +62,13 @@ enum DescricaoAtividade: string
     case IdentidadeRecusada = 'Confirmação de identidade recusada';
     case AutomacaoDetectada = 'Atividade automatizada detectada';
 
+    /**
+     * 5 erros de codigo (login, "Confirme que e voce" ou Configuracoes) bloquearam a conta por
+     * 10 minutos (BloqueioDeConta). Sem causer — quem errou nao e identificado; o lugar vai em
+     * `properties.origem` (OrigemDoBloqueio). Conta como tentativa de entrada (ponto de atencao).
+     */
+    case ContaBloqueadaPorErrosDeCodigo = 'Conta bloqueada por 10 minutos por erros no código';
+
     // ── Alteracoes com diff proprio (log `alteracoes`) ────────────────────
     case CaixaReaberto = 'Caixa reaberto';
     case CriouPerfilDeAcesso = 'Criou o perfil de acesso';
@@ -80,7 +87,7 @@ enum DescricaoAtividade: string
     /** @return list<self> tentativas de entrada que falharam */
     public static function tentativasDeEntrada(): array
     {
-        return [self::SenhaIncorreta, self::ContaInativa, self::CodigoIncorreto, self::EntradaDeContaSuspensa];
+        return [self::SenhaIncorreta, self::ContaInativa, self::CodigoIncorreto, self::EntradaDeContaSuspensa, self::ContaBloqueadaPorErrosDeCodigo];
     }
 
     /** @return list<self> automacao detectada e a conta suspensa por ela (ponto de atencao proprio) */
@@ -124,7 +131,8 @@ enum DescricaoAtividade: string
             self::RedePassouAExigirDoisFatoresParaExportar, self::RedeDeixouDeExigirDoisFatoresParaExportar,
             self::AcaoNegada,
             self::ContaSuspensa, self::ContaReativada, self::EntradaDeContaSuspensa,
-            self::IdentidadeConfirmada, self::IdentidadeRecusada, self::AutomacaoDetectada => CategoriaAuditoria::Acessos,
+            self::IdentidadeConfirmada, self::IdentidadeRecusada, self::AutomacaoDetectada,
+            self::ContaBloqueadaPorErrosDeCodigo => CategoriaAuditoria::Acessos,
 
             self::CaixaReaberto, self::CriouPerfilDeAcesso, self::AlterouPerfilDeAcesso,
             self::ExcluiuPerfilDeAcesso, self::AtribuiuPerfilAoUsuario, self::AlterouPerfilDoUsuario => CategoriaAuditoria::Alteracoes,

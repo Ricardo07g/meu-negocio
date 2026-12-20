@@ -47,8 +47,9 @@ class PendenciaDoisFatores
     }
 
     /**
-     * Usuario da pendencia valida: dentro do prazo, ainda ativo, nao suspenso e com 2FA ainda
-     * ligado (o Admin pode ter redefinido no meio do caminho).
+     * Usuario da pendencia valida: dentro do prazo, ainda ativo, nao suspenso, nao bloqueado por
+     * erros no codigo (o bloqueio e da conta: a pendencia aberta antes dele, em outro navegador,
+     * nao recebe codigo nenhum) e com 2FA ainda ligado (o Admin pode ter redefinido no meio do caminho).
      */
     public function usuario(): ?Usuario
     {
@@ -60,7 +61,9 @@ class PendenciaDoisFatores
 
         $usuario = Usuario::find($pendencia['id'] ?? null);
 
-        return ($usuario !== null && $usuario->ativo && ! $usuario->estaSuspenso() && $usuario->temDoisFatoresAtivo()) ? $usuario : null;
+        return ($usuario !== null && $usuario->ativo && ! $usuario->estaSuspenso() && ! $usuario->estaBloqueado() && $usuario->temDoisFatoresAtivo())
+            ? $usuario
+            : null;
     }
 
     /** Conta um erro; devolve false quando o teto estourou e a pendencia caiu. */
