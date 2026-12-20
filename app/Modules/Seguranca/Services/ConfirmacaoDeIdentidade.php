@@ -211,7 +211,23 @@ class ConfirmacaoDeIdentidade
             return ResultadoConfirmacao::Confirmada;
         }
 
-        $erros = RateLimiter::hit($chave, (int) config('seguranca.confirmacao_identidade.decaimento_segundos', 600));
+        return $this->contarErro($usuario, OrigemDoBloqueio::Confirmacao);
+    }
+
+    /**
+     * Um erro de codigo fora desta tela (Configuracoes): soma no mesmo contador da confirmacao
+     * (por conta), deixa o mesmo rastro de uma recusa e, no 5o, bloqueia a conta com a origem dada.
+     * Devolve `Recusada` ou `Estourada`; o chamador encerra a sessao no estouro.
+     */
+    public function registrarErroDeCodigo(Usuario $usuario, OrigemDoBloqueio $origem): ResultadoConfirmacao
+    {
+        return $this->contarErro($usuario, $origem);
+    }
+
+    private function contarErro(Usuario $usuario, OrigemDoBloqueio $origem): ResultadoConfirmacao
+    {
+        $limite = (int) config('seguranca.confirmacao_identidade.tentativas', 5);
+        $erros = RateLimiter::hit(self::chaveDasTentativas($usuario), (int) config('seguranca.confirmacao_identidade.decaimento_segundos', 600));
 
         Log::channel(config('seguranca.log_canal'))->warning('Confirmação de identidade recusada', [
             'evento' => 'seguranca.identidade_recusada',
@@ -223,7 +239,7 @@ class ConfirmacaoDeIdentidade
             ->causedBy($usuario)
             ->log(DescricaoAtividade::IdentidadeRecusada->value);
 
-        return $erros >= $limite ? $this->estourar($usuario) : ResultadoConfirmacao::Recusada;
+        return $erros >= $limite ? $this->estourar($usuario, $origem) : ResultadoConfirmacao::Recusada;
     }
 
     /** Quantas tentativas erradas ainda cabem antes de a sessao ser encerrada. */

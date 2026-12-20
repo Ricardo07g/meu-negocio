@@ -4,9 +4,11 @@
 // recarrega com a nota nova (e o aviso de sucesso que ele deixou na sessao).
 //
 // Janela: o SweetAlert do tema (9.7.1). Ele e anterior ao `isConfirmed`, mas o `preConfirm`
-// assincrono + `showValidationMessage` mostram o erro DENTRO da janela sem fecha-la — o que a
-// spec pede para preferi-lo ao modal do Bootstrap. O campo do codigo e nosso (no `html`), nao o
-// `input` do SweetAlert: assim o rotulo, a ajuda e os atributos ficam no lugar certo.
+// assincrono (devolvendo `false`) mantem a janela aberta com o erro DENTRO dela. O codigo e o
+// componente de 6 espacos (`codigo-verificacao.js`: `criarCodigo` + `montarCodigo`), nao o `input`
+// do SweetAlert; ao completar o 6o digito, ele clica em Confirmar. O erro e as tentativas
+// restantes saem na regiao de status do componente. O 5o erro bloqueia a conta (401 `encerrada`):
+// a janela mostra a mensagem, trava o envio e o botao Cancelar vira "Ir para o login".
 //
 // CSP com nonce (ADR-0023): nada inline — so listeners daqui. Texto dos data-attributes (nome,
 // efeitos) e mensagens do servidor entram como texto: textContent/titleText, ou escapados antes do
@@ -14,7 +16,9 @@
 //
 // Ganchos para o clique de verdade: a chave `button.chave-seguranca[data-chave]`, o campo
 // `#seg-janela-codigo` e os botoes `[data-seg-janela="confirmar"]`/`[data-seg-janela="cancelar"]`;
-// o erro aparece em `.swal2-validation-message`.
+// o erro aparece em `[data-codigo-aviso]` e as tentativas em `[data-codigo-restantes]`.
+
+import { criarCodigo, montarCodigo } from './codigo-verificacao.js';
 
 const MENSAGENS = {
     formato: 'Digite os 6 números do aplicativo.',
@@ -26,6 +30,8 @@ const MENSAGENS = {
 
 const AJUDA = 'Abra o aplicativo autenticador no celular e digite o código de 6 dígitos. '
     + 'A senha não vale para mudar configurações de segurança.';
+
+const URL_LOGIN = '/login';
 
 const raiz = document.querySelector('[data-configuracoes-seguranca]');
 if (raiz) {
@@ -72,9 +78,11 @@ function ligarChaves(raiz) {
 function abrirJanela(chave, urlBase) {
     const Swal = window.Swal;
     const ativar = chave.getAttribute('aria-checked') !== 'true';
-    const { conteudo, campo } = montarConteudo(chave, ativar);
-
-    ligarCampo(campo);
+    const estado = { encerrada: false };
+    const { conteudo, raizCodigo } = montarConteudo(chave, ativar);
+    const painel = montarCodigo(raizCodigo, { aoCompletar: () => Swal.clickConfirm() });
+    const campo = raizCodigo.querySelector('input');
+    const janela = { campo, painel, estado };
 
     const customClass = { popup: 'seg-janela' };
     if (!ativar) customClass.icon = 'seg-janela-icone-desligar';
@@ -97,18 +105,21 @@ function abrirJanela(chave, urlBase) {
         onBeforeOpen: () => {
             Swal.getConfirmButton().setAttribute('data-seg-janela', 'confirmar');
             Swal.getCancelButton().setAttribute('data-seg-janela', 'cancelar');
-            // A regiao viva precisa existir ANTES do texto: marcada so na hora do erro, alguns
-            // leitores de tela nao anunciam a primeira mensagem.
-            prepararAviso(Swal);
         },
-        onOpen: () => campo.focus(),
+        onOpen: () => painel.focar(),
         // So fecha sem mudar nada (Cancelar, Esc, clique fora): no sucesso a pagina recarrega com
         // a janela aberta. O foco volta para a chave — no Safari o clique nao foca o botao, e o
         // SweetAlert devolveria o foco ao <body>.
         onAfterClose: () => {
+            // Conta bloqueada: a sessao acabou, nao ha o que fazer nesta tela.
+            if (estado.encerrada) {
+                window.location.assign(URL_LOGIN);
+
+                return;
+            }
             if (chave.isConnected) chave.focus();
         },
-        preConfirm: () => enviar(Swal, campo, chave, urlBase, ativar),
+        preConfirm: () => enviar(Swal, janela, chave, urlBase, ativar),
     });
 }
 
@@ -136,74 +147,26 @@ function montarConteudo(chave, ativar) {
         efeito.append(paragrafo);
     }
 
-    const rotulo = elemento('label', 'seg-janela-rotulo', 'Código do aplicativo autenticador');
-    rotulo.htmlFor = 'seg-janela-codigo';
-
-    const campo = document.createElement('input');
-    campo.className = 'form-control seg-janela-codigo';
-    campo.id = 'seg-janela-codigo';
-    campo.type = 'text';
-    campo.setAttribute('maxlength', '6');
-    campo.setAttribute('inputmode', 'numeric');
-    campo.setAttribute('autocomplete', 'one-time-code');
-    campo.setAttribute('placeholder', '000000');
-    campo.setAttribute('aria-describedby', 'seg-janela-ajuda');
-    campo.setAttribute('data-codigo-seguranca', '');
-
+    const rotulo = elemento('p', 'seg-janela-rotulo', 'Código do aplicativo autenticador');
+    const raizCodigo = criarCodigo({ name: 'codigo', rotulo: 'Código do aplicativo autenticador', id: 'seg-janela-codigo' });
     const ajuda = elemento('p', 'seg-janela-ajuda', AJUDA);
-    ajuda.id = 'seg-janela-ajuda';
 
-    conteudo.append(efeito, rotulo, campo, ajuda);
+    conteudo.append(efeito, rotulo, raizCodigo, ajuda);
 
-    return { conteudo, campo };
-}
-
-/** So digitos, no maximo 6; Enter confirma (o campo e nosso, o SweetAlert nao o conhece). */
-function ligarCampo(campo) {
-    const limpar = () => {
-        const limpo = campo.value.replace(/\D/g, '').slice(0, 6);
-        if (limpo !== campo.value) campo.value = limpo;
-    };
-
-    campo.addEventListener('input', () => {
-        limpar();
-        if (campo.getAttribute('aria-invalid') === 'true') {
-            campo.removeAttribute('aria-invalid');
-            campo.setAttribute('aria-describedby', 'seg-janela-ajuda');
-            window.Swal.resetValidationMessage();
-        }
-    });
-
-    // O `maxlength` corta o texto colado ANTES de o `input` limpar: "123 456" viraria "12345".
-    // Colagem com algo alem de digitos entra ja limpa.
-    campo.addEventListener('paste', (evento) => {
-        const colado = evento.clipboardData ? evento.clipboardData.getData('text') : '';
-        const digitos = colado.replace(/\D/g, '');
-        if (digitos === colado) return;
-
-        evento.preventDefault();
-        campo.setRangeText(digitos, campo.selectionStart ?? campo.value.length, campo.selectionEnd ?? campo.value.length, 'end');
-        campo.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-
-    campo.addEventListener('keydown', (evento) => {
-        if (evento.key !== 'Enter' || evento.isComposing) return;
-        evento.preventDefault();
-        // Com a requisicao correndo, o botao esta desabilitado e o clique nao dispara.
-        window.Swal.clickConfirm();
-    });
+    return { conteudo, raizCodigo };
 }
 
 // ── Envio ────────────────────────────────────────────────────────────────────
 
 /**
- * `preConfirm` da janela. Devolver `false` (depois de `showValidationMessage`) mantem a janela
- * aberta e destrava os botoes; uma Promise que nunca resolve mantem a janela travada enquanto a
- * pagina recarrega ou sai para a confirmacao de identidade.
+ * `preConfirm` da janela. Devolver `false` (depois de mostrar o erro no componente) mantem a
+ * janela aberta e destrava os botoes; uma Promise que nunca resolve mantem a janela travada
+ * enquanto a pagina recarrega ou sai para a confirmacao de identidade.
  */
-async function enviar(Swal, campo, chave, urlBase, ativar) {
+async function enviar(Swal, janela, chave, urlBase, ativar) {
+    const { campo, painel } = janela;
     const codigo = campo.value.replace(/\D/g, '');
-    if (codigo.length !== 6) return recusar(Swal, campo, MENSAGENS.formato);
+    if (codigo.length !== 6) return recusar(painel, MENSAGENS.formato);
 
     // O SweetAlert ja desabilitou Ativar/Cancelar ao clicar; o loading troca o botao pelo
     // spinner e trava o Esc (allowEscapeKey).
@@ -226,67 +189,91 @@ async function enviar(Swal, campo, chave, urlBase, ativar) {
             body: JSON.stringify({ ativa: ativar, codigo }),
         });
     } catch (erro) {
-        return recusar(Swal, campo, MENSAGENS.semConexao);
+        return recusar(painel, MENSAGENS.semConexao);
     }
 
     // Sucesso: a nota, o nivel e a chave vem do servidor, com o aviso deixado na sessao.
     if (resposta.ok) return recarregar();
 
-    // 401 (sessao encerrada) recarrega; 423 leva a confirmar a identidade — helper global.
-    if (window.MN?.pedirConfirmacaoSeNecessario?.(resposta)) {
-        return resposta.status === 401 ? esperar() : recusar(Swal, campo, MENSAGENS.confirmarIdentidade);
+    // 401: sessao encerrada (conta bloqueada aqui ou em outro lugar, suspensa, desativada). A
+    // mensagem do servidor fica na janela e a pessoa segue para o login; sem mensagem, recarrega.
+    if (resposta.status === 401) {
+        const mensagem = await mensagemDoServidor(resposta);
+        return mensagem ? encerrar(Swal, janela, mensagem) : recarregar();
     }
 
-    // 419: o token CSRF venceu (pagina aberta ha muito tempo). Sem o helper, o 401 tambem.
-    if (resposta.status === 419 || resposta.status === 401) return recarregar();
+    // 423 leva a confirmar a identidade — helper global.
+    if (window.MN?.pedirConfirmacaoSeNecessario?.(resposta)) {
+        return recusar(painel, MENSAGENS.confirmarIdentidade);
+    }
 
-    if (resposta.status === 429) return recusar(Swal, campo, MENSAGENS.muitasTentativas);
+    // 419: o token CSRF venceu (pagina aberta ha muito tempo).
+    if (resposta.status === 419) return recarregar();
 
-    if (resposta.status === 422) return recusar(Swal, campo, (await primeiroErro(resposta)) || MENSAGENS.falha);
+    if (resposta.status === 429) return recusar(painel, MENSAGENS.muitasTentativas);
 
-    return recusar(Swal, campo, MENSAGENS.falha);
+    if (resposta.status === 422) {
+        const { mensagem, restantes } = await erroDeValidacao(resposta);
+
+        return recusar(painel, mensagem || MENSAGENS.falha, restantes);
+    }
+
+    return recusar(painel, MENSAGENS.falha);
 }
 
-/** Mostra o erro dentro da janela e deixa o campo pronto para o proximo codigo. */
-function recusar(Swal, campo, mensagem) {
-    campo.readOnly = false;
-    const aviso = prepararAviso(Swal);
-    Swal.showValidationMessage(escapar(mensagem));
-    campo.setAttribute('aria-invalid', 'true');
-    campo.setAttribute('aria-describedby', aviso ? 'seg-janela-ajuda seg-janela-erro' : 'seg-janela-ajuda');
-    campo.focus();
-    campo.select();
+/** Mostra o erro (e as tentativas restantes) no componente e deixa o campo pronto para o proximo codigo. */
+function recusar(painel, mensagem, restantes) {
+    painel.erro(mensagem, restantes);
 
     return false;
 }
 
 /**
- * O SweetAlert 9.7.1 so usa `swal2-validation-message` como classe: damos o id (para o campo
- * apontar com `aria-describedby`) e o papel de alerta, para o leitor de tela anunciar o erro.
+ * Conta bloqueada: so a mensagem do servidor fica na janela. Nada de novo envio (campo travado,
+ * Confirmar escondido); o Cancelar vira "Ir para o login" e fechar a janela leva ao login.
  */
-function prepararAviso(Swal) {
-    const aviso = Swal.getValidationMessage ? Swal.getValidationMessage() : document.querySelector('.swal2-validation-message');
-    if (!aviso) return null;
+function encerrar(Swal, janela, mensagem) {
+    janela.estado.encerrada = true;
+    janela.painel.erro(mensagem);
+    janela.campo.readOnly = true;
+    Swal.hideLoading();
+    Swal.getConfirmButton().hidden = true;
 
-    aviso.id = 'seg-janela-erro';
-    aviso.setAttribute('role', 'alert');
-    aviso.setAttribute('aria-live', 'assertive');
+    const cancelar = Swal.getCancelButton();
+    cancelar.hidden = false;
+    cancelar.disabled = false;
+    cancelar.textContent = 'Ir para o login';
 
-    return aviso;
+    return false;
 }
 
-/** A primeira mensagem do 422 do Laravel: `errors.codigo`, `errors.configuracao` ou outra. */
-async function primeiroErro(resposta) {
+/** `message` de um corpo JSON (401), ou null. */
+async function mensagemDoServidor(resposta) {
+    try {
+        const dados = await resposta.json();
+
+        return dados && typeof dados.message === 'string' && dados.message !== '' ? dados.message : null;
+    } catch (erro) {
+        return null;
+    }
+}
+
+/** O 422 do Laravel: a primeira mensagem de `errors` (`codigo` antes de `configuracao`) e `restantes`, se vier. */
+async function erroDeValidacao(resposta) {
     try {
         const dados = await resposta.json();
         const erros = dados && typeof dados === 'object' ? dados.errors : null;
-        if (!erros || typeof erros !== 'object') return null;
+        const restantes = Number.isInteger(dados?.restantes) ? dados.restantes : undefined;
+        if (!erros || typeof erros !== 'object') return { mensagem: null, restantes };
 
         const lista = erros.codigo || erros.configuracao || Object.values(erros)[0];
 
-        return Array.isArray(lista) && typeof lista[0] === 'string' ? lista[0] : null;
+        return {
+            mensagem: Array.isArray(lista) && typeof lista[0] === 'string' ? lista[0] : null,
+            restantes,
+        };
     } catch (erro) {
-        return null;
+        return { mensagem: null, restantes: undefined };
     }
 }
 
@@ -321,11 +308,4 @@ function lerJson(valor) {
 
 function minusculaInicial(texto) {
     return texto.charAt(0).toLocaleLowerCase('pt-BR') + texto.slice(1);
-}
-
-function escapar(texto) {
-    const div = document.createElement('div');
-    div.textContent = texto;
-
-    return div.innerHTML;
 }

@@ -7,8 +7,10 @@ namespace App\Modules\Seguranca\Services;
 use App\Modules\Auth\Enums\ResultadoCodigo;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemDeSeguranca};
+use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, ResultadoConfirmacao};
+use App\Modules\Seguranca\Exceptions\{CodigoRecusadoNasConfiguracoes, ContaBloqueadaNasConfiguracoes};
 use App\Modules\Usuario\Models\Usuario;
-use Illuminate\Support\Facades\{DB, Log};
+use Illuminate\Support\Facades\{DB, Log, RateLimiter};
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -34,10 +36,17 @@ class ConfiguracoesDeSeguranca
     public function __construct(
         private readonly CatalogoDeSeguranca $catalogo,
         private readonly DoisFatoresService $doisFatores,
+        private readonly ConfirmacaoDeIdentidade $confirmacao,
     ) {}
 
     /**
-     * @throws ValidationException item sempre ativo, autor sem 2FA ou codigo recusado
+     * Codigo errado soma no contador da confirmacao de identidade (por conta); o 5o bloqueia a
+     * conta. Um acerto zera o contador. Item sempre ativo e autor sem 2FA nao sao erro de codigo
+     * e nao contam.
+     *
+     * @throws ValidationException item sempre ativo ou autor sem 2FA
+     * @throws CodigoRecusadoNasConfiguracoes codigo recusado (traz as tentativas restantes)
+     * @throws ContaBloqueadaNasConfiguracoes o erro que esgotou as tentativas
      * @throws NotFoundHttpException chave fora do catalogo
      */
     /** @return array{item: ItemDeSeguranca, mudou: bool} */
@@ -65,10 +74,17 @@ class ConfiguracoesDeSeguranca
                 'chave' => $chave,
             ]);
 
-            throw ValidationException::withMessages([
-                'codigo' => $resultado === ResultadoCodigo::JaUsado ? self::MSG_CODIGO_JA_USADO : self::MSG_CODIGO_INVALIDO,
-            ]);
+            if ($this->confirmacao->registrarErroDeCodigo($autor, OrigemDoBloqueio::Configuracoes) === ResultadoConfirmacao::Estourada) {
+                throw new ContaBloqueadaNasConfiguracoes;
+            }
+
+            throw CodigoRecusadoNasConfiguracoes::comRestantes(
+                $resultado === ResultadoCodigo::JaUsado ? self::MSG_CODIGO_JA_USADO : self::MSG_CODIGO_INVALIDO,
+                $this->confirmacao->tentativasRestantes($autor),
+            );
         }
+
+        RateLimiter::clear(ConfirmacaoDeIdentidade::chaveDasTentativas($autor));
 
         $rede = $autor->rede;
 

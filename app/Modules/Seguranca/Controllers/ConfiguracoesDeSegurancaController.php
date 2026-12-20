@@ -6,11 +6,13 @@ namespace App\Modules\Seguranca\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemDeSeguranca, NivelDeSeguranca};
+use App\Modules\Seguranca\Exceptions\{CodigoRecusadoNasConfiguracoes, ContaBloqueadaNasConfiguracoes};
 use App\Modules\Seguranca\Requests\AlterarConfiguracaoRequest;
-use App\Modules\Seguranca\Services\ConfiguracoesDeSeguranca;
+use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca};
 use App\Modules\Usuario\Models\Usuario;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -25,6 +27,7 @@ class ConfiguracoesDeSegurancaController extends Controller
     public function __construct(
         private readonly CatalogoDeSeguranca $catalogo,
         private readonly ConfiguracoesDeSeguranca $configuracoes,
+        private readonly BloqueioDeConta $bloqueio,
     ) {}
 
     public function index(Request $request): View|RedirectResponse|JsonResponse
@@ -62,7 +65,8 @@ class ConfiguracoesDeSegurancaController extends Controller
 
     /**
      * JSON para o JS da tela. Recusas sobem como estao — 403 (Request), 404 (chave fora do
-     * catalogo) e 422 (`configuracao`/`codigo`) — para a janela mostrar a mensagem; so o
+     * catalogo) e 422 (`configuracao`/`codigo`, esta com `restantes`) — para a janela mostrar a
+     * mensagem; o 5o erro de codigo bloqueia a conta e vira 401 `encerrada` (sessao encerrada); so o
      * inesperado vira o 500 generico do `tratarErro`. O sucesso tambem vai para a sessao: a tela
      * recarrega e o layout mostra o aviso.
      */
@@ -82,6 +86,24 @@ class ConfiguracoesDeSegurancaController extends Controller
             session()->flash('sucesso', $mensagem);
 
             return response()->json(['mensagem' => $mensagem]);
+        } catch (CodigoRecusadoNasConfiguracoes $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => $e->errors(),
+                'restantes' => $e->restantes,
+            ], 422);
+        } catch (ContaBloqueadaNasConfiguracoes) {
+            /** @var Usuario $usuario */
+            $usuario = $request->user();
+            $mensagem = $this->bloqueio->mensagem($usuario->refresh());
+
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            // A janela leva ao login: la a mensagem tambem fica (sessao nova).
+            $request->session()->flash('erro', $mensagem);
+
+            return response()->json(['message' => $mensagem, 'encerrada' => true], 401);
         } catch (HttpExceptionInterface $e) {
             throw $e;
         } catch (\Throwable $e) {

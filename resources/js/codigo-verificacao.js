@@ -8,6 +8,55 @@ import '../css/codigo-verificacao.css';
 const TAMANHO = 6;
 const SO_DIGITOS = /\D/g;
 
+/** O texto fixo das tentativas restantes (o mesmo do componente Blade). Vazio sem tentativas. */
+export function textoRestantes(restantes) {
+    const n = Number(restantes);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    const depois = 'Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos.';
+
+    return n === 1 ? `Resta 1 tentativa. ${depois}` : `Restam ${n} tentativas. ${depois}`;
+}
+
+/**
+ * A mesma estrutura do componente Blade (`components/codigo-verificacao.blade.php`), montada em
+ * JS para telas que nascem por script (janela das Configuracoes). Devolve a raiz; quem chama a
+ * insere no DOM e entao chama `montarCodigo(raiz, ...)`.
+ */
+export function criarCodigo({ name = 'codigo', rotulo = 'Código de 6 dígitos', id } = {}) {
+    const idCampo = id || `codigo-${name}`;
+    const idStatus = `${idCampo}-status`;
+    const el = (tag, classe, atributos = {}) => {
+        const e = document.createElement(tag);
+        if (classe) e.className = classe;
+        Object.entries(atributos).forEach(([k, v]) => e.setAttribute(k, v));
+
+        return e;
+    };
+
+    const raiz = el('div', 'codigo-verificacao', { 'data-codigo-verificacao': '' });
+
+    const label = el('label', 'visually-hidden', { for: idCampo });
+    label.textContent = rotulo;
+
+    const caixas = el('div', 'codigo-caixas');
+    caixas.append(el('input', 'codigo-campo', {
+        type: 'text', id: idCampo, name, inputmode: 'numeric', autocomplete: 'one-time-code',
+        maxlength: '6', pattern: '\\d{6}', 'aria-describedby': idStatus, 'aria-invalid': 'false',
+        autocapitalize: 'off', spellcheck: 'false', required: '',
+    }));
+    for (let i = 0; i < TAMANHO; i++) caixas.append(el('span', 'codigo-caixa', { 'aria-hidden': 'true' }));
+
+    const status = el('div', 'codigo-status', { id: idStatus, role: 'status', 'aria-live': 'polite' });
+    status.append(
+        el('span', 'codigo-aviso text-danger', { 'data-codigo-aviso': '' }),
+        el('span', 'codigo-restantes', { 'data-codigo-restantes': '' }),
+    );
+
+    raiz.append(label, caixas, status);
+
+    return raiz;
+}
+
 export function montarCodigo(raiz, opcoes = {}) {
     const campo = raiz.querySelector('input');
     raiz.classList.add('codigo-ativo');
@@ -79,9 +128,9 @@ export function montarCodigo(raiz, opcoes = {}) {
             raiz.classList.remove('verificando');
             desenhar();
         },
-        erro(mensagem) {
+        erro(mensagem, tentativasRestantes) {
             this.limpar();
-            if (restantes) restantes.textContent = '';
+            if (restantes) restantes.textContent = tentativasRestantes === undefined ? '' : textoRestantes(tentativasRestantes);
             escrever(mensagem);
             raiz.classList.remove('erro');
             void raiz.offsetWidth; // reinicia a animacao quando o erro se repete

@@ -28,6 +28,16 @@ class AlterarConfiguracaoRequest extends FormRequest
             && $usuario->can('configurarSeguranca', $usuario->rede);
     }
 
+    /** Colado do app com espaco ou hifen ("123 456", "123-456"): o servidor normaliza. */
+    protected function prepareForValidation(): void
+    {
+        $codigo = $this->input('codigo');
+
+        if (is_string($codigo)) {
+            $this->merge(['codigo' => preg_replace('/[\s-]+/', '', $codigo) ?? $codigo]);
+        }
+    }
+
     /** @return array<string, array<int, string>> */
     public function rules(): array
     {
