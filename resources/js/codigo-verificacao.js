@@ -3,11 +3,14 @@
 //
 // CSP com nonce (ADR-0023): nada inline, so listeners daqui.
 
+import '../css/codigo-verificacao.css';
+
 const TAMANHO = 6;
 const SO_DIGITOS = /\D/g;
 
 export function montarCodigo(raiz, opcoes = {}) {
     const campo = raiz.querySelector('input');
+    raiz.classList.add('codigo-ativo');
     const caixas = Array.from(raiz.querySelectorAll('.codigo-caixa'));
     const aviso = raiz.querySelector('[data-codigo-aviso]');
     const restantes = raiz.querySelector('[data-codigo-restantes]');
@@ -106,7 +109,7 @@ function ligarEnvioAutomatico(raiz) {
                     aviso.classList.add('info');
                     aviso.classList.remove('text-danger');
                 }
-                return; // nada e enviado: a pessoa conclui pelo botao do formulario
+                return; // nada e enviado: a pessoa conclui pelo botao do formulario (que fica visivel) ou com Enter no campo exigido
             }
             campo.readOnly = true; // readonly ainda vai no POST (disabled nao iria)
             raiz.classList.add('verificando');
@@ -114,18 +117,26 @@ function ligarEnvioAutomatico(raiz) {
         },
     });
 
-    form.querySelectorAll('[data-codigo-enviar]').forEach((botao) => { botao.hidden = true; });
+    // Com campo exigido (ex.: senha primeiro) o botao continua: se o codigo vier antes da senha,
+    // e ele (ou o Enter no campo preenchido) que conclui.
+    if (!idExigido) {
+        form.querySelectorAll('[data-codigo-enviar]').forEach((botao) => { botao.hidden = true; });
+    }
     // Voltar pelo historico (bfcache) traz a tela travada: destrava.
     window.addEventListener('pageshow', (e) => { if (e.persisted) painel.limpar(); });
     return painel;
 }
 
 function iniciar() {
+    let focou = false;
     document.querySelectorAll('[data-codigo-verificacao]').forEach((raiz) => {
         if (raiz.dataset.codigoMontado) return;
         raiz.dataset.codigoMontado = '1';
         const painel = ligarEnvioAutomatico(raiz);
-        if (painel && !raiz.closest('[data-ajuda-codigo]')) painel.focar();
+        if (painel && !raiz.dataset.exigeCampo && !raiz.closest('[data-ajuda-codigo]') && !focou) {
+            focou = true;
+            painel.focar();
+        }
     });
 
     document.querySelectorAll('[data-ajuda-codigo]').forEach((bloco) => {

@@ -28,6 +28,9 @@ class ComponenteCodigoTest extends TestCase
         $this->assertStringContainsString('role="status"', $html);
         $this->assertStringContainsString('aria-describedby="codigo-codigo-status"', $html);
         $this->assertStringContainsString('Código de 6 dígitos', $html);
+        // A classe que liga o visual das caixas e do JS: sem JS o campo real fica visivel.
+        $this->assertStringNotContainsString('codigo-ativo', $html);
+        $this->assertStringNotContainsString('<style', $html);
     }
 
     public function test_componente_mostra_tentativas_restantes(): void
@@ -78,6 +81,15 @@ class ComponenteCodigoTest extends TestCase
     public function test_entry_do_codigo_esta_no_vite(): void
     {
         $this->assertStringContainsString('resources/js/codigo-verificacao.js', (string) file_get_contents(base_path('vite.config.js')));
+    }
+
+    public function test_estilos_do_codigo_moram_no_css_importado_pelo_js(): void
+    {
+        $js = (string) file_get_contents(resource_path('js/codigo-verificacao.js'));
+        $css = (string) file_get_contents(resource_path('css/codigo-verificacao.css'));
+
+        $this->assertStringContainsString('codigo-verificacao.css', $js);
+        $this->assertStringContainsString('.codigo-ativo .codigo-campo', $css);
     }
 
     public function test_layout_de_login_tem_pilha_de_scripts(): void
