@@ -225,9 +225,9 @@ antes do `confirmar.identidade`:
 
 - **Pessoa sem 2FA:** não exporta. Requisição de página vai para uma tela
   (`seguranca.exportacao-exige-2fa`) com o título "Sua rede exige a verificação em duas etapas para
-  exportar", o texto "Para baixar o extrato, configure a verificação em duas etapas na sua conta.
-  Leva uns 2 minutos: você precisa do celular com um aplicativo autenticador." (o "extrato" vira um
-  texto genérico quando a origem não for o extrato) e os botões **Configurar agora**
+  exportar", o texto "Para exportar, configure a verificação em duas etapas na sua conta. Leva uns
+  2 minutos: você precisa do celular com um aplicativo autenticador." (o mesmo para todas as
+  exportações) e os botões **Configurar agora**
   (`perfil?aba=seguranca`) e **Voltar** (página anterior). Requisição JSON recebe 403 com a mesma
   mensagem.
 - **Pessoa com 2FA:** precisa de uma confirmação de identidade válida **aberta por segundo fator**
