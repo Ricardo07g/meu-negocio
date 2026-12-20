@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Seguranca\Services;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auth\Enums\ResultadoCodigo;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, ResultadoConfirmacao};
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
+use App\Modules\Seguranca\Support\PasseDeDownload;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -34,6 +36,9 @@ class ConfirmacaoDeIdentidade
     /** Os caminhos de `CHAVE_CONFIRMADA_POR` que sao segundo fator. */
     private const SEGUNDO_FATOR = ['codigo', 'recuperacao'];
 
+    /** Recusa de `confere()`: codigo do app certo, de um passo ja usado. */
+    private const JA_USADO = 'ja_usado';
+
     public const CHAVE_EXIGIDA = 'seguranca.confirmacao_exigida';
 
     public const CHAVE_DESTINO = 'seguranca.identidade_destino';
@@ -51,6 +56,7 @@ class ConfirmacaoDeIdentidade
     public function __construct(
         private DoisFatoresService $doisFatores,
         private BloqueioDeConta $bloqueio,
+        private PasseDeDownload $passe,
     ) {}
 
     /**
@@ -115,9 +121,14 @@ class ConfirmacaoDeIdentidade
      * A resposta unica de "confirme que e voce": guarda para onde a pessoa ia e a manda
      * para a tela (JSON: 423 com o endereco da tela). Usada pelo `confirmar.identidade`,
      * pelo `verificar.conta` (confirmacao exigida por risco) e pela resposta do app ao GuardaBot.
+     *
+     * Toda confirmacao nova descarta o pedido de download pendente (modo "a cada download"): o
+     * codigo digitado para esta acao nao vira passagem. O `exportar.exige.2fa` registra o pedido do
+     * download depois de chamar este metodo.
      */
     public function pedir(Request $request): Response
     {
+        $this->passe->descartarPedido($request);
         $this->guardarDestino($request);
 
         if ($request->expectsJson()) {
@@ -172,8 +183,12 @@ class ConfirmacaoDeIdentidade
     /** So devolve destino do proprio site (nunca um endereco externo). */
     public function destino(Request $request): ?string
     {
-        $url = $request->session()->get(self::CHAVE_DESTINO);
+        return $this->doProprioSite($request, $request->session()->get(self::CHAVE_DESTINO));
+    }
 
+    /** A URL, se for do proprio site; senao (externa, relativa ou nem texto), null. */
+    public function doProprioSite(Request $request, mixed $url): ?string
+    {
         if (! is_string($url) || parse_url($url, PHP_URL_HOST) !== $request->getHost()) {
             return null;
         }
@@ -197,11 +212,16 @@ class ConfirmacaoDeIdentidade
 
         $conferidaPor = $this->confere($usuario, $valor);
 
-        if ($conferidaPor !== null) {
+        if ($conferidaPor !== null && $conferidaPor !== self::JA_USADO) {
             $request->session()->put(self::CHAVE_CONFIRMADA_EM, now()->timestamp);
             $request->session()->put(self::CHAVE_CONFIRMADA_POR, $conferidaPor);
             $request->session()->forget(self::CHAVE_EXIGIDA);
             RateLimiter::clear($chave);
+
+            // Modo "a cada download": so o segundo fator transforma o pedido do download em passagem.
+            in_array($conferidaPor, self::SEGUNDO_FATOR, true)
+                ? $this->passe->emitir($request)
+                : $this->passe->descartarPedido($request);
 
             activity('acessos')
                 ->performedOn($usuario)
@@ -211,7 +231,11 @@ class ConfirmacaoDeIdentidade
             return ResultadoConfirmacao::Confirmada;
         }
 
-        return $this->contarErro($usuario, OrigemDoBloqueio::Confirmacao);
+        $resultado = $this->contarErro($usuario, OrigemDoBloqueio::Confirmacao);
+
+        return $conferidaPor === self::JA_USADO && $resultado === ResultadoConfirmacao::Recusada
+            ? ResultadoConfirmacao::JaUsado
+            : $resultado;
     }
 
     /**
@@ -260,9 +284,11 @@ class ConfirmacaoDeIdentidade
     }
 
     /**
-     * Qual caminho conferiu (`codigo`, `recuperacao` ou `senha`), ou null se nenhum.
+     * Qual caminho conferiu (`codigo`, `recuperacao` ou `senha`), ou null se nenhum. `ja_usado`
+     * (JA_USADO) e uma recusa: o codigo do app certo, mas de um passo de 30 s ja consumido
+     * (anti-replay) — a tela pede para esperar o proximo em vez de dizer que esta errado.
      *
-     * @return 'codigo'|'recuperacao'|'senha'|null
+     * @return 'codigo'|'recuperacao'|'senha'|'ja_usado'|null
      */
     private function confere(Usuario $usuario, string $valor): ?string
     {
@@ -276,7 +302,11 @@ class ConfirmacaoDeIdentidade
         $codigo = preg_replace('/\s+/', '', $valor) ?? '';
 
         if (preg_match('/^\d{6}$/', $codigo) === 1) {
-            return $this->doisFatores->verificarCodigo($usuario, $codigo) ? 'codigo' : null;
+            return match ($this->doisFatores->conferirCodigo($usuario, $codigo)) {
+                ResultadoCodigo::Valido => 'codigo',
+                ResultadoCodigo::JaUsado => self::JA_USADO,
+                ResultadoCodigo::Invalido => null,
+            };
         }
 
         return $this->doisFatores->usarCodigoRecuperacao($usuario, trim($valor)) ? 'recuperacao' : null;

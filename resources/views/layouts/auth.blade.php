@@ -6,6 +6,11 @@
     <meta http-equiv="x-ua-compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    {{-- Modo "a cada download": a confirmacao emitiu a passagem e o mn-admin.js baixa o arquivo uma
+         vez, sem a pessoa sair da tela. A URL vem do controller ja conferida como do proprio site. --}}
+    @if(session('download_automatico'))
+    <meta name="download-automatico" content="{{ session('download_automatico') }}">
+    @endif
     <title>@yield('titulo', 'Meu Negócio')</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link rel="shortcut icon" type="image/x-icon" href="{{ asset('assets/images/favicon.ico') }}">
@@ -36,6 +41,12 @@
                         @if(session('sucesso'))
                             <div class="alert alert-success" role="alert">
                                 {{ session('sucesso') }}
+                                @if(session('download_automatico'))
+                                {{-- Sem JS, ou se o download nao comecar sozinho: o mesmo arquivo pelo botao. --}}
+                                <div class="mt-2">
+                                    <a href="{{ session('download_automatico') }}" class="btn btn-primary"><i class="feather-download me-2"></i>Baixar o arquivo</a>
+                                </div>
+                                @endif
                             </div>
                         @endif
 

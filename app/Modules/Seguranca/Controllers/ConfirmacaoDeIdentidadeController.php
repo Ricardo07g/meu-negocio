@@ -7,7 +7,8 @@ namespace App\Modules\Seguranca\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Seguranca\Enums\ResultadoConfirmacao;
 use App\Modules\Seguranca\Requests\ConfirmarIdentidadeRequest;
-use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfirmacaoDeIdentidade};
+use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade};
+use App\Modules\Seguranca\Support\PasseDeDownload;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{RedirectResponse, Request};
 use Illuminate\Support\Facades\Auth;
@@ -21,6 +22,7 @@ class ConfirmacaoDeIdentidadeController extends Controller
     public function __construct(
         private ConfirmacaoDeIdentidade $service,
         private BloqueioDeConta $bloqueio,
+        private PasseDeDownload $passe,
     ) {}
 
     public function mostrar(Request $request): View|RedirectResponse
@@ -73,9 +75,11 @@ class ConfirmacaoDeIdentidadeController extends Controller
                 return back()->withErrors(['valor' => "Muitas tentativas. Tente novamente em {$minutos} minutos."]);
             }
 
-            if ($resultado === ResultadoConfirmacao::Recusada) {
+            if ($resultado === ResultadoConfirmacao::Recusada || $resultado === ResultadoConfirmacao::JaUsado) {
                 return back()
-                    ->withErrors(['valor' => 'Código ou senha inválidos.'])
+                    ->withErrors(['valor' => $resultado === ResultadoConfirmacao::JaUsado
+                        ? ConfiguracoesDeSeguranca::MSG_CODIGO_JA_USADO
+                        : 'Código ou senha inválidos.'])
                     ->withInput(['origem' => $request->input('origem') === 'recuperacao' ? 'recuperacao' : '']);
             }
 
@@ -84,6 +88,16 @@ class ConfirmacaoDeIdentidadeController extends Controller
             $request->session()->forget([ConfirmacaoDeIdentidade::CHAVE_DESTINO, ConfirmacaoDeIdentidade::CHAVE_DESTINO_REPETIR]);
 
             $resposta = $destino !== null ? redirect()->to($destino) : redirect()->route('dashboard');
+
+            // Modo "a cada download": a pessoa volta para a tela de onde pediu e o arquivo baixa
+            // sozinho (meta no layout + mn-admin.js), com o botao para quando nao comecar.
+            $download = $this->service->doProprioSite($request, $this->passe->emitidoAgora($request));
+
+            if ($download !== null) {
+                return $resposta
+                    ->with('sucesso', 'Identidade confirmada. O download vai começar.')
+                    ->with('download_automatico', $download);
+            }
 
             return $destino !== null && $eraAcao
                 ? $resposta->with('sucesso', 'Identidade confirmada. Repita a ação.')
