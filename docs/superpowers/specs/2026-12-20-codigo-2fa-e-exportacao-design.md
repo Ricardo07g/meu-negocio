@@ -53,7 +53,7 @@ Ao validar a tela de Configurações com perfis diferentes, o dono notou três c
 
 ## 5. O componente de código
 
-**Aparência.** Seis espaços (48×56 px, borda de 8 px), com um separador visual entre o 3º e o 4º. O
+**Aparência.** Seis espaços iguais (48×56 px, borda de 8 px), **sem tracinho no meio**: o público inclui idosos, e um traço sugere que é preciso digitar um hífen. O
 espaço ativo fica realçado na cor primária (`#3454d1`). Estados visuais:
 
 - **Verificando:** espaços acinzentados e "Verificando…".
@@ -85,8 +85,13 @@ espaço ativo fica realçado na cor primária (`#3454d1`). Estados visuais:
 | Janela das Configurações (SweetAlert) | campo único + "Ativar" | 6 espaços; o sexto dígito confirma; "Cancelar" fica |
 | Ativar no Meu Perfil (`_dois-fatores`) | código e senha lado a lado | **senha primeiro, código depois**; o sexto dígito envia; com a senha vazia, **nada é enviado nem contado como erro**: o código fica nos espaços e o foco vai à senha com "Digite sua senha para concluir" (Enter na senha envia) |
 
-O código de recuperação **não** entra nos 6 espaços: tem campo e botão próprios atrás do link
-"Perdeu o acesso ao aplicativo? Use um código de recuperação". Ele continua **não** valendo na
+O código de recuperação **não** entra nos 6 espaços: tem campo e botão próprios, abertos pelo
+**botão** "Perdi o celular: usar código de recuperação".
+
+**"Voltar" e ações secundárias são sempre botões, nunca link de texto** (decisão do dono). O público
+inclui idosos, que não reconhecem link minimalista como ação. Nas telas deste trabalho, "Voltar" e
+"Voltar para o login" viram botão claro de largura cheia (`btn btn-light`, com seta). A regra entra
+em `.claude/rules/ui-duralux.md` para valer nas próximas telas. Ele continua **não** valendo na
 janela das Configurações (ADR-0030).
 
 ## 6. Modos do item "Verificação em duas etapas para exportar"
