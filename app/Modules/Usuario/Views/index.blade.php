@@ -17,34 +17,20 @@
         'permissaoBlade' => 'usuario.criar',
     ])
 
-    {{-- Politica de 2FA da rede (ADR-0022) — so o Admin ve e altera --}}
-    @php $redeAtual = auth()->user()->rede; @endphp
-    @can('configurarSeguranca', $redeAtual)
-        <div class="card mb-4">
-            <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
-                <div>
-                    <p class="fw-bold mb-1"><i class="feather-shield me-2"></i>Verificação em duas etapas</p>
-                    <p class="fs-12 text-muted mb-0">
-                        @if($redeAtual->exigir_2fa)
-                            <span class="badge bg-soft-success text-success me-1">Obrigatória</span>
-                            Todos os usuários precisam configurá-la para usar o sistema.
-                        @else
-                            <span class="badge bg-soft-secondary text-secondary me-1">Opcional</span>
-                            Cada usuário decide se ativa no Meu Perfil.
-                        @endif
-                    </p>
-                </div>
-                <form action="{{ route('rede.exigir-2fa') }}" method="POST"
-                      @unless($redeAtual->exigir_2fa) data-confirm="Exigir a verificação em duas etapas? Quem ainda não configurou será levado a configurar no próximo acesso." @endunless>
-                    @csrf @method('PATCH')
-                    <input type="hidden" name="exigir" value="{{ $redeAtual->exigir_2fa ? 0 : 1 }}">
-                    <button type="submit" class="btn {{ $redeAtual->exigir_2fa ? 'btn-light' : 'btn-primary' }}">
-                        {{ $redeAtual->exigir_2fa ? 'Tornar opcional' : 'Exigir de todos' }}
-                    </button>
-                </form>
+    {{-- Recomendacao de 2FA (ADR-0022): so o Admin ve; a configuracao mora em Seguranca > Configuracoes --}}
+    @isset($resumoDoisFatores)
+        @if(auth()->user()->rede->exigir_2fa)
+            <div class="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+                <span class="fs-13"><i class="feather-shield me-2"></i>A verificação em duas etapas é <strong>obrigatória</strong> na sua rede. Quem ainda não configurou é levado a configurar no próximo acesso.</span>
+                <a href="{{ route('seguranca.configuracoes') }}" class="btn btn-sm btn-light"><i class="feather-shield me-1"></i>Configurar</a>
             </div>
-        </div>
-    @endcan
+        @else
+            <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+                <span class="fs-13"><i class="feather-shield me-2"></i><strong>Recomendação:</strong> exija a verificação em duas etapas de toda a equipe. Hoje cada pessoa decide se usa, e {{ $resumoDoisFatores['sem'] }} de {{ $resumoDoisFatores['total'] }} ainda não configuraram.</span>
+                <a href="{{ route('seguranca.configuracoes') }}" class="btn btn-sm btn-primary"><i class="feather-shield me-1"></i>Configurar</a>
+            </div>
+        @endif
+    @endisset
 
     {{-- Card with table --}}
     <div class="card stretch stretch-full">

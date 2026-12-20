@@ -27,6 +27,22 @@ class UsuarioService
         return Usuario::with('arquivoPrincipal')->orderBy('nome')->paginate($perPage);
     }
 
+    /**
+     * Base da recomendacao de 2FA: usuarios ativos e nao suspensos da rede e quantos deles
+     * ainda nao tem o 2FA ativo (segredo ou confirmacao ausentes).
+     *
+     * @return array{sem: int, total: int}
+     */
+    public function resumoDoisFatores(): array
+    {
+        $base = Usuario::where('ativo', true)->whereNull('suspenso_em');
+
+        return [
+            'sem' => (clone $base)->where(fn ($q) => $q->whereNull('two_factor_secret')->orWhereNull('two_factor_confirmed_at'))->count(),
+            'total' => $base->count(),
+        ];
+    }
+
     public function buscar(int $id): Usuario
     {
         return Usuario::findOrFail($id);

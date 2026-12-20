@@ -247,8 +247,6 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         // Acoes criticas de gestao (quem entra, com que permissao, com que 2FA) pedem "confirme
         // que e voce". Listar e abrir usuario contam volume. `middlewareFor` SUBSTITUI o que um
         // metodo ja tinha: por isso o `edit`, que leva os dois, tem chamada propria.
-        Route::patch('rede/exigir-2fa', [DoisFatoresController::class, 'exigir'])
-            ->middleware('confirmar.identidade')->name('rede.exigir-2fa');
         Route::post('usuarios/{usuario}/redefinir-2fa', [DoisFatoresController::class, 'redefinir'])
             ->middleware('confirmar.identidade')->name('usuarios.redefinir-2fa');
         Route::post('usuarios/{usuario}/reativar', [SuspensaoController::class, 'reativar'])

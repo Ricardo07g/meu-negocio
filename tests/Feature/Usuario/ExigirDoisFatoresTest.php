@@ -11,57 +11,14 @@ use Tests\Concerns\DoisFatores;
 use Tests\TestCase;
 
 /**
- * Acoes do Admin sobre o 2FA (ADR-0022): exigir na rede e redefinir o de um
- * usuario. Cobre a alcada (403), o isolamento entre redes e o bloqueio de quem
+ * Acoes do Admin sobre o 2FA (ADR-0022): redefinir o de um usuario (a exigencia na
+ * rede mudou para a tela de configuracoes de seguranca). Cobre a alcada (403), o isolamento entre redes e o bloqueio de quem
  * ainda nao configurou quando a rede exige.
  */
 class ExigirDoisFatoresTest extends TestCase
 {
     use DoisFatores;
     use RefreshDatabase;
-
-    public function test_admin_passa_a_exigir_e_volta_a_opcional(): void
-    {
-        $contexto = $this->criarRedeAutenticada();
-        $this->ativarDoisFatores($contexto['usuario']);
-
-        $this->patch(route('rede.exigir-2fa'), ['exigir' => 1])->assertRedirect(route('usuarios.index'));
-        $this->assertTrue($contexto['rede']->refresh()->exigir_2fa);
-
-        $this->patch(route('rede.exigir-2fa'), ['exigir' => 0])->assertRedirect(route('usuarios.index'));
-        $this->assertFalse($contexto['rede']->refresh()->exigir_2fa);
-    }
-
-    public function test_exigencia_vale_so_para_a_rede_do_admin(): void
-    {
-        $outra = $this->criarRede('outra')['rede'];
-        $this->criarRedeAutenticada();
-
-        $this->patch(route('rede.exigir-2fa'), ['exigir' => 1]);
-
-        $this->assertFalse($outra->refresh()->exigir_2fa);
-    }
-
-    public function test_nao_admin_nao_altera_a_exigencia(): void
-    {
-        $contexto = $this->criarRede();
-        $gerente = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], 'Gerente');
-        $gerente->givePermissionTo(['usuario.ver', 'usuario.editar']);
-        $this->actingAs($gerente);
-
-        $this->patch(route('rede.exigir-2fa'), ['exigir' => 1])->assertForbidden();
-        $this->assertFalse($contexto['rede']->refresh()->exigir_2fa);
-    }
-
-    public function test_card_da_exigencia_aparece_so_para_o_admin(): void
-    {
-        $contexto = $this->criarRedeAutenticada();
-        $this->get(route('usuarios.index'))->assertOk()->assertSee('Exigir de todos');
-
-        $gerente = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], 'Gerente');
-        $gerente->givePermissionTo(['usuario.ver']);
-        $this->actingAs($gerente)->get(route('usuarios.index'))->assertOk()->assertDontSee('Exigir de todos');
-    }
 
     public function test_com_exigencia_quem_nao_configurou_e_levado_ao_perfil(): void
     {

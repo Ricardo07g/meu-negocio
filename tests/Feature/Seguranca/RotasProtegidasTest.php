@@ -130,7 +130,7 @@ class RotasProtegidasTest extends TestCase
             'usuarios.create', 'usuarios.store', 'usuarios.edit', 'usuarios.update', 'usuarios.destroy',
             'usuarios.redefinir-2fa', 'usuarios.reativar',
             'perfis-acesso.create', 'perfis-acesso.store', 'perfis-acesso.edit', 'perfis-acesso.update', 'perfis-acesso.destroy',
-            'perfil.senha', 'rede.exigir-2fa',
+            'perfil.senha',
         ], ['confirmar.identidade']);
 
         // Meu Perfil: so pergunta quando o e-mail muda.
