@@ -203,7 +203,7 @@
                         $rotaAtiva = request()->routeIs('categorias-produto.*') || request()->routeIs('categorias-despesa.*');
                     @endphp
                     <li class="nxl-item nxl-hasmenu {{ $rotaAtiva ? 'active nxl-trigger' : '' }}">
-                        <a href="javascript:void(0);" class="nxl-link">
+                        <a href="#" class="nxl-link" role="button">
                             <span class="nxl-micon"><i class="feather-folder"></i></span>
                             <span class="nxl-mtext">Cadastros</span>
                             <span class="nxl-arrow"><i class="feather-chevron-right"></i></span>
@@ -226,6 +226,45 @@
                     <li class="nxl-item nxl-caption">
                         <label>Administração</label>
                     </li>
+                    {{-- Seguranca (submenu): configuracoes (so o Admin da rede), auditoria (so o Admin: traz
+                         IP e navegador de toda a equipe) e perfis de acesso. Aparece para quem pode ver ao
+                         menos um dos tres. Configuracoes marca o menu pelo nome EXATO da rota: a tela de
+                         exportacao bloqueada (`seguranca.exportacao-exige-2fa`) serve a qualquer perfil e
+                         nao pode abrir o menu do Admin (spec 8.7). --}}
+                    @php
+                        $podeConfigurarSeguranca = auth()->user()->can('configurarSeguranca', auth()->user()->rede);
+                        $podeAuditoria = auth()->user()->can('viewAny', \App\Modules\Auditoria\Models\Atividade::class);
+                        $podePerfis = auth()->user()->can('papel.ver');
+                        $rotaAtiva = request()->routeIs('seguranca.configuracoes') || request()->routeIs('auditoria.*') || request()->routeIs('perfis-acesso.*');
+                    @endphp
+                    @if($podeConfigurarSeguranca || $podeAuditoria || $podePerfis)
+                    <li class="nxl-item nxl-hasmenu {{ $rotaAtiva ? 'active nxl-trigger' : '' }}">
+                        {{-- `#` e nao `javascript:void(0)` (a CSP bloqueia URL javascript:); o mn-admin.js
+                             cancela o clique, e o tema abre o submenu. --}}
+                        <a href="#" class="nxl-link" role="button">
+                            <span class="nxl-micon"><i class="feather-shield"></i></span>
+                            <span class="nxl-mtext">Segurança</span>
+                            <span class="nxl-arrow"><i class="feather-chevron-right"></i></span>
+                        </a>
+                        <ul class="nxl-submenu" @if($rotaAtiva) style="display:block;" @endif>
+                            @if($podeConfigurarSeguranca)
+                            <li class="nxl-item {{ request()->routeIs('seguranca.configuracoes') ? 'active' : '' }}">
+                                <a class="nxl-link" href="{{ route('seguranca.configuracoes') }}">Configurações</a>
+                            </li>
+                            @endif
+                            @if($podeAuditoria)
+                            <li class="nxl-item {{ request()->routeIs('auditoria.*') ? 'active' : '' }}">
+                                <a class="nxl-link" href="{{ route('auditoria.index') }}">Auditoria</a>
+                            </li>
+                            @endif
+                            @if($podePerfis)
+                            <li class="nxl-item {{ request()->routeIs('perfis-acesso.*') ? 'active' : '' }}">
+                                <a class="nxl-link" href="{{ route('perfis-acesso.index') }}">Perfis de Acesso</a>
+                            </li>
+                            @endif
+                        </ul>
+                    </li>
+                    @endif
                     {{-- Usuarios --}}
                     @can('usuario.ver')
                     <li class="nxl-item">
@@ -244,30 +283,12 @@
                         </a>
                     </li>
                     @endcan
-                    {{-- Perfis de Acesso --}}
-                    @can('papel.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('perfis-acesso.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-shield"></i></span>
-                            <span class="nxl-mtext">Perfis de Acesso</span>
-                        </a>
-                    </li>
-                    @endcan
                     {{-- Minha Assinatura (so o Admin: preco e fatura sao assunto do dono) --}}
                     @can('viewAny', \App\Modules\Tenant\Models\Fatura::class)
                     <li class="nxl-item">
                         <a href="{{ route('assinatura.index') }}" class="nxl-link">
                             <span class="nxl-micon"><i class="feather-credit-card"></i></span>
                             <span class="nxl-mtext">Minha Assinatura</span>
-                        </a>
-                    </li>
-                    @endcan
-                    {{-- Auditoria (so o Admin: traz IP e navegador de toda a equipe) --}}
-                    @can('viewAny', \App\Modules\Auditoria\Models\Atividade::class)
-                    <li class="nxl-item {{ request()->routeIs('auditoria.*') ? 'active' : '' }}">
-                        <a href="{{ route('auditoria.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-activity"></i></span>
-                            <span class="nxl-mtext">Auditoria</span>
                         </a>
                     </li>
                     @endcan

@@ -7,14 +7,14 @@ namespace App\Modules\Usuario\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Usuario\Models\Usuario;
-use App\Modules\Usuario\Requests\{ConfirmarDoisFatoresRequest, ExigirDoisFatoresRequest, SenhaDoisFatoresRequest};
+use App\Modules\Usuario\Requests\{ConfirmarDoisFatoresRequest, SenhaDoisFatoresRequest};
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{RedirectResponse, Request};
 use Illuminate\Support\Facades\Auth;
 
 /**
  * 2FA (ADR-0022): self-service na aba Seguranca do Meu Perfil + as duas
- * acoes do Admin (exigir na rede e redefinir o de um usuario).
+ * acao do Admin de redefinir o de um usuario (exigir na rede mora em Seguranca > Configuracoes).
  */
 class DoisFatoresController extends Controller
 {
@@ -74,26 +74,6 @@ class DoisFatoresController extends Controller
             return $this->voltarParaSeguranca()->with('sucesso', 'Verificação em duas etapas desativada.');
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao desativar a verificação em duas etapas');
-        }
-    }
-
-    public function exigir(ExigirDoisFatoresRequest $request): RedirectResponse
-    {
-        try {
-            $rede = $request->user()->rede;
-            $this->authorize('configurarSeguranca', $rede);
-
-            $exigir = $request->boolean('exigir');
-            $this->service->definirExigencia($rede, $exigir);
-
-            return redirect()->route('usuarios.index')->with(
-                'sucesso',
-                $exigir
-                    ? 'A verificação em duas etapas agora é obrigatória na rede.'
-                    : 'A verificação em duas etapas voltou a ser opcional.'
-            );
-        } catch (\Throwable $e) {
-            return $this->tratarErro($e, 'Erro ao alterar a exigência de verificação em duas etapas');
         }
     }
 

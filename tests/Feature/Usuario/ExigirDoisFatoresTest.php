@@ -11,57 +11,14 @@ use Tests\Concerns\DoisFatores;
 use Tests\TestCase;
 
 /**
- * Acoes do Admin sobre o 2FA (ADR-0022): exigir na rede e redefinir o de um
- * usuario. Cobre a alcada (403), o isolamento entre redes e o bloqueio de quem
- * ainda nao configurou quando a rede exige.
+ * 2FA e a exigencia da rede (ADR-0022): o bloqueio de quem ainda nao configurou quando a rede exige,
+ * a redefinicao do 2FA de um usuario pelo Admin (alcada 403 e isolamento entre redes). Ligar e
+ * desligar a exigencia mora em Seguranca > Configuracoes (ConfiguracoesDeSegurancaTest).
  */
 class ExigirDoisFatoresTest extends TestCase
 {
     use DoisFatores;
     use RefreshDatabase;
-
-    public function test_admin_passa_a_exigir_e_volta_a_opcional(): void
-    {
-        $contexto = $this->criarRedeAutenticada();
-        $this->ativarDoisFatores($contexto['usuario']);
-
-        $this->patch(route('rede.exigir-2fa'), ['exigir' => 1])->assertRedirect(route('usuarios.index'));
-        $this->assertTrue($contexto['rede']->refresh()->exigir_2fa);
-
-        $this->patch(route('rede.exigir-2fa'), ['exigir' => 0])->assertRedirect(route('usuarios.index'));
-        $this->assertFalse($contexto['rede']->refresh()->exigir_2fa);
-    }
-
-    public function test_exigencia_vale_so_para_a_rede_do_admin(): void
-    {
-        $outra = $this->criarRede('outra')['rede'];
-        $this->criarRedeAutenticada();
-
-        $this->patch(route('rede.exigir-2fa'), ['exigir' => 1]);
-
-        $this->assertFalse($outra->refresh()->exigir_2fa);
-    }
-
-    public function test_nao_admin_nao_altera_a_exigencia(): void
-    {
-        $contexto = $this->criarRede();
-        $gerente = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], 'Gerente');
-        $gerente->givePermissionTo(['usuario.ver', 'usuario.editar']);
-        $this->actingAs($gerente);
-
-        $this->patch(route('rede.exigir-2fa'), ['exigir' => 1])->assertForbidden();
-        $this->assertFalse($contexto['rede']->refresh()->exigir_2fa);
-    }
-
-    public function test_card_da_exigencia_aparece_so_para_o_admin(): void
-    {
-        $contexto = $this->criarRedeAutenticada();
-        $this->get(route('usuarios.index'))->assertOk()->assertSee('Exigir de todos');
-
-        $gerente = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], 'Gerente');
-        $gerente->givePermissionTo(['usuario.ver']);
-        $this->actingAs($gerente)->get(route('usuarios.index'))->assertOk()->assertDontSee('Exigir de todos');
-    }
 
     public function test_com_exigencia_quem_nao_configurou_e_levado_ao_perfil(): void
     {
@@ -78,6 +35,50 @@ class ExigirDoisFatoresTest extends TestCase
         $this->post(route('perfil.dois-fatores.confirmar'), ['codigo' => $this->codigoAtual($funcionario), 'senha_2fa' => 'password']);
 
         $this->get(route('dashboard'))->assertOk();
+    }
+
+    public function test_com_exigencia_o_aviso_aparece_uma_vez_e_sem_alerta_de_erro(): void
+    {
+        $contexto = $this->criarRede();
+        $contexto['rede']->forceFill(['exigir_2fa' => true])->save();
+        $funcionario = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa']);
+        $this->actingAs($funcionario);
+
+        // Regra da empresa nao e erro: o redirecionamento nao leva flash de erro (que viraria
+        // faixa amarela + janela vermelha "Erro"); quem explica e o aviso da aba Seguranca.
+        $this->get(route('clientes.index'))
+            ->assertRedirect(route('perfil.index', ['aba' => 'seguranca']))
+            ->assertSessionMissing('erro');
+
+        $html = $this->get(route('perfil.index', ['aba' => 'seguranca']))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($html, 'Sua rede exige a verificação em duas etapas'));
+        $this->assertStringContainsString('Configure abaixo para voltar a usar o sistema', $html);
+    }
+
+    public function test_com_exigencia_quem_comecou_a_configurar_ainda_ve_o_aviso(): void
+    {
+        $contexto = $this->criarRede();
+        $contexto['rede']->forceFill(['exigir_2fa' => true])->save();
+        $funcionario = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa']);
+        $this->actingAs($funcionario);
+
+        // Clicou em "Configurar" (QR na tela) e saiu sem confirmar: ao voltar, segue explicado.
+        $this->post(route('perfil.dois-fatores.iniciar'))->assertRedirect();
+        $this->get(route('clientes.index'))->assertRedirect(route('perfil.index', ['aba' => 'seguranca']));
+
+        $html = $this->get(route('perfil.index', ['aba' => 'seguranca']))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($html, 'Configure abaixo para voltar a usar o sistema'));
+    }
+
+    public function test_com_exigencia_chamada_ajax_recebe_403_em_json(): void
+    {
+        $contexto = $this->criarRede();
+        $contexto['rede']->forceFill(['exigir_2fa' => true])->save();
+        $funcionario = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa']);
+
+        $this->actingAs($funcionario)->getJson(route('clientes.buscar', ['q' => 'a']))
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Sua rede exige a verificação em duas etapas. Configure-a no Meu Perfil para continuar.');
     }
 
     public function test_com_exigencia_quem_ja_tem_2fa_segue_normal(): void

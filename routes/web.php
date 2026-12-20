@@ -15,7 +15,7 @@ use App\Modules\FormaPagamento\Controllers\FormaPagamentoController;
 use App\Modules\Pagamento\Controllers\PagamentoController;
 use App\Modules\PerfilAcesso\Controllers\PerfilAcessoController;
 use App\Modules\Produto\Controllers\{CategoriaProdutoController, ProdutoArquivoController, ProdutoController};
-use App\Modules\Seguranca\Controllers\{ConfirmacaoDeIdentidadeController, SuspensaoController};
+use App\Modules\Seguranca\Controllers\{ConfiguracoesDeSegurancaController, ConfirmacaoDeIdentidadeController, ExportacaoExigeDoisFatoresController, SuspensaoController};
 use App\Modules\Seguranca\Support\LimitesDeVolume;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
@@ -32,7 +32,7 @@ Route::get('/', fn () => auth()->check() ? redirect()->route('dashboard') : view
 // Rota POST nova aqui precisa dele — o IntegracaoTest do GuardaBot confere.
 Route::middleware('guest')->group(function () {
     Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
-    Route::post('login', [LoginController::class, 'login'])->middleware(['throttle:5,1', 'guarda-bot', 'guarda-bot.turnstile']);
+    Route::post('login', [LoginController::class, 'login'])->middleware(['throttle:login', 'guarda-bot', 'guarda-bot.turnstile']);
     Route::get('registrar', [RegistrarController::class, 'showRegistrationForm'])->name('registrar');
     Route::post('registrar', [RegistrarController::class, 'register'])->middleware(['throttle:5,1', 'guarda-bot', 'guarda-bot.turnstile']);
 
@@ -46,7 +46,7 @@ Route::middleware('guest')->group(function () {
         ->middleware(['throttle:5,1', 'guarda-bot', 'guarda-bot.turnstile'])
         ->name('senha.solicitar.enviar');
     Route::get('redefinir-senha/{token}', [RedefinirSenhaController::class, 'showResetForm'])->name('senha.redefinir.form');
-    // Prefixo no throttle: sem ele o balde seria o mesmo do login/registro (mesma chave).
+    // Prefixo no throttle: sem ele o balde seria o mesmo do registro/recuperacao (mesma chave).
     Route::post('redefinir-senha', [RedefinirSenhaController::class, 'reset'])
         ->middleware(['throttle:5,1,redefinir-senha', 'guarda-bot'])
         ->name('senha.redefinir');
@@ -104,6 +104,9 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
     Route::post('confirmar-identidade', [ConfirmacaoDeIdentidadeController::class, 'confirmar'])
         ->middleware('throttle:10,1,confirmar-identidade')
         ->name('identidade.confirmar.enviar');
+    // Para onde o `exportar.exige.2fa` manda quem nao tem o 2FA (qualquer perfil, sem empresa).
+    Route::get('seguranca/exportacao-exige-2fa', [ExportacaoExigeDoisFatoresController::class, 'mostrar'])
+        ->name('seguranca.exportacao-exige-2fa');
 
     // Rotas que necessitam empresa
     Route::middleware(['verificar.empresa', 'aplicar.contexto.empresa'])->group(function () {
@@ -192,12 +195,13 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             // Exportar e baixar o extrato: confirmacao + GuardaBot. O status fica de fora: a tela
             // consulta a cada 4 s enquanto processa, e contar isso estouraria o balde. Baixar e
             // download (`:voltar`): confirmado, a pessoa volta ao extrato e repete.
+            // `exportar.exige.2fa` (antes da confirmacao): a rede pode exigir o 2FA para exportar.
             Route::post('contas/{conta}/exportar', [ContaController::class, 'exportar'])
-                ->middleware(['confirmar.identidade', 'guarda-bot.sessao', $volumeExportacoes])
+                ->middleware(['exportar.exige.2fa', 'confirmar.identidade', 'guarda-bot.sessao', $volumeExportacoes])
                 ->name('contas.exportar');
             Route::get('contas/{conta}/exportacoes/status', [ContaController::class, 'exportacoesStatus'])->name('contas.exportacoes.status');
             Route::get('contas/{conta}/exportacoes/{exportacao}/baixar', [ContaController::class, 'baixarExportacao'])
-                ->middleware(['confirmar.identidade:voltar', 'guarda-bot.sessao', $volumeExportacoes])
+                ->middleware(['exportar.exige.2fa', 'confirmar.identidade:voltar', 'guarda-bot.sessao', $volumeExportacoes])
                 ->name('contas.exportacoes.baixar');
             Route::delete('contas/{conta}/exportacoes/{exportacao}', [ContaController::class, 'excluirExportacao'])->name('contas.exportacoes.excluir');
             Route::patch('contas/{conta}/inativar', [ContaController::class, 'inativar'])->name('contas.inativar');
@@ -243,8 +247,6 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         // Acoes criticas de gestao (quem entra, com que permissao, com que 2FA) pedem "confirme
         // que e voce". Listar e abrir usuario contam volume. `middlewareFor` SUBSTITUI o que um
         // metodo ja tinha: por isso o `edit`, que leva os dois, tem chamada propria.
-        Route::patch('rede/exigir-2fa', [DoisFatoresController::class, 'exigir'])
-            ->middleware('confirmar.identidade')->name('rede.exigir-2fa');
         Route::post('usuarios/{usuario}/redefinir-2fa', [DoisFatoresController::class, 'redefinir'])
             ->middleware('confirmar.identidade')->name('usuarios.redefinir-2fa');
         Route::post('usuarios/{usuario}/reativar', [SuspensaoController::class, 'reativar'])
@@ -255,6 +257,15 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             ->middlewareFor(['create', 'store', 'update', 'destroy'], 'confirmar.identidade');
         Route::resource('perfis-acesso', PerfilAcessoController::class)->parameters(['perfis-acesso' => 'perfil_acesso'])
             ->middlewareFor(['create', 'store', 'edit', 'update', 'destroy'], 'confirmar.identidade');
+        // Seguranca > Configuracoes (so o Admin da rede). Cada mudanca pede o codigo do app no
+        // proprio PATCH — por isso SEM `confirmar.identidade`, que pediria o codigo duas vezes.
+        // 5 tentativas por minuto por pessoa, num balde proprio.
+        Route::get('seguranca/configuracoes', [ConfiguracoesDeSegurancaController::class, 'index'])
+            ->name('seguranca.configuracoes');
+        Route::patch('seguranca/configuracoes/{chave}', [ConfiguracoesDeSegurancaController::class, 'alterar'])
+            ->where('chave', '[a-z0-9_]+')
+            ->middleware('throttle:5,1,configuracoes-seguranca')
+            ->name('seguranca.configuracoes.alterar');
         Route::get('minha-assinatura', [AssinaturaController::class, 'index'])->name('assinatura.index');
         Route::post('minha-assinatura/transicionar', [AssinaturaController::class, 'transicionar'])->name('assinatura.transicionar');
         Route::post('minha-assinatura/renovar-teste', [AssinaturaController::class, 'renovarTeste'])->name('assinatura.renovar-teste');
@@ -263,12 +274,13 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         // Gerar o arquivo custa (planilha de ate 20 000 linhas, PDF do dia): um balde por pessoa
         // para as duas rotas — 10 por minuto, planilha e PDF somados. Levar a trilha da rede
         // inteira e exportacao: confirmacao + o mesmo volume do extrato. Sao downloads
-        // (`:voltar`): confirmado, a pessoa volta a tela da auditoria e repete.
+        // (`:voltar`): confirmado, a pessoa volta a tela da auditoria e repete. Antes da
+        // confirmacao, `exportar.exige.2fa` (a rede pode exigir o 2FA para exportar).
         Route::get('auditoria/exportar', [AuditoriaController::class, 'exportar'])
-            ->middleware(['throttle:10,1,auditoria-exportar', 'confirmar.identidade:voltar', $volumeExportacoes])
+            ->middleware(['throttle:10,1,auditoria-exportar', 'exportar.exige.2fa', 'confirmar.identidade:voltar', $volumeExportacoes])
             ->name('auditoria.exportar');
         Route::get('auditoria/pdf', [AuditoriaController::class, 'pdf'])
-            ->middleware(['throttle:10,1,auditoria-exportar', 'confirmar.identidade:voltar', $volumeExportacoes])
+            ->middleware(['throttle:10,1,auditoria-exportar', 'exportar.exige.2fa', 'confirmar.identidade:voltar', $volumeExportacoes])
             ->name('auditoria.pdf');
     });
 });

@@ -14,7 +14,7 @@ suite fica verde. Ja aconteceu duas vezes.
 
 ## SweetAlert2 do Duralux e ANTIGO — nao tem `isConfirmed`
 
-O bundle embarcado (`public/assets/vendors/js/sweetalert2.min.js`) e anterior a v9: resolve com
+O bundle embarcado (`public/assets/vendors/js/sweetalert2.min.js`) e a **9.7.1, sem `isConfirmed`** (so a v10+ tem): resolve com
 **`{value: true}`**. Ler so `result.isConfirmed` da `undefined`, o `if` nunca entra, e o modal fecha
 como se nada fosse — **sem erro no console**, que e o que torna a falha invisivel em revisao.
 

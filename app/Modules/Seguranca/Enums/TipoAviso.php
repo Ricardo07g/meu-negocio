@@ -15,6 +15,7 @@ enum TipoAviso: string
     case UsuarioReativado = 'usuario_reativado';
     case PermissaoAlterada = 'permissao_alterada';
     case ExigenciaDoisFatoresAlterada = 'exigencia_dois_fatores_alterada';
+    case ExigenciaDoisFatoresExportarAlterada = 'exigencia_dois_fatores_exportar_alterada';
     case AutomacaoAlta = 'automacao_alta';
     case EmailAlterado = 'email_alterado';
     case SenhaAlterada = 'senha_alterada';
@@ -29,6 +30,7 @@ enum TipoAviso: string
             self::UsuarioReativado => 'Conta reativada — Meu Negócio',
             self::PermissaoAlterada => 'Permissões alteradas — Meu Negócio',
             self::ExigenciaDoisFatoresAlterada => 'Exigência de verificação em duas etapas alterada — Meu Negócio',
+            self::ExigenciaDoisFatoresExportarAlterada => 'Exigência de verificação em duas etapas para exportar alterada — Meu Negócio',
             self::AutomacaoAlta => 'Atividade incomum detectada — Meu Negócio',
             self::EmailAlterado => 'E-mail da conta alterado — Meu Negócio',
             self::SenhaAlterada => 'Senha alterada — Meu Negócio',
@@ -45,6 +47,7 @@ enum TipoAviso: string
             self::UsuarioReativado => 'Uma conta suspensa da sua rede foi reativada.',
             self::PermissaoAlterada => 'As permissões de um usuário da sua rede foram alteradas.',
             self::ExigenciaDoisFatoresAlterada => 'A exigência de verificação em duas etapas da sua rede foi alterada.',
+            self::ExigenciaDoisFatoresExportarAlterada => 'A exigência de verificação em duas etapas para exportar da sua rede foi alterada.',
             self::AutomacaoAlta => 'Detectamos uma atividade incomum em uma conta da sua rede.',
             self::EmailAlterado => 'O e-mail da sua conta foi alterado.',
             self::SenhaAlterada => 'A senha da sua conta foi alterada.',

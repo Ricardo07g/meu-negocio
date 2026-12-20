@@ -39,7 +39,11 @@ class UsuarioController extends Controller
                 'atingido' => $atualUsuarios >= $maxUsuarios,
             ];
 
-            return view('usuario::index', compact('usuarios', 'limite'));
+            $resumoDoisFatores = auth()->user()->can('configurarSeguranca', auth()->user()->rede)
+                ? $this->service->resumoDoisFatores()
+                : null;
+
+            return view('usuario::index', compact('usuarios', 'limite', 'resumoDoisFatores'));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao listar usuários');
         }

@@ -68,6 +68,8 @@ final class FrasesManuais
             DescricaoAtividade::CodigosDeRecuperacaoRegenerados => ["{$quem} gerou novos códigos de recuperação", []],
             DescricaoAtividade::RedePassouAExigirDoisFatores => ["{$quem} passou a exigir verificação em duas etapas na rede", []],
             DescricaoAtividade::RedeDeixouDeExigirDoisFatores => ["{$quem} deixou de exigir verificação em duas etapas na rede", []],
+            DescricaoAtividade::RedePassouAExigirDoisFatoresParaExportar => ["{$quem} ligou a exigência de verificação em duas etapas para exportar", []],
+            DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar => ["{$quem} desligou a exigência de verificação em duas etapas para exportar", []],
             DescricaoAtividade::CaixaReaberto => [
                 trim("{$quem} reabriu o caixa ".(($data = $registro->texto('data')) !== null ? "de {$data}" : '')),
                 $this->so('Motivo', $p['motivo'] ?? null),

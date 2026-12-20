@@ -7,6 +7,7 @@ namespace App\Modules\Usuario\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
 class AtualizarSenhaPerfilRequest extends FormRequest
 {
@@ -27,7 +28,7 @@ class AtualizarSenhaPerfilRequest extends FormRequest
                     }
                 },
             ],
-            'password' => ['required', 'string', 'min:8', 'confirmed', Rule::notIn([$this->input('senha_atual')])],
+            'password' => ['required', 'string', Password::defaults(), 'confirmed', Rule::notIn([$this->input('senha_atual')])],
         ];
     }
 

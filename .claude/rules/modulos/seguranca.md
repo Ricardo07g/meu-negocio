@@ -29,6 +29,28 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   `confirmar.identidade` (tela `identidade.confirmar`, fora do proprio middleware).
 - Colunas: `usuarios.suspenso_em`, `usuarios.motivo_suspensao`. Limites e modos em `config/seguranca.php`.
 
+## Configuracoes da rede (ADR-0030)
+- Tela `seguranca.configuracoes` + `PATCH seguranca.configuracoes.alterar` (so Admin da rede). Catalogo
+  em `Configuracoes/`: interface `ItemDeSeguranca` (chave estavel, peso, textos, `ativo`/`definir`),
+  `CatalogoDeSeguranca` (nota = `round(100 x pesos ativos / pesos totais)`), `NivelDeSeguranca`
+  (Basica < 40 <= Boa < 70 <= Forte < 100 = Excelente) e `Itens/` (`SenhaForte` 20, sempre ativo e sem
+  chave; `DoisFatoresObrigatorio` 50; `DoisFatoresParaExportar` 30). **Os pesos devem somar 100**: a nota
+  e normalizada, mas a tela mostra o peso cru ("+N pts"); ao adicionar item, rebalanceie
+  (`test_pesos_do_catalogo_somam_100` barra).
+- **Item novo:** classe em `Itens/` implementando `ItemDeSeguranca` + uma linha no
+  `singleton(CatalogoDeSeguranca)` do `AppServiceProvider` (+ coluna em `redes`, se o estado for
+  novo) + teste de nota e de mudanca. Chave publicada nunca muda.
+- Mudar um item = **so o codigo de 6 digitos do app** (`DoisFatoresService::conferirCodigo` ->
+  `ResultadoCodigo`): sem senha, sem codigo de recuperacao, **fora** do `confirmar.identidade`, throttle
+  5/min. Quem nao tem 2FA ve a tela e nao altera.
+- **Barreira de exportacao:** `exportar.exige.2fa` (`ExigirDoisFatoresParaExportar`) antes do
+  `confirmar.identidade` nas 4 rotas de exportacao. Sem 2FA: tela `seguranca.exportacao-exige-2fa`
+  (JSON 403). Com 2FA: exige janela aberta por segundo fator
+  (`ConfirmacaoDeIdentidade::CHAVE_CONFIRMADA_POR`, `validaPorSegundoFator`; senha nao vale). **Ignora
+  `CONFIRMACAO_IDENTIDADE_MODO`** (politica da rede, nao do ambiente).
+- JS da tela: `resources/js/seguranca-configuracoes.js` (entrada no `vite.config.js`); SweetAlert 9.7.1
+  = `result.value`.
+
 ## Armadilhas
 - **Admin nunca e suspenso** (Admin de SISTEMA: `ehAdminDoSistema`; perfil de rede homonimo nao escapa).
   Admin em risco alto: confirmacao exigida so na sessao que subiu de nivel + aviso (1/h por motivo).

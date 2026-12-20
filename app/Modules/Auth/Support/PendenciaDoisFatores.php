@@ -35,6 +35,18 @@ class PendenciaDoisFatores
     }
 
     /**
+     * Id do login pendente, so pela sessao (sem banco nem checagem de estado): serve de chave
+     * para o limite de tentativas do desafio, que roda antes do controller.
+     */
+    public function idPendente(): ?int
+    {
+        $pendencia = $this->sessao->get(self::CHAVE);
+        $id = is_array($pendencia) ? ($pendencia['id'] ?? null) : null;
+
+        return is_int($id) || (is_string($id) && ctype_digit($id)) ? (int) $id : null;
+    }
+
+    /**
      * Usuario da pendencia valida: dentro do prazo, ainda ativo, nao suspenso e com 2FA ainda
      * ligado (o Admin pode ter redefinido no meio do caminho).
      */

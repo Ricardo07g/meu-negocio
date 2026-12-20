@@ -25,9 +25,16 @@ class ExigirDoisFatores
             && ! $usuario->temDoisFatoresAtivo()
             && ! $request->routeIs('perfil.*', 'identidade.*')
         ) {
-            return redirect()
-                ->route('perfil.index', ['aba' => 'seguranca'])
-                ->with('erro', 'Sua rede exige a verificação em duas etapas. Configure-a para continuar.');
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Sua rede exige a verificação em duas etapas. Configure-a no Meu Perfil para continuar.',
+                ], 403);
+            }
+
+            // Sem flash de erro: regra da empresa nao e erro, e o flash virava faixa amarela + janela
+            // vermelha "Erro" em cima do aviso da aba Seguranca — a mesma frase tres vezes. Quem
+            // explica e o aviso da aba (`_dois-fatores`), ao lado do botao de configurar.
+            return redirect()->route('perfil.index', ['aba' => 'seguranca']);
         }
 
         return $next($request);

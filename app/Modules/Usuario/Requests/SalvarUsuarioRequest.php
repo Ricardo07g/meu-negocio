@@ -8,7 +8,7 @@ use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Traits\PreservaImagemRascunho;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Exists;
+use Illuminate\Validation\Rules\{Exists, Password};
 
 class SalvarUsuarioRequest extends FormRequest
 {
@@ -37,7 +37,7 @@ class SalvarUsuarioRequest extends FormRequest
                     ? Rule::unique('usuarios', 'email')
                     : Rule::unique('usuarios', 'email')->ignore($usuarioId),
             ],
-            'password' => [$criando ? 'required' : 'nullable', 'string', 'min:8'],
+            'password' => [$criando ? 'required' : 'nullable', 'string', Password::defaults()],
             'empresa_id' => ['nullable', 'integer', $this->empresaDaRede($redeId)],
             'papel' => [$criando ? 'required' : 'nullable', 'string', $this->perfilDaRede($redeId)],
             'ativo' => ['nullable', 'boolean'],

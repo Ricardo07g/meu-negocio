@@ -145,13 +145,13 @@
                             <div class="row mb-4">
                                 <div class="col-md-6">
                                     <label class="form-label">Nova senha <span class="text-danger">*</span></label>
-                                    <input type="password" name="password" class="form-control @error('password') is-invalid @enderror" minlength="8" required>
+                                    <input type="password" name="password" class="form-control @error('password') is-invalid @enderror" minlength="10" required>
                                     @error('password') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                                    <small class="text-muted">Minimo 8 caracteres.</small>
+                                    <small class="text-muted">Mínimo 10 caracteres, com letras e números.</small>
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label">Confirmar nova senha <span class="text-danger">*</span></label>
-                                    <input type="password" name="password_confirmation" class="form-control" minlength="8" required>
+                                    <input type="password" name="password_confirmation" class="form-control" minlength="10" required>
                                 </div>
                             </div>
                             <x-form-botoes salvarTexto="Alterar senha"

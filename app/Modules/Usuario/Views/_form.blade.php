@@ -42,7 +42,8 @@
                         <span class="text-danger">*</span>
                     @endif
                 </label>
-                <input type="password" name="password" class="form-control @error('password') is-invalid @enderror" {{ $entidade ? '' : 'required' }}>
+                <input type="password" name="password" class="form-control @error('password') is-invalid @enderror" minlength="10" {{ $entidade ? '' : 'required' }}>
+                <small class="text-muted">Mínimo 10 caracteres, com letras e números.</small>
                 @error('password') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
             <div class="col-md-6">

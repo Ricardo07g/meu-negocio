@@ -1,0 +1,225 @@
+@extends('layouts.app')
+
+@section('titulo', 'Configurações de segurança - Meu Negócio')
+@section('titulo-pagina', 'Configurações')
+@section('breadcrumb')
+    <li class="breadcrumb-item">Administração</li>
+    <li class="breadcrumb-item">Segurança</li>
+    <li class="breadcrumb-item active">Configurações</li>
+@endsection
+
+{{--
+    Seguranca > Configuracoes (spec 8.1), so o Admin da rede. Esquerda: medidor com a nota, o nivel
+    e "O que falta". Direita: um item do catalogo por linha, com o (i) que abre os detalhes na
+    propria linha e a chave (switch) — ou o cadeado, para item sempre ativo.
+
+    Ganchos do JS da tela (resources/js/seguranca-configuracoes.js), que liga a janela do codigo e
+    o (i): raiz `[data-configuracoes-seguranca][data-url-base]`; cada chave
+    `button.chave-seguranca[role=switch][aria-checked][data-chave][data-nome][data-peso]` com
+    `data-o-que-muda`/`data-sem-isso` em JSON (`disabled` quando o Admin nao tem 2FA); cada (i)
+    `button[data-detalhe-seguranca][aria-expanded][aria-controls]`, painel com `hidden`. A janela
+    do codigo e o SweetAlert do tema, montado pelo JS (estilo `.seg-janela*` abaixo).
+    CSP com nonce (ADR-0023): nenhum script inline aqui.
+--}}
+@php
+    $ativas = count(array_filter($itens, fn (array $item): bool => $item['ativo']));
+@endphp
+
+@push('css')
+<style>
+    /* Verde/ambar/vermelho do nivel vem de NivelDeSeguranca::cor() (contraste sobre fundo claro);
+       no tema escuro, o tom claro de cada um. */
+    .seg-config { --seg-ok: #0f6b37; }
+    html.app-skin-dark .seg-config { --seg-ok: #47cd89; }
+    html.app-skin-dark .seg-medidor[data-nivel="basica"] { --seg-cor: #f97066 !important; }
+    html.app-skin-dark .seg-medidor[data-nivel="boa"] { --seg-cor: #fdb022 !important; }
+    html.app-skin-dark .seg-medidor[data-nivel="forte"],
+    html.app-skin-dark .seg-medidor[data-nivel="excelente"] { --seg-cor: #47cd89 !important; }
+
+    .seg-arco { display: block; width: 100%; max-width: 240px; height: auto; margin: 0 auto; }
+    .seg-arco-fundo { stroke: var(--cor-borda); }
+    .seg-arco-nota { stroke: var(--seg-cor); }
+    .seg-nivel { margin: -.5rem 0 0; font-size: 1.375rem; font-weight: 800; color: var(--seg-cor); }
+    .seg-escala { display: flex; justify-content: space-between; margin: .5rem .75rem 0; font-size: 11px; color: var(--cor-texto-muted); }
+    .seg-falta { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--cor-borda); font-size: 13px; }
+    .seg-falta li + li { margin-top: .375rem; }
+    .seg-rotulo { margin-bottom: .375rem; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--cor-texto-muted); }
+    .seg-peso { font-size: 12px; color: var(--cor-texto-muted); white-space: nowrap; }
+
+    .seg-item { padding: 1rem 1.25rem; border-bottom: 1px solid var(--cor-borda); }
+    .seg-item:last-child { border-bottom: 0; }
+    .seg-meio { flex: 1; min-width: 0; }
+    .seg-lado { display: flex; flex-direction: column; align-items: flex-end; gap: .5rem; flex-shrink: 0; }
+    .seg-icone { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 10px; font-size: 16px; }
+    .seg-icone-inativo { background: var(--cor-fundo-hover); color: var(--cor-texto-claro); }
+    .seg-icone-ativo { background: color-mix(in srgb, var(--seg-ok) 14%, transparent); color: var(--seg-ok); }
+    .seg-icone-sempre { background: color-mix(in srgb, var(--cor-destaque) 12%, transparent); color: var(--cor-destaque); }
+
+    .seg-info { width: 22px; height: 22px; padding: 0; border: 1px solid var(--cor-borda); border-radius: 50%; background: transparent; color: var(--cor-destaque); font: italic 800 12px/1 Georgia, serif; }
+    .seg-info[aria-expanded="true"] { border-color: var(--cor-destaque); background: var(--cor-destaque); color: #fff; }
+
+    .chave-seguranca { position: relative; width: 44px; height: 24px; padding: 0; border: 0; border-radius: 999px; background: #cbd2dc; transition: background-color .15s; }
+    .chave-seguranca::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: left .15s; }
+    .chave-seguranca[aria-checked="true"] { background: var(--seg-ok); }
+    .chave-seguranca[aria-checked="true"]::after { left: 23px; }
+    .chave-seguranca:disabled { opacity: .45; cursor: not-allowed; }
+    .chave-seguranca:focus-visible,
+    .seg-info:focus-visible { outline: 3px solid color-mix(in srgb, var(--cor-destaque) 35%, transparent); outline-offset: 2px; }
+    .seg-trava { display: inline-flex; align-items: center; gap: .25rem; font-size: 12px; color: var(--cor-texto-muted); }
+
+    .seg-detalhe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .875rem; margin: .75rem 0 0 3.25rem; padding: .75rem .875rem; border: 1px solid var(--cor-borda); border-radius: 10px; background: var(--cor-fundo-escuro); font-size: 12.5px; line-height: 1.55; }
+    .seg-detalhe[hidden] { display: none; }
+    @media (max-width: 767.98px) {
+        .seg-detalhe { grid-template-columns: 1fr; margin-left: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .chave-seguranca, .chave-seguranca::after { transition: none; }
+    }
+
+    /* Janela do codigo (SweetAlert do tema, montada pelo JS da tela). */
+    .seg-janela .seg-janela-corpo { text-align: left; font-size: 14px; }
+    .seg-janela .seg-janela-efeito { margin: 0 0 1rem; padding: .625rem .75rem; border-radius: 8px; background: var(--cor-fundo-escuro); color: var(--cor-texto); font-size: 13.5px; line-height: 1.55; }
+    .seg-janela .seg-janela-rotulo { display: block; margin-bottom: .375rem; font-size: 13px; font-weight: 600; color: var(--cor-texto); }
+    .seg-janela .seg-janela-codigo { width: 100%; max-width: 100%; box-sizing: border-box; height: 46px; padding: 0 .75rem; font-size: 22px; letter-spacing: .4em; text-indent: .4em; text-align: center; font-variant-numeric: tabular-nums; }
+    .seg-janela .seg-janela-ajuda { margin: .375rem 0 0; font-size: 12px; line-height: 1.45; color: var(--cor-texto-muted); }
+    .seg-janela .swal2-validation-message { justify-content: flex-start; background: #fdecea; color: #b42318; font-size: 13px; font-weight: 400; text-align: left; }
+    html.app-skin-dark .seg-janela .swal2-validation-message { background: rgba(240, 68, 56, .15); color: #f97066; }
+    .swal2-popup .swal2-icon.swal2-warning.seg-janela-icone-desligar { border-color: #f5b3ad; color: #d6473b; }
+</style>
+@endpush
+
+@push('js')
+    @vite('resources/js/seguranca-configuracoes.js')
+@endpush
+
+@section('content')
+    <div class="seg-config" data-configuracoes-seguranca data-url-base="{{ url('seguranca/configuracoes') }}">
+        @unless($podeAlterar)
+            <div class="alert alert-warning d-flex flex-wrap align-items-center gap-3 mb-4" role="status">
+                <i class="feather-lock fs-4 flex-shrink-0" aria-hidden="true"></i>
+                <div class="flex-grow-1" id="seg-so-leitura">
+                    <strong>Só leitura.</strong> Para mudar as configurações de segurança, ative a verificação em
+                    duas etapas na sua conta. Cada mudança aqui pede o código do aplicativo; a senha não vale.
+                </div>
+                <a href="{{ route('perfil.index', ['aba' => 'seguranca']) }}" class="btn btn-primary btn-sm">
+                    <i class="feather-shield me-2" aria-hidden="true"></i>Ativar no Meu Perfil
+                </a>
+            </div>
+        @endunless
+
+        <div class="row g-4 align-items-start">
+            {{-- Nota da rede --}}
+            <div class="col-lg-5 col-xl-4">
+                <div class="card mb-0">
+                    <div class="card-body text-center seg-medidor" data-nivel="{{ $nivel->value }}" style="--seg-cor: {{ $nivel->cor() }};">
+                        <svg class="seg-arco" viewBox="0 0 240 140" aria-hidden="true" focusable="false">
+                            <path class="seg-arco-fundo" d="M20 120 A100 100 0 0 1 220 120" fill="none" stroke-width="18" stroke-linecap="round" />
+                            <path class="seg-arco-nota" d="M20 120 A100 100 0 0 1 220 120" fill="none" stroke-width="18" stroke-linecap="round"
+                                  pathLength="100" stroke-dasharray="{{ $nota }} 100" />
+                        </svg>
+                        <p class="seg-nivel">{{ $nivel->rotulo() }}</p>
+                        <p class="fs-13 text-muted mb-0">{{ $nota }} de 100 pontos</p>
+                        <div class="seg-escala" aria-hidden="true">
+                            <span>Básica</span><span>Boa</span><span>Forte</span><span>Excelente</span>
+                        </div>
+
+                        <div class="seg-falta text-start">
+                            <h6 class="seg-rotulo">O que falta</h6>
+                            @if(count($faltam) > 0)
+                                <ul class="mb-0 ps-3">
+                                    @foreach($faltam as $falta)
+                                        <li>
+                                            Ativar <strong>{{ \Illuminate\Support\Str::lcfirst($falta->nome()) }}</strong>
+                                            <span class="seg-peso">+{{ $falta->peso() }}</span>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            @else
+                                <p class="mb-0">Tudo ativo. Sua rede está no nível máximo.</p>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Itens do catalogo --}}
+            <div class="col-lg-7 col-xl-8">
+                <div class="card mb-0">
+                    <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                        <h5 class="card-title mb-0">Configurações da rede</h5>
+                        <span class="seg-peso">{{ $ativas }} de {{ count($itens) }} ativas</span>
+                    </div>
+                    <ul class="list-unstyled mb-0">
+                        @foreach($itens as $item)
+                            @php
+                                $painel = 'seg-detalhe-'.$item['chave'];
+                                $estado = $item['sempreAtivo'] ? 'sempre' : ($item['ativo'] ? 'ativo' : 'inativo');
+                            @endphp
+                            <li class="seg-item">
+                                <div class="d-flex align-items-start gap-3">
+                                    <span class="seg-icone seg-icone-{{ $estado }}" aria-hidden="true"><i class="{{ $item['icone'] }}"></i></span>
+
+                                    <div class="seg-meio">
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <span class="fw-semibold">{{ $item['nome'] }}</span>
+                                            @if($item['sempreAtivo'])
+                                                <span class="badge bg-soft-primary text-primary">Sempre ativa</span>
+                                            @elseif($item['ativo'])
+                                                <span class="badge bg-soft-success text-success">Ativa</span>
+                                            @else
+                                                <span class="badge bg-soft-secondary text-secondary">Inativa</span>
+                                            @endif
+                                            <button type="button" class="seg-info" data-detalhe-seguranca aria-expanded="false"
+                                                    aria-controls="{{ $painel }}" aria-label="Mais detalhes sobre {{ $item['nome'] }}">i</button>
+                                        </div>
+                                        <p class="fs-12 text-muted mb-0 mt-1">{{ $item['descricao'] }}</p>
+                                    </div>
+
+                                    <div class="seg-lado">
+                                        <span class="seg-peso">+{{ $item['peso'] }} pts</span>
+                                        @if($item['sempreAtivo'])
+                                            <span class="seg-trava"><i class="feather-lock" aria-hidden="true"></i> padrão</span>
+                                        @else
+                                            <button type="button" class="chave-seguranca" role="switch"
+                                                    aria-checked="{{ $item['ativo'] ? 'true' : 'false' }}"
+                                                    aria-label="{{ $item['nome'] }}"
+                                                    data-chave="{{ $item['chave'] }}"
+                                                    data-nome="{{ $item['nome'] }}"
+                                                    data-peso="{{ $item['peso'] }}"
+                                                    data-o-que-muda='@json($item['oQueMuda'])'
+                                                    data-sem-isso='@json($item['semIsso'])'
+                                                    @unless($podeAlterar) disabled aria-describedby="seg-so-leitura" title="Ative a verificação em duas etapas na sua conta para mudar" @endunless></button>
+                                        @endif
+                                    </div>
+                                </div>
+
+                                <div class="seg-detalhe" id="{{ $painel }}" hidden>
+                                    <div>
+                                        <h6 class="seg-rotulo">O que muda para a equipe</h6>
+                                        <ul class="mb-0 ps-3">
+                                            @foreach($item['oQueMuda'] as $mudanca)
+                                                <li>{{ $mudanca }}</li>
+                                            @endforeach
+                                        </ul>
+                                    </div>
+                                    <div>
+                                        <h6 class="seg-rotulo">Sem isso</h6>
+                                        <p class="mb-0">{{ $item['semIsso'] }}</p>
+                                    </div>
+                                    <div>
+                                        <h6 class="seg-rotulo">Como funciona</h6>
+                                        <p class="mb-0">{{ $item['comoFunciona'] }}</p>
+                                    </div>
+                                </div>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <p class="fs-12 text-muted mt-3 mb-0">
+            <i class="feather-clock me-1" aria-hidden="true"></i>Toda mudança fica registrada na Auditoria: quem mudou, o quê e quando.
+        </p>
+    </div>
+@endsection

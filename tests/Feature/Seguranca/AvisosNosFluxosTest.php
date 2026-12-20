@@ -11,6 +11,7 @@ use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Mail, Password};
+use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
 /**
@@ -169,8 +170,12 @@ class AvisosNosFluxosTest extends TestCase
     public function test_exigir_2fa_na_rede_avisa_admins_menos_o_ator(): void
     {
         $c = $this->cenario();
+        $this->ativarDoisFatores($c['a']['usuario']);
 
-        $this->patch(route('rede.exigir-2fa'), ['exigir' => '1'])->assertSessionHasNoErrors();
+        $this->patchJson(route('seguranca.configuracoes.alterar', 'dois_fatores_obrigatorio'), [
+            'ativa' => true,
+            'codigo' => app(Google2FA::class)->getCurrentOtp('ABCDEFGHIJKLMNOP'),
+        ])->assertOk();
 
         $this->assertAvisados(TipoAviso::ExigenciaDoisFatoresAlterada, [$c['a2']->email]);
     }
@@ -178,8 +183,12 @@ class AvisosNosFluxosTest extends TestCase
     public function test_exigencia_inalterada_nao_avisa(): void
     {
         $c = $this->cenario();
+        $this->ativarDoisFatores($c['a']['usuario']);
 
-        $this->patch(route('rede.exigir-2fa'), ['exigir' => '0'])->assertSessionHasNoErrors();
+        $this->patchJson(route('seguranca.configuracoes.alterar', 'dois_fatores_obrigatorio'), [
+            'ativa' => false,
+            'codigo' => app(Google2FA::class)->getCurrentOtp('ABCDEFGHIJKLMNOP'),
+        ])->assertOk();
 
         $this->assertAvisados(TipoAviso::ExigenciaDoisFatoresAlterada, []);
     }
