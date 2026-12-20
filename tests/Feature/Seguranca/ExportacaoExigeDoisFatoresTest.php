@@ -340,7 +340,8 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
 
     public function test_voltar_nao_leva_de_volta_ao_download_barrado(): void
     {
-        // `from()` poe o Referer; so o dele vale na requisicao seguinte (a sessao e reescrita pelo teste).
+        // `from()` grava a pagina anterior so na sessao (sem cabecalho Referer): e o caso de quem chega
+        // sem Referer e cuja pagina anterior e o proprio download barrado.
         $this->from(route('auditoria.exportar', $this->periodoDaAuditoria()))
             ->get(route('seguranca.exportacao-exige-2fa'))
             ->assertOk()

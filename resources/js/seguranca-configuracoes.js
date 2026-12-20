@@ -97,6 +97,9 @@ function abrirJanela(chave, urlBase) {
         onBeforeOpen: () => {
             Swal.getConfirmButton().setAttribute('data-seg-janela', 'confirmar');
             Swal.getCancelButton().setAttribute('data-seg-janela', 'cancelar');
+            // A regiao viva precisa existir ANTES do texto: marcada so na hora do erro, alguns
+            // leitores de tela nao anunciam a primeira mensagem.
+            prepararAviso(Swal);
         },
         onOpen: () => campo.focus(),
         // So fecha sem mudar nada (Cancelar, Esc, clique fora): no sucesso a pagina recarrega com
@@ -247,21 +250,29 @@ async function enviar(Swal, campo, chave, urlBase, ativar) {
 /** Mostra o erro dentro da janela e deixa o campo pronto para o proximo codigo. */
 function recusar(Swal, campo, mensagem) {
     campo.readOnly = false;
+    const aviso = prepararAviso(Swal);
     Swal.showValidationMessage(escapar(mensagem));
-    // O SweetAlert 9.7.1 so usa `swal2-validation-message` como classe: damos o id e o aviso
-    // assertivo ao elemento para o leitor de tela anunciar o erro e o campo apontar para ele.
-    const aviso = Swal.getValidationMessage ? Swal.getValidationMessage() : document.querySelector('.swal2-validation-message');
-    if (aviso) {
-        aviso.id = 'seg-janela-erro';
-        aviso.setAttribute('role', 'alert');
-        aviso.setAttribute('aria-live', 'assertive');
-    }
     campo.setAttribute('aria-invalid', 'true');
     campo.setAttribute('aria-describedby', aviso ? 'seg-janela-ajuda seg-janela-erro' : 'seg-janela-ajuda');
     campo.focus();
     campo.select();
 
     return false;
+}
+
+/**
+ * O SweetAlert 9.7.1 so usa `swal2-validation-message` como classe: damos o id (para o campo
+ * apontar com `aria-describedby`) e o papel de alerta, para o leitor de tela anunciar o erro.
+ */
+function prepararAviso(Swal) {
+    const aviso = Swal.getValidationMessage ? Swal.getValidationMessage() : document.querySelector('.swal2-validation-message');
+    if (!aviso) return null;
+
+    aviso.id = 'seg-janela-erro';
+    aviso.setAttribute('role', 'alert');
+    aviso.setAttribute('aria-live', 'assertive');
+
+    return aviso;
 }
 
 /** A primeira mensagem do 422 do Laravel: `errors.codigo`, `errors.configuracao` ou outra. */

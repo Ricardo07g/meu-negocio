@@ -102,7 +102,7 @@
                     duas etapas na sua conta. Cada mudança aqui pede o código do aplicativo; a senha não vale.
                 </div>
                 <a href="{{ route('perfil.index', ['aba' => 'seguranca']) }}" class="btn btn-primary btn-sm">
-                    <i class="feather-shield me-2"></i>Ativar no Meu Perfil
+                    <i class="feather-shield me-2" aria-hidden="true"></i>Ativar no Meu Perfil
                 </a>
             </div>
         @endunless

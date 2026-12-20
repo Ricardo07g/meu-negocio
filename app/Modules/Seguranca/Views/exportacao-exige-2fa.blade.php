@@ -13,7 +13,7 @@
             <div class="card">
                 <div class="card-body p-4 text-center">
                     <div class="avatar-text avatar-xl rounded-circle bg-soft-warning text-warning mx-auto mb-3">
-                        <i class="feather-shield"></i>
+                        <i class="feather-shield" aria-hidden="true"></i>
                     </div>
                     <h5 class="fw-bold mb-2">Sua rede exige a verificação em duas etapas para exportar</h5>
                     <p class="fs-13 text-muted mb-4">
@@ -23,10 +23,10 @@
 
                     <div class="d-flex flex-column flex-sm-row justify-content-center gap-2">
                         <a href="{{ route('perfil.index', ['aba' => 'seguranca']) }}" class="btn btn-primary">
-                            <i class="feather-shield me-2"></i>Configurar agora
+                            <i class="feather-shield me-2" aria-hidden="true"></i>Configurar agora
                         </a>
                         <a href="{{ $voltar }}" class="btn btn-light">
-                            <i class="feather-arrow-left me-2"></i>Voltar
+                            <i class="feather-arrow-left me-2" aria-hidden="true"></i>Voltar
                         </a>
                     </div>
                 </div>

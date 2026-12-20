@@ -61,6 +61,9 @@ class ExportacaoExigeDoisFatoresController extends Controller
             try {
                 return app('router')->getRoutes()->match(Request::create($url, $verbo));
             } catch (\Throwable) {
+                // Sem rota neste verbo: tenta o proximo. Nenhum casou = nao e exportacao, e o
+                // Voltar usa a pagina anterior normalmente.
+                continue;
             }
         }
 
