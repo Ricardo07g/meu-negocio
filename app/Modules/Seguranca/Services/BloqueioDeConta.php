@@ -7,8 +7,11 @@ namespace App\Modules\Seguranca\Services;
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, TipoAviso};
 use App\Modules\Usuario\Models\Usuario;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\{Cache, Log};
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\SessionGuard;
+use Illuminate\Http\Request;
+use Illuminate\Support\{Carbon, Str};
+use Illuminate\Support\Facades\{Auth, Cache, Log, RateLimiter};
 
 /**
  * Bloqueio de conta por erros no codigo (spec 2026-12-20, secao 7.1): 5 erros de confirmacao
@@ -17,13 +20,21 @@ use Illuminate\Support\Facades\{Cache, Log};
  *
  * - A marca e a coluna `usuarios.bloqueado_ate` (dura com o cache limpo ou o app reiniciado)
  *   e vence sozinha — nao ha desbloqueio manual; redefinir a senha libera na hora.
- * - As sessoes abertas caem na proxima requisicao (`verificar.conta`, com a mensagem), como na
- *   suspensao; o login com a senha certa e recusado com a mensagem ate o fim do bloqueio.
- * - A protecao vem antes de tudo: trilha e avisos depois, e uma falha deles nao desfaz o bloqueio.
+ * - O bloqueio e da conta: todas as sessoes abertas ANTES dele caem (`verificar.conta`), mesmo a
+ *   que so volta depois do fim — cada sessao guarda quando autenticou (`marcarEntrada`, no evento
+ *   `Login`) — e o "manter conectado" e invalidado (o `remember_token` gira, como na suspensao).
+ *   O login com a senha certa e recusado com a mensagem ate o fim do bloqueio.
+ * - A protecao vem antes de tudo: trilha, log e avisos depois, e uma falha deles nao desfaz o bloqueio.
  */
 class BloqueioDeConta
 {
     public const MINUTOS = 10;
+
+    /** Na sessao: quando ela autenticou (timestamp), por senha, 2FA ou "manter conectado". */
+    public const CHAVE_AUTENTICADO_EM = 'seguranca.autenticado_em';
+
+    /** Sessao aberta antes de um bloqueio que ja terminou: a conta esta livre, a sessao nao. */
+    public const MENSAGEM_SESSAO_ANTERIOR = 'Por segurança, sua sessão foi encerrada. Entre novamente.';
 
     /** No maximo um aviso por hora por pessoa bloqueada (a pessoa e os Admins da rede). */
     private const SEGUNDOS_ENTRE_AVISOS = 3600;
@@ -41,13 +52,20 @@ class BloqueioDeConta
         // Sem fracao de segundo: o banco guarda segundos inteiros e a instancia fica igual a ele.
         $ate = now()->addMinutes(self::MINUTOS)->startOfSecond();
 
-        // Update em massa, sem os eventos do model: o diff automatico ignora a coluna de qualquer
-        // jeito; a linha manual conta a historia.
+        // Girar o `remember_token` derruba o "manter conectado" de todo aparelho, mesmo o que nao
+        // for usado durante o bloqueio. Update em massa, sem os eventos do model: o diff
+        // automatico ignora as colunas de qualquer jeito; a linha manual conta a historia.
+        $marcas = ['bloqueado_ate' => $ate, 'remember_token' => Str::random(60)];
+
         Usuario::withoutGlobalScopes()
             ->whereKey($usuario->getKey())
-            ->update(['bloqueado_ate' => $ate]);
+            ->update($marcas);
 
-        $usuario->forceFill(['bloqueado_ate' => $ate])->syncOriginalAttributes(['bloqueado_ate']);
+        $usuario->forceFill($marcas)->syncOriginalAttributes(array_keys($marcas));
+
+        // O bloqueio substitui o contador da confirmacao: sem isso, quem redefine a senha durante
+        // o bloqueio ainda encontraria o contador esgotado ("aguarde") no "Confirme que e voce".
+        $this->semDerrubar(fn () => RateLimiter::clear(ConfirmacaoDeIdentidade::chaveDasTentativas($usuario)));
 
         $this->semDerrubar(fn () => activity('acessos')
             ->performedOn($usuario)
@@ -56,14 +74,45 @@ class BloqueioDeConta
             ->log(DescricaoAtividade::ContaBloqueadaPorErrosDeCodigo->value));
 
         // So ids e o lugar — nunca senha, codigo nem e-mail.
-        Log::channel(config('seguranca.log_canal'))->warning('Conta bloqueada por erros no código', [
+        $this->semDerrubar(fn () => Log::channel(config('seguranca.log_canal'))->warning('Conta bloqueada por erros no código', [
             'evento' => 'seguranca.conta_bloqueada',
             'usuario_id' => $usuario->getKey(),
             'rede_id' => $usuario->rede_id,
             'origem' => $origem->value,
-        ]);
+        ]));
 
         $this->semDerrubar(fn () => $this->avisar($usuario));
+    }
+
+    /**
+     * Ouvinte do evento `Login` (senha, 2FA ou "manter conectado"): guarda na sessao quando ela
+     * autenticou, para o `verificar.conta` reconhecer a sessao aberta antes de um bloqueio.
+     */
+    public function marcarEntrada(Login $evento): void
+    {
+        $guard = Auth::guard($evento->guard);
+
+        if ($guard instanceof SessionGuard) {
+            $guard->getSession()->put(self::CHAVE_AUTENTICADO_EM, now()->getTimestamp());
+        }
+    }
+
+    /**
+     * A sessao autenticou antes do ultimo bloqueio da conta (que pode ja ter terminado)? Sessao
+     * sem a marca conta como anterior (e de antes desta regra) — mas so pesa para conta que ja foi
+     * bloqueada: `bloqueado_ate` nulo (nunca bloqueada, ou liberada ao redefinir a senha, que ja
+     * derruba as outras sessoes pelo `auth.session`) deixa passar.
+     */
+    public function sessaoAnteriorAoBloqueio(Request $request, Usuario $usuario): bool
+    {
+        if ($usuario->bloqueado_ate === null || ! $request->hasSession()) {
+            return false;
+        }
+
+        $inicioDoBloqueio = $usuario->bloqueado_ate->getTimestamp() - self::MINUTOS * 60;
+        $autenticadoEm = $request->session()->get(self::CHAVE_AUTENTICADO_EM);
+
+        return ! is_numeric($autenticadoEm) || (int) $autenticadoEm < $inicioDoBloqueio;
     }
 
     /** Redefinir a senha libera a conta na hora. Conta sem bloqueio nao muda. */

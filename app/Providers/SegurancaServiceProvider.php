@@ -6,8 +6,9 @@ namespace App\Providers;
 
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
 use App\Modules\Seguranca\Listeners\ResponderAAutomacao;
-use App\Modules\Seguranca\Services\RespostaDoApp;
+use App\Modules\Seguranca\Services\{BloqueioDeConta, RespostaDoApp};
 use App\Modules\Usuario\Models\Usuario;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Support\Facades\{Event, Gate};
 use Illuminate\Support\ServiceProvider;
 use Ricardo07g\GuardaBot\Contratos\RespostaADecisao;
@@ -39,6 +40,10 @@ class SegurancaServiceProvider extends ServiceProvider
         Event::listen(VolumeExcedido::class, [ResponderAAutomacao::class, 'registrar']);
         Event::listen(VerificacaoExigida::class, [ResponderAAutomacao::class, 'registrar']);
         Event::listen(RequisicaoRecusada::class, [ResponderAAutomacao::class, 'registrar']);
+
+        // Quando cada sessao autenticou (senha, 2FA ou "manter conectado"): o bloqueio de conta
+        // derruba a sessao aberta antes dele mesmo que ela so volte depois do fim.
+        Event::listen(Login::class, [BloqueioDeConta::class, 'marcarEntrada']);
 
         // Reativar conta suspensa: Admin (o de sistema) da mesma rede, nunca a propria conta.
         Gate::define('reativar-usuario', fn (Usuario $ator, Usuario $alvo): bool => $ator->ehAdminDoSistema()

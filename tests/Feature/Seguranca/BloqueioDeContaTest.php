@@ -9,15 +9,17 @@ use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, TipoAto
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Narrador;
 use App\Modules\Auditoria\Services\AuditoriaService;
-use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, TipoAviso};
+use App\Modules\Auth\Mail\RecuperacaoSenhaMailable;
+use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, ResultadoConfirmacao, TipoAviso};
 use App\Modules\Seguranca\Mail\AvisoDeSegurancaMailable;
-use App\Modules\Seguranca\Services\{AvisosDeSeguranca, BloqueioDeConta};
+use App\Modules\Seguranca\Services\{AvisosDeSeguranca, BloqueioDeConta, ConfirmacaoDeIdentidade};
 use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\{Carbon, Str};
 use Illuminate\Support\Defer\DeferredCallbackCollection;
-use Illuminate\Support\Facades\{Exceptions, Hash, Log, Mail, Password};
+use Illuminate\Support\Facades\{Auth, Cache, Exceptions, Hash, Log, Mail, Password, RateLimiter};
 use Monolog\Handler\TestHandler;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\Concerns\DoisFatores;
@@ -303,6 +305,126 @@ class BloqueioDeContaTest extends TestCase
         $this->assertGuest();
     }
 
+    /**
+     * O bloqueio e da conta: a sessao aberta antes dele cai mesmo que nao faca requisicao
+     * nenhuma durante os 10 minutos e so volte depois do fim.
+     */
+    public function test_sessao_aberta_antes_do_bloqueio_cai_mesmo_depois_do_fim(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $this->post(route('login'), ['email' => $joana->email, 'password' => 'password'])
+            ->assertRedirect(route('dashboard'));
+        $this->get(route('dashboard'))->assertOk();
+
+        $this->travel(5)->minutes();
+        $this->servico()->bloquear($joana->refresh(), OrigemDoBloqueio::Confirmacao);
+        $this->travel(11)->minutes();
+        $this->assertFalse($joana->refresh()->estaBloqueado());
+
+        // Requisicao nova de verdade: o guard le o usuario do banco pela sessao (o teste reaproveita
+        // o guard do login, com a instancia de antes do bloqueio).
+        $this->app['auth']->forgetGuards();
+        $this->get(route('dashboard'))
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors(['email' => 'Por segurança, sua sessão foi encerrada. Entre novamente.']);
+        $this->assertGuest();
+    }
+
+    public function test_login_depois_do_fim_do_bloqueio_segue_valendo(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $this->servico()->bloquear($joana, OrigemDoBloqueio::Login);
+        $this->travel(11)->minutes();
+
+        $this->post(route('login'), ['email' => $joana->email, 'password' => 'password'])
+            ->assertRedirect(route('dashboard'));
+        $this->get(route('dashboard'))->assertOk();
+
+        $this->travel(30)->minutes();
+        $this->app['auth']->forgetGuards();
+        $this->get(route('dashboard'))->assertOk();
+        $this->assertAuthenticatedAs($joana);
+    }
+
+    /** Sessao de antes desta regra (sem a marca) so pesa para conta que ja foi bloqueada. */
+    public function test_sessao_sem_marca_de_conta_nunca_bloqueada_segue(): void
+    {
+        [, $joana] = $this->redeComJoana();
+
+        $this->actingAs($joana)->get(route('dashboard'))->assertOk();
+        $this->assertFalse(session()->has(BloqueioDeConta::CHAVE_AUTENTICADO_EM));
+        $this->get(route('dashboard'))->assertOk();
+    }
+
+    /** O "manter conectado" de um aparelho que nao foi usado durante o bloqueio tambem cai. */
+    public function test_bloquear_derruba_o_manter_conectado(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $joana->forceFill(['remember_token' => Str::random(60)])->save();
+        $tokenAntigo = $joana->remember_token;
+        $cookie = Auth::guard('web')->getRecallerName();
+        $valor = $joana->id.'|'.$tokenAntigo.'|'.$joana->getAuthPassword();
+
+        $this->servico()->bloquear($joana, OrigemDoBloqueio::Login);
+
+        $this->assertNotSame($tokenAntigo, $joana->fresh()->remember_token);
+        $this->assertSame(60, strlen((string) $joana->fresh()->remember_token));
+
+        $this->travel(11)->minutes();
+        $this->withCookie($cookie, $valor)->get(route('dashboard'))->assertRedirect(route('login'));
+        $this->assertGuest();
+    }
+
+    // ── O bloqueio dura e substitui o contador ────────────────────────────
+
+    public function test_bloqueio_sobrevive_ao_cache_limpo(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $this->travelTo(Carbon::parse('2026-12-20 15:42:00', 'UTC'));
+        $this->servico()->bloquear($joana, OrigemDoBloqueio::Login);
+
+        Cache::flush();
+
+        $this->post(route('login'), ['email' => $joana->email, 'password' => 'password'])
+            ->assertSessionHasErrors(['email' => $this->mensagem('12:52')]);
+        $this->assertGuest();
+    }
+
+    /**
+     * Quem redefine a senha durante o bloqueio e entra nao pode achar o contador da confirmacao
+     * esgotado ("aguarde"): o bloqueio substitui o contador.
+     */
+    public function test_bloquear_zera_o_contador_da_confirmacao(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $confirmacao = app(ConfirmacaoDeIdentidade::class);
+        for ($i = 0; $i < 5; $i++) {
+            RateLimiter::hit(ConfirmacaoDeIdentidade::chaveDasTentativas($joana), 600);
+        }
+        $this->assertSame(0, $confirmacao->tentativasRestantes($joana));
+
+        $this->servico()->bloquear($joana, OrigemDoBloqueio::Confirmacao);
+
+        $this->assertSame(5, $confirmacao->tentativasRestantes($joana));
+        $requisicao = Request::create('/confirmar-identidade', 'POST');
+        $requisicao->setLaravelSession(app('session.store'));
+        $this->assertSame(ResultadoConfirmacao::Confirmada, $confirmacao->tentar($requisicao, $joana, 'password'));
+    }
+
+    // ── Esqueci minha senha ───────────────────────────────────────────────
+
+    public function test_esqueci_a_senha_durante_o_bloqueio_envia_o_link(): void
+    {
+        Mail::fake();
+        [, $joana] = $this->redeComJoana();
+        $this->servico()->bloquear($joana, OrigemDoBloqueio::Login);
+
+        $this->post(route('senha.solicitar.enviar'), ['email' => $joana->email])
+            ->assertSessionHas('sucesso');
+
+        Mail::assertSent(RecuperacaoSenhaMailable::class, fn ($m) => $m->hasTo($joana->email));
+    }
+
     // ── Redefinir a senha ─────────────────────────────────────────────────
 
     public function test_redefinir_a_senha_libera_na_hora(): void
@@ -390,6 +512,21 @@ class BloqueioDeContaTest extends TestCase
 
         $this->assertTrue($joana->fresh()->estaBloqueado());
         $this->linhaDoBloqueio();
+    }
+
+    /** O log fica depois da protecao: uma falha dele nao chega a quem chamou (no meio de um logout). */
+    public function test_falha_no_log_nao_derruba(): void
+    {
+        Exceptions::fake();
+        Mail::fake();
+        [, $joana] = $this->redeComJoana();
+        Log::shouldReceive('channel')->andThrow(new \RuntimeException('log fora do ar'));
+
+        $this->servico()->bloquear($joana, OrigemDoBloqueio::Login);
+
+        $this->assertTrue($joana->fresh()->estaBloqueado());
+        $this->linhaDoBloqueio();
+        Exceptions::assertReported(fn (\RuntimeException $e) => $e->getMessage() === 'log fora do ar');
     }
 
     /** Falha antes do envio (ao montar os destinatarios, por exemplo) e reportada e nao desfaz o bloqueio. */

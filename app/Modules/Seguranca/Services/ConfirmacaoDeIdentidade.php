@@ -52,6 +52,15 @@ class ConfirmacaoDeIdentidade
         private DoisFatoresService $doisFatores,
     ) {}
 
+    /**
+     * Chave do contador de tentativas erradas da pessoa (por conta, nao por sessao). O bloqueio
+     * de conta zera este contador: o bloqueio o substitui (BloqueioDeConta).
+     */
+    public static function chaveDasTentativas(Usuario $usuario): string
+    {
+        return 'confirmacao-identidade:'.$usuario->getKey();
+    }
+
     public function valida(Request $request): bool
     {
         $session = $request->session();
@@ -178,7 +187,7 @@ class ConfirmacaoDeIdentidade
 
     public function tentar(Request $request, Usuario $usuario, string $valor): ResultadoConfirmacao
     {
-        $chave = 'confirmacao-identidade:'.$usuario->getKey();
+        $chave = self::chaveDasTentativas($usuario);
         $limite = (int) config('seguranca.confirmacao_identidade.tentativas', 5);
 
         if (RateLimiter::tooManyAttempts($chave, $limite)) {
@@ -220,7 +229,7 @@ class ConfirmacaoDeIdentidade
     public function tentativasRestantes(Usuario $usuario): int
     {
         return max(0, RateLimiter::remaining(
-            'confirmacao-identidade:'.$usuario->getKey(),
+            self::chaveDasTentativas($usuario),
             (int) config('seguranca.confirmacao_identidade.tentativas', 5),
         ));
     }
@@ -228,7 +237,7 @@ class ConfirmacaoDeIdentidade
     /** Minutos (arredondados para cima, minimo 1) ate o limite de tentativas liberar. */
     public function minutosParaTentarDeNovo(Usuario $usuario): int
     {
-        $segundos = RateLimiter::availableIn('confirmacao-identidade:'.$usuario->getKey());
+        $segundos = RateLimiter::availableIn(self::chaveDasTentativas($usuario));
 
         return max(1, (int) ceil($segundos / 60));
     }
