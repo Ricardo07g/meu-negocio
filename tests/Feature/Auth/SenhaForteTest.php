@@ -195,4 +195,31 @@ class SenhaForteTest extends TestCase
             'password_confirmation' => self::FORTE,
         ])->assertSessionHasNoErrors();
     }
+
+    public function test_telas_de_senha_mostram_a_regra_de_10_caracteres(): void
+    {
+        $this->garantirSeedsBase();
+        $this->get(route('registrar'))
+            ->assertOk()
+            ->assertSee('minlength="10"', false)
+            ->assertSee('mín. 10 caracteres', false);
+
+        $contexto = $this->criarRedeAutenticada();
+        $this->get(route('perfil.index'))
+            ->assertOk()
+            ->assertSee('minlength="10"', false)
+            ->assertSee('Mínimo 10 caracteres, com letras e números', false)
+            ->assertDontSee('minlength="8"', false);
+
+        $this->get(route('usuarios.create'))
+            ->assertOk()
+            ->assertSee('minlength="10"', false)
+            ->assertSee('Mínimo 10 caracteres, com letras e números', false);
+
+        auth()->logout();
+        $this->get(route('senha.redefinir.form', ['token' => 'abc']))
+            ->assertOk()
+            ->assertSee('minlength="10"', false)
+            ->assertDontSee('8 caracteres', false);
+    }
 }

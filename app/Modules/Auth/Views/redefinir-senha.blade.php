@@ -5,7 +5,7 @@
 @section('content')
     <h2 class="fs-20 fw-bolder mb-4">Redefinir senha</h2>
     <h4 class="fs-13 fw-bold mb-2">Defina sua nova senha</h4>
-    <p class="fs-12 fw-medium text-muted">Escolha uma nova senha com no mínimo 8 caracteres. O link expira em 60 minutos.</p>
+    <p class="fs-12 fw-medium text-muted">Escolha uma nova senha com no mínimo 10 caracteres, com letras e números. O link expira em 60 minutos.</p>
 
     <form action="{{ route('senha.redefinir') }}" method="POST" class="w-100 mt-4 pt-2">
         @csrf
@@ -20,7 +20,7 @@
         </div>
         <div class="mb-4">
             <input type="password" name="password" class="form-control @error('password') is-invalid @enderror"
-                   placeholder="Nova senha (mín. 8 caracteres)" required autofocus>
+                   placeholder="Nova senha (mín. 10 caracteres, com letras e números)" minlength="10" required autofocus>
             @error('password')
                 <div class="invalid-feedback">{{ $message }}</div>
             @enderror

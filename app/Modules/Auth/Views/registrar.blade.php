@@ -32,7 +32,7 @@
         </div>
         <div class="mb-4">
             <input type="password" name="password" class="form-control @error('password') is-invalid @enderror"
-                   placeholder="Senha (mín. 8 caracteres)" required>
+                   placeholder="Senha (mín. 10 caracteres, com letras e números)" minlength="10" required>
             @error('password')
                 <div class="invalid-feedback">{{ $message }}</div>
             @enderror
