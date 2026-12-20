@@ -135,6 +135,17 @@
         campo.form.submit();
     });
 
+    // Item do menu lateral que so abre um submenu: o link e `href="#"` (a CSP com nonce
+    // bloqueia `javascript:void(0)` — ADR-0023) e o tema abre o submenu sem cancelar o
+    // clique; sem isto o `#` vai para a URL e a pagina pula para o topo.
+    document.addEventListener('click', (evento) => {
+        const alvo = evento.target instanceof Element ? evento.target : null;
+
+        if (alvo && alvo.closest('.nxl-hasmenu > a.nxl-link[href="#"]')) {
+            evento.preventDefault();
+        }
+    });
+
     // Voltar pelo historico devolve a pagina do cache do navegador com o botao ainda
     // travado; sem isto, o formulario fica inutilizavel ate um F5.
     window.addEventListener('pageshow', (evento) => {
