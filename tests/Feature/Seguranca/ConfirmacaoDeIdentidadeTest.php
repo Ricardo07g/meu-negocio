@@ -327,11 +327,95 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
         $this->assertConfirmou($this->confirmarCom(' '.strtolower(str_replace('-', ' ', $codigos[1])).' '));
     }
 
-    public function test_tela_do_codigo_aceita_letras(): void
+    /** O campo principal e so de 6 digitos; letras (codigo de recuperacao) entram pela ajuda. */
+    public function test_tela_com_2fa_usa_o_componente_e_a_ajuda(): void
     {
         $this->ativarDoisFatores($this->usuario);
 
-        $this->get(route('identidade.confirmar'))->assertOk()->assertDontSee('inputmode="numeric"', false);
+        $html = $this->get(route('identidade.confirmar'))
+            ->assertOk()
+            ->assertSee('data-codigo-verificacao', false)
+            ->assertSee('name="valor"', false)
+            ->assertSee('Precisa de ajuda?')
+            ->assertSee('name="origem" value="recuperacao"', false)
+            ->assertSee('Voltar')
+            ->assertDontSee('type="password"', false)
+            ->getContent();
+
+        $this->assertSame(2, substr_count($html, 'name="valor"'), 'um campo no componente, outro na recuperacao');
+    }
+
+    public function test_tela_sem_2fa_continua_com_senha_e_botao(): void
+    {
+        $this->get(route('identidade.confirmar'))
+            ->assertOk()
+            ->assertSee('type="password"', false)
+            ->assertSee('Confirmar')
+            ->assertDontSee('data-codigo-verificacao', false)
+            ->assertDontSee('Precisa de ajuda?');
+    }
+
+    public function test_erro_mostra_tentativas_restantes(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+
+        $this->confirmarCom('000000');
+        $this->followingRedirects()->get(route('identidade.confirmar'))
+            ->assertSee('Restam 4 tentativas. Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos.');
+    }
+
+    public function test_antes_do_primeiro_erro_nao_mostra_restantes(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+
+        $this->get(route('identidade.confirmar'))->assertDontSee('Restam')->assertDontSee('Está com dificuldade?');
+    }
+
+    public function test_a_partir_do_segundo_erro_a_ajuda_chama_a_atencao(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+
+        $this->confirmarCom('000000');
+        $this->confirmarCom('000001');
+
+        $this->get(route('identidade.confirmar'))->assertSee('Está com dificuldade? Veja as opções');
+    }
+
+    public function test_erro_do_codigo_aparece_no_componente_e_nao_na_ajuda(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+
+        $html = $this->from(route('identidade.confirmar'))
+            ->followingRedirects()
+            ->post(route('identidade.confirmar.enviar'), ['valor' => '000000'])
+            ->getContent();
+
+        $this->assertStringContainsString('data-codigo-aviso>Código ou senha inválidos.', $html);
+        $this->assertStringNotContainsString('data-ajuda-erro', $html);
+    }
+
+    public function test_erro_do_codigo_de_recuperacao_aparece_na_ajuda_aberta(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+
+        $html = $this->from(route('identidade.confirmar'))
+            ->followingRedirects()
+            ->post(route('identidade.confirmar.enviar'), ['valor' => 'AAAAA-BBBBB', 'origem' => 'recuperacao'])
+            ->getContent();
+
+        $this->assertStringContainsString('data-ajuda-erro', $html);
+        $this->assertStringContainsString('Código ou senha inválidos.', $html);
+        $this->assertStringNotContainsString('data-codigo-aviso>Código ou senha', $html);
+        $this->assertStringNotContainsString('AAAAA-BBBBB', $html, 'o valor digitado nunca volta na tela');
+    }
+
+    public function test_codigo_com_espaco_confirma(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+        $codigo = $this->codigoAtual($this->usuario);
+        $this->get('/teste-critico');
+
+        $this->assertConfirmou($this->confirmarCom(substr($codigo, 0, 3).' '.substr($codigo, 3)));
     }
 
     public function test_destino_de_outro_host_nunca_e_seguido(): void

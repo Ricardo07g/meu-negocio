@@ -27,8 +27,20 @@ class ConfirmacaoDeIdentidadeController extends Controller
         try {
             $usuario = $request->user();
 
+            $limite = (int) config('seguranca.confirmacao_identidade.tentativas', 5);
+            $restantes = $this->service->tentativasRestantes($usuario);
+            $erros = $limite - $restantes;
+
             return view('seguranca::confirmar-identidade', [
+                // Para onde a pessoa ia (so do proprio site); sem destino, o painel.
+                'voltar' => $this->service->destino($request) ?? route('dashboard'),
                 'metodo' => $this->service->metodo($usuario),
+                // So aparece depois do primeiro erro; a ajuda chama a atencao a partir do 2o.
+                'restantes' => $erros > 0 ? $restantes : null,
+                'chamando' => $erros >= 2,
+                'admin' => $usuario->ehAdminDoSistema(),
+                // Qual formulario errou (o da ajuda manda `origem`): o erro vai para ele. Nunca o valor.
+                'erroNaRecuperacao' => $request->old('origem') === 'recuperacao',
                 'convidarParaDoisFatores' => $usuario->ehAdminDoSistema() && ! $usuario->temDoisFatoresAtivo(),
             ]);
         } catch (\Throwable $e) {
@@ -58,7 +70,9 @@ class ConfirmacaoDeIdentidadeController extends Controller
             }
 
             if ($resultado === ResultadoConfirmacao::Recusada) {
-                return back()->withErrors(['valor' => 'Código ou senha inválidos.']);
+                return back()
+                    ->withErrors(['valor' => 'Código ou senha inválidos.'])
+                    ->withInput(['origem' => $request->input('origem') === 'recuperacao' ? 'recuperacao' : '']);
             }
 
             $destino = $this->service->destino($request);

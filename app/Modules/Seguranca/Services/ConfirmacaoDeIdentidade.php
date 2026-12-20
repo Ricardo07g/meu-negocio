@@ -216,6 +216,15 @@ class ConfirmacaoDeIdentidade
         return $erros >= $limite ? $this->estourar($usuario) : ResultadoConfirmacao::Recusada;
     }
 
+    /** Quantas tentativas erradas ainda cabem antes de a sessao ser encerrada. */
+    public function tentativasRestantes(Usuario $usuario): int
+    {
+        return max(0, RateLimiter::remaining(
+            'confirmacao-identidade:'.$usuario->getKey(),
+            (int) config('seguranca.confirmacao_identidade.tentativas', 5),
+        ));
+    }
+
     /** Minutos (arredondados para cima, minimo 1) ate o limite de tentativas liberar. */
     public function minutosParaTentarDeNovo(Usuario $usuario): int
     {

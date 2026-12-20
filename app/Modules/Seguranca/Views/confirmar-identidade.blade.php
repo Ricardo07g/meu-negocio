@@ -7,15 +7,19 @@
 @endsection
 
 @section('content')
+    @php
+        $erro = $errors->first('valor');
+        $comCodigo = $metodo === 'codigo';
+    @endphp
     <div class="row justify-content-center">
         <div class="col-xxl-4 col-xl-6 col-lg-7">
             <div class="card">
-                <div class="card-body p-4">
+                <div class="card-body p-4 text-center">
                     <h5 class="fw-bold mb-1">Confirme que é você</h5>
                     <p class="fs-12 text-muted mb-4">
-                        @if($metodo === 'codigo')
-                            Esta ação é sensível. Digite o código de 6 dígitos do seu aplicativo autenticador
-                            (ou um código de recuperação) para continuar.
+                        @if($comCodigo)
+                            Esta ação é sensível. Abra o aplicativo autenticador no seu celular e digite o código
+                            de 6 dígitos do <strong>Meu Negócio</strong> para continuar.
                         @else
                             Esta ação é sensível. Digite sua senha para continuar.
                         @endif
@@ -23,24 +27,39 @@
 
                     <form action="{{ route('identidade.confirmar.enviar') }}" method="POST">
                         @csrf
-                        <div class="mb-4">
-                            <label for="valor" class="form-label fw-semibold">
-                                {{ $metodo === 'codigo' ? 'Código de verificação' : 'Senha' }}
-                            </label>
-                            @if($metodo === 'codigo')
-                                <input type="text" id="valor" name="valor" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"
-                                       class="form-control @error('valor') is-invalid @enderror" required autofocus>
-                            @else
+                        @if($comCodigo)
+                            <div class="mb-4">
+                                <x-codigo-verificacao name="valor" :restantes="$restantes" :erro="$erroNaRecuperacao ? null : $erro" />
+                            </div>
+                            {{-- Sem JS este botao envia; com JS o componente o esconde e envia sozinho na 6a digito. --}}
+                            <button type="submit" class="btn btn-primary w-100" data-codigo-enviar>Confirmar</button>
+                        @else
+                            <div class="mb-4 text-start">
+                                <label for="valor" class="form-label fw-semibold">Senha</label>
                                 <input type="password" id="valor" name="valor" autocomplete="current-password"
-                                       class="form-control @error('valor') is-invalid @enderror" required autofocus>
-                            @endif
-                            @error('valor') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                        </div>
-                        <button type="submit" class="btn btn-primary w-100">Confirmar</button>
+                                       class="form-control @if($erro) is-invalid @endif" required autofocus>
+                                @if($erro) <div class="invalid-feedback">{{ $erro }}</div> @endif
+                            </div>
+                            <button type="submit" class="btn btn-primary w-100">Confirmar</button>
+                        @endif
                     </form>
 
+                    @if($comCodigo)
+                        <div class="mt-4">
+                            <x-ajuda-codigo :admin="$admin" :chamando="$chamando" :acao="route('identidade.confirmar.enviar')" campo="valor"
+                                            rotulo-botao="Confirmar com o código de recuperação"
+                                            :erro="$erroNaRecuperacao ? $erro : null">
+                                <input type="hidden" name="origem" value="recuperacao">
+                            </x-ajuda-codigo>
+                        </div>
+                    @endif
+
+                    <div class="mt-4">
+                        <a href="{{ $voltar }}" class="btn btn-light w-100"><i class="feather-arrow-left me-2"></i>Voltar</a>
+                    </div>
+
                     @if($convidarParaDoisFatores)
-                        <div class="alert alert-info mt-4 mb-0 fs-12" role="alert">
+                        <div class="alert alert-info mt-4 mb-0 fs-12 text-start" role="alert">
                             Proteja a conta de administrador com a verificação em duas etapas.
                             <a href="{{ route('perfil.index', ['aba' => 'seguranca']) }}" class="alert-link">Ligar o 2FA</a>
                         </div>
