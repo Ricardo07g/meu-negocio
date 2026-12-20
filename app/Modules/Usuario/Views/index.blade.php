@@ -26,7 +26,11 @@
             </div>
         @else
             <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-                <span class="fs-13"><i class="feather-shield me-2"></i><strong>Recomendação:</strong> exija a verificação em duas etapas de toda a equipe. Hoje cada pessoa decide se usa, e {{ $resumoDoisFatores['sem'] }} de {{ $resumoDoisFatores['total'] }} ainda não configuraram.</span>
+                @if($resumoDoisFatores['sem'] === 0)
+                    <span class="fs-13"><i class="feather-shield me-2"></i><strong>Recomendação:</strong> exija a verificação em duas etapas de toda a equipe. Hoje todos já configuraram, e exigir garante o mesmo para quem entrar depois.</span>
+                @else
+                    <span class="fs-13"><i class="feather-shield me-2"></i><strong>Recomendação:</strong> exija a verificação em duas etapas de toda a equipe. Hoje cada pessoa decide se usa, e {{ $resumoDoisFatores['sem'] }} de {{ $resumoDoisFatores['total'] }} ainda não configuraram.</span>
+                @endif
                 <a href="{{ route('seguranca.configuracoes') }}" class="btn btn-sm btn-primary"><i class="feather-shield me-1"></i>Configurar</a>
             </div>
         @endif

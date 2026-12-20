@@ -248,8 +248,16 @@ async function enviar(Swal, campo, chave, urlBase, ativar) {
 function recusar(Swal, campo, mensagem) {
     campo.readOnly = false;
     Swal.showValidationMessage(escapar(mensagem));
+    // O SweetAlert 9.7.1 so usa `swal2-validation-message` como classe: damos o id e o aviso
+    // assertivo ao elemento para o leitor de tela anunciar o erro e o campo apontar para ele.
+    const aviso = Swal.getValidationMessage ? Swal.getValidationMessage() : document.querySelector('.swal2-validation-message');
+    if (aviso) {
+        aviso.id = 'seg-janela-erro';
+        aviso.setAttribute('role', 'alert');
+        aviso.setAttribute('aria-live', 'assertive');
+    }
     campo.setAttribute('aria-invalid', 'true');
-    campo.setAttribute('aria-describedby', 'seg-janela-ajuda swal2-validation-message');
+    campo.setAttribute('aria-describedby', aviso ? 'seg-janela-ajuda seg-janela-erro' : 'seg-janela-ajuda');
     campo.focus();
     campo.select();
 

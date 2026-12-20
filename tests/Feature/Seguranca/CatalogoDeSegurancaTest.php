@@ -42,6 +42,12 @@ class CatalogoDeSegurancaTest extends TestCase
         $this->assertSame('dois_fatores_exportar', $this->catalogo()->item('dois_fatores_exportar')?->chave());
     }
 
+    public function test_pesos_do_catalogo_somam_100(): void
+    {
+        // A tela mostra "+N pts" com o peso cru, e a nota e normalizada: se nao somam 100, os dois divergem.
+        $this->assertSame(100, array_sum(array_map(fn (ItemDeSeguranca $i): int => $i->peso(), $this->catalogo()->itens())));
+    }
+
     public function test_nota_e_nivel_nas_quatro_combinacoes(): void
     {
         $rede = $this->criarRede()['rede'];

@@ -73,9 +73,12 @@ class ConfiguracoesDeSegurancaController extends Controller
             $usuario = $request->user();
             $ativa = $request->boolean('ativa');
 
-            $item = $this->configuracoes->alterar($usuario, $chave, $ativa, $request->string('codigo')->toString());
+            ['item' => $item, 'mudou' => $mudou] = $this->configuracoes->alterar($usuario, $chave, $ativa, $request->string('codigo')->toString());
 
-            $mensagem = sprintf('%s %s. Registrado na auditoria.', $item->nome(), $ativa ? 'ativada' : 'desativada');
+            $estado = $ativa ? 'ativada' : 'desativada';
+            $mensagem = $mudou
+                ? sprintf('%s %s. Registrado na auditoria.', $item->nome(), $estado)
+                : sprintf('%s já estava %s.', $item->nome(), $estado);
             session()->flash('sucesso', $mensagem);
 
             return response()->json(['mensagem' => $mensagem]);

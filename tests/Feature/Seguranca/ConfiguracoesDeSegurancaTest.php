@@ -15,7 +15,7 @@ use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Vite;
 use Illuminate\Support\{Arr, HtmlString};
-use Illuminate\Support\Facades\{Mail, Route};
+use Illuminate\Support\Facades\{Log, Mail, Route};
 use Illuminate\Support\Facades\Vite as ViteFacade;
 use Illuminate\Testing\TestResponse;
 use PragmaRX\Google2FA\Google2FA;
@@ -279,6 +279,83 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         // O aviso de sucesso aparece na tela recarregada.
         $this->get(route('seguranca.configuracoes'))->assertOk()
             ->assertSee('Verificação em duas etapas para exportar desativada. Registrado na auditoria.');
+    }
+
+    public function test_admin_desliga_a_exigencia_obrigatoria(): void
+    {
+        Mail::fake();
+        $contexto = $this->criarRede('a');
+        $contexto['rede']->forceFill(['exigir_2fa' => true])->save();
+        $outroAdmin = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], PerfilAcesso::ADMIN);
+        $this->ativarDoisFatores($outroAdmin);
+        $admin = $contexto['usuario'];
+        $this->actingAs($admin);
+        $this->ativarDoisFatores($admin);
+
+        $this->alterar('dois_fatores_obrigatorio', ['ativa' => false, 'codigo' => $this->codigoAtual($admin)])
+            ->assertOk()
+            ->assertExactJson(['mensagem' => 'Verificação em duas etapas obrigatória desativada. Registrado na auditoria.']);
+
+        $this->assertFalse($contexto['rede']->refresh()->exigir_2fa);
+        $atividade = Activity::query()->where('description', DescricaoAtividade::RedeDeixouDeExigirDoisFatores->value)->sole();
+        $this->assertSame($admin->id, (int) $atividade->causer_id);
+        $avisados = Mail::sent(AvisoDeSegurancaMailable::class, fn (AvisoDeSegurancaMailable $m) => $m->tipo === TipoAviso::ExigenciaDoisFatoresAlterada)
+            ->flatMap(fn ($m) => collect($m->to)->pluck('address'))->all();
+        $this->assertSame([$outroAdmin->email], $avisados);
+    }
+
+    public function test_mesmo_estado_diz_que_ja_estava_e_nao_grava(): void
+    {
+        Mail::fake();
+        $contexto = $this->adminComDoisFatores();
+
+        $this->alterar('dois_fatores_exportar', ['ativa' => false, 'codigo' => $this->codigoAtual($contexto['usuario'])])
+            ->assertOk()
+            ->assertExactJson(['mensagem' => 'Verificação em duas etapas para exportar já estava desativada.'])
+            ->assertSessionHas('sucesso', 'Verificação em duas etapas para exportar já estava desativada.');
+
+        $contexto['rede']->forceFill(['exigir_2fa_exportar' => true])->save();
+        $this->liberarProximoCodigo($contexto['usuario']);
+
+        $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $this->codigoAtual($contexto['usuario'])])
+            ->assertOk()
+            ->assertExactJson(['mensagem' => 'Verificação em duas etapas para exportar já estava ativada.']);
+
+        $this->assertSame(0, $this->atividadesDaRede());
+    }
+
+    public function test_codigo_recusado_vai_para_o_canal_seguranca_so_com_ids(): void
+    {
+        Log::spy();
+        Log::shouldReceive('channel')->andReturnSelf();
+        $contexto = $this->adminComDoisFatores();
+        $errado = $this->codigoErrado($contexto['usuario']);
+
+        $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $errado])->assertStatus(422);
+
+        Log::shouldHaveReceived('channel')->with(config('seguranca.log_canal'));
+        Log::shouldHaveReceived('warning')->withArgs(function ($mensagem, $ctx) use ($contexto, $errado) {
+            return is_array($ctx)
+                && ($ctx['evento'] ?? null) === 'seguranca.configuracao_codigo_recusado'
+                && ($ctx['usuario_id'] ?? null) === $contexto['usuario']->id
+                && ($ctx['rede_id'] ?? null) === $contexto['rede']->id
+                && ($ctx['chave'] ?? null) === 'dois_fatores_exportar'
+                && ! str_contains(json_encode($ctx), $errado)
+                && array_keys($ctx) === ['evento', 'usuario_id', 'rede_id', 'chave'];
+        })->once();
+    }
+
+    public function test_codigo_ja_usado_tambem_e_registrado(): void
+    {
+        Log::spy();
+        Log::shouldReceive('channel')->andReturnSelf();
+        $contexto = $this->adminComDoisFatores();
+        $codigo = $this->codigoAtual($contexto['usuario']);
+
+        $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $codigo])->assertOk();
+        $this->alterar('dois_fatores_exportar', ['ativa' => false, 'codigo' => $codigo])->assertStatus(422);
+
+        Log::shouldHaveReceived('warning')->withArgs(fn ($m, $ctx) => ($ctx['evento'] ?? null) === 'seguranca.configuracao_codigo_recusado')->once();
     }
 
     public function test_admin_liga_a_exigencia_obrigatoria(): void

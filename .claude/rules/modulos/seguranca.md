@@ -34,7 +34,9 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   em `Configuracoes/`: interface `ItemDeSeguranca` (chave estavel, peso, textos, `ativo`/`definir`),
   `CatalogoDeSeguranca` (nota = `round(100 x pesos ativos / pesos totais)`), `NivelDeSeguranca`
   (Basica < 40 <= Boa < 70 <= Forte < 100 = Excelente) e `Itens/` (`SenhaForte` 20, sempre ativo e sem
-  chave; `DoisFatoresObrigatorio` 50; `DoisFatoresParaExportar` 30).
+  chave; `DoisFatoresObrigatorio` 50; `DoisFatoresParaExportar` 30). **Os pesos devem somar 100**: a nota
+  e normalizada, mas a tela mostra o peso cru ("+N pts"); ao adicionar item, rebalanceie
+  (`test_pesos_do_catalogo_somam_100` barra).
 - **Item novo:** classe em `Itens/` implementando `ItemDeSeguranca` + uma linha no
   `singleton(CatalogoDeSeguranca)` do `AppServiceProvider` (+ coluna em `redes`, se o estado for
   novo) + teste de nota e de mudanca. Chave publicada nunca muda.

@@ -42,7 +42,7 @@ painel "o que muda / sem isso / como funciona" por item.
   política que a própria rede escolheu.
 - A rota `rede.exigir-2fa` e seu request saem; a listagem de usuários mantém só o **alerta de
   recomendação**, que leva à tela nova.
-- Cada mudança entra na trilha de auditoria (ADR-0026) e avisa os Admins por e-mail.
+- Cada mudança entra na trilha de auditoria (ADR-0026) e avisa os outros Admins por e-mail.
 
 ## Consequências
 

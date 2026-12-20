@@ -11,7 +11,7 @@ use App\Modules\Seguranca\Services\AvisosDeSeguranca;
 use App\Modules\Tenant\Models\Rede;
 use LogicException;
 
-/** `redes.exigir_2fa_exportar`: a barreira nas exportacoes le esta coluna (confirmar.identidade). */
+/** `redes.exigir_2fa_exportar`: a barreira nas exportacoes le esta coluna (exportar.exige.2fa). */
 final class DoisFatoresParaExportar implements ItemDeSeguranca
 {
     public function __construct(private readonly AvisosDeSeguranca $avisos) {}

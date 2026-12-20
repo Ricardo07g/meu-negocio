@@ -138,8 +138,9 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
 - **2FA** (ADR-0022): app autenticador (TOTP, `pragmarx/google2fa` + QR SVG do `bacon/bacon-qr-code`,
   sem Fortify). Opcional por usuario (aba Seguranca do Meu Perfil); o Admin pode exigir na rede
   (`redes.exigir_2fa` + middleware `exigir.2fa`) em **Seguranca › Configuracoes** (ADR-0030); mudar
-  essa exigencia pede o codigo de 6 digitos do app (nada de senha ou codigo de recuperacao). Login em duas etapas: senha certa so cria uma
-  pendencia de 5 min (teto de 5 erros) — autentica apos o codigo do app ou de recuperacao. Ligar o
+  essa exigencia pede o codigo de 6 digitos do app (nada de senha ou codigo de recuperacao). Login
+  em duas etapas: senha certa so cria uma pendencia de 5 min (teto de 5 erros) — autentica apos o
+  codigo do app ou de recuperacao. Ligar o
   2FA pede a senha e derruba as outras sessoes (`auth.session` + `logoutOtherDevices`). 2FA de
   **Admin** so o suporte redefine: `php artisan usuarios:redefinir-2fa {email} --motivo=`. Regra em
   `App\Modules\Auth\Services\DoisFatoresService`.
@@ -168,8 +169,9 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   conferencia: `guarda-bot:diagnosticar --ua=`. **Limite honesto:** agente de IA no Chrome real do usuario nao e
   detectavel com confiabilidade — a defesa e pegar o efeito (volume), nao a ferramenta; sinal de
   comportamento nunca bloqueia sozinho.
-- **Confirmacao de identidade** (ADR-0028): rotas criticas (e-mail/senha do perfil, usuarios, perfis, exportacoes) passam por `confirmar.identidade` — codigo do 2FA ou senha, valida
-  15 min na sessao, com limite de tentativas. Parametros: `:email` (so quando o e-mail muda) e
+- **Confirmacao de identidade** (ADR-0028): rotas criticas (e-mail/senha do perfil, usuarios,
+  perfis, exportacoes) passam por `confirmar.identidade` — codigo do 2FA ou senha, valida 15 min na
+  sessao, com limite de tentativas. Parametros: `:email` (so quando o e-mail muda) e
   `:voltar` (downloads). `CONFIRMACAO_IDENTIDADE_MODO=desligado` desliga so a das rotas criticas; a
   pedida por risco ou volume sai com `GUARDA_BOT_AREA_LOGADA_MODO`/`_VOLUME_MODO` em `observar`. Conta
   suspensa so o Admin da rede reativa (Gestao de Usuarios). A tela de **Configuracoes** nao passa por

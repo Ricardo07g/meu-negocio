@@ -11,9 +11,9 @@ use Tests\Concerns\DoisFatores;
 use Tests\TestCase;
 
 /**
- * Acoes do Admin sobre o 2FA (ADR-0022): redefinir o de um usuario (a exigencia na
- * rede mudou para a tela de configuracoes de seguranca). Cobre a alcada (403), o isolamento entre redes e o bloqueio de quem
- * ainda nao configurou quando a rede exige.
+ * 2FA e a exigencia da rede (ADR-0022): o bloqueio de quem ainda nao configurou quando a rede exige,
+ * a redefinicao do 2FA de um usuario pelo Admin (alcada 403 e isolamento entre redes). Ligar e
+ * desligar a exigencia mora em Seguranca > Configuracoes (ConfiguracoesDeSegurancaTest).
  */
 class ExigirDoisFatoresTest extends TestCase
 {

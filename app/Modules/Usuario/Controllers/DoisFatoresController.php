@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Auth;
 
 /**
  * 2FA (ADR-0022): self-service na aba Seguranca do Meu Perfil + as duas
- * acoes do Admin (exigir na rede e redefinir o de um usuario).
+ * acao do Admin de redefinir o de um usuario (exigir na rede mora em Seguranca > Configuracoes).
  */
 class DoisFatoresController extends Controller
 {

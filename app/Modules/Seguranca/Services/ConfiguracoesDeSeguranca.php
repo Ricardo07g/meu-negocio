@@ -8,7 +8,7 @@ use App\Modules\Auth\Enums\ResultadoCodigo;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemDeSeguranca};
 use App\Modules\Usuario\Models\Usuario;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB, Log};
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -40,7 +40,8 @@ class ConfiguracoesDeSeguranca
      * @throws ValidationException item sempre ativo, autor sem 2FA ou codigo recusado
      * @throws NotFoundHttpException chave fora do catalogo
      */
-    public function alterar(Usuario $autor, string $chave, bool $ativa, string $codigo): ItemDeSeguranca
+    /** @return array{item: ItemDeSeguranca, mudou: bool} */
+    public function alterar(Usuario $autor, string $chave, bool $ativa, string $codigo): array
     {
         $item = $this->catalogo->item($chave) ?? abort(404);
 
@@ -56,6 +57,14 @@ class ConfiguracoesDeSeguranca
         $resultado = $this->doisFatores->conferirCodigo($autor, $codigo);
 
         if ($resultado !== ResultadoCodigo::Valido) {
+            // So ids: nem o codigo, nem IP, nem dado pessoal.
+            Log::channel(config('seguranca.log_canal'))->warning('Codigo recusado ao mudar configuracao de seguranca', [
+                'evento' => 'seguranca.configuracao_codigo_recusado',
+                'usuario_id' => $autor->id,
+                'rede_id' => $autor->rede_id,
+                'chave' => $chave,
+            ]);
+
             throw ValidationException::withMessages([
                 'codigo' => $resultado === ResultadoCodigo::JaUsado ? self::MSG_CODIGO_JA_USADO : self::MSG_CODIGO_INVALIDO,
             ]);
@@ -65,11 +74,11 @@ class ConfiguracoesDeSeguranca
 
         // Mesmo estado: sucesso sem gravar, sem trilha e sem aviso.
         if ($item->ativo($rede) === $ativa) {
-            return $item;
+            return ['item' => $item, 'mudou' => false];
         }
 
         DB::transaction(fn () => $item->definir($rede, $ativa));
 
-        return $item;
+        return ['item' => $item, 'mudou' => true];
     }
 }

@@ -32,6 +32,18 @@ class AlertaDoisFatoresTest extends TestCase
             ->assertSee('Configurar');
     }
 
+    public function test_sem_ninguem_pendente_a_recomendacao_muda_o_texto(): void
+    {
+        $c = $this->criarRedeAutenticada();
+        $this->ativarDoisFatores($c['usuario']);
+
+        $this->get(route('usuarios.index'))
+            ->assertOk()
+            ->assertSee('Hoje todos já configuraram, e exigir garante o mesmo para quem entrar depois.')
+            ->assertDontSee('ainda não configuraram')
+            ->assertDontSee('cada pessoa decide se usa');
+    }
+
     public function test_com_exigencia_ligada_mostra_a_linha_de_obrigatoria(): void
     {
         $c = $this->criarRedeAutenticada();
