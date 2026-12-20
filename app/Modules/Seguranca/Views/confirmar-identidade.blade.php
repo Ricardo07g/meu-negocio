@@ -55,7 +55,7 @@
                     @endif
 
                     <div class="mt-4">
-                        <a href="{{ $voltar }}" class="btn btn-light w-100"><i class="feather-arrow-left me-2"></i>Voltar</a>
+                        <a href="{{ $voltar }}" class="btn btn-light w-100"><i class="feather-arrow-left me-2" aria-hidden="true"></i>Voltar</a>
                     </div>
 
                     @if($convidarParaDoisFatores)

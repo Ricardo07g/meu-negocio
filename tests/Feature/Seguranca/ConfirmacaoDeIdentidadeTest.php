@@ -173,6 +173,24 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
             ->assertSessionMissing('sucesso');
     }
 
+    public function test_voltar_de_tela_protegida_vai_para_o_painel_e_nao_reabre_a_tela(): void
+    {
+        $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+
+        $html = $this->get(route('identidade.confirmar'))->getContent();
+
+        $this->assertMatchesRegularExpression('#href="'.preg_quote(route('dashboard'), '#').'"[^>]*><i class="feather-arrow-left me-2" aria-hidden="true"></i>Voltar#', $html);
+        $this->assertStringNotContainsString('href="'.url('/teste-critico').'"', $html);
+    }
+
+    public function test_voltar_de_acao_vai_para_a_pagina_onde_ela_comecou(): void
+    {
+        $this->from('/tela-do-formulario')->post('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+
+        $this->get(route('identidade.confirmar'))
+            ->assertSee('href="'.url('/tela-do-formulario').'"', false);
+    }
+
     public function test_exigir_pela_api_derruba_a_confirmacao_valida(): void
     {
         $this->get('/teste-critico');

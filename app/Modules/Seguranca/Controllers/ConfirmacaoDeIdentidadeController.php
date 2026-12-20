@@ -32,8 +32,10 @@ class ConfirmacaoDeIdentidadeController extends Controller
             $erros = $limite - $restantes;
 
             return view('seguranca::confirmar-identidade', [
-                // Para onde a pessoa ia (so do proprio site); sem destino, o painel.
-                'voltar' => $this->service->destino($request) ?? route('dashboard'),
+                // So a pagina onde a acao/download comecou: o destino de uma leitura e a propria tela
+                // protegida, e voltar para ela reabriria esta. Sem isso, o painel.
+                'voltar' => ($this->service->destinoEraAcao($request) ? $this->service->destino($request) : null)
+                    ?? route('dashboard'),
                 'metodo' => $this->service->metodo($usuario),
                 // So aparece depois do primeiro erro; a ajuda chama a atencao a partir do 2o.
                 'restantes' => $erros > 0 ? $restantes : null,
