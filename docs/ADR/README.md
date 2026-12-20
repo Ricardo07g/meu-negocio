@@ -37,6 +37,7 @@ ADRs são imutáveis após aceitos. Mudanças de rumo viram um novo ADR que **su
 | [0027](0027-postgres-como-banco-do-projeto.md) | Postgres 17 como banco do projeto (local, testes e CI primeiro) | Aceito |
 | [0028](0028-resposta-em-degraus-e-confirmacao-de-identidade.md) | Resposta em degraus e confirmação de identidade | Aceito |
 | [0029](0029-auditoria-por-periodo.md) | Auditoria por período (1 a 31 dias) | Aceito |
+| [0030](0030-configuracoes-de-seguranca-da-rede.md) | Configurações de segurança da rede (catálogo, nota e 2FA para exportar) | Aceito |
 
 ## Como ler
 

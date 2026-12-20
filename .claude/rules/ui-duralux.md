@@ -27,7 +27,7 @@ O tema usa Feather como **fonte CSS**: use a classe `feather-nome` (ex.: `<i cla
   `bg-secondary` (estornado).
 - **Modais SweetAlert**: inputs `width:100%;max-width:100%;box-sizing:border-box;`, textareas
   `rows="3"`, cor primaria `#3454d1`.
-- **SweetAlert2 do Duralux e ANTIGO** (`public/assets/vendors/js/sweetalert2.min.js`): resolve com
+- **SweetAlert2 do Duralux e a 9.7.1, sem `isConfirmed`** (`public/assets/vendors/js/sweetalert2.min.js`): resolve com
   `{value: true}`, **nao** tem `isConfirmed`. Confiar so em `result.isConfirmed` faz o modal abrir e
   o botao nao fazer nada ao confirmar — falha silenciosa, sem erro no console, que teste HTTP nao
   pega (so clique real no browser). Use `result.value` (padrao do repo) ou aceite os dois.

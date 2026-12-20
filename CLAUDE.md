@@ -94,7 +94,8 @@ da unidade + encaixe autorizado — ADR-0019),
 Pagamento, Despesa, Estoque, Produto, Venda (VendaEtapas + VendaProduto), FormaPagamento
 (formas por empresa + recebiveis de cartao — ADR-0009), Caixa, Dashboard,
 Auditoria (trilha por rede e relatorio diario so do Admin, com exportacao — ADR-0026),
-Seguranca (suspensao de conta, confirmacao de identidade e avisos por e-mail sobre o GuardaBot — ADR-0028),
+Seguranca (suspensao de conta, confirmacao de identidade e avisos por e-mail sobre o GuardaBot — ADR-0028;
+tela **Configuracoes** com itens ativos/inativos e nota 0-100 da rede — ADR-0030),
 Assinatura (licenca por empresa + trial de 15 dias renovavel, so Admin ve — ADR-0013),
 **Ia** (analise por IA com driver trocavel, cache por hash e cota diaria por empresa — ADR-0021;
 primeira consumidora: carteira RFM em `clientes/carteira`), Arquivo (uploads genericos —
@@ -102,7 +103,7 @@ imagens/PDFs via trait `TemArquivos`, storage R2 — ADR-0008; imagens normaliza
 -> dominio de cada modulo em `.claude/rules/modulos/{modulo}.md` (lazy).
 
 ## Banco de Dados — tabelas
-planos, redes, empresas (com `plano_id` = licenca), usuarios (com `suspenso_em`/`motivo_suspensao`), clientes, servicos, agendamentos, vendas_etapas, vendas_produto,
+planos, redes (com `exigir_2fa`/`exigir_2fa_exportar`), empresas (com `plano_id` = licenca), usuarios (com `suspenso_em`/`motivo_suspensao`), clientes, servicos, agendamentos, vendas_etapas, vendas_produto,
 venda_produto_itens, **pagamentos, parcelas_pagamento, baixas_pagamento**, **despesas,
 parcelas_despesa, baixas_despesa, categorias_despesa**, produtos, categorias_produto,
 movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **recebiveis**,
@@ -136,7 +137,8 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   criam usuarios ja verificados.
 - **2FA** (ADR-0022): app autenticador (TOTP, `pragmarx/google2fa` + QR SVG do `bacon/bacon-qr-code`,
   sem Fortify). Opcional por usuario (aba Seguranca do Meu Perfil); o Admin pode exigir na rede
-  (`redes.exigir_2fa` + middleware `exigir.2fa`). Login em duas etapas: senha certa so cria uma
+  (`redes.exigir_2fa` + middleware `exigir.2fa`) em **Seguranca › Configuracoes** (ADR-0030); mudar
+  essa exigencia pede o codigo de 6 digitos do app (nada de senha ou codigo de recuperacao). Login em duas etapas: senha certa so cria uma
   pendencia de 5 min (teto de 5 erros) — autentica apos o codigo do app ou de recuperacao. Ligar o
   2FA pede a senha e derruba as outras sessoes (`auth.session` + `logoutOtherDevices`). 2FA de
   **Admin** so o suporte redefine: `php artisan usuarios:redefinir-2fa {email} --motivo=`. Regra em
@@ -166,12 +168,16 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   conferencia: `guarda-bot:diagnosticar --ua=`. **Limite honesto:** agente de IA no Chrome real do usuario nao e
   detectavel com confiabilidade — a defesa e pegar o efeito (volume), nao a ferramenta; sinal de
   comportamento nunca bloqueia sozinho.
-- **Confirmacao de identidade** (ADR-0028): rotas criticas (e-mail/senha do perfil, 2FA da rede,
-  usuarios, perfis, exportacoes) passam por `confirmar.identidade` — codigo do 2FA ou senha, valida
+- **Confirmacao de identidade** (ADR-0028): rotas criticas (e-mail/senha do perfil, usuarios, perfis, exportacoes) passam por `confirmar.identidade` — codigo do 2FA ou senha, valida
   15 min na sessao, com limite de tentativas. Parametros: `:email` (so quando o e-mail muda) e
   `:voltar` (downloads). `CONFIRMACAO_IDENTIDADE_MODO=desligado` desliga so a das rotas criticas; a
   pedida por risco ou volume sai com `GUARDA_BOT_AREA_LOGADA_MODO`/`_VOLUME_MODO` em `observar`. Conta
-  suspensa so o Admin da rede reativa (Gestao de Usuarios).
+  suspensa so o Admin da rede reativa (Gestao de Usuarios). A tela de **Configuracoes** nao passa por
+  ele (pede so o codigo do app) e a exigencia de 2FA para **exportar** (`exportar.exige.2fa`) vale
+  mesmo com `CONFIRMACAO_IDENTIDADE_MODO=desligado` (ADR-0030).
+- **Senha forte** (ADR-0030): padrao do sistema, sem chave — minimo de 10 caracteres com letra e
+  numero; Meu Perfil e redefinicao por e-mail tambem recusam repetir a senha atual (a edicao pelo
+  Admin, nao).
 - **Turnstile** (Cloudflare) e o desafio do GuardaBot em login/registro/recuperacao: middleware
   `guarda-bot.turnstile` + `<x-guarda-bot::protecao />` (armadilha + widget) na view. **Desligado sem
   chave** (`TURNSTILE_SITE_KEY`/`SECRET_KEY` vazias): widget nao renderiza e o middleware passa
@@ -213,7 +219,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **2051 testes** (7700 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **2128 testes** (8111 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -245,7 +251,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (29 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (30 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 
 ---
