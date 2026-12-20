@@ -30,11 +30,22 @@ class DesafioDoisFatoresController extends Controller
     public function mostrar(Request $request): View|RedirectResponse
     {
         try {
-            if ($this->pendencia($request)->usuario() === null) {
+            $pendencia = $this->pendencia($request);
+            $usuario = $pendencia->usuario();
+
+            if ($usuario === null) {
                 return $this->voltarAoLogin($request, 'Sua verificação expirou. Entre com email e senha novamente.');
             }
 
-            return view('auth::dois-fatores');
+            $restantes = $pendencia->errosRestantes();
+            $erros = PendenciaDoisFatores::MAXIMO_DE_ERROS - $restantes;
+
+            return view('auth::dois-fatores', [
+                // So aparece depois do primeiro erro.
+                'restantes' => $erros > 0 ? $restantes : null,
+                'admin' => $usuario->ehAdminDoSistema(),
+                'chamando' => $erros >= 2,
+            ]);
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar a verificação em duas etapas');
         }

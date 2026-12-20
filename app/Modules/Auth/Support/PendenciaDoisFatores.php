@@ -80,6 +80,15 @@ class PendenciaDoisFatores
         return true;
     }
 
+    /** Tentativas que ainda restam nesta pendencia (5 enquanto nao houve erro). */
+    public function errosRestantes(): int
+    {
+        $pendencia = $this->sessao->get(self::CHAVE);
+        $erros = is_array($pendencia) ? (int) ($pendencia['erros'] ?? 0) : 0;
+
+        return max(0, self::MAXIMO_DE_ERROS - $erros);
+    }
+
     public function descartar(): void
     {
         $this->sessao->forget(self::CHAVE);
