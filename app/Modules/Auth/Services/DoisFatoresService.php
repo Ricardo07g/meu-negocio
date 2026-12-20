@@ -6,6 +6,7 @@ namespace App\Modules\Auth\Services;
 
 use App\Exceptions\NegocioException;
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auth\Enums\ResultadoCodigo;
 use App\Modules\Seguranca\Enums\TipoAviso;
 use App\Modules\Seguranca\Services\AvisosDeSeguranca;
 use App\Modules\Tenant\Models\Rede;
@@ -89,15 +90,25 @@ class DoisFatoresService
      */
     public function verificarCodigo(Usuario $usuario, string $codigo): bool
     {
+        return $this->conferirCodigo($usuario, $codigo) === ResultadoCodigo::Valido;
+    }
+
+    /**
+     * Como `verificarCodigo`, mas diz POR QUE recusou: quem pede o codigo a cada acao
+     * (Seguranca > Configuracoes) precisa separar "codigo errado" de "esse ja foi usado".
+     * So o valido consome o passo.
+     */
+    public function conferirCodigo(Usuario $usuario, string $codigo): ResultadoCodigo
+    {
         $codigo = preg_replace('/\D/', '', $codigo) ?? '';
 
         if (strlen($codigo) !== 6) {
-            return false;
+            return ResultadoCodigo::Invalido;
         }
 
-        return $this->comUsuarioTravado($usuario, function (Usuario $atual) use ($codigo): bool {
+        return $this->comUsuarioTravado($usuario, function (Usuario $atual) use ($codigo): ResultadoCodigo {
             if ($atual->two_factor_secret === null) {
-                return false;
+                return ResultadoCodigo::Invalido;
             }
 
             $passo = $this->google2fa->verifyKeyNewer(
@@ -107,13 +118,18 @@ class DoisFatoresService
                 self::JANELA,
             );
 
-            if ($passo === false || $passo === true) {
-                return false;
+            if (is_int($passo)) {
+                $atual->forceFill(['two_factor_ultimo_passo' => $passo])->save();
+
+                return ResultadoCodigo::Valido;
             }
 
-            $atual->forceFill(['two_factor_ultimo_passo' => $passo])->save();
-
-            return true;
+            // Com o passo antigo informado, o verifyKeyNewer (google2fa 9) devolve `false` tanto
+            // para o codigo errado quanto para o de um passo ja consumido. Sem o passo antigo, o
+            // verifyKey aceita qualquer passo da janela: se o codigo passa nele, e reuso.
+            return $this->google2fa->verifyKey($atual->two_factor_secret, $codigo, self::JANELA) === true
+                ? ResultadoCodigo::JaUsado
+                : ResultadoCodigo::Invalido;
         });
     }
 
@@ -149,11 +165,14 @@ class DoisFatoresService
      * carregam o usuario antes de qualquer uma gravar; sem reler sob lock, a
      * segunda decidiria com o estado velho e aceitaria o mesmo codigo.
      *
-     * @param  \Closure(Usuario): bool  $acao
+     * @template T
+     *
+     * @param  \Closure(Usuario): T  $acao
+     * @return T
      */
-    private function comUsuarioTravado(Usuario $usuario, \Closure $acao): bool
+    private function comUsuarioTravado(Usuario $usuario, \Closure $acao): mixed
     {
-        return DB::transaction(function () use ($usuario, $acao): bool {
+        return DB::transaction(function () use ($usuario, $acao): mixed {
             $atual = Usuario::query()->lockForUpdate()->findOrFail($usuario->getKey());
             $resultado = $acao($atual);
 

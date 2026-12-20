@@ -15,7 +15,7 @@ use App\Modules\FormaPagamento\Controllers\FormaPagamentoController;
 use App\Modules\Pagamento\Controllers\PagamentoController;
 use App\Modules\PerfilAcesso\Controllers\PerfilAcessoController;
 use App\Modules\Produto\Controllers\{CategoriaProdutoController, ProdutoArquivoController, ProdutoController};
-use App\Modules\Seguranca\Controllers\{ConfirmacaoDeIdentidadeController, ExportacaoExigeDoisFatoresController, SuspensaoController};
+use App\Modules\Seguranca\Controllers\{ConfiguracoesDeSegurancaController, ConfirmacaoDeIdentidadeController, ExportacaoExigeDoisFatoresController, SuspensaoController};
 use App\Modules\Seguranca\Support\LimitesDeVolume;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
@@ -259,6 +259,15 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             ->middlewareFor(['create', 'store', 'update', 'destroy'], 'confirmar.identidade');
         Route::resource('perfis-acesso', PerfilAcessoController::class)->parameters(['perfis-acesso' => 'perfil_acesso'])
             ->middlewareFor(['create', 'store', 'edit', 'update', 'destroy'], 'confirmar.identidade');
+        // Seguranca > Configuracoes (so o Admin da rede). Cada mudanca pede o codigo do app no
+        // proprio PATCH — por isso SEM `confirmar.identidade`, que pediria o codigo duas vezes.
+        // 5 tentativas por minuto por pessoa, num balde proprio.
+        Route::get('seguranca/configuracoes', [ConfiguracoesDeSegurancaController::class, 'index'])
+            ->name('seguranca.configuracoes');
+        Route::patch('seguranca/configuracoes/{chave}', [ConfiguracoesDeSegurancaController::class, 'alterar'])
+            ->where('chave', '[a-z0-9_]+')
+            ->middleware('throttle:5,1,configuracoes-seguranca')
+            ->name('seguranca.configuracoes.alterar');
         Route::get('minha-assinatura', [AssinaturaController::class, 'index'])->name('assinatura.index');
         Route::post('minha-assinatura/transicionar', [AssinaturaController::class, 'transicionar'])->name('assinatura.transicionar');
         Route::post('minha-assinatura/renovar-teste', [AssinaturaController::class, 'renovarTeste'])->name('assinatura.renovar-teste');

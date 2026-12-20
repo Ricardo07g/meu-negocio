@@ -226,14 +226,18 @@
                     <li class="nxl-item nxl-caption">
                         <label>Administração</label>
                     </li>
-                    {{-- Seguranca (submenu): auditoria (so o Admin: traz IP e navegador de toda a equipe)
-                         e perfis de acesso. Aparece para quem pode ver ao menos um dos dois. --}}
+                    {{-- Seguranca (submenu): configuracoes (so o Admin da rede), auditoria (so o Admin: traz
+                         IP e navegador de toda a equipe) e perfis de acesso. Aparece para quem pode ver ao
+                         menos um dos tres. Configuracoes marca o menu pelo nome EXATO da rota: a tela de
+                         exportacao bloqueada (`seguranca.exportacao-exige-2fa`) serve a qualquer perfil e
+                         nao pode abrir o menu do Admin (spec 8.7). --}}
                     @php
+                        $podeConfigurarSeguranca = auth()->user()->can('configurarSeguranca', auth()->user()->rede);
                         $podeAuditoria = auth()->user()->can('viewAny', \App\Modules\Auditoria\Models\Atividade::class);
                         $podePerfis = auth()->user()->can('papel.ver');
-                        $rotaAtiva = request()->routeIs('auditoria.*') || request()->routeIs('perfis-acesso.*');
+                        $rotaAtiva = request()->routeIs('seguranca.configuracoes') || request()->routeIs('auditoria.*') || request()->routeIs('perfis-acesso.*');
                     @endphp
-                    @if($podeAuditoria || $podePerfis)
+                    @if($podeConfigurarSeguranca || $podeAuditoria || $podePerfis)
                     <li class="nxl-item nxl-hasmenu {{ $rotaAtiva ? 'active nxl-trigger' : '' }}">
                         {{-- `#` e nao `javascript:void(0)` (a CSP bloqueia URL javascript:); o mn-admin.js
                              cancela o clique, e o tema abre o submenu. --}}
@@ -243,6 +247,11 @@
                             <span class="nxl-arrow"><i class="feather-chevron-right"></i></span>
                         </a>
                         <ul class="nxl-submenu" @if($rotaAtiva) style="display:block;" @endif>
+                            @if($podeConfigurarSeguranca)
+                            <li class="nxl-item {{ request()->routeIs('seguranca.configuracoes') ? 'active' : '' }}">
+                                <a class="nxl-link" href="{{ route('seguranca.configuracoes') }}">Configurações</a>
+                            </li>
+                            @endif
                             @if($podeAuditoria)
                             <li class="nxl-item {{ request()->routeIs('auditoria.*') ? 'active' : '' }}">
                                 <a class="nxl-link" href="{{ route('auditoria.index') }}">Auditoria</a>
