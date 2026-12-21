@@ -40,6 +40,14 @@ class Rede extends Model
         'status',
     ];
 
+    /**
+     * O padrao da coluna tambem na instancia nova (antes de reler o banco): sem ele o modo da
+     * exportacao seria null ate o `refresh()`. Fora do $fillable de proposito, como as exigencias.
+     */
+    protected $attributes = [
+        'exigir_2fa_exportar_modo' => ModoExportacao::Janela->value,
+    ];
+
     protected function casts(): array
     {
         return [

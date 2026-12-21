@@ -6,11 +6,13 @@ namespace Tests\Feature\Seguranca;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
+use App\Modules\Seguranca\Configuracoes\Itens\DoisFatoresParaExportar;
 use App\Modules\Seguranca\Enums\{ModoExportacao, TipoAviso};
 use App\Modules\Seguranca\Mail\AvisoDeSegurancaMailable;
 use App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Models\Usuario;
+use Database\Factories\RedeFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Mail, RateLimiter};
 use Illuminate\Testing\TestResponse;
@@ -87,6 +89,21 @@ class ModoDaExportacaoTest extends TestCase
         $this->assertSame(ModoExportacao::Janela, $contexto['rede']->refresh()->exigir_2fa_exportar_modo);
         $this->assertSame('Uma vez a cada 15 minutos', ModoExportacao::Janela->rotulo());
         $this->assertSame('A cada download', ModoExportacao::CadaDownload->rotulo());
+    }
+
+    /** Instancia nova (sem reler o banco) ja tem o padrao: o item nao quebra ao ler o modo. */
+    public function test_rede_nova_ja_nasce_no_modo_a_cada_15_minutos(): void
+    {
+        $item = app(DoisFatoresParaExportar::class);
+        $nova = new Rede(['nome' => 'Rede nova']);
+
+        $this->assertSame(ModoExportacao::Janela, $nova->exigir_2fa_exportar_modo);
+        $this->assertSame('janela', $item->modo($nova));
+        $this->assertCount(2, $item->oQueMudaAoLigar($nova));
+
+        $criada = RedeFactory::new()->create();
+        $this->assertSame(ModoExportacao::Janela, $criada->exigir_2fa_exportar_modo);
+        $this->assertSame(ModoExportacao::Janela, $criada->refresh()->exigir_2fa_exportar_modo);
     }
 
     public function test_politica_nao_entra_por_mass_assignment(): void
