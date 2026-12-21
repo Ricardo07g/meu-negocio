@@ -15,4 +15,12 @@ interface ItemComModos
     public function modo(Rede $rede): string;
 
     public function definirModo(Rede $rede, string $modo): void;
+
+    /**
+     * O que a janela de LIGAR o item mostra: o efeito no modo gravado da rede (o modo sobrevive a
+     * desligar e ligar), nao todos os estados — esses ficam no (i).
+     *
+     * @return list<string>
+     */
+    public function oQueMudaAoLigar(Rede $rede): array;
 }

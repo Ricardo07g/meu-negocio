@@ -589,6 +589,28 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         $this->assertEstadoIntacto($contexto['rede']);
     }
 
+    /**
+     * A janela das Configuracoes abre dizendo quantas tentativas restam quando o contador da conta
+     * ja andou (aqui, no "Confirme que e voce" ou no login): a tela entrega o numero ao JS.
+     */
+    public function test_tela_entrega_as_tentativas_restantes_a_janela(): void
+    {
+        $contexto = $this->adminComDoisFatores();
+        $errado = $this->codigoErrado($contexto['usuario']);
+
+        $this->get(route('seguranca.configuracoes'))->assertOk()
+            ->assertSee('data-restantes="5"', false)
+            ->assertSee('data-limite-tentativas="5"', false);
+
+        for ($i = 0; $i < 2; $i++) {
+            $this->post(route('identidade.confirmar.enviar'), ['valor' => $errado])->assertSessionHasErrors('valor');
+        }
+
+        $this->get(route('seguranca.configuracoes'))->assertOk()
+            ->assertSee('data-restantes="3"', false)
+            ->assertSee('data-limite-tentativas="5"', false);
+    }
+
     public function test_acerto_zera_o_contador(): void
     {
         $contexto = $this->adminComDoisFatores();

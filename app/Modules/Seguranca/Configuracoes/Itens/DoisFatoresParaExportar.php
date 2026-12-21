@@ -46,12 +46,25 @@ final class DoisFatoresParaExportar implements ItemComModos, ItemDeSeguranca
         return false;
     }
 
+    private const DESLIGADO = 'Desligado: para exportar, o sistema pede a senha ou o código do aplicativo. A confirmação vale por 15 minutos neste navegador.';
+
+    /** O efeito de cada modo com o item ligado (o (i) e a janela de ligar usam o mesmo texto). */
+    private const LIGADO = [
+        'janela' => 'Ligado — a cada 15 minutos: só o código do aplicativo, nunca a senha. Depois dele, a pessoa exporta à vontade por 15 minutos neste navegador.',
+        'cada_download' => 'Ligado — a cada download: cada download pede um código novo do aplicativo. No extrato, o código é pedido na hora de baixar o arquivo; pedir a exportação não pede.',
+    ];
+
+    /** Os tres estados, para o (i). */
     public function oQueMuda(): array
     {
+        return [self::DESLIGADO, ...array_values(self::LIGADO)];
+    }
+
+    public function oQueMudaAoLigar(Rede $rede): array
+    {
         return [
-            'Desligado: para exportar, o sistema pede a senha ou o código do aplicativo. A confirmação vale por 15 minutos neste navegador.',
-            'Ligado — a cada 15 minutos: só o código do aplicativo, nunca a senha. Depois dele, a pessoa exporta à vontade por 15 minutos neste navegador.',
-            'Ligado — a cada download: cada download pede um código novo do aplicativo. No extrato, o código é pedido na hora de baixar o arquivo; pedir a exportação não pede.',
+            self::LIGADO[$this->modo($rede)] ?? self::LIGADO[ModoExportacao::Janela->value],
+            'Dá para mudar em “Como pedir o código”.',
         ];
     }
 

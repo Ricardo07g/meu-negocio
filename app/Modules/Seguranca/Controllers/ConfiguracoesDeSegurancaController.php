@@ -8,7 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemComModos, ItemDeSeguranca, NivelDeSeguranca};
 use App\Modules\Seguranca\Exceptions\{CodigoRecusadoNasConfiguracoes, ContaBloqueadaNasConfiguracoes};
 use App\Modules\Seguranca\Requests\{AlterarConfiguracaoRequest, AlterarModoRequest};
-use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca};
+use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade};
 use App\Modules\Usuario\Models\Usuario;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
@@ -28,6 +28,7 @@ class ConfiguracoesDeSegurancaController extends Controller
         private readonly CatalogoDeSeguranca $catalogo,
         private readonly ConfiguracoesDeSeguranca $configuracoes,
         private readonly BloqueioDeConta $bloqueio,
+        private readonly ConfirmacaoDeIdentidade $confirmacao,
     ) {}
 
     public function index(Request $request): View|RedirectResponse|JsonResponse
@@ -50,6 +51,8 @@ class ConfiguracoesDeSegurancaController extends Controller
                     'sempreAtivo' => $item->sempreAtivo(),
                     'ativo' => $item->ativo($rede),
                     'oQueMuda' => $item->oQueMuda(),
+                    // A janela de ligar: so o modo gravado, num item com modos; os outros, o (i).
+                    'oQueMudaAoLigar' => $item instanceof ItemComModos ? $item->oQueMudaAoLigar($rede) : $item->oQueMuda(),
                     'semIsso' => $item->semIsso(),
                     'comoFunciona' => $item->comoFunciona(),
                     'modos' => $item instanceof ItemComModos ? $item->modos() : null,
@@ -59,6 +62,9 @@ class ConfiguracoesDeSegurancaController extends Controller
                 'nivel' => NivelDeSeguranca::daNota($nota),
                 'faltam' => $this->catalogo->faltam($rede),
                 'podeAlterar' => $usuario->temDoisFatoresAtivo(),
+                // O contador da conta (o mesmo da confirmacao): a janela abre dizendo quanto resta.
+                'restantes' => $this->confirmacao->tentativasRestantes($usuario),
+                'limiteDeTentativas' => (int) config('seguranca.confirmacao_identidade.tentativas', 5),
             ]);
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar as configurações de segurança');

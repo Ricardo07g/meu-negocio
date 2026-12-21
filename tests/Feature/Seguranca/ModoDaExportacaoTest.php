@@ -310,6 +310,45 @@ class ModoDaExportacaoTest extends TestCase
             ->assertSee('Vale para extrato de conta (planilha) e relatório de auditoria (planilha e PDF). Com o item ligado, quem não tem a verificação não exporta até configurar no Meu Perfil.');
     }
 
+    /** @return list<string> o que a janela de LIGAR o item mostra (o `data-o-que-muda` da chave) */
+    private function janelaDeLigar(): array
+    {
+        $html = (string) $this->get(route('seguranca.configuracoes'))->assertOk()->getContent();
+        preg_match('/<button\b[^>]*data-chave="dois_fatores_exportar"[^>]*>/', $html, $tag);
+        $this->assertNotEmpty($tag, 'a chave do item de exportacao');
+        preg_match("/data-o-que-muda='([^']*)'/", $tag[0], $valor);
+
+        return json_decode(html_entity_decode($valor[1], ENT_QUOTES), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * A janela de LIGAR nao mente: o item passa a valer no modo gravado da rede (que sobrevive a
+     * desligar e ligar), nao nos tres estados. Os tres continuam no (i).
+     */
+    public function test_janela_de_ligar_mostra_so_o_modo_gravado(): void
+    {
+        $contexto = $this->adminComItemLigado(false);
+
+        $this->assertSame([
+            'Ligado — a cada 15 minutos: só o código do aplicativo, nunca a senha. Depois dele, a pessoa exporta à vontade por 15 minutos neste navegador.',
+            'Dá para mudar em “Como pedir o código”.',
+        ], $this->janelaDeLigar());
+
+        $contexto['rede']->forceFill(['exigir_2fa_exportar_modo' => ModoExportacao::CadaDownload])->save();
+        $contexto['usuario']->unsetRelation('rede');
+
+        $janela = $this->janelaDeLigar();
+        $this->assertSame([
+            'Ligado — a cada download: cada download pede um código novo do aplicativo. No extrato, o código é pedido na hora de baixar o arquivo; pedir a exportação não pede.',
+            'Dá para mudar em “Como pedir o código”.',
+        ], $janela);
+        $this->assertStringNotContainsString('Desligado', implode(' ', $janela));
+
+        // O (i) segue com os tres estados.
+        $this->get(route('seguranca.configuracoes'))
+            ->assertSee('Desligado: para exportar, o sistema pede a senha ou o código do aplicativo. A confirmação vale por 15 minutos neste navegador.');
+    }
+
     public function test_modo_marcado_na_tela_e_o_da_rede(): void
     {
         $contexto = $this->adminComItemLigado();

@@ -18,6 +18,10 @@
 // `#seg-janela-codigo` e os botoes `[data-seg-janela="confirmar"]`/`[data-seg-janela="cancelar"]`;
 // o erro aparece em `[data-codigo-aviso]` e as tentativas em `[data-codigo-restantes]`; o estado do
 // codigo fica em `[data-codigo-verificacao][data-estado]` (`verificando`, `erro`, `encerrada`).
+//
+// Tentativas: a tela chega com as que restam no contador da conta (`data-restantes` e
+// `data-limite-tentativas` na raiz). Abaixo do limite, a janela ja abre dizendo quantas restam; cada
+// 422 com `restantes` atualiza o numero para a proxima janela (a pagina nao recarrega no erro).
 
 import { criarCodigo, montarCodigo } from './codigo-verificacao.js';
 
@@ -35,7 +39,10 @@ const AJUDA = 'Abra o aplicativo autenticador no celular e digite o código de 6
 const URL_LOGIN = '/login';
 
 const raiz = document.querySelector('[data-configuracoes-seguranca]');
+const tentativas = { limite: 5, restantes: 5 };
 if (raiz) {
+    tentativas.limite = inteiroOu(raiz.dataset.limiteTentativas, 5);
+    tentativas.restantes = inteiroOu(raiz.dataset.restantes, tentativas.limite);
     ligarDetalhes(raiz);
     ligarChaves(raiz);
     ligarModos(raiz);
@@ -146,6 +153,8 @@ function abrirJanela(opcoes) {
     const painel = montarCodigo(raizCodigo, {
         aoCompletar: () => { if (!estado.encerrada) Swal.clickConfirm(); },
     });
+    // Erros de antes (aqui, no "Confirme que e voce" ou no login) ja contam: a janela diz quanto resta.
+    if (tentativas.restantes < tentativas.limite) painel.restantes(tentativas.restantes);
     const campo = raizCodigo.querySelector('input');
     const janela = { campo, painel, estado };
 
@@ -176,8 +185,10 @@ function abrirJanela(opcoes) {
         // a janela aberta. O foco volta para a chave — no Safari o clique nao foca o botao, e o
         // SweetAlert devolveria o foco ao <body>.
         onAfterClose: () => {
-            // Conta bloqueada: a sessao acabou, nao ha o que fazer nesta tela.
+            // Conta bloqueada: a sessao acabou, nao ha o que fazer nesta tela. O radio volta ao
+            // modo gravado antes de sair (nada foi salvo).
             if (estado.encerrada) {
+                opcoes.aoCancelar?.();
                 window.location.assign(URL_LOGIN);
 
                 return;
@@ -282,6 +293,7 @@ async function enviar(Swal, janela, opcoes) {
 
     if (resposta.status === 422) {
         const { mensagem, restantes } = await erroDeValidacao(resposta);
+        if (restantes !== undefined) tentativas.restantes = restantes;
 
         return recusar(painel, mensagem || MENSAGENS.falha, restantes);
     }
@@ -371,6 +383,12 @@ function elemento(tag, classe, texto) {
     if (texto !== undefined) el.textContent = texto;
 
     return el;
+}
+
+function inteiroOu(valor, padrao) {
+    const n = Number.parseInt(valor ?? '', 10);
+
+    return Number.isInteger(n) && n >= 0 ? n : padrao;
 }
 
 function lerJson(valor) {
