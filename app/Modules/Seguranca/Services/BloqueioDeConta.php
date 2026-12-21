@@ -139,7 +139,8 @@ class BloqueioDeConta
     /**
      * O texto fixo da spec, com o fim do bloqueio no fuso de exibicao (o app roda em UTC).
      * O minuto e arredondado para cima: a mensagem nunca promete um horario em que a conta
-     * ainda esta bloqueada.
+     * ainda esta bloqueada. O motivo segue o metodo de confirmacao da pessoa: com 2FA, o codigo;
+     * sem 2FA, so a senha pode ter sido errada (a tela nao fala de um codigo que ela nao tem).
      */
     public function mensagem(Usuario $usuario): string
     {
@@ -148,8 +149,9 @@ class BloqueioDeConta
             ->setTimezone((string) config('auditoria.fuso'));
 
         $horario = $this->arredondarParaCima($ate)->format('H:i');
+        $errado = $usuario->temDoisFatoresAtivo() ? 'o código errado' : 'a senha errada';
 
-        return "Por segurança, esta conta está bloqueada até as {$horario} por causa de várias tentativas com o código errado. Se não foi você, redefina sua senha.";
+        return "Por segurança, esta conta está bloqueada até as {$horario} por causa de várias tentativas com {$errado}. Se não foi você, redefina sua senha.";
     }
 
     private function arredondarParaCima(Carbon $momento): Carbon

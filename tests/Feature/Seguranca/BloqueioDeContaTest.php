@@ -46,9 +46,16 @@ class BloqueioDeContaTest extends TestCase
         app(DeferredCallbackCollection::class)->invoke();
     }
 
+    /** A mensagem de quem confirma com o codigo do app (tem 2FA). */
     private function mensagem(string $horario): string
     {
         return "Por segurança, esta conta está bloqueada até as {$horario} por causa de várias tentativas com o código errado. Se não foi você, redefina sua senha.";
+    }
+
+    /** A mensagem de quem confirma com a senha (sem 2FA): o bloqueio veio de senhas erradas. */
+    private function mensagemSenha(string $horario): string
+    {
+        return "Por segurança, esta conta está bloqueada até as {$horario} por causa de várias tentativas com a senha errada. Se não foi você, redefina sua senha.";
     }
 
     /** @return array{0: array{rede: Rede, empresa: Empresa, usuario: Usuario}, 1: Usuario} */
@@ -161,13 +168,14 @@ class BloqueioDeContaTest extends TestCase
     public function test_textos_dos_avisos(): void
     {
         $this->assertSame('Sua conta foi bloqueada por 10 minutos — Meu Negócio', TipoAviso::ContaBloqueadaPorErros->assunto());
+        // Genericos: servem a quem errou o codigo do app e a quem (sem 2FA) errou a senha.
         $this->assertSame(
-            'Alguém tentou entrar ou confirmar uma ação na sua conta e errou o código do aplicativo 5 vezes. A conta ficou bloqueada por 10 minutos. Se não foi você, troque a senha.',
+            'Alguém tentou entrar ou confirmar uma ação na sua conta e errou a confirmação 5 vezes (o código do aplicativo ou a senha). A conta ficou bloqueada por 10 minutos. Se não foi você, troque a senha.',
             TipoAviso::ContaBloqueadaPorErros->texto(),
         );
-        $this->assertSame('Conta bloqueada por erros no código — Meu Negócio', TipoAviso::ContaDeUsuarioBloqueada->assunto());
+        $this->assertSame('Conta bloqueada por erros na confirmação — Meu Negócio', TipoAviso::ContaDeUsuarioBloqueada->assunto());
         $this->assertSame(
-            'Uma conta da sua rede ficou bloqueada por 10 minutos por erros no código do aplicativo. Ela libera sozinha.',
+            'Uma conta da sua rede ficou bloqueada por 10 minutos por erros na confirmação (código do aplicativo ou senha). Ela libera sozinha.',
             TipoAviso::ContaDeUsuarioBloqueada->texto(),
         );
 
@@ -230,7 +238,25 @@ class BloqueioDeContaTest extends TestCase
         $this->travelTo(Carbon::parse('2026-12-20 15:42:30', 'UTC'));
         $this->servico()->bloquear($joana, OrigemDoBloqueio::Login);
 
-        $this->assertSame($this->mensagem('12:53'), $this->servico()->mensagem($joana->refresh()));
+        $this->assertSame($this->mensagemSenha('12:53'), $this->servico()->mensagem($joana->refresh()));
+    }
+
+    /** A tela nao mente: quem nao tem 2FA so pode ter errado a senha na confirmacao. */
+    public function test_mensagem_do_bloqueio_segue_o_metodo_da_pessoa(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $this->travelTo(Carbon::parse('2026-12-20 15:42:00', 'UTC'));
+        $this->servico()->bloquear($joana, OrigemDoBloqueio::Confirmacao);
+
+        $this->assertSame($this->mensagemSenha('12:52'), $this->servico()->mensagem($joana->refresh()));
+        $this->post(route('login'), ['email' => $joana->email, 'password' => 'password'])
+            ->assertSessionHasErrors(['email' => $this->mensagemSenha('12:52')]);
+
+        $this->ativarDoisFatores($joana);
+        $this->assertSame($this->mensagem('12:52'), $this->servico()->mensagem($joana->refresh()));
+        $this->post(route('login'), ['email' => $joana->email, 'password' => 'password'])
+            ->assertSessionHasErrors(['email' => $this->mensagem('12:52')]);
+        $this->assertGuest();
     }
 
     public function test_senha_errada_durante_o_bloqueio_mostra_credenciais_invalidas(): void
@@ -294,14 +320,14 @@ class BloqueioDeContaTest extends TestCase
 
         $this->get(route('dashboard'))
             ->assertRedirect(route('login'))
-            ->assertSessionHasErrors(['email' => $this->mensagem('12:52')]);
+            ->assertSessionHasErrors(['email' => $this->mensagemSenha('12:52')]);
         $this->assertGuest();
 
         // Requisicao JSON (busca AJAX, janela das Configuracoes): 401 com a mensagem.
         $this->actingAs($joana->refresh())
             ->getJson(route('dashboard'))
             ->assertStatus(401)
-            ->assertJson(['message' => $this->mensagem('12:52')]);
+            ->assertJson(['message' => $this->mensagemSenha('12:52')]);
         $this->assertGuest();
     }
 
@@ -386,7 +412,7 @@ class BloqueioDeContaTest extends TestCase
         Cache::flush();
 
         $this->post(route('login'), ['email' => $joana->email, 'password' => 'password'])
-            ->assertSessionHasErrors(['email' => $this->mensagem('12:52')]);
+            ->assertSessionHasErrors(['email' => $this->mensagemSenha('12:52')]);
         $this->assertGuest();
     }
 
@@ -638,7 +664,7 @@ class BloqueioDeContaTest extends TestCase
 
         $this->post(route('identidade.confirmar.enviar'), ['valor' => 'errada'])
             ->assertRedirect(route('login'))
-            ->assertSessionHas('erro', $this->mensagem('12:52'));
+            ->assertSessionHas('erro', $this->mensagemSenha('12:52'));
 
         $this->assertGuest();
         $this->assertTrue($joana->refresh()->estaBloqueado());
@@ -660,7 +686,7 @@ class BloqueioDeContaTest extends TestCase
 
         $this->withSession($sessao)->post(route('identidade.confirmar.enviar'), ['valor' => 'errada'])
             ->assertRedirect(route('login'))
-            ->assertSessionHas('erro', $this->mensagem('12:52'));
+            ->assertSessionHas('erro', $this->mensagemSenha('12:52'));
 
         $this->assertGuest();
         $this->assertTrue($joana->refresh()->estaBloqueado());
