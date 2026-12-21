@@ -7,7 +7,7 @@ namespace App\Modules\Seguranca\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Seguranca\Enums\ResultadoConfirmacao;
 use App\Modules\Seguranca\Requests\ConfirmarIdentidadeRequest;
-use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade};
+use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade, SuspensaoDeConta};
 use App\Modules\Seguranca\Support\PasseDeDownload;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{RedirectResponse, Request};
@@ -65,12 +65,17 @@ class ConfirmacaoDeIdentidadeController extends Controller
             $resultado = $this->service->tentar($request, $usuario, (string) $request->input('valor'));
 
             if ($resultado === ResultadoConfirmacao::Estourada) {
+                // O ouvinte do estouro pode ter suspendido a conta (usuario comum, area logada
+                // ativa) numa outra instancia: a mensagem le o banco. Suspensa, vale a suspensao —
+                // que so o Admin desfaz —, nao o horario do bloqueio.
+                $usuario->refresh();
+                $mensagem = $usuario->estaSuspenso() ? SuspensaoDeConta::MENSAGEM : $this->bloqueio->mensagem($usuario);
+
                 Auth::logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
 
-                return redirect()->route('login')
-                    ->with('erro', $this->bloqueio->mensagem($usuario));
+                return redirect()->route('login')->with('erro', $mensagem);
             }
 
             if ($resultado === ResultadoConfirmacao::Aguardar) {

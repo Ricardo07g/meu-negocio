@@ -12,7 +12,7 @@ use App\Modules\Auditoria\Services\AuditoriaService;
 use App\Modules\Auth\Mail\RecuperacaoSenhaMailable;
 use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, ResultadoConfirmacao, TipoAviso};
 use App\Modules\Seguranca\Mail\AvisoDeSegurancaMailable;
-use App\Modules\Seguranca\Services\{AvisosDeSeguranca, BloqueioDeConta, ConfirmacaoDeIdentidade};
+use App\Modules\Seguranca\Services\{AvisosDeSeguranca, BloqueioDeConta, ConfirmacaoDeIdentidade, SuspensaoDeConta};
 use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -684,12 +684,15 @@ class BloqueioDeContaTest extends TestCase
                 ->assertSessionHasErrors('valor');
         }
 
+        // Com a area logada ativa, o estouro tambem suspende a usuaria comum: a tela mostra a
+        // suspensao (que so o Admin desfaz), e a conta fica bloqueada do mesmo jeito.
         $this->withSession($sessao)->post(route('identidade.confirmar.enviar'), ['valor' => 'errada'])
             ->assertRedirect(route('login'))
-            ->assertSessionHas('erro', $this->mensagemSenha('12:52'));
+            ->assertSessionHas('erro', SuspensaoDeConta::MENSAGEM);
 
         $this->assertGuest();
         $this->assertTrue($joana->refresh()->estaBloqueado());
+        $this->assertTrue($joana->estaSuspenso());
         $this->assertSame('confirmacao', $this->linhaDoBloqueio()->properties['origem']);
     }
 

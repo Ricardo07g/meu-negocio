@@ -404,6 +404,27 @@ class PoliticaDeRespostaTest extends TestCase
         $this->assertSame(route('usuarios.edit', $comum), $aviso->detalhes['link']);
     }
 
+    /**
+     * O 5o erro suspende o usuario comum (area logada ativa) e bloqueia a conta: a tela diz o que
+     * vale de verdade — a suspensao, que so o Admin desfaz —, nao o horario do bloqueio.
+     */
+    public function test_usuario_comum_suspenso_no_estouro_ve_a_mensagem_da_suspensao(): void
+    {
+        [, $comum] = $this->logarComum();
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->post(route('identidade.confirmar.enviar'), ['valor' => 'errada']);
+        }
+
+        $this->post(route('identidade.confirmar.enviar'), ['valor' => 'errada'])
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('erro', self::MENSAGEM_SUSPENSO);
+
+        $this->assertGuest();
+        $this->assertTrue($comum->refresh()->estaSuspenso());
+        $this->assertTrue($comum->estaBloqueado());
+    }
+
     public function test_estourar_a_confirmacao_nao_suspende_o_admin_e_avisa(): void
     {
         $admin = $this->logarAdmin()['usuario'];
