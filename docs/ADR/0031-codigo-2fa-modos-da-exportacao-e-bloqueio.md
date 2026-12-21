@@ -28,21 +28,32 @@ recuperação **não** entra nos 6 espaços: fica no "Precisa de ajuda?" (que ch
 **Regra única de bloqueio.** 5 erros de código na confirmação, em qualquer lugar (login, "Confirme que
 é você" ou janela das Configurações), **encerram a sessão e bloqueiam a conta por 10 minutos**.
 
-- Os dois contadores existentes disparam o bloqueio: o teto da pendência do login e o contador por
-  pessoa da confirmação (`ConfirmacaoDeIdentidade::chaveDasTentativas`). A janela das Configurações
-  passou a somar nesse contador; nele contam código do app, código de recuperação e, para quem não
-  tem 2FA, a senha.
+- No **login**, os erros do código contam na pendência (teto de 5) **e por conta**
+  (`PendenciaDoisFatores::chaveDosErrosDaConta`, 5 em 10 minutos, somando pendências e navegadores);
+  o 5º erro de qualquer um dos dois bloqueia, e a tela mostra o que resta pelo menor dos dois. Um
+  acerto zera o contador da conta.
+- Na **confirmação**, o contador por pessoa (`ConfirmacaoDeIdentidade::chaveDasTentativas`). A janela
+  das Configurações (mudar item ou modo) soma nesse contador; nele contam código do app, código de
+  recuperação e, para quem não tem 2FA, a senha.
+- **Código certo já usado** (o mesmo passo de 30 s, recusado pelo anti-replay) **não conta**: a tela
+  pede para esperar o próximo, sem "Restam N", sem a linha de recusa na trilha e sem andar contador
+  nenhum — fica só uma linha no log de segurança, com ids.
 - O estado vive no banco (`usuarios.bloqueado_ate`), então sobrevive a cache limpo e reinício.
   `BloqueioDeConta` é a única porta (`OrigemDoBloqueio`: login, confirmação, configurações). O
-  bloqueio gira o `remember_token`, zera o contador e o `verificar.conta` derruba toda sessão
-  autenticada antes dele (marca gravada na sessão pelo evento de login).
+  bloqueio gira o `remember_token`, zera os contadores (o da confirmação e o do código no login) e o
+  `verificar.conta` derruba toda sessão autenticada antes dele (marca gravada na sessão pelo evento
+  de login, inclusive o do "manter conectado").
 - Quem **acerta a senha** durante o bloqueio vê a mensagem com o horário (fuso de São Paulo); quem erra
   a senha vê o "Credenciais inválidas." de sempre, para não revelar quais contas existem ou estão
-  bloqueadas. O bloqueio termina sozinho; **redefinir a senha libera na hora**; o Admin não desbloqueia.
+  bloqueadas. A mensagem segue o método da pessoa: com 2FA, "várias tentativas com o código errado";
+  sem 2FA (que só confirma com a senha), "várias tentativas com a senha errada". Quem foi suspenso no
+  mesmo estouro (usuário comum, área logada ativa) vê a mensagem da suspensão. O bloqueio termina
+  sozinho; **redefinir a senha libera na hora**; o Admin não desbloqueia.
 - A tela diz quantas tentativas restam depois do primeiro erro (texto fixo, 422 com `restantes`; sessão
   já encerrada devolve 401 com `encerrada`).
 - E-mail para a pessoa e para os Admins da rede (sem a própria pessoa), no máximo 1 por hora por
-  pessoa, via `defer()`. A trilha ganha `ContaBloqueadaPorErrosDeCodigo`, que aparece como **ponto de
+  pessoa, via `defer()`, com texto genérico ("errou a confirmação 5 vezes (o código do aplicativo ou a
+  senha)"). A trilha ganha `ContaBloqueadaPorErrosDeCodigo`, que aparece como **ponto de
   atenção** no relatório; o log de segurança leva só ids e o lugar.
 - **Muda o ADR-0028:** o 5º erro da confirmação só encerrava a sessão e emitia o evento; passa a
   também bloquear a conta por 10 minutos. O bloqueio vale com **qualquer** modo do GuardaBot
@@ -59,10 +70,12 @@ recuperação **não** entra nos 6 espaços: fica no "Precisa de ajuda?" (que ch
   segue a confirmação normal das rotas críticas.
 - Trocar o modo exige o código do app, entra na trilha e avisa os outros Admins. A nota não muda.
 - **Passagem de uso único** (`PasseDeDownload`, na sessão): nasce só do código digitado para aquele
-  download, fica presa à URL exata (arquivo, período, formato) e vale 5 minutos ou um download. Depois
-  de confirmar, a pessoa chega ao download sozinha (`download_automatico` na sessão, `<meta>` e
-  `public/js/mn-admin.js`); se não der, a tela oferece o botão de baixar. O anti-replay segue: o mesmo
-  código do app não entra duas vezes (`ResultadoConfirmacao::JaUsado`).
+  download, fica presa à URL exata (arquivo, período, formato) e vale 5 minutos ou um download. O
+  **pedido** (o download barrado, esperando o código) tem validade própria de **15 minutos**, para quem
+  demora a achar o celular. Depois de confirmar, a pessoa chega ao download sozinha
+  (`download_automatico` na sessão, `<meta>` e `public/js/mn-admin.js`), e o botão de baixar vira o
+  aviso de que o download começou; sem JavaScript, o botão continua. O anti-replay segue: o mesmo
+  código do app não entra duas vezes (`ResultadoConfirmacao::JaUsado`, que não conta como erro).
 
 **Botões, não links.** "Voltar" e ações secundárias são sempre botões `btn btn-light` com seta e texto:
 o público inclui idosos, que não reconhecem link minimalista como ação.
@@ -74,15 +87,15 @@ o público inclui idosos, que não reconhecem link minimalista como ação.
 - **O bloqueio também atinge o dono legítimo:** quem erra 5 vezes sozinho espera 10 minutos ou
   redefine a senha. É o preço aceito pela decisão do dono; a ajuda e o contador de tentativas existem
   para evitar isso.
-- **Contas bloqueadas por terceiros:** alguém que conheça a senha (ou só o e-mail, no login) pode
-  forçar o bloqueio. Mitigado pela mensagem só para quem acerta a senha, pelo teto de 1 e-mail por
+- **Contas bloqueadas por terceiros:** alguém que conheça a senha pode forçar o bloqueio. Mitigado pela mensagem só para quem acerta a senha, pelo teto de 1 e-mail por
   hora e pela liberação por redefinição de senha.
 - **Tentativas restantes visíveis** dizem ao atacante quanto falta; o teto baixo torna isso aceitável.
 - **Janela de corrida:** uma requisição simultânea à que bloqueia pode ser servida com a sessão ainda
   sem o bloqueio; a próxima já cai. Aceito: o bloqueio vale a partir da requisição seguinte.
 - **Sessões antigas** de contas já bloqueadas pedem login de novo uma vez (a marca de autenticação).
-- **A passagem pedida e não usada** expira em 5 minutos; dois downloads no mesmo intervalo de 30 s
-  pedem esperar o próximo código (o anti-replay recusa o repetido como "já usado").
+- **O pedido sem código** expira em 15 minutos e **a passagem não usada** em 5; dois downloads no mesmo
+  intervalo de 30 s pedem esperar o próximo código (o anti-replay recusa o repetido como "já usado",
+  sem contar para o bloqueio).
 - **Sem desbloqueio manual** pelo Admin, para não virar caminho de engenharia social.
 
 ## Alternativas consideradas

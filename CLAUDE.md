@@ -149,7 +149,9 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   **Codigo em 6 espacos** (componente `<x-codigo-verificacao>` + `<x-ajuda-codigo>`, ADR-0031) no login,
   "Confirme que e voce", Meu Perfil e Configuracoes; **5 erros de codigo em qualquer lugar encerram a
   sessao e bloqueiam a conta 10 min** (`BloqueioDeConta`, `usuarios.bloqueado_ate`; vale com qualquer
-  modo do GuardaBot; redefinir a senha libera; mensagem so a quem acerta a senha).
+  modo do GuardaBot; redefinir a senha libera; mensagem so a quem acerta a senha, falando do codigo ou
+  da senha conforme o metodo da pessoa). No login, os erros do codigo contam tambem por conta (5 em 10
+  min entre pendencias), alem do teto da pendencia.
 - **IA**: um contrato (`App\Modules\Ia\Contracts\Ia`) com drivers trocaveis por `IA_DRIVER` —
   **Workers AI** (padrao), **Gemini** (escape hatch) e **Fake** (a suite, fixado em `phpunit.xml`).
   **Desligada sem credencial**, no molde do Turnstile. Regra inegociavel: **o SQL calcula, o modelo
@@ -185,7 +187,9 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   mesmo com `CONFIRMACAO_IDENTIDADE_MODO=desligado` (ADR-0030). O 5o erro aqui tambem **bloqueia a conta
   por 10 min** (contador `ConfirmacaoDeIdentidade::chaveDasTentativas`, somado pelas Configuracoes;
   ADR-0031, altera o 0028). **Modo da exportacao** (`redes.exigir_2fa_exportar_modo`): `janela` (15 min)
-  ou `cada_download` — um codigo por arquivo, passagem de uso unico presa a URL (`PasseDeDownload`, 5 min).
+  ou `cada_download` — um codigo por arquivo, passagem de uso unico presa a URL (`PasseDeDownload`: o
+  pedido espera o codigo 15 min, a passagem vale 5 min). Codigo certo ja usado (anti-replay) e recusado
+  sem contar para o bloqueio.
 - **Senha forte** (ADR-0030): padrao do sistema, sem chave — minimo de 10 caracteres com letra e
   numero; Meu Perfil e redefinicao por e-mail tambem recusam repetir a senha atual (a edicao pelo
   Admin, nao).
@@ -230,7 +234,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **2257 testes** (8974 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **2273 testes** (9121 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de

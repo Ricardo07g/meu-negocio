@@ -61,7 +61,20 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   5 erros em 10 min, zera no acerto). A janela das Configuracoes soma nele via `registrarErroDeCodigo`;
   conta codigo do app, de recuperacao e, sem 2FA, a senha. O 422 leva `restantes`; sessao ja encerrada
   devolve 401 `encerrada` (a janela leva ao login com a mensagem). `estourar($usuario, $origem)` encerra
-  e bloqueia; o bloqueio zera o contador.
+  e bloqueia; o bloqueio zera este contador e o do login.
+- **Login**: alem do teto da pendencia, os erros do codigo contam por conta
+  (`PendenciaDoisFatores::chaveDosErrosDaConta`, 5 em 10 min entre pendencias/navegadores); o 5o de
+  qualquer um bloqueia (origem `Login`); acerto zera (`concluir`).
+- **Codigo ja usado nao conta** (`ResultadoCodigo::JaUsado`/`ResultadoConfirmacao::JaUsado`): recusado com
+  "Esse codigo ja foi usado...", sem hit no contador, sem `IdentidadeRecusada` na trilha e sem "Restam N"
+  (422 com `restantes: null`); so uma linha no log `seguranca` com ids. Vale na confirmacao, nas
+  Configuracoes e na troca de modo.
+- **Mensagem do bloqueio** (`BloqueioDeConta::mensagem`) segue o metodo da pessoa: com 2FA, "codigo
+  errado"; sem 2FA, "senha errada". Suspenso no mesmo estouro (comum, `area_logada` ativo) ve
+  `SuspensaoDeConta::MENSAGEM`. E-mails genericos (codigo do aplicativo ou senha).
+- Erro da confirmacao: "Codigo invalido." com 2FA (a senha nao vale ali), "Senha incorreta." sem 2FA; o
+  campo de senha tambem mostra as tentativas restantes (texto unico em
+  `ConfirmacaoDeIdentidade::textoDasTentativasRestantes`).
 - **Derrubar sessoes**: gira o `remember_token`; o `verificar.conta` encerra a sessao autenticada antes
   de `bloqueado_ate` (marca na sessao pelo evento `Login`). Vence sozinho; **redefinir a senha libera**.
   Sem desbloqueio manual do Admin.
@@ -80,12 +93,18 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   **ignorada** neles. `contas.exportar` (pedir o extrato) segue a confirmacao normal.
 - **`PasseDeDownload`** (sessao): `pedir` (URL exata que pediu o codigo, feito pelo
   `exportar.exige.2fa`), `emitir` (so no acerto por codigo no "Confirme que e voce"; senha so descarta o
-  pedido), `consumir` (download com a mesma `fullUrl()`, apaga a passagem). Validade 5 min; um codigo
+  pedido), `consumir` (download com a mesma `fullUrl()`, apaga a passagem). O pedido espera o codigo
+  por 15 min (`VALIDADE_PEDIDO_MINUTOS`); a passagem vale 5 min (`VALIDADE_PASSE_MINUTOS`). Um codigo
   digitado para outra acao nunca vira passagem. Mesmo codigo do app no mesmo passo de 30 s e recusado
-  (`ResultadoConfirmacao::JaUsado`) e nao cria passagem.
+  (`ResultadoConfirmacao::JaUsado`, sem contar) e nao cria passagem.
 - **Download automatico**: apos confirmar, o controller poe `download_automatico` (URL) no flash; os
-  layouts publicam `<meta name="download-automatico">` e o `public/js/mn-admin.js` navega para ela
-  (fallback: botao "Baixar o arquivo").
+  layouts publicam `<meta name="download-automatico">` e o `public/js/mn-admin.js` navega para ela e
+  troca o botao `[data-download-automatico-botao]` pelo aviso "O download comecou..." (sem JS, o
+  botao "Baixar o arquivo" continua).
+- **Janela de ligar o item com modos**: mostra `ItemComModos::oQueMudaAoLigar` (so o modo gravado +
+  "Da para mudar em..."); os tres estados ficam no (i). A tela entrega `data-restantes`/
+  `data-limite-tentativas` (contador da conta) para a janela abrir dizendo quanto resta.
+- `Rede` tem `$attributes` com `exigir_2fa_exportar_modo = janela` (instancia nova nunca tem modo nulo).
 
 ## Armadilhas
 - **Admin nunca e suspenso** (Admin de SISTEMA: `ehAdminDoSistema`; perfil de rede homonimo nao escapa).

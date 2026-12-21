@@ -31,10 +31,13 @@ Autenticacao: login, registro de nova rede, logout, recuperacao/redefinicao de s
 - A tela `dois-fatores` usa `<x-codigo-verificacao>` (6 espacos, sexto digito envia) e
   `<x-ajuda-codigo>` (codigo de recuperacao e "o que fazer sem os codigos": funcionario pede ao
   administrador da empresa, Admin fala com o suporte). O botao da ajuda chama a atencao a partir do 2o erro.
-- Depois do 1o erro, a tela mostra as tentativas restantes (teto da pendencia: 5). **O 5o erro encerra
-  a pendencia e bloqueia a conta por 10 min** (`BloqueioDeConta`, origem `Login`).
+- Depois do 1o erro, a tela mostra as tentativas restantes (o menor entre o teto da pendencia, 5, e o
+  contador por conta, 5 em 10 min entre pendencias — `PendenciaDoisFatores::chaveDosErrosDaConta`).
+  **O 5o erro de qualquer um dos dois encerra a pendencia e bloqueia a conta por 10 min**
+  (`BloqueioDeConta`, origem `Login`); o acerto zera o contador da conta (`concluir`).
 - Conta bloqueada: o login so mostra "Por seguranca, esta conta esta bloqueada ate as HH:MM..." **depois
-  da senha certa** (fuso `auditoria.fuso`); senha errada segue "Credenciais invalidas." (nao revela
+  da senha certa** (fuso `auditoria.fuso`; "codigo errado" com 2FA, "senha errada" sem 2FA); senha
+  errada segue "Credenciais invalidas." (nao revela
   quais contas existem ou estao bloqueadas). O bloqueio vence sozinho; redefinir a senha
   (`RedefinirSenhaController`) libera na hora. "Voltar para o login" e botao `btn btn-light`.
 - Codigo colado com espaco ou hifen ("123 456") e normalizado e aceito.
