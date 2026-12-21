@@ -410,10 +410,40 @@ class ConfiguracoesDeSegurancaTest extends TestCase
 
         $this->alterar('dois_fatores_exportar', ['ativa' => false, 'codigo' => $codigo])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['codigo' => self::MSG_JA_USADO]);
+            ->assertJsonValidationErrors(['codigo' => self::MSG_JA_USADO])
+            ->assertJsonPath('restantes', null);
 
         $this->assertTrue($contexto['rede']->refresh()->exigir_2fa_exportar);
         $this->assertSame(0, Activity::query()->where('description', DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar->value)->count());
+    }
+
+    /**
+     * Codigo certo de um passo ja usado: a janela pede para esperar o proximo, mas nao e erro de
+     * quem digita — o contador do bloqueio nao anda e a trilha nao ganha a linha de recusa.
+     */
+    public function test_codigo_ja_usado_nao_conta_para_o_bloqueio(): void
+    {
+        $contexto = $this->adminComDoisFatores();
+        $usuario = $contexto['usuario'];
+        $codigo = $this->codigoAtual($usuario);
+
+        $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $codigo])->assertOk();
+        $this->alterar('dois_fatores_exportar', ['ativa' => false, 'codigo' => $this->codigoErrado($usuario)])
+            ->assertJsonPath('restantes', 4);
+
+        // Tres repeticoes (o freio da rota e de 5 por minuto): o contador fica onde estava.
+        for ($i = 0; $i < 3; $i++) {
+            $this->alterar('dois_fatores_exportar', ['ativa' => false, 'codigo' => $codigo])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['codigo' => self::MSG_JA_USADO])
+                ->assertJsonPath('restantes', null);
+        }
+
+        $this->assertAuthenticated();
+        $this->assertFalse($usuario->refresh()->estaBloqueado());
+        $this->assertSame(4, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($usuario));
+        $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::IdentidadeRecusada->value)->count());
+        $this->assertTrue($contexto['rede']->refresh()->exigir_2fa_exportar);
     }
 
     public function test_recusa_codigo_de_recuperacao(): void

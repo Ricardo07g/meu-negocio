@@ -127,31 +127,35 @@ class ConfiguracoesDeSeguranca
 
     /**
      * Consome o passo do codigo mesmo que o estado ja seja o pedido (spec 8.3, passos 4 e 5).
-     * Erro soma no contador da conta (o 5o bloqueia); acerto zera.
+     * Erro soma no contador da conta (o 5o bloqueia); acerto zera. Codigo certo de um passo ja
+     * usado e recusado sem contar (nem trilha, nem "Restam N"): a pessoa so espera o proximo.
      */
     private function conferirCodigoOuRecusar(Usuario $autor, string $chave, string $codigo): void
     {
         $resultado = $this->doisFatores->conferirCodigo($autor, $codigo);
 
-        if ($resultado !== ResultadoCodigo::Valido) {
-            // So ids: nem o codigo, nem IP, nem dado pessoal.
-            Log::channel(config('seguranca.log_canal'))->warning('Codigo recusado ao mudar configuracao de seguranca', [
-                'evento' => 'seguranca.configuracao_codigo_recusado',
-                'usuario_id' => $autor->id,
-                'rede_id' => $autor->rede_id,
-                'chave' => $chave,
-            ]);
+        if ($resultado === ResultadoCodigo::Valido) {
+            RateLimiter::clear(ConfirmacaoDeIdentidade::chaveDasTentativas($autor));
 
-            if ($this->confirmacao->registrarErroDeCodigo($autor, OrigemDoBloqueio::Configuracoes) === ResultadoConfirmacao::Estourada) {
-                throw new ContaBloqueadaNasConfiguracoes;
-            }
-
-            throw CodigoRecusadoNasConfiguracoes::comRestantes(
-                $resultado === ResultadoCodigo::JaUsado ? self::MSG_CODIGO_JA_USADO : self::MSG_CODIGO_INVALIDO,
-                $this->confirmacao->tentativasRestantes($autor),
-            );
+            return;
         }
 
-        RateLimiter::clear(ConfirmacaoDeIdentidade::chaveDasTentativas($autor));
+        // So ids: nem o codigo, nem IP, nem dado pessoal.
+        Log::channel(config('seguranca.log_canal'))->warning('Codigo recusado ao mudar configuracao de seguranca', [
+            'evento' => 'seguranca.configuracao_codigo_recusado',
+            'usuario_id' => $autor->id,
+            'rede_id' => $autor->rede_id,
+            'chave' => $chave,
+        ]);
+
+        if ($resultado === ResultadoCodigo::JaUsado) {
+            throw CodigoRecusadoNasConfiguracoes::comRestantes(self::MSG_CODIGO_JA_USADO, null);
+        }
+
+        if ($this->confirmacao->registrarErroDeCodigo($autor, OrigemDoBloqueio::Configuracoes) === ResultadoConfirmacao::Estourada) {
+            throw new ContaBloqueadaNasConfiguracoes;
+        }
+
+        throw CodigoRecusadoNasConfiguracoes::comRestantes(self::MSG_CODIGO_INVALIDO, $this->confirmacao->tentativasRestantes($autor));
     }
 }

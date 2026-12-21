@@ -6,10 +6,10 @@ namespace Tests\Feature\Seguranca;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
-use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfirmacaoDeIdentidade};
+use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\{Event, Route};
+use Illuminate\Support\Facades\{Event, Log, Route};
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 use Spatie\Activitylog\Models\Activity;
@@ -122,6 +122,65 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
         $this->confirmarCom('000000')->assertSessionHasErrors('valor');
 
         $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+    }
+
+    /**
+     * Codigo certo de um passo de 30 s ja usado (anti-replay): a tela pede para esperar o proximo,
+     * mas nao e erro de quem digita — nao anda o contador do bloqueio, nao vai para a trilha como
+     * recusa e nao mostra "Restam N" (fica so uma linha no log `seguranca`, com ids).
+     */
+    public function test_codigo_ja_usado_nao_conta_para_o_bloqueio(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+        $codigo = $this->codigoAtual($this->usuario);
+        $errado = $codigo === '000000' ? '111111' : '000000';
+        $confirmacao = app(ConfirmacaoDeIdentidade::class);
+
+        $this->confirmarCom($codigo)->assertSessionHasNoErrors();
+        $this->withSession([ConfirmacaoDeIdentidade::CHAVE_EXIGIDA => true]);
+        $this->confirmarCom($errado)->assertSessionHasErrors('valor');
+        $this->assertSame(4, $confirmacao->tentativasRestantes($this->usuario));
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->confirmarCom($codigo)->assertSessionHasErrors(['valor' => ConfiguracoesDeSeguranca::MSG_CODIGO_JA_USADO]);
+        }
+
+        // A quinta repeticao, seguindo o redirecionamento ate a tela: a mensagem, sem "Restam N".
+        $this->from(route('identidade.confirmar'))
+            ->followingRedirects()
+            ->post(route('identidade.confirmar.enviar'), ['valor' => $codigo])
+            ->assertOk()
+            ->assertSee('data-codigo-aviso>'.ConfiguracoesDeSeguranca::MSG_CODIGO_JA_USADO, false)
+            ->assertDontSee('Restam')
+            ->assertDontSee('Resta 1');
+
+        $this->assertAuthenticated();
+        $this->assertFalse($this->usuario->refresh()->estaBloqueado());
+        $this->assertSame(4, $confirmacao->tentativasRestantes($this->usuario));
+        $this->assertSame(1, Activity::where('description', DescricaoAtividade::IdentidadeRecusada->value)->count());
+
+        // Na proxima visita (sem o aviso do codigo repetido), as tentativas voltam a aparecer.
+        $this->get(route('identidade.confirmar'))->assertOk()->assertSee('Restam 4 tentativas.');
+    }
+
+    public function test_codigo_ja_usado_deixa_so_a_linha_do_log_de_seguranca(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+        $codigo = $this->codigoAtual($this->usuario);
+        $this->confirmarCom($codigo)->assertSessionHasNoErrors();
+        $this->withSession([ConfirmacaoDeIdentidade::CHAVE_EXIGIDA => true]);
+
+        Log::spy();
+        Log::shouldReceive('channel')->andReturnSelf();
+
+        $this->confirmarCom($codigo)->assertSessionHasErrors('valor');
+
+        Log::shouldHaveReceived('info')->withArgs(fn ($mensagem, $ctx) => is_array($ctx)
+            && ($ctx['evento'] ?? null) === 'seguranca.identidade_codigo_ja_usado'
+            && array_keys($ctx) === ['evento', 'usuario_id', 'rede_id']
+            && $ctx['usuario_id'] === $this->usuario->id
+            && ! str_contains((string) json_encode($ctx), $codigo))->once();
+        Log::shouldNotHaveReceived('warning', fn ($mensagem, $ctx = []) => ($ctx['evento'] ?? null) === 'seguranca.identidade_recusada');
     }
 
     public function test_janela_vencida_pede_de_novo(): void

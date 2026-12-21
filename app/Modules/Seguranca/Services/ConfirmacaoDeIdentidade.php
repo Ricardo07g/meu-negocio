@@ -231,11 +231,27 @@ class ConfirmacaoDeIdentidade
             return ResultadoConfirmacao::Confirmada;
         }
 
-        $resultado = $this->contarErro($usuario, OrigemDoBloqueio::Confirmacao);
+        if ($conferidaPor === self::JA_USADO) {
+            $this->registrarCodigoJaUsado($usuario);
 
-        return $conferidaPor === self::JA_USADO && $resultado === ResultadoConfirmacao::Recusada
-            ? ResultadoConfirmacao::JaUsado
-            : $resultado;
+            return ResultadoConfirmacao::JaUsado;
+        }
+
+        return $this->contarErro($usuario, OrigemDoBloqueio::Confirmacao);
+    }
+
+    /**
+     * Codigo do app certo, de um passo de 30 s ja consumido (anti-replay): recusado, mas nao e erro
+     * de quem digita — nao anda o contador do bloqueio nem vai para a trilha como recusa. Fica so
+     * a linha no log `seguranca`, com ids (nunca o codigo).
+     */
+    public function registrarCodigoJaUsado(Usuario $usuario): void
+    {
+        Log::channel(config('seguranca.log_canal'))->info('Confirmação de identidade: código já usado', [
+            'evento' => 'seguranca.identidade_codigo_ja_usado',
+            'usuario_id' => $usuario->getKey(),
+            'rede_id' => $usuario->rede_id,
+        ]);
     }
 
     /**

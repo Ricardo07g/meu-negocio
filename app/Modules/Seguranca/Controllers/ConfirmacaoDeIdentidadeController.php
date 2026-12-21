@@ -19,6 +19,9 @@ class ConfirmacaoDeIdentidadeController extends Controller
 {
     use TratamentoErros;
 
+    /** Flash da recusa por codigo ja usado (nao contou): a tela seguinte nao mostra "Restam N". */
+    private const CODIGO_JA_USADO = 'seguranca.codigo_ja_usado';
+
     public function __construct(
         private ConfirmacaoDeIdentidade $service,
         private BloqueioDeConta $bloqueio,
@@ -40,8 +43,9 @@ class ConfirmacaoDeIdentidadeController extends Controller
                 'voltar' => ($this->service->destinoEraAcao($request) ? $this->service->destino($request) : null)
                     ?? route('dashboard'),
                 'metodo' => $this->service->metodo($usuario),
-                // So aparece depois do primeiro erro; a ajuda chama a atencao a partir do 2o.
-                'restantes' => $erros > 0 ? $restantes : null,
+                // So aparece depois do primeiro erro (e nao depois de um codigo ja usado, que nao
+                // conta); a ajuda chama a atencao a partir do 2o.
+                'restantes' => $erros > 0 && ! $request->session()->get(self::CODIGO_JA_USADO) ? $restantes : null,
                 'chamando' => $erros >= 2,
                 'admin' => $usuario->ehAdminDoSistema(),
                 // Qual formulario errou (o da ajuda manda `origem`): o erro vai para ele. Nunca o valor.
@@ -75,11 +79,17 @@ class ConfirmacaoDeIdentidadeController extends Controller
                 return back()->withErrors(['valor' => "Muitas tentativas. Tente novamente em {$minutos} minutos."]);
             }
 
-            if ($resultado === ResultadoConfirmacao::Recusada || $resultado === ResultadoConfirmacao::JaUsado) {
+            if ($resultado === ResultadoConfirmacao::JaUsado) {
+                // Nao contou como erro: a tela nao fala em tentativas restantes desta vez.
                 return back()
-                    ->withErrors(['valor' => $resultado === ResultadoConfirmacao::JaUsado
-                        ? ConfiguracoesDeSeguranca::MSG_CODIGO_JA_USADO
-                        : 'Código ou senha inválidos.'])
+                    ->withErrors(['valor' => ConfiguracoesDeSeguranca::MSG_CODIGO_JA_USADO])
+                    ->withInput(['origem' => ''])
+                    ->with(self::CODIGO_JA_USADO, true);
+            }
+
+            if ($resultado === ResultadoConfirmacao::Recusada) {
+                return back()
+                    ->withErrors(['valor' => 'Código ou senha inválidos.'])
                     ->withInput(['origem' => $request->input('origem') === 'recuperacao' ? 'recuperacao' : '']);
             }
 

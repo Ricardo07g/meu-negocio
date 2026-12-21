@@ -168,9 +168,13 @@ class ModoDaExportacaoTest extends TestCase
 
         $this->mudar('janela', $codigo)
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['codigo' => self::MSG_JA_USADO]);
+            ->assertJsonValidationErrors(['codigo' => self::MSG_JA_USADO])
+            ->assertJsonPath('restantes', null);
 
         $this->assertSame(ModoExportacao::CadaDownload, $contexto['rede']->refresh()->exigir_2fa_exportar_modo);
+        // Nao e erro de quem digita: o contador do bloqueio nao anda nem a trilha ganha a recusa.
+        $this->assertSame(5, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($contexto['usuario']));
+        $this->assertSame(0, Activity::query()->where('description', DescricaoAtividade::IdentidadeRecusada->value)->count());
     }
 
     public function test_recusa_codigo_de_recuperacao(): void
