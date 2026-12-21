@@ -27,6 +27,18 @@ Autenticacao: login, registro de nova rede, logout, recuperacao/redefinicao de s
 - Requests: `LoginRequest` (email/password), `RegistrarRequest` (nome, email unico, password `confirmed` com a regra de senha forte do sistema (min 10, letras e numeros — ADR-0030), empresa). Ambos `authorize() => true` (rotas guest).
 - Views `auth::` (`login`, `registrar`, `esqueci-senha`, `redefinir-senha`, `verificar-email`, `dois-fatores`, `emails/recuperacao-senha`, `emails/verificacao-email`). Todos os controllers usam `TratamentoErros`.
 
+## Desafio do codigo no login (ADR-0031)
+- A tela `dois-fatores` usa `<x-codigo-verificacao>` (6 espacos, sexto digito envia) e
+  `<x-ajuda-codigo>` (codigo de recuperacao e "o que fazer sem os codigos": funcionario pede ao
+  administrador da empresa, Admin fala com o suporte). O botao da ajuda chama a atencao a partir do 2o erro.
+- Depois do 1o erro, a tela mostra as tentativas restantes (teto da pendencia: 5). **O 5o erro encerra
+  a pendencia e bloqueia a conta por 10 min** (`BloqueioDeConta`, origem `Login`).
+- Conta bloqueada: o login so mostra "Por seguranca, esta conta esta bloqueada ate as HH:MM..." **depois
+  da senha certa** (fuso `auditoria.fuso`); senha errada segue "Credenciais invalidas." (nao revela
+  quais contas existem ou estao bloqueadas). O bloqueio vence sozinho; redefinir a senha
+  (`RedefinirSenhaController`) libera na hora. "Voltar para o login" e botao `btn btn-light`.
+- Codigo colado com espaco ou hifen ("123 456") e normalizado e aceito.
+
 ## Regras de negocio / gotchas
 - **Login em duas etapas** (ADR-0022): `Auth::validate` (NAO `attempt` — a senha certa nao pode autenticar quem tem 2FA). Falha -> "Credenciais inválidas."; `!ativo` -> "Sua conta está desativada.". Sem 2FA: `Auth::login` + `regenerate` + `intended(dashboard)`. Com 2FA: grava a pendencia `login.dois_fatores` (id + expira em 5 min) na sessao e manda para o desafio, **deslogado**. O desafio aceita o codigo do app OU um codigo de recuperacao e revalida `ativo` + 2FA ainda ligado (o Admin pode ter redefinido no meio).
 - **Sessoes (`auth.session`)**: o middleware esta nos grupos autenticados e derruba a sessao quando o hash da senha muda. Confirmar o 2FA pede a senha e chama `Auth::logoutOtherDevices` — os outros aparelhos caem, a sessao atual segue (o middleware regrava o hash ao fim do request). Em teste, trocar de usuario com `actingAs` limpa `password_hash_web` (override em `tests/TestCase.php`).

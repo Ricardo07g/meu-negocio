@@ -89,6 +89,16 @@ de conta, exportacoes) precisam **re-ligar** apos injetar linhas — veja `bindC
 `Conta/Views/extrato.blade.php` — ou usar delegacao de evento no `document`, como faz o
 `public/js/mn-admin.js`.
 
+## Codigo de 6 digitos (`resources/js/codigo-verificacao.js`)
+
+Entry do Vite (importa `resources/css/codigo-verificacao.css`), usado pelo componente Blade
+`<x-codigo-verificacao>`. Exporta: `montarCodigo(raiz, opcoes)` (liga caixas, colar, apagar, envio no
+6o digito, tremor/erro, foco), `criarCodigo({name, rotulo, id})` (monta o mesmo DOM por JS, para telas
+que nascem por script) e `textoRestantes(restantes)` (o texto fixo das tentativas; uma copia so).
+A janela do SweetAlert das Configuracoes (`seguranca-configuracoes.js`) monta com `criarCodigo` +
+`montarCodigo` e cuida do proprio envio; a 9.7.1 nao tem `isConfirmed` e os hooks sao `onOpen` etc.
+Download automatico apos confirmar: `public/js/mn-admin.js` le `<meta name="download-automatico">`.
+
 ## Onde cada coisa mora
 
 - **`public/js/mn-admin.js`** — comportamento global do admin (loading de submit). Fora do Vite,

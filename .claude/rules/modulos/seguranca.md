@@ -27,7 +27,8 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
 - `Support/LimitesDeVolume`: monta o `guarda-bot.volume:...` das rotas a partir da config.
 - Middlewares: `verificar.conta` (derruba suspenso/desativado a cada requisicao) e
   `confirmar.identidade` (tela `identidade.confirmar`, fora do proprio middleware).
-- Colunas: `usuarios.suspenso_em`, `usuarios.motivo_suspensao`. Limites e modos em `config/seguranca.php`.
+- `Services/BloqueioDeConta` (ADR-0031), `Support/PasseDeDownload`, enums `OrigemDoBloqueio` e `ModoExportacao`.
+- Colunas: `usuarios.suspenso_em`, `usuarios.motivo_suspensao`, `usuarios.bloqueado_ate`, `redes.exigir_2fa_exportar_modo`. Limites e modos em `config/seguranca.php`.
 
 ## Configuracoes da rede (ADR-0030)
 - Tela `seguranca.configuracoes` + `PATCH seguranca.configuracoes.alterar` (so Admin da rede). Catalogo
@@ -50,6 +51,41 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   `CONFIRMACAO_IDENTIDADE_MODO`** (politica da rede, nao do ambiente).
 - JS da tela: `resources/js/seguranca-configuracoes.js` (entrada no `vite.config.js`); SweetAlert 9.7.1
   = `result.value`.
+
+## Bloqueio por erros de codigo (ADR-0031, altera o 0028)
+- **5 erros de codigo na confirmacao, em qualquer lugar (login, "Confirme que e voce", janela das
+  Configuracoes), encerram a sessao e bloqueiam a conta por 10 min.** Porta unica:
+  `BloqueioDeConta` (`OrigemDoBloqueio`: Login/Confirmacao/Configuracoes). Estado em
+  `usuarios.bloqueado_ate` (sobrevive a cache limpo); fora do `$fillable` (`forceFill`).
+- **Contador compartilhado**: `ConfirmacaoDeIdentidade::chaveDasTentativas` (`confirmacao-identidade:{id}`,
+  5 erros em 10 min, zera no acerto). A janela das Configuracoes soma nele via `registrarErroDeCodigo`;
+  conta codigo do app, de recuperacao e, sem 2FA, a senha. O 422 leva `restantes`; sessao ja encerrada
+  devolve 401 `encerrada` (a janela leva ao login com a mensagem). `estourar($usuario, $origem)` encerra
+  e bloqueia; o bloqueio zera o contador.
+- **Derrubar sessoes**: gira o `remember_token`; o `verificar.conta` encerra a sessao autenticada antes
+  de `bloqueado_ate` (marca na sessao pelo evento `Login`). Vence sozinho; **redefinir a senha libera**.
+  Sem desbloqueio manual do Admin.
+- **Vale com qualquer modo do GuardaBot**: os modos governam so suspensao e avisos de automacao (o
+  ouvinte que suspende no estouro seguiu como estava). Mensagem com horario (`auditoria.fuso`) so para
+  quem acertou a senha; erro de senha segue "Credenciais invalidas." (nao revela contas bloqueadas).
+- E-mails (pessoa + Admins sem a propria pessoa) com teto de 1/h por pessoa, via `defer()`; trilha
+  `ContaBloqueadaPorErrosDeCodigo` (ponto de atencao); log `seguranca` so com ids e o lugar.
+
+## Modos da exportacao (ADR-0031)
+- `redes.exigir_2fa_exportar_modo` (`ModoExportacao`: `janela` padrao | `cada_download`), fora do
+  `$fillable`. Trocar o modo = so o codigo do app (`alterarModo`, mesmas recusas e mesmo contador), com
+  trilha e aviso aos Admins. A nota nao muda com o modo.
+- `cada_download` cobre `PasseDeDownload::ROTAS` (`contas.exportacoes.baixar`, `auditoria.exportar`,
+  `auditoria.pdf`): um codigo (app ou recuperacao, nunca senha) por arquivo; a janela de 15 min e
+  **ignorada** neles. `contas.exportar` (pedir o extrato) segue a confirmacao normal.
+- **`PasseDeDownload`** (sessao): `pedir` (URL exata que pediu o codigo, feito pelo
+  `exportar.exige.2fa`), `emitir` (so no acerto por codigo no "Confirme que e voce"; senha so descarta o
+  pedido), `consumir` (download com a mesma `fullUrl()`, apaga a passagem). Validade 5 min; um codigo
+  digitado para outra acao nunca vira passagem. Mesmo codigo do app no mesmo passo de 30 s e recusado
+  (`ResultadoConfirmacao::JaUsado`) e nao cria passagem.
+- **Download automatico**: apos confirmar, o controller poe `download_automatico` (URL) no flash; os
+  layouts publicam `<meta name="download-automatico">` e o `public/js/mn-admin.js` navega para ela
+  (fallback: botao "Baixar o arquivo").
 
 ## Armadilhas
 - **Admin nunca e suspenso** (Admin de SISTEMA: `ehAdminDoSistema`; perfil de rede homonimo nao escapa).
