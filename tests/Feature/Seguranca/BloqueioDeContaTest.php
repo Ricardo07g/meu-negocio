@@ -402,6 +402,34 @@ class BloqueioDeContaTest extends TestCase
         $this->assertGuest();
     }
 
+    /**
+     * O "manter conectado" tambem e uma entrada: a sessao nova ganha a marca de autenticacao. Sem
+     * ela, toda sessao lembrada de uma conta que ja foi bloqueada (e liberada) cairia como "aberta
+     * antes do bloqueio".
+     */
+    public function test_login_lembrado_grava_a_marca_de_autenticacao(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $this->servico()->bloquear($joana, OrigemDoBloqueio::Login);
+        $this->travel(11)->minutes();
+        $joana->refresh();
+        $this->assertFalse($joana->estaBloqueado());
+        $this->assertNotNull($joana->bloqueado_ate, 'conta que ja foi bloqueada');
+
+        $cookie = Auth::guard('web')->getRecallerName();
+        $valor = $joana->id.'|'.$joana->remember_token.'|'.$joana->getAuthPassword();
+
+        $this->withCookie($cookie, $valor)->get(route('dashboard'))->assertOk();
+
+        $this->assertAuthenticatedAs($joana);
+        $this->assertSame(now()->getTimestamp(), session(BloqueioDeConta::CHAVE_AUTENTICADO_EM));
+
+        // A requisicao seguinte (pela sessao) continua valendo.
+        $this->app['auth']->forgetGuards();
+        $this->get(route('dashboard'))->assertOk();
+        $this->assertAuthenticatedAs($joana);
+    }
+
     // ── O bloqueio dura e substitui o contador ────────────────────────────
 
     public function test_bloqueio_sobrevive_ao_cache_limpo(): void
