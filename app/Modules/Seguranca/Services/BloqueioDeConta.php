@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Seguranca\Services;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auth\Support\PendenciaDoisFatores;
 use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, TipoAviso};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Auth\Events\Login;
@@ -63,9 +64,13 @@ class BloqueioDeConta
 
         $usuario->forceFill($marcas)->syncOriginalAttributes(array_keys($marcas));
 
-        // O bloqueio substitui o contador da confirmacao: sem isso, quem redefine a senha durante
-        // o bloqueio ainda encontraria o contador esgotado ("aguarde") no "Confirme que e voce".
-        $this->semDerrubar(fn () => RateLimiter::clear(ConfirmacaoDeIdentidade::chaveDasTentativas($usuario)));
+        // O bloqueio substitui os contadores (o da confirmacao e o do codigo no login, por conta):
+        // sem isso, quem redefine a senha durante o bloqueio ainda encontraria o contador esgotado
+        // ("aguarde" no "Confirme que e voce") ou um erro de sobra no login.
+        $this->semDerrubar(function () use ($usuario): void {
+            RateLimiter::clear(ConfirmacaoDeIdentidade::chaveDasTentativas($usuario));
+            RateLimiter::clear(PendenciaDoisFatores::chaveDosErrosDaConta($usuario));
+        });
 
         $this->semDerrubar(fn () => activity('acessos')
             ->performedOn($usuario)

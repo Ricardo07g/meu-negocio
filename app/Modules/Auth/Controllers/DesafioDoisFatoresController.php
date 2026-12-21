@@ -41,7 +41,7 @@ class DesafioDoisFatoresController extends Controller
                 return $this->voltarAoLogin($request, $this->motivoDaPendenciaInvalida($pendencia));
             }
 
-            $restantes = $pendencia->errosRestantes();
+            $restantes = $pendencia->errosRestantes($usuario);
             $erros = PendenciaDoisFatores::MAXIMO_DE_ERROS - $restantes;
 
             return view('auth::dois-fatores', [
@@ -74,7 +74,8 @@ class DesafioDoisFatoresController extends Controller
             if (! $valido) {
                 RegistroDeAcessos::tentativa($usuario, DescricaoAtividade::CodigoIncorreto);
 
-                if (! $pendencia->registrarErro()) {
+                // Conta na pendencia e na conta: o 5o erro de qualquer um dos dois bloqueia.
+                if (! $pendencia->registrarErro($usuario)) {
                     $this->bloqueio->bloquear($usuario, OrigemDoBloqueio::Login);
 
                     return $this->voltarAoLogin($request, $this->bloqueio->mensagem($usuario));
@@ -83,7 +84,7 @@ class DesafioDoisFatoresController extends Controller
                 return back()->withErrors([$recuperacao ? 'codigo_recuperacao' : 'codigo' => 'Código inválido.']);
             }
 
-            $pendencia->descartar();
+            $pendencia->concluir($usuario);
             // O FormRequest e uma copia: o listener do Login le a requisicao global.
             request()->attributes->set(RegistroDeAcessos::VIA_DA_ENTRADA, 'senha+2fa');
             Auth::login($usuario);

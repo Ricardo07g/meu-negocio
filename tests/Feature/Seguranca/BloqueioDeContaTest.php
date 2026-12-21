@@ -10,6 +10,7 @@ use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Narrador;
 use App\Modules\Auditoria\Services\AuditoriaService;
 use App\Modules\Auth\Mail\RecuperacaoSenhaMailable;
+use App\Modules\Auth\Support\PendenciaDoisFatores;
 use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, ResultadoConfirmacao, TipoAviso};
 use App\Modules\Seguranca\Mail\AvisoDeSegurancaMailable;
 use App\Modules\Seguranca\Services\{AvisosDeSeguranca, BloqueioDeConta, ConfirmacaoDeIdentidade, SuspensaoDeConta};
@@ -428,10 +429,15 @@ class BloqueioDeContaTest extends TestCase
             RateLimiter::hit(ConfirmacaoDeIdentidade::chaveDasTentativas($joana), 600);
         }
         $this->assertSame(0, $confirmacao->tentativasRestantes($joana));
+        for ($i = 0; $i < 4; $i++) {
+            RateLimiter::hit(PendenciaDoisFatores::chaveDosErrosDaConta($joana), 600);
+        }
 
         $this->servico()->bloquear($joana, OrigemDoBloqueio::Confirmacao);
 
         $this->assertSame(5, $confirmacao->tentativasRestantes($joana));
+        // O contador do codigo no login tambem: redefinir a senha libera sem deixar um erro de sobra.
+        $this->assertSame(0, RateLimiter::attempts(PendenciaDoisFatores::chaveDosErrosDaConta($joana)));
         $requisicao = Request::create('/confirmar-identidade', 'POST');
         $requisicao->setLaravelSession(app('session.store'));
         $this->assertSame(ResultadoConfirmacao::Confirmada, $confirmacao->tentar($requisicao, $joana, 'password'));
@@ -603,6 +609,57 @@ class BloqueioDeContaTest extends TestCase
         $this->post(route('login'), ['email' => $joana->email, 'password' => 'password'])
             ->assertSessionHasErrors(['email' => $this->mensagem('12:52')]);
         $this->assertGuest();
+    }
+
+    /**
+     * Os erros do codigo no login contam tambem por CONTA (5 em 10 min), nao so por pendencia:
+     * abrir outra pendencia (outro login, outro navegador) nao recomeca a conta. O 5o erro de
+     * qualquer um dos dois bloqueia.
+     */
+    public function test_erros_do_codigo_no_login_contam_por_conta(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $this->ativarDoisFatores($joana);
+        $this->travelTo(Carbon::parse('2026-12-20 15:42:00', 'UTC'));
+        $credenciais = ['email' => $joana->email, 'password' => 'password'];
+
+        $this->post(route('login'), $credenciais)->assertRedirect(route('login.dois-fatores'));
+        $this->errarNoDesafio(3, $joana);
+
+        // Pendencia nova: a tela ja diz o que resta na conta.
+        $this->post(route('login'), $credenciais)->assertRedirect(route('login.dois-fatores'));
+        $this->get(route('login.dois-fatores'))->assertOk()->assertSee('Restam 2 tentativas.');
+        $this->errarNoDesafio(1, $joana);
+        $this->assertFalse($joana->refresh()->estaBloqueado());
+
+        $errado = $this->codigoAtual($joana) === '000000' ? '111111' : '000000';
+        $this->post(route('login.dois-fatores'), ['codigo' => $errado])
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('erro', $this->mensagem('12:52'));
+
+        $this->assertTrue($joana->refresh()->estaBloqueado());
+        $this->assertSame('login', $this->linhaDoBloqueio()->properties['origem']);
+        $this->assertGuest();
+    }
+
+    public function test_acerto_no_login_zera_os_erros_da_conta(): void
+    {
+        [, $joana] = $this->redeComJoana();
+        $this->ativarDoisFatores($joana);
+        $credenciais = ['email' => $joana->email, 'password' => 'password'];
+
+        $this->post(route('login'), $credenciais);
+        $this->errarNoDesafio(3, $joana);
+        $this->post(route('login.dois-fatores'), ['codigo' => $this->codigoAtual($joana)])
+            ->assertRedirect(route('dashboard'));
+        $this->assertSame(0, RateLimiter::attempts(PendenciaDoisFatores::chaveDosErrosDaConta($joana)));
+
+        $this->post(route('logout'));
+        $joana->forceFill(['two_factor_ultimo_passo' => null])->save();
+        $this->post(route('login'), $credenciais)->assertRedirect(route('login.dois-fatores'));
+        $this->errarNoDesafio(4, $joana);
+
+        $this->assertFalse($joana->refresh()->estaBloqueado());
     }
 
     public function test_quinto_erro_no_login_mostra_a_mensagem_do_bloqueio(): void
