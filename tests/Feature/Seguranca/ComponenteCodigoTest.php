@@ -92,6 +92,19 @@ class ComponenteCodigoTest extends TestCase
         $this->assertStringContainsString('.codigo-ativo .codigo-campo', $css);
     }
 
+    /**
+     * No celular (375-430 px) o card do login tem ~293 px e o SweetAlert ~315 px: a linha de 6
+     * caixas nao pode ter largura fixa de 338 px. O desenho no navegador fica com o clique real.
+     */
+    public function test_caixas_do_codigo_sao_fluidas_no_celular(): void
+    {
+        $css = (string) preg_replace('/\s+/', ' ', (string) file_get_contents(resource_path('css/codigo-verificacao.css')));
+
+        $this->assertMatchesRegularExpression('/\.codigo-ativo \.codigo-caixas \{[^}]*width: 100%;[^}]*max-width: 338px;/', $css);
+        $this->assertMatchesRegularExpression('/\.codigo-ativo \.codigo-caixa \{[^}]*flex: 1 1 0;[^}]*min-width: 0;[^}]*max-width: 48px;[^}]*aspect-ratio: 48 \/ 56;/', $css);
+        $this->assertDoesNotMatchRegularExpression('/\.codigo-ativo \.codigo-caixa \{[^}]*(?<![-\w])width: 48px;/', $css);
+    }
+
     public function test_layout_de_login_tem_pilha_de_scripts(): void
     {
         $layout = (string) file_get_contents(resource_path('views/layouts/auth.blade.php'));

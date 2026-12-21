@@ -1,19 +1,26 @@
 /* Codigo de 6 digitos em 6 espacos. So vale depois que o JS marca a raiz com `codigo-ativo`:
-   sem JS o campo real continua visivel, como um campo de texto normal, e as caixas ficam ocultas. */
+   sem JS o campo real continua visivel, como um campo de texto normal, e as caixas ficam ocultas.
+   A linha e fluida: no maximo 6 x 48 px + 5 x 10 px (338 px) e, num card estreito de celular
+   (login, "Confirme que e voce", janela do SweetAlert), as caixas encolhem na proporcao 48:56. */
 .codigo-verificacao { text-align: center; }
 .codigo-caixa { display: none; }
 .codigo-campo { max-width: 12rem; text-align: center; letter-spacing: .3em; }
 
-.codigo-ativo .codigo-caixas { position: relative; display: inline-flex; gap: 10px; }
+.codigo-ativo .codigo-caixas {
+    position: relative; display: flex; width: 100%; max-width: 338px; margin-inline: auto;
+    gap: clamp(4px, 2vw, 10px);
+}
 .codigo-ativo .codigo-caixa {
-    width: 48px; height: 56px; display: grid; place-items: center;
+    flex: 1 1 0; min-width: 0; max-width: 48px; width: auto; height: auto; aspect-ratio: 48 / 56;
+    display: grid; place-items: center;
     border: 1.5px solid #cfd6e4; border-radius: 8px; background: #fff;
-    font-size: 24px; font-weight: 600; line-height: 1;
+    font-size: clamp(18px, 6vw, 24px); font-weight: 600; line-height: 1;
     transition: border-color .12s, box-shadow .12s, background .12s;
 }
 .codigo-ativo .codigo-caixa.cheia { border-color: #9aa8c7; }
 .codigo-ativo .codigo-caixa.ativa { border-color: #3454d1; box-shadow: 0 0 0 3px rgba(52, 84, 209, .15); }
-.codigo-ativo .codigo-caixa.ativa:empty::after { content: ""; width: 2px; height: 26px; background: #3454d1; animation: codigo-pisca 1s steps(1) infinite; }
+.codigo-ativo .codigo-caixa.ativa:empty::after { content: ""; width: 2px; height: clamp(16px, 6vw, 26px); background: #3454d1; animation: codigo-pisca 1s steps(1) infinite; }
+/* O campo real cobre a mesma area das caixas (a linha inteira): toque, colar e o teclado do celular. */
 .codigo-ativo .codigo-campo {
     position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; opacity: 0;
     border: 0; font-size: 16px; cursor: text; z-index: 1;
@@ -26,5 +33,4 @@
 .codigo-aviso.info { color: #6b7385 !important; }
 @keyframes codigo-pisca { 50% { opacity: 0; } }
 @keyframes codigo-tremor { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
-@media (max-width: 360px) { .codigo-ativo .codigo-caixa { width: 40px; height: 50px; } .codigo-ativo .codigo-caixas { gap: 6px; } }
 @media (prefers-reduced-motion: reduce) { .codigo-ativo .codigo-caixa { transition: none; animation: none !important; } }
