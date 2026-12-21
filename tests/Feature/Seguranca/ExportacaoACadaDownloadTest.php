@@ -250,7 +250,7 @@ class ExportacaoACadaDownloadTest extends TestCase
         $this->get($url);
         $this->confirmarComCodigo()->assertSessionHasNoErrors();
 
-        $this->travel(PasseDeDownload::VALIDADE_MINUTOS)->minutes();
+        $this->travel(PasseDeDownload::VALIDADE_PASSE_MINUTOS)->minutes();
         $this->travel(1)->seconds();
 
         // A janela de 15 min continua aberta: quem barra e o passe vencido.
@@ -265,9 +265,41 @@ class ExportacaoACadaDownloadTest extends TestCase
         $this->get($url);
         $this->confirmarComCodigo()->assertSessionHasNoErrors();
 
-        $this->travel(PasseDeDownload::VALIDADE_MINUTOS)->minutes();
+        $this->travel(PasseDeDownload::VALIDADE_PASSE_MINUTOS)->minutes();
 
         $this->assertBaixou($this->get($url), 'planilha aos 5 minutos');
+    }
+
+    /**
+     * O PEDIDO (download barrado, esperando o codigo) tem validade propria, maior que a do passe:
+     * quem demora a achar o celular ainda gera a passagem ate 15 minutos depois de clicar.
+     */
+    public function test_pedido_espera_o_codigo_por_15_minutos(): void
+    {
+        $url = $this->urlPlanilha();
+
+        $this->assertPedeCodigo($this->get($url), 'planilha');
+        $this->travel(15)->minutes();
+
+        $this->confirmarComCodigo()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('download_automatico', $url);
+        $this->assertBaixou($this->get($url), 'planilha pedida 15 minutos antes');
+    }
+
+    public function test_pedido_vence_depois_de_15_minutos(): void
+    {
+        $url = $this->urlPlanilha();
+
+        $this->assertPedeCodigo($this->get($url), 'planilha');
+        $this->travel(15)->minutes();
+        $this->travel(1)->seconds();
+
+        $this->confirmarComCodigo()
+            ->assertSessionHasNoErrors()
+            ->assertSessionMissing('download_automatico');
+        $this->assertSame(null, session(PasseDeDownload::CHAVE_PASSE));
+        $this->assertPedeCodigo($this->get($url), 'planilha com o pedido vencido');
     }
 
     // ── So nasce da confirmacao do proprio download, por segundo fator ───

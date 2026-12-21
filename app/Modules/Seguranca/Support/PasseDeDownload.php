@@ -19,14 +19,22 @@ use Illuminate\Http\Request;
  *    troca o pedido fresco pela passagem; a senha so descarta o pedido;
  * 3. o download com a mesma `fullUrl()`, dentro da validade, chama `consumir()`, que apaga a
  *    passagem: o seguinte pede outro codigo.
+ *
+ * O pedido espera o codigo por 15 minutos; a passagem espera o download por 5.
  */
 final class PasseDeDownload
 {
     /** Os downloads que o modo cobre: entregam o arquivo. Pedir o extrato fica de fora. */
     public const ROTAS = ['contas.exportacoes.baixar', 'auditoria.exportar', 'auditoria.pdf'];
 
-    /** Quanto o pedido espera pelo codigo e quanto a passagem espera pelo download. */
-    public const VALIDADE_MINUTOS = 5;
+    /**
+     * Quanto o PEDIDO (o download barrado) espera pelo codigo: a pessoa pode demorar a achar o
+     * celular. Vencido, o codigo confirma a identidade, mas nao vira passagem.
+     */
+    public const VALIDADE_PEDIDO_MINUTOS = 15;
+
+    /** Quanto a PASSAGEM (codigo ja conferido) espera pelo download: uso imediato. */
+    public const VALIDADE_PASSE_MINUTOS = 5;
 
     public const CHAVE_PEDIDO = 'seguranca.download_pedido';
 
@@ -52,20 +60,20 @@ final class PasseDeDownload
 
     /**
      * So num acerto por segundo fator (codigo do app ou de recuperacao): troca o pedido fresco pela
-     * passagem. Sem pedido, ou com ele vencido, nada nasce — e o pedido some de qualquer jeito.
+     * passagem. Sem pedido, ou com ele vencido (15 min), nada nasce — e o pedido some de qualquer jeito.
      */
     public function emitir(Request $request): void
     {
         $pedido = $request->session()->pull(self::CHAVE_PEDIDO);
 
         if (! is_array($pedido) || ! is_string($pedido['url'] ?? null) || ! is_int($pedido['em'] ?? null)
-            || now()->timestamp - $pedido['em'] > self::VALIDADE_MINUTOS * 60) {
+            || now()->timestamp - $pedido['em'] > self::VALIDADE_PEDIDO_MINUTOS * 60) {
             return;
         }
 
         $request->session()->put(self::CHAVE_PASSE, [
             'url' => $pedido['url'],
-            'expira' => now()->addMinutes(self::VALIDADE_MINUTOS)->timestamp,
+            'expira' => now()->addMinutes(self::VALIDADE_PASSE_MINUTOS)->timestamp,
         ]);
         $request->attributes->set(self::ATRIBUTO_EMITIDO, $pedido['url']);
     }
