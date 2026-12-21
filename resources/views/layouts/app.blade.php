@@ -7,6 +7,11 @@
     {{-- viewport-fit=cover libera env(safe-area-inset-*), usado pela barra de acoes fixa no mobile --}}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    {{-- Modo "a cada download": a confirmacao emitiu a passagem e o mn-admin.js baixa o arquivo uma
+         vez, sem a pessoa sair da tela. A URL vem do controller ja conferida como do proprio site. --}}
+    @if(session('download_automatico'))
+    <meta name="download-automatico" content="{{ session('download_automatico') }}">
+    @endif
     {{-- Tema escuro temporariamente DESATIVADO (deixar claro por padrao ate ajustar).
          Guard anti-flash original — reativar junto com o botao e o JS do toggle:
          <script @nonce>(function(){try{if(localStorage.getItem('app-skin-dark')==='app-skin-dark'){document.documentElement.classList.add('app-skin-dark');}}catch(e){}})();</script>
@@ -440,6 +445,13 @@
                 @if(session('sucesso'))
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
                     {{ session('sucesso') }}
+                    @if(session('download_automatico'))
+                    {{-- Sem JS, ou se o download nao comecar sozinho: o mesmo arquivo pelo botao. Quando o
+                         mn-admin.js baixa sozinho, troca o botao pelo aviso (a passagem ja foi usada). --}}
+                    <div class="mt-2" data-download-automatico-botao>
+                        <a href="{{ session('download_automatico') }}" class="btn btn-primary"><i class="feather-download me-2"></i>Baixar o arquivo</a>
+                    </div>
+                    @endif
                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>
                 @endif

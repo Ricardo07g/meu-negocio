@@ -27,7 +27,8 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
 - `Support/LimitesDeVolume`: monta o `guarda-bot.volume:...` das rotas a partir da config.
 - Middlewares: `verificar.conta` (derruba suspenso/desativado a cada requisicao) e
   `confirmar.identidade` (tela `identidade.confirmar`, fora do proprio middleware).
-- Colunas: `usuarios.suspenso_em`, `usuarios.motivo_suspensao`. Limites e modos em `config/seguranca.php`.
+- `Services/BloqueioDeConta` (ADR-0031), `Support/PasseDeDownload`, enums `OrigemDoBloqueio` e `ModoExportacao`.
+- Colunas: `usuarios.suspenso_em`, `usuarios.motivo_suspensao`, `usuarios.bloqueado_ate`, `redes.exigir_2fa_exportar_modo`. Limites e modos em `config/seguranca.php`.
 
 ## Configuracoes da rede (ADR-0030)
 - Tela `seguranca.configuracoes` + `PATCH seguranca.configuracoes.alterar` (so Admin da rede). Catalogo
@@ -50,6 +51,60 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   `CONFIRMACAO_IDENTIDADE_MODO`** (politica da rede, nao do ambiente).
 - JS da tela: `resources/js/seguranca-configuracoes.js` (entrada no `vite.config.js`); SweetAlert 9.7.1
   = `result.value`.
+
+## Bloqueio por erros de codigo (ADR-0031, altera o 0028)
+- **5 erros de codigo na confirmacao, em qualquer lugar (login, "Confirme que e voce", janela das
+  Configuracoes), encerram a sessao e bloqueiam a conta por 10 min.** Porta unica:
+  `BloqueioDeConta` (`OrigemDoBloqueio`: Login/Confirmacao/Configuracoes). Estado em
+  `usuarios.bloqueado_ate` (sobrevive a cache limpo); fora do `$fillable` (`forceFill`).
+- **Contador compartilhado**: `ConfirmacaoDeIdentidade::chaveDasTentativas` (`confirmacao-identidade:{id}`,
+  5 erros em 10 min, zera no acerto). A janela das Configuracoes soma nele via `registrarErroDeCodigo`;
+  conta codigo do app, de recuperacao e, sem 2FA, a senha. O 422 leva `restantes`; sessao ja encerrada
+  devolve 401 `encerrada` (a janela leva ao login com a mensagem). `estourar($usuario, $origem)` encerra
+  e bloqueia; o bloqueio zera este contador e o do login.
+- **Login**: alem do teto da pendencia, os erros do codigo contam por conta
+  (`PendenciaDoisFatores::chaveDosErrosDaConta`, 5 em 10 min entre pendencias/navegadores); o 5o de
+  qualquer um bloqueia (origem `Login`); acerto zera (`concluir`).
+- **Codigo ja usado nao conta** (`ResultadoCodigo::JaUsado`/`ResultadoConfirmacao::JaUsado`): recusado com
+  "Esse codigo ja foi usado...", sem hit no contador, sem `IdentidadeRecusada` na trilha e sem "Restam N"
+  (422 com `restantes: null`); so uma linha no log `seguranca` com ids. Vale na confirmacao, nas
+  Configuracoes e na troca de modo.
+- **Mensagem do bloqueio** (`BloqueioDeConta::mensagem`) segue o metodo da pessoa: com 2FA, "codigo
+  errado"; sem 2FA, "senha errada". Suspenso no mesmo estouro (comum, `area_logada` ativo) ve
+  `SuspensaoDeConta::MENSAGEM`. E-mails genericos (codigo do aplicativo ou senha).
+- Erro da confirmacao: "Codigo invalido." com 2FA (a senha nao vale ali), "Senha incorreta." sem 2FA; o
+  campo de senha tambem mostra as tentativas restantes (texto unico em
+  `ConfirmacaoDeIdentidade::textoDasTentativasRestantes`).
+- **Derrubar sessoes**: gira o `remember_token`; o `verificar.conta` encerra a sessao autenticada antes
+  de `bloqueado_ate` (marca na sessao pelo evento `Login`). Vence sozinho; **redefinir a senha libera**.
+  Sem desbloqueio manual do Admin.
+- **Vale com qualquer modo do GuardaBot**: os modos governam so suspensao e avisos de automacao (o
+  ouvinte que suspende no estouro seguiu como estava). Mensagem com horario (`auditoria.fuso`) so para
+  quem acertou a senha; erro de senha segue "Credenciais invalidas." (nao revela contas bloqueadas).
+- E-mails (pessoa + Admins sem a propria pessoa) com teto de 1/h por pessoa, via `defer()`; trilha
+  `ContaBloqueadaPorErrosDeCodigo` (ponto de atencao); log `seguranca` so com ids e o lugar.
+
+## Modos da exportacao (ADR-0031)
+- `redes.exigir_2fa_exportar_modo` (`ModoExportacao`: `janela` padrao | `cada_download`), fora do
+  `$fillable`. Trocar o modo = so o codigo do app (`alterarModo`, mesmas recusas e mesmo contador), com
+  trilha e aviso aos Admins. A nota nao muda com o modo.
+- `cada_download` cobre `PasseDeDownload::ROTAS` (`contas.exportacoes.baixar`, `auditoria.exportar`,
+  `auditoria.pdf`): um codigo (app ou recuperacao, nunca senha) por arquivo; a janela de 15 min e
+  **ignorada** neles. `contas.exportar` (pedir o extrato) segue a confirmacao normal.
+- **`PasseDeDownload`** (sessao): `pedir` (URL exata que pediu o codigo, feito pelo
+  `exportar.exige.2fa`), `emitir` (so no acerto por codigo no "Confirme que e voce"; senha so descarta o
+  pedido), `consumir` (download com a mesma `fullUrl()`, apaga a passagem). O pedido espera o codigo
+  por 15 min (`VALIDADE_PEDIDO_MINUTOS`); a passagem vale 5 min (`VALIDADE_PASSE_MINUTOS`). Um codigo
+  digitado para outra acao nunca vira passagem. Mesmo codigo do app no mesmo passo de 30 s e recusado
+  (`ResultadoConfirmacao::JaUsado`, sem contar) e nao cria passagem.
+- **Download automatico**: apos confirmar, o controller poe `download_automatico` (URL) no flash; os
+  layouts publicam `<meta name="download-automatico">` e o `public/js/mn-admin.js` navega para ela e
+  troca o botao `[data-download-automatico-botao]` pelo aviso "O download comecou..." (sem JS, o
+  botao "Baixar o arquivo" continua).
+- **Janela de ligar o item com modos**: mostra `ItemComModos::oQueMudaAoLigar` (so o modo gravado +
+  "Da para mudar em..."); os tres estados ficam no (i). A tela entrega `data-restantes`/
+  `data-limite-tentativas` (contador da conta) para a janela abrir dizendo quanto resta.
+- `Rede` tem `$attributes` com `exigir_2fa_exportar_modo = janela` (instancia nova nunca tem modo nulo).
 
 ## Armadilhas
 - **Admin nunca e suspenso** (Admin de SISTEMA: `ehAdminDoSistema`; perfil de rede homonimo nao escapa).

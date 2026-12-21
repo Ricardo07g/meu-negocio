@@ -9,7 +9,7 @@ use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Auth\Requests\LoginRequest;
 use App\Modules\Auth\Support\PendenciaDoisFatores;
-use App\Modules\Seguranca\Services\SuspensaoDeConta;
+use App\Modules\Seguranca\Services\{BloqueioDeConta, SuspensaoDeConta};
 use App\Modules\Usuario\Models\Usuario;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{RedirectResponse, Request};
@@ -33,8 +33,11 @@ class LoginController extends Controller
      * Login em duas etapas quando o usuario tem 2FA (ADR-0022): a senha certa NAO
      * autentica — so registra a pendencia na sessao e manda para o desafio. Sem
      * 2FA, segue direto como antes.
+     *
+     * Conta bloqueada por erros no codigo (BloqueioDeConta) so e revelada a quem acertou a
+     * senha — quem erra ve o "Credenciais invalidas." de sempre — e nunca chega ao desafio.
      */
-    public function login(LoginRequest $request): RedirectResponse
+    public function login(LoginRequest $request, BloqueioDeConta $bloqueio): RedirectResponse
     {
         try {
             $credentials = $request->only('email', 'password');
@@ -64,6 +67,10 @@ class LoginController extends Controller
                 RegistroDeAcessos::tentativa($usuario, DescricaoAtividade::EntradaDeContaSuspensa);
 
                 return back()->withErrors(['email' => SuspensaoDeConta::MENSAGEM]);
+            }
+
+            if ($usuario->estaBloqueado()) {
+                return back()->withErrors(['email' => $bloqueio->mensagem($usuario)])->onlyInput('email');
             }
 
             Auth::getProvider()->rehashPasswordIfRequired($usuario, $credentials);

@@ -103,7 +103,7 @@ imagens/PDFs via trait `TemArquivos`, storage R2 — ADR-0008; imagens normaliza
 -> dominio de cada modulo em `.claude/rules/modulos/{modulo}.md` (lazy).
 
 ## Banco de Dados — tabelas
-planos, redes (com `exigir_2fa`/`exigir_2fa_exportar`), empresas (com `plano_id` = licenca), usuarios (com `suspenso_em`/`motivo_suspensao`), clientes, servicos, agendamentos, vendas_etapas, vendas_produto,
+planos, redes (com `exigir_2fa`/`exigir_2fa_exportar`/`exigir_2fa_exportar_modo`), empresas (com `plano_id` = licenca), usuarios (com `suspenso_em`/`motivo_suspensao`/`bloqueado_ate`), clientes, servicos, agendamentos, vendas_etapas, vendas_produto,
 venda_produto_itens, **pagamentos, parcelas_pagamento, baixas_pagamento**, **despesas,
 parcelas_despesa, baixas_despesa, categorias_despesa**, produtos, categorias_produto,
 movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **recebiveis**,
@@ -146,6 +146,12 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   `App\Modules\Auth\Services\DoisFatoresService`. Limites por pessoa, com teto por IP (escritorio
   inteiro atras do mesmo Wi-Fi entra): login 5/min por e-mail + IP e 20/min por IP (`throttle:login`);
   codigo do desafio 10/min por login pendente + IP e 30/min por IP (`throttle:dois-fatores`).
+  **Codigo em 6 espacos** (componente `<x-codigo-verificacao>` + `<x-ajuda-codigo>`, ADR-0031) no login,
+  "Confirme que e voce", Meu Perfil e Configuracoes; **5 erros de codigo em qualquer lugar encerram a
+  sessao e bloqueiam a conta 10 min** (`BloqueioDeConta`, `usuarios.bloqueado_ate`; vale com qualquer
+  modo do GuardaBot; redefinir a senha libera; mensagem so a quem acerta a senha, falando do codigo ou
+  da senha conforme o metodo da pessoa). No login, os erros do codigo contam tambem por conta (5 em 10
+  min entre pendencias), alem do teto da pendencia.
 - **IA**: um contrato (`App\Modules\Ia\Contracts\Ia`) com drivers trocaveis por `IA_DRIVER` —
   **Workers AI** (padrao), **Gemini** (escape hatch) e **Fake** (a suite, fixado em `phpunit.xml`).
   **Desligada sem credencial**, no molde do Turnstile. Regra inegociavel: **o SQL calcula, o modelo
@@ -178,7 +184,12 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   pedida por risco ou volume sai com `GUARDA_BOT_AREA_LOGADA_MODO`/`_VOLUME_MODO` em `observar`. Conta
   suspensa so o Admin da rede reativa (Gestao de Usuarios). A tela de **Configuracoes** nao passa por
   ele (pede so o codigo do app) e a exigencia de 2FA para **exportar** (`exportar.exige.2fa`) vale
-  mesmo com `CONFIRMACAO_IDENTIDADE_MODO=desligado` (ADR-0030).
+  mesmo com `CONFIRMACAO_IDENTIDADE_MODO=desligado` (ADR-0030). O 5o erro aqui tambem **bloqueia a conta
+  por 10 min** (contador `ConfirmacaoDeIdentidade::chaveDasTentativas`, somado pelas Configuracoes;
+  ADR-0031, altera o 0028). **Modo da exportacao** (`redes.exigir_2fa_exportar_modo`): `janela` (15 min)
+  ou `cada_download` — um codigo por arquivo, passagem de uso unico presa a URL (`PasseDeDownload`: o
+  pedido espera o codigo 15 min, a passagem vale 5 min). Codigo certo ja usado (anti-replay) e recusado
+  sem contar para o bloqueio.
 - **Senha forte** (ADR-0030): padrao do sistema, sem chave — minimo de 10 caracteres com letra e
   numero; Meu Perfil e redefinicao por e-mail tambem recusam repetir a senha atual (a edicao pelo
   Admin, nao).
@@ -196,7 +207,7 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
 - **Auditoria** (ADR-0026): trilha por rede no banco (`activity_log`), imutavel, podada por
   `activitylog:clean` (`AUDITORIA_RETENCAO_DIAS`, 365 por padrao, igual para todos os planos). Registra
   alteracoes, acessos (inclusive troca de senha, so o fato) e exportacoes; **nunca** navegacao, senha,
-  segredo ou codigo; CPF, nascimento e observacoes so como fato (`CamposForaDaTrilha::MASCARAR`).
+  segredo ou codigo; o bloqueio por erros de codigo e ponto de atencao; CPF, nascimento e observacoes so como fato (`CamposForaDaTrilha::MASCARAR`).
   Relatorio por periodo (1 a 31 dias, fuso de Sao Paulo) em `/auditoria`, so Admin (ADR-0029); exporta CSV/XLSX (ate 31 dias,
   streaming) e PDF do dia (90 atividades mais recentes — o teto cabe em 128 MB; nao suba sem medir),
   10 exportacoes/min por pessoa. Logs em JSON no stderr (`LOG_STACK=stderr`) com `request_id` e ids do
@@ -223,7 +234,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **2148 testes** (8338 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **2273 testes** (9121 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -255,7 +266,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (30 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (31 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 
 ---

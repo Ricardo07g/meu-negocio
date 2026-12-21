@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Seguranca\Services;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auth\Enums\ResultadoCodigo;
 use App\Modules\Auth\Services\DoisFatoresService;
-use App\Modules\Seguranca\Enums\ResultadoConfirmacao;
+use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, ResultadoConfirmacao};
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
+use App\Modules\Seguranca\Support\PasseDeDownload;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -34,6 +36,9 @@ class ConfirmacaoDeIdentidade
     /** Os caminhos de `CHAVE_CONFIRMADA_POR` que sao segundo fator. */
     private const SEGUNDO_FATOR = ['codigo', 'recuperacao'];
 
+    /** Recusa de `confere()`: codigo do app certo, de um passo ja usado. */
+    private const JA_USADO = 'ja_usado';
+
     public const CHAVE_EXIGIDA = 'seguranca.confirmacao_exigida';
 
     public const CHAVE_DESTINO = 'seguranca.identidade_destino';
@@ -50,7 +55,18 @@ class ConfirmacaoDeIdentidade
 
     public function __construct(
         private DoisFatoresService $doisFatores,
+        private BloqueioDeConta $bloqueio,
+        private PasseDeDownload $passe,
     ) {}
+
+    /**
+     * Chave do contador de tentativas erradas da pessoa (por conta, nao por sessao). O bloqueio
+     * de conta zera este contador: o bloqueio o substitui (BloqueioDeConta).
+     */
+    public static function chaveDasTentativas(Usuario $usuario): string
+    {
+        return 'confirmacao-identidade:'.$usuario->getKey();
+    }
 
     public function valida(Request $request): bool
     {
@@ -105,9 +121,14 @@ class ConfirmacaoDeIdentidade
      * A resposta unica de "confirme que e voce": guarda para onde a pessoa ia e a manda
      * para a tela (JSON: 423 com o endereco da tela). Usada pelo `confirmar.identidade`,
      * pelo `verificar.conta` (confirmacao exigida por risco) e pela resposta do app ao GuardaBot.
+     *
+     * Toda confirmacao nova descarta o pedido de download pendente (modo "a cada download"): o
+     * codigo digitado para esta acao nao vira passagem. O `exportar.exige.2fa` registra o pedido do
+     * download depois de chamar este metodo.
      */
     public function pedir(Request $request): Response
     {
+        $this->passe->descartarPedido($request);
         $this->guardarDestino($request);
 
         if ($request->expectsJson()) {
@@ -162,8 +183,12 @@ class ConfirmacaoDeIdentidade
     /** So devolve destino do proprio site (nunca um endereco externo). */
     public function destino(Request $request): ?string
     {
-        $url = $request->session()->get(self::CHAVE_DESTINO);
+        return $this->doProprioSite($request, $request->session()->get(self::CHAVE_DESTINO));
+    }
 
+    /** A URL, se for do proprio site; senao (externa, relativa ou nem texto), null. */
+    public function doProprioSite(Request $request, mixed $url): ?string
+    {
         if (! is_string($url) || parse_url($url, PHP_URL_HOST) !== $request->getHost()) {
             return null;
         }
@@ -178,7 +203,7 @@ class ConfirmacaoDeIdentidade
 
     public function tentar(Request $request, Usuario $usuario, string $valor): ResultadoConfirmacao
     {
-        $chave = 'confirmacao-identidade:'.$usuario->getKey();
+        $chave = self::chaveDasTentativas($usuario);
         $limite = (int) config('seguranca.confirmacao_identidade.tentativas', 5);
 
         if (RateLimiter::tooManyAttempts($chave, $limite)) {
@@ -187,11 +212,16 @@ class ConfirmacaoDeIdentidade
 
         $conferidaPor = $this->confere($usuario, $valor);
 
-        if ($conferidaPor !== null) {
+        if ($conferidaPor !== null && $conferidaPor !== self::JA_USADO) {
             $request->session()->put(self::CHAVE_CONFIRMADA_EM, now()->timestamp);
             $request->session()->put(self::CHAVE_CONFIRMADA_POR, $conferidaPor);
             $request->session()->forget(self::CHAVE_EXIGIDA);
             RateLimiter::clear($chave);
+
+            // Modo "a cada download": so o segundo fator transforma o pedido do download em passagem.
+            in_array($conferidaPor, self::SEGUNDO_FATOR, true)
+                ? $this->passe->emitir($request)
+                : $this->passe->descartarPedido($request);
 
             activity('acessos')
                 ->performedOn($usuario)
@@ -201,7 +231,43 @@ class ConfirmacaoDeIdentidade
             return ResultadoConfirmacao::Confirmada;
         }
 
-        $erros = RateLimiter::hit($chave, (int) config('seguranca.confirmacao_identidade.decaimento_segundos', 600));
+        if ($conferidaPor === self::JA_USADO) {
+            $this->registrarCodigoJaUsado($usuario);
+
+            return ResultadoConfirmacao::JaUsado;
+        }
+
+        return $this->contarErro($usuario, OrigemDoBloqueio::Confirmacao);
+    }
+
+    /**
+     * Codigo do app certo, de um passo de 30 s ja consumido (anti-replay): recusado, mas nao e erro
+     * de quem digita — nao anda o contador do bloqueio nem vai para a trilha como recusa. Fica so
+     * a linha no log `seguranca`, com ids (nunca o codigo).
+     */
+    public function registrarCodigoJaUsado(Usuario $usuario): void
+    {
+        Log::channel(config('seguranca.log_canal'))->info('Confirmação de identidade: código já usado', [
+            'evento' => 'seguranca.identidade_codigo_ja_usado',
+            'usuario_id' => $usuario->getKey(),
+            'rede_id' => $usuario->rede_id,
+        ]);
+    }
+
+    /**
+     * Um erro de codigo fora desta tela (Configuracoes): soma no mesmo contador da confirmacao
+     * (por conta), deixa o mesmo rastro de uma recusa e, no 5o, bloqueia a conta com a origem dada.
+     * Devolve `Recusada` ou `Estourada`; o chamador encerra a sessao no estouro.
+     */
+    public function registrarErroDeCodigo(Usuario $usuario, OrigemDoBloqueio $origem): ResultadoConfirmacao
+    {
+        return $this->contarErro($usuario, $origem);
+    }
+
+    private function contarErro(Usuario $usuario, OrigemDoBloqueio $origem): ResultadoConfirmacao
+    {
+        $limite = (int) config('seguranca.confirmacao_identidade.tentativas', 5);
+        $erros = RateLimiter::hit(self::chaveDasTentativas($usuario), (int) config('seguranca.confirmacao_identidade.decaimento_segundos', 600));
 
         Log::channel(config('seguranca.log_canal'))->warning('Confirmação de identidade recusada', [
             'evento' => 'seguranca.identidade_recusada',
@@ -213,21 +279,47 @@ class ConfirmacaoDeIdentidade
             ->causedBy($usuario)
             ->log(DescricaoAtividade::IdentidadeRecusada->value);
 
-        return $erros >= $limite ? $this->estourar($usuario) : ResultadoConfirmacao::Recusada;
+        return $erros >= $limite ? $this->estourar($usuario, $origem) : ResultadoConfirmacao::Recusada;
+    }
+
+    /**
+     * O texto fixo das tentativas restantes (spec 7.2), vazio sem tentativas. Uma copia no PHP (o
+     * componente do codigo e o campo de senha da confirmacao) e uma no JS (`textoRestantes`).
+     */
+    public static function textoDasTentativasRestantes(?int $restantes): string
+    {
+        if ($restantes === null || $restantes <= 0) {
+            return '';
+        }
+
+        $depois = 'Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos.';
+
+        return $restantes === 1 ? "Resta 1 tentativa. {$depois}" : "Restam {$restantes} tentativas. {$depois}";
+    }
+
+    /** Quantas tentativas erradas ainda cabem antes de a sessao ser encerrada. */
+    public function tentativasRestantes(Usuario $usuario): int
+    {
+        return max(0, RateLimiter::remaining(
+            self::chaveDasTentativas($usuario),
+            (int) config('seguranca.confirmacao_identidade.tentativas', 5),
+        ));
     }
 
     /** Minutos (arredondados para cima, minimo 1) ate o limite de tentativas liberar. */
     public function minutosParaTentarDeNovo(Usuario $usuario): int
     {
-        $segundos = RateLimiter::availableIn('confirmacao-identidade:'.$usuario->getKey());
+        $segundos = RateLimiter::availableIn(self::chaveDasTentativas($usuario));
 
         return max(1, (int) ceil($segundos / 60));
     }
 
     /**
-     * Qual caminho conferiu (`codigo`, `recuperacao` ou `senha`), ou null se nenhum.
+     * Qual caminho conferiu (`codigo`, `recuperacao` ou `senha`), ou null se nenhum. `ja_usado`
+     * (JA_USADO) e uma recusa: o codigo do app certo, mas de um passo de 30 s ja consumido
+     * (anti-replay) — a tela pede para esperar o proximo em vez de dizer que esta errado.
      *
-     * @return 'codigo'|'recuperacao'|'senha'|null
+     * @return 'codigo'|'recuperacao'|'senha'|'ja_usado'|null
      */
     private function confere(Usuario $usuario, string $valor): ?string
     {
@@ -241,14 +333,24 @@ class ConfirmacaoDeIdentidade
         $codigo = preg_replace('/\s+/', '', $valor) ?? '';
 
         if (preg_match('/^\d{6}$/', $codigo) === 1) {
-            return $this->doisFatores->verificarCodigo($usuario, $codigo) ? 'codigo' : null;
+            return match ($this->doisFatores->conferirCodigo($usuario, $codigo)) {
+                ResultadoCodigo::Valido => 'codigo',
+                ResultadoCodigo::JaUsado => self::JA_USADO,
+                ResultadoCodigo::Invalido => null,
+            };
         }
 
         return $this->doisFatores->usarCodigoRecuperacao($usuario, trim($valor)) ? 'recuperacao' : null;
     }
 
-    private function estourar(Usuario $usuario): ResultadoConfirmacao
+    /**
+     * Cinco erros: a conta e bloqueada ANTES de qualquer outra coisa (a protecao nao espera o
+     * evento); o chamador encerra a sessao e mostra a mensagem do bloqueio.
+     */
+    private function estourar(Usuario $usuario, OrigemDoBloqueio $origem = OrigemDoBloqueio::Confirmacao): ResultadoConfirmacao
     {
+        $this->bloqueio->bloquear($usuario, $origem);
+
         Log::channel(config('seguranca.log_canal'))->warning('Confirmação de identidade: tentativas esgotadas', [
             'evento' => 'seguranca.identidade_estourada',
             'usuario_id' => $usuario->getKey(),

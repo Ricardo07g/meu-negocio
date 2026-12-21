@@ -6,10 +6,10 @@ namespace Tests\Feature\Seguranca;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
-use App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade;
+use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\{Event, Route};
+use Illuminate\Support\Facades\{Event, Log, Route};
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 use Spatie\Activitylog\Models\Activity;
@@ -108,20 +108,81 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
     {
         $this->get('/teste-critico');
 
-        $this->confirmarCom('errada')->assertSessionHasErrors(['valor' => 'Código ou senha inválidos.']);
+        $this->confirmarCom('errada')->assertSessionHasErrors(['valor' => 'Senha incorreta.']);
 
         $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
         $this->assertTrue(Activity::where('description', DescricaoAtividade::IdentidadeRecusada->value)->exists());
     }
 
+    /** Com 2FA, a senha nao vale ali: o erro fala so do codigo. */
     public function test_codigo_errado_e_recusado(): void
     {
         $this->ativarDoisFatores($this->usuario);
         $this->get('/teste-critico');
 
-        $this->confirmarCom('000000')->assertSessionHasErrors('valor');
+        $this->confirmarCom('000000')->assertSessionHasErrors(['valor' => 'Código inválido.']);
+        $this->confirmarCom('password')->assertSessionHasErrors(['valor' => 'Código inválido.']);
 
         $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+    }
+
+    /**
+     * Codigo certo de um passo de 30 s ja usado (anti-replay): a tela pede para esperar o proximo,
+     * mas nao e erro de quem digita — nao anda o contador do bloqueio, nao vai para a trilha como
+     * recusa e nao mostra "Restam N" (fica so uma linha no log `seguranca`, com ids).
+     */
+    public function test_codigo_ja_usado_nao_conta_para_o_bloqueio(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+        $codigo = $this->codigoAtual($this->usuario);
+        $errado = $codigo === '000000' ? '111111' : '000000';
+        $confirmacao = app(ConfirmacaoDeIdentidade::class);
+
+        $this->confirmarCom($codigo)->assertSessionHasNoErrors();
+        $this->withSession([ConfirmacaoDeIdentidade::CHAVE_EXIGIDA => true]);
+        $this->confirmarCom($errado)->assertSessionHasErrors('valor');
+        $this->assertSame(4, $confirmacao->tentativasRestantes($this->usuario));
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->confirmarCom($codigo)->assertSessionHasErrors(['valor' => ConfiguracoesDeSeguranca::MSG_CODIGO_JA_USADO]);
+        }
+
+        // A quinta repeticao, seguindo o redirecionamento ate a tela: a mensagem, sem "Restam N".
+        $this->from(route('identidade.confirmar'))
+            ->followingRedirects()
+            ->post(route('identidade.confirmar.enviar'), ['valor' => $codigo])
+            ->assertOk()
+            ->assertSee('data-codigo-aviso>'.ConfiguracoesDeSeguranca::MSG_CODIGO_JA_USADO, false)
+            ->assertDontSee('Restam')
+            ->assertDontSee('Resta 1');
+
+        $this->assertAuthenticated();
+        $this->assertFalse($this->usuario->refresh()->estaBloqueado());
+        $this->assertSame(4, $confirmacao->tentativasRestantes($this->usuario));
+        $this->assertSame(1, Activity::where('description', DescricaoAtividade::IdentidadeRecusada->value)->count());
+
+        // Na proxima visita (sem o aviso do codigo repetido), as tentativas voltam a aparecer.
+        $this->get(route('identidade.confirmar'))->assertOk()->assertSee('Restam 4 tentativas.');
+    }
+
+    public function test_codigo_ja_usado_deixa_so_a_linha_do_log_de_seguranca(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+        $codigo = $this->codigoAtual($this->usuario);
+        $this->confirmarCom($codigo)->assertSessionHasNoErrors();
+        $this->withSession([ConfirmacaoDeIdentidade::CHAVE_EXIGIDA => true]);
+
+        Log::spy();
+        Log::shouldReceive('channel')->andReturnSelf();
+
+        $this->confirmarCom($codigo)->assertSessionHasErrors('valor');
+
+        Log::shouldHaveReceived('info')->withArgs(fn ($mensagem, $ctx) => is_array($ctx)
+            && ($ctx['evento'] ?? null) === 'seguranca.identidade_codigo_ja_usado'
+            && array_keys($ctx) === ['evento', 'usuario_id', 'rede_id']
+            && $ctx['usuario_id'] === $this->usuario->id
+            && ! str_contains((string) json_encode($ctx), $codigo))->once();
+        Log::shouldNotHaveReceived('warning', fn ($mensagem, $ctx = []) => ($ctx['evento'] ?? null) === 'seguranca.identidade_recusada');
     }
 
     public function test_janela_vencida_pede_de_novo(): void
@@ -145,7 +206,8 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
         }
         $this->confirmarCom('errada')
             ->assertRedirect(route('login'))
-            ->assertSessionHas('erro', 'Não foi possível confirmar sua identidade. Entre novamente.');
+            ->assertSessionHas('erro', app(BloqueioDeConta::class)->mensagem($this->usuario->refresh()));
+        $this->assertTrue($this->usuario->estaBloqueado());
 
         $this->assertGuest();
         Event::assertDispatched(
@@ -171,6 +233,24 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
         $this->confirmarCom('password')
             ->assertRedirect(url('/tela-com-busca'))
             ->assertSessionMissing('sucesso');
+    }
+
+    public function test_voltar_de_tela_protegida_vai_para_o_painel_e_nao_reabre_a_tela(): void
+    {
+        $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+
+        $html = $this->get(route('identidade.confirmar'))->getContent();
+
+        $this->assertMatchesRegularExpression('#href="'.preg_quote(route('dashboard'), '#').'"[^>]*><i class="feather-arrow-left me-2" aria-hidden="true"></i>Voltar#', $html);
+        $this->assertStringNotContainsString('href="'.url('/teste-critico').'"', $html);
+    }
+
+    public function test_voltar_de_acao_vai_para_a_pagina_onde_ela_comecou(): void
+    {
+        $this->from('/tela-do-formulario')->post('/teste-critico')->assertRedirect(route('identidade.confirmar'));
+
+        $this->get(route('identidade.confirmar'))
+            ->assertSee('href="'.url('/tela-do-formulario').'"', false);
     }
 
     public function test_exigir_pela_api_derruba_a_confirmacao_valida(): void
@@ -272,14 +352,18 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
         $this->assertGuest();
         Event::assertDispatchedTimes(ConfirmacaoDeIdentidadeEstourada::class, 1);
 
+        // A conta ficou bloqueada: uma sessao aberta antes do bloqueio cai no proximo pedido,
+        // sem disparar o evento de novo.
         $this->actingAs($this->usuario);
-        $this->get('/teste-critico');
-        $this->confirmarCom('password')->assertSessionHasErrors(['valor']);
-        $this->assertAuthenticated();
-        $this->assertStringContainsString('Muitas tentativas', session('errors')->first('valor'));
+        $this->get('/teste-critico')->assertRedirect(route('login'));
+        $this->assertGuest();
         Event::assertDispatchedTimes(ConfirmacaoDeIdentidadeEstourada::class, 1);
 
+        // Passado o bloqueio, a pessoa entra de novo e confirma com a senha certa.
         $this->travel(11)->minutes();
+        $this->actingAs($this->usuario->refresh())
+            ->withSession([BloqueioDeConta::CHAVE_AUTENTICADO_EM => now()->getTimestamp()]);
+        $this->get('/teste-critico');
 
         $this->confirmarCom('password')->assertRedirect(url('/teste-critico'));
         $this->assertAuthenticated();
@@ -327,11 +411,122 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
         $this->assertConfirmou($this->confirmarCom(' '.strtolower(str_replace('-', ' ', $codigos[1])).' '));
     }
 
-    public function test_tela_do_codigo_aceita_letras(): void
+    /** O campo principal e so de 6 digitos; letras (codigo de recuperacao) entram pela ajuda. */
+    public function test_tela_com_2fa_usa_o_componente_e_a_ajuda(): void
     {
         $this->ativarDoisFatores($this->usuario);
 
-        $this->get(route('identidade.confirmar'))->assertOk()->assertDontSee('inputmode="numeric"', false);
+        $html = $this->get(route('identidade.confirmar'))
+            ->assertOk()
+            ->assertSee('data-codigo-verificacao', false)
+            ->assertSee('name="valor"', false)
+            ->assertSee('Precisa de ajuda?')
+            ->assertSee('name="origem" value="recuperacao"', false)
+            ->assertSee('Voltar')
+            ->assertDontSee('type="password"', false)
+            ->getContent();
+
+        $this->assertSame(2, substr_count($html, 'name="valor"'), 'um campo no componente, outro na recuperacao');
+    }
+
+    public function test_tela_sem_2fa_continua_com_senha_e_botao(): void
+    {
+        $this->get(route('identidade.confirmar'))
+            ->assertOk()
+            ->assertSee('type="password"', false)
+            ->assertSee('Confirmar')
+            ->assertDontSee('data-codigo-verificacao', false)
+            ->assertDontSee('Precisa de ajuda?');
+    }
+
+    public function test_erro_mostra_tentativas_restantes(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+
+        $this->confirmarCom('000000');
+        $this->followingRedirects()->get(route('identidade.confirmar'))
+            ->assertSee('Restam 4 tentativas. Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos.');
+    }
+
+    /** Quem nao tem 2FA confirma com a senha: o mesmo texto das tentativas, sob o campo, numa regiao viva. */
+    public function test_senha_errada_mostra_tentativas_restantes_sob_o_campo(): void
+    {
+        $antes = (string) $this->get(route('identidade.confirmar'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('Restam', $antes);
+        $this->assertMatchesRegularExpression('/<input type="password"[^>]*aria-describedby="valor-status"/', $antes);
+
+        $html = (string) $this->from(route('identidade.confirmar'))
+            ->followingRedirects()
+            ->post(route('identidade.confirmar.enviar'), ['valor' => 'errada'])
+            ->assertOk()
+            ->getContent();
+
+        $this->assertMatchesRegularExpression('/<input type="password"[^>]*aria-describedby="valor-erro valor-status"[^>]*aria-invalid="true"/', $html);
+        $this->assertStringContainsString('<div id="valor-erro" class="invalid-feedback">Senha incorreta.</div>', $html);
+        $this->assertMatchesRegularExpression(
+            '/<div id="valor-status"[^>]*role="status"[^>]*>\s*Restam 4 tentativas\. Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos\.\s*<\/div>/',
+            $html,
+        );
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->confirmarCom('errada');
+        }
+        $this->get(route('identidade.confirmar'))
+            ->assertSee('Resta 1 tentativa. Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos.');
+    }
+
+    public function test_antes_do_primeiro_erro_nao_mostra_restantes(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+
+        $this->get(route('identidade.confirmar'))->assertDontSee('Restam')->assertDontSee('Está com dificuldade?');
+    }
+
+    public function test_a_partir_do_segundo_erro_a_ajuda_chama_a_atencao(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+
+        $this->confirmarCom('000000');
+        $this->confirmarCom('000001');
+
+        $this->get(route('identidade.confirmar'))->assertSee('Está com dificuldade? Veja as opções');
+    }
+
+    public function test_erro_do_codigo_aparece_no_componente_e_nao_na_ajuda(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+
+        $html = $this->from(route('identidade.confirmar'))
+            ->followingRedirects()
+            ->post(route('identidade.confirmar.enviar'), ['valor' => '000000'])
+            ->getContent();
+
+        $this->assertStringContainsString('data-codigo-aviso>Código inválido.', $html);
+        $this->assertStringNotContainsString('data-ajuda-erro', $html);
+    }
+
+    public function test_erro_do_codigo_de_recuperacao_aparece_na_ajuda_aberta(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+
+        $html = $this->from(route('identidade.confirmar'))
+            ->followingRedirects()
+            ->post(route('identidade.confirmar.enviar'), ['valor' => 'AAAAA-BBBBB', 'origem' => 'recuperacao'])
+            ->getContent();
+
+        $this->assertStringContainsString('data-ajuda-erro', $html);
+        $this->assertStringContainsString('Código inválido.', $html);
+        $this->assertStringNotContainsString('data-codigo-aviso>Código', $html);
+        $this->assertStringNotContainsString('AAAAA-BBBBB', $html, 'o valor digitado nunca volta na tela');
+    }
+
+    public function test_codigo_com_espaco_confirma(): void
+    {
+        $this->ativarDoisFatores($this->usuario);
+        $codigo = $this->codigoAtual($this->usuario);
+        $this->get('/teste-critico');
+
+        $this->assertConfirmou($this->confirmarCom(substr($codigo, 0, 3).' '.substr($codigo, 3)));
     }
 
     public function test_destino_de_outro_host_nunca_e_seguido(): void

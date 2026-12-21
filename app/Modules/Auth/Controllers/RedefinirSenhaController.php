@@ -6,7 +6,7 @@ namespace App\Modules\Auth\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Seguranca\Enums\TipoAviso;
-use App\Modules\Seguranca\Services\AvisosDeSeguranca;
+use App\Modules\Seguranca\Services\{AvisosDeSeguranca, BloqueioDeConta};
 use App\Modules\Usuario\Models\Usuario;
 use App\Traits\TratamentoErros;
 use Illuminate\Auth\Events\PasswordReset;
@@ -32,7 +32,7 @@ class RedefinirSenhaController extends Controller
         }
     }
 
-    public function reset(Request $request, AvisosDeSeguranca $avisos): RedirectResponse
+    public function reset(Request $request, AvisosDeSeguranca $avisos, BloqueioDeConta $bloqueio): RedirectResponse
     {
         try {
             $request->validate([
@@ -54,11 +54,14 @@ class RedefinirSenhaController extends Controller
 
             $status = Password::reset(
                 $request->only('email', 'password', 'password_confirmation', 'token'),
-                function (Usuario $usuario, string $password) use ($avisos) {
+                function (Usuario $usuario, string $password) use ($avisos, $bloqueio) {
                     $usuario->forceFill([
                         'password' => Hash::make($password),
                         'remember_token' => Str::random(60),
                     ])->save();
+
+                    // A saida do dono legitimo: redefinir a senha libera o bloqueio por erros no codigo na hora.
+                    $bloqueio->liberar($usuario);
 
                     event(new PasswordReset($usuario));
                     $avisos->avisarUsuario($usuario, TipoAviso::SenhaAlterada);

@@ -37,6 +37,17 @@
  *     Leva a pessoa para a tela — so endereco da propria origem.
  *   - 401: a sessao acabou (conta suspensa ou desativada, ou login vencido).
  *     Recarrega a pagina: o servidor manda para o login.
+ *
+ * ── Download automatico ────────────────────────────────────────────────────
+ *
+ * Modo "a cada download" da exportacao: depois de confirmar o codigo, a pessoa
+ * volta para a tela de onde pediu o arquivo com `<meta name="download-automatico">`
+ * (os dois layouts, so na resposta com o flash). O arquivo e pedido uma vez, so
+ * da propria origem, e a tela continua aberta (a resposta e um anexo). Voltar
+ * pelo historico nao baixa de novo: a passagem e de uso unico. Se nao comecar,
+ * o flash tem o botao "Baixar o arquivo" (sem JS, so ele). Quando o download
+ * comeca sozinho, o botao (`[data-download-automatico-botao]`) vira o aviso de
+ * que comecou: clicar nele pediria outro codigo, porque a passagem ja foi usada.
  */
 
 (function () {
@@ -219,6 +230,46 @@
 
         return true;
     }
+
+    // ── Download automatico ───────────────────────────────────────────────────
+
+    // O script vem no fim do <body>: o <head> ja existe. A meta sai do documento ao
+    // ser lida, entao nada mais na pagina a dispara de novo.
+    (function baixarAutomaticamente() {
+        const meta = document.querySelector('meta[name="download-automatico"]');
+
+        if (!meta) {
+            return;
+        }
+
+        const destino = meta.getAttribute('content') || '';
+        meta.remove();
+
+        let navegacao = null;
+
+        try {
+            navegacao = performance.getEntriesByType('navigation')[0] || null;
+        } catch (erro) {
+            // Navegador sem a API: segue como navegacao nova.
+        }
+
+        // Pagina reaberta pelo Voltar/Avancar (copia do navegador): o download ja foi.
+        if (navegacao && navegacao.type === 'back_forward') {
+            return;
+        }
+
+        if (destino !== '' && daMesmaOrigem(destino)) {
+            window.location.assign(destino);
+
+            document.querySelectorAll('[data-download-automatico-botao]').forEach(function (bloco) {
+                const aviso = document.createElement('p');
+                aviso.className = 'mb-0';
+                aviso.setAttribute('data-download-comecou', '');
+                aviso.textContent = 'O download começou. Confira a pasta de downloads.';
+                bloco.replaceChildren(aviso);
+            });
+        }
+    })();
 
     window.MN = Object.assign(window.MN || {}, {
         cabecalhosAjax: cabecalhosAjax,

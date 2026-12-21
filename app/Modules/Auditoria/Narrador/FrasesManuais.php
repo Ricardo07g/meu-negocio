@@ -10,6 +10,7 @@ use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloA
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Conta\Models\Conta;
+use App\Modules\Seguranca\Enums\{ModoExportacao, OrigemDoBloqueio};
 use App\Modules\Seguranca\Support\RotulosDeSeguranca;
 use App\Modules\Tenant\Models\Empresa;
 use App\Modules\Usuario\Models\Usuario;
@@ -70,6 +71,13 @@ final class FrasesManuais
             DescricaoAtividade::RedeDeixouDeExigirDoisFatores => ["{$quem} deixou de exigir verificação em duas etapas na rede", []],
             DescricaoAtividade::RedePassouAExigirDoisFatoresParaExportar => ["{$quem} ligou a exigência de verificação em duas etapas para exportar", []],
             DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar => ["{$quem} desligou a exigência de verificação em duas etapas para exportar", []],
+            DescricaoAtividade::ModoDaExportacaoAlterado => [
+                "{$quem} mudou como o código é pedido para exportar",
+                array_merge(
+                    $this->so('De', ModoExportacao::tryFrom((string) ($p['de'] ?? ''))?->rotulo()),
+                    $this->so('Para', ModoExportacao::tryFrom((string) ($p['para'] ?? ''))?->rotulo()),
+                ),
+            ],
             DescricaoAtividade::CaixaReaberto => [
                 trim("{$quem} reabriu o caixa ".(($data = $registro->texto('data')) !== null ? "de {$data}" : '')),
                 $this->so('Motivo', $p['motivo'] ?? null),
@@ -95,6 +103,10 @@ final class FrasesManuais
             ],
             DescricaoAtividade::ContaReativada => ["{$quem} reativou a conta {$this->de($alvo)}", []],
             DescricaoAtividade::EntradaDeContaSuspensa => ["Tentativa de entrada na conta suspensa {$this->de($alvo)}", []],
+            DescricaoAtividade::ContaBloqueadaPorErrosDeCodigo => [
+                "Conta {$this->de($alvo)} bloqueada por 10 minutos por erros no código",
+                $this->so('Onde', is_string($p['origem'] ?? null) ? OrigemDoBloqueio::tryFrom($p['origem'])?->rotulo() : null),
+            ],
             DescricaoAtividade::IdentidadeConfirmada => ["{$quem} confirmou a identidade", []],
             DescricaoAtividade::IdentidadeRecusada => ["{$quem} errou o código ou a senha ao confirmar a identidade", []],
             DescricaoAtividade::AutomacaoDetectada => [

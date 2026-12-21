@@ -10,6 +10,9 @@ use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Auth\Requests\DesafioDoisFatoresRequest;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Auth\Support\PendenciaDoisFatores;
+use App\Modules\Seguranca\Enums\OrigemDoBloqueio;
+use App\Modules\Seguranca\Services\BloqueioDeConta;
+use App\Modules\Usuario\Models\Usuario;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{RedirectResponse, Request};
 use Illuminate\Support\Facades\Auth;
@@ -25,16 +28,28 @@ class DesafioDoisFatoresController extends Controller
 
     public function __construct(
         private DoisFatoresService $service,
+        private BloqueioDeConta $bloqueio,
     ) {}
 
     public function mostrar(Request $request): View|RedirectResponse
     {
         try {
-            if ($this->pendencia($request)->usuario() === null) {
-                return $this->voltarAoLogin($request, 'Sua verificação expirou. Entre com email e senha novamente.');
+            $pendencia = $this->pendencia($request);
+            $usuario = $pendencia->usuario();
+
+            if ($usuario === null) {
+                return $this->voltarAoLogin($request, $this->motivoDaPendenciaInvalida($pendencia));
             }
 
-            return view('auth::dois-fatores');
+            $restantes = $pendencia->errosRestantes($usuario);
+            $erros = PendenciaDoisFatores::MAXIMO_DE_ERROS - $restantes;
+
+            return view('auth::dois-fatores', [
+                // So aparece depois do primeiro erro.
+                'restantes' => $erros > 0 ? $restantes : null,
+                'admin' => $usuario->ehAdminDoSistema(),
+                'chamando' => $erros >= 2,
+            ]);
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar a verificação em duas etapas');
         }
@@ -47,7 +62,7 @@ class DesafioDoisFatoresController extends Controller
             $usuario = $pendencia->usuario();
 
             if ($usuario === null) {
-                return $this->voltarAoLogin($request, 'Sua verificação expirou. Entre com email e senha novamente.');
+                return $this->voltarAoLogin($request, $this->motivoDaPendenciaInvalida($pendencia));
             }
 
             $recuperacao = $request->filled('codigo_recuperacao');
@@ -59,14 +74,17 @@ class DesafioDoisFatoresController extends Controller
             if (! $valido) {
                 RegistroDeAcessos::tentativa($usuario, DescricaoAtividade::CodigoIncorreto);
 
-                if (! $pendencia->registrarErro()) {
-                    return $this->voltarAoLogin($request, 'Muitas tentativas inválidas. Entre com email e senha novamente.');
+                // Conta na pendencia e na conta: o 5o erro de qualquer um dos dois bloqueia.
+                if (! $pendencia->registrarErro($usuario)) {
+                    $this->bloqueio->bloquear($usuario, OrigemDoBloqueio::Login);
+
+                    return $this->voltarAoLogin($request, $this->bloqueio->mensagem($usuario));
                 }
 
                 return back()->withErrors([$recuperacao ? 'codigo_recuperacao' : 'codigo' => 'Código inválido.']);
             }
 
-            $pendencia->descartar();
+            $pendencia->concluir($usuario);
             // O FormRequest e uma copia: o listener do Login le a requisicao global.
             request()->attributes->set(RegistroDeAcessos::VIA_DA_ENTRADA, 'senha+2fa');
             Auth::login($usuario);
@@ -76,6 +94,17 @@ class DesafioDoisFatoresController extends Controller
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao validar a verificação em duas etapas');
         }
+    }
+
+    /** Conta bloqueada no meio do desafio: a mensagem do bloqueio; senao, a verificacao expirou. */
+    private function motivoDaPendenciaInvalida(PendenciaDoisFatores $pendencia): string
+    {
+        $id = $pendencia->idPendente();
+        $usuario = $id !== null ? Usuario::find($id) : null;
+
+        return $usuario !== null && $usuario->estaBloqueado()
+            ? $this->bloqueio->mensagem($usuario)
+            : 'Sua verificação expirou. Entre com email e senha novamente.';
     }
 
     private function pendencia(Request $request): PendenciaDoisFatores

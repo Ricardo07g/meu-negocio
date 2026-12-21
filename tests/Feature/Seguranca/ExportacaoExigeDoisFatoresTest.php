@@ -203,7 +203,7 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
             ->assertJson(['confirmar_url' => route('identidade.confirmar')]);
 
         // A tela para onde a barreira manda continua de pe com a confirmacao desligada, pedindo o codigo.
-        $this->get(route('identidade.confirmar'))->assertOk()->assertSee('Código de verificação');
+        $this->get(route('identidade.confirmar'))->assertOk()->assertSee('data-codigo-verificacao', false);
     }
 
     public function test_download_barrado_volta_para_a_pagina_de_onde_veio(): void

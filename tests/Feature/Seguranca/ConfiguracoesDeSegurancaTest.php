@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature\Seguranca;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auth\Enums\ResultadoCodigo;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
-use App\Modules\Seguranca\Enums\TipoAviso;
+use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, TipoAviso};
 use App\Modules\Seguranca\Mail\AvisoDeSegurancaMailable;
+use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfirmacaoDeIdentidade};
 use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -408,10 +410,40 @@ class ConfiguracoesDeSegurancaTest extends TestCase
 
         $this->alterar('dois_fatores_exportar', ['ativa' => false, 'codigo' => $codigo])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['codigo' => self::MSG_JA_USADO]);
+            ->assertJsonValidationErrors(['codigo' => self::MSG_JA_USADO])
+            ->assertJsonPath('restantes', null);
 
         $this->assertTrue($contexto['rede']->refresh()->exigir_2fa_exportar);
         $this->assertSame(0, Activity::query()->where('description', DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar->value)->count());
+    }
+
+    /**
+     * Codigo certo de um passo ja usado: a janela pede para esperar o proximo, mas nao e erro de
+     * quem digita — o contador do bloqueio nao anda e a trilha nao ganha a linha de recusa.
+     */
+    public function test_codigo_ja_usado_nao_conta_para_o_bloqueio(): void
+    {
+        $contexto = $this->adminComDoisFatores();
+        $usuario = $contexto['usuario'];
+        $codigo = $this->codigoAtual($usuario);
+
+        $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $codigo])->assertOk();
+        $this->alterar('dois_fatores_exportar', ['ativa' => false, 'codigo' => $this->codigoErrado($usuario)])
+            ->assertJsonPath('restantes', 4);
+
+        // Tres repeticoes (o freio da rota e de 5 por minuto): o contador fica onde estava.
+        for ($i = 0; $i < 3; $i++) {
+            $this->alterar('dois_fatores_exportar', ['ativa' => false, 'codigo' => $codigo])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['codigo' => self::MSG_JA_USADO])
+                ->assertJsonPath('restantes', null);
+        }
+
+        $this->assertAuthenticated();
+        $this->assertFalse($usuario->refresh()->estaBloqueado());
+        $this->assertSame(4, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($usuario));
+        $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::IdentidadeRecusada->value)->count());
+        $this->assertTrue($contexto['rede']->refresh()->exigir_2fa_exportar);
     }
 
     public function test_recusa_codigo_de_recuperacao(): void
@@ -497,14 +529,137 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         $contexto = $this->adminComDoisFatores();
         $errado = $this->codigoErrado($contexto['usuario']);
 
-        for ($i = 0; $i < 5; $i++) {
+        // Quatro erros de codigo (o quinto bloquearia a conta) e uma recusa de formato, que nao conta.
+        for ($i = 0; $i < 4; $i++) {
             $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $errado])->assertUnprocessable();
         }
+        $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => '12'])->assertUnprocessable();
 
         $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $this->codigoAtual($contexto['usuario'])])
             ->assertStatus(429);
 
         $this->assertEstadoIntacto($contexto['rede']);
+    }
+
+    // ── Contador e bloqueio da conta (spec 7.1 e 7.2) ─────────────────────
+
+    public function test_recusa_traz_tentativas_restantes(): void
+    {
+        $contexto = $this->adminComDoisFatores();
+        $errado = $this->codigoErrado($contexto['usuario']);
+
+        $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $errado])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['codigo' => self::MSG_INVALIDO])
+            ->assertJsonPath('restantes', 4);
+
+        $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $errado])
+            ->assertJsonPath('restantes', 3);
+    }
+
+    public function test_erros_nas_configuracoes_somam_no_contador_da_confirmacao(): void
+    {
+        $contexto = $this->adminComDoisFatores();
+        $usuario = $contexto['usuario'];
+        $errado = $this->codigoErrado($usuario);
+
+        // A tela de confirmacao conta os mesmos erros (por conta, nao por sessao).
+        for ($i = 0; $i < 2; $i++) {
+            $this->post(route('identidade.confirmar.enviar'), ['valor' => $errado])->assertSessionHasErrors('valor');
+        }
+
+        foreach ([2, 1] as $restantes) {
+            $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $errado])
+                ->assertUnprocessable()
+                ->assertJsonPath('restantes', $restantes);
+        }
+
+        $resposta = $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $errado]);
+
+        $resposta->assertUnauthorized()
+            ->assertJsonPath('encerrada', true)
+            ->assertJsonPath('message', app(BloqueioDeConta::class)->mensagem($usuario->refresh()));
+
+        $this->assertGuest();
+        $this->assertTrue($usuario->refresh()->estaBloqueado());
+        $linha = Atividade::withoutGlobalScopes()
+            ->where('description', DescricaoAtividade::ContaBloqueadaPorErrosDeCodigo->value)->first();
+        $this->assertNotNull($linha);
+        $this->assertSame(OrigemDoBloqueio::Configuracoes->value, $linha->properties['origem']);
+        $this->assertEstadoIntacto($contexto['rede']);
+    }
+
+    /**
+     * A janela das Configuracoes abre dizendo quantas tentativas restam quando o contador da conta
+     * ja andou (aqui, no "Confirme que e voce" ou no login): a tela entrega o numero ao JS.
+     */
+    public function test_tela_entrega_as_tentativas_restantes_a_janela(): void
+    {
+        $contexto = $this->adminComDoisFatores();
+        $errado = $this->codigoErrado($contexto['usuario']);
+
+        $this->get(route('seguranca.configuracoes'))->assertOk()
+            ->assertSee('data-restantes="5"', false)
+            ->assertSee('data-limite-tentativas="5"', false);
+
+        for ($i = 0; $i < 2; $i++) {
+            $this->post(route('identidade.confirmar.enviar'), ['valor' => $errado])->assertSessionHasErrors('valor');
+        }
+
+        $this->get(route('seguranca.configuracoes'))->assertOk()
+            ->assertSee('data-restantes="3"', false)
+            ->assertSee('data-limite-tentativas="5"', false);
+    }
+
+    public function test_acerto_zera_o_contador(): void
+    {
+        $contexto = $this->adminComDoisFatores();
+        $errado = $this->codigoErrado($contexto['usuario']);
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $errado])->assertUnprocessable();
+        }
+        $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $this->codigoAtual($contexto['usuario'])])->assertOk();
+
+        $this->assertSame(5, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($contexto['usuario']));
+    }
+
+    public function test_recusa_de_formato_e_de_alcada_nao_contam(): void
+    {
+        $contexto = $this->adminComDoisFatores();
+
+        $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => 'abcdef'])->assertUnprocessable();
+        $this->alterar('senha_forte', ['ativa' => false, 'codigo' => $this->codigoAtual($contexto['usuario'])])->assertUnprocessable();
+
+        $this->assertSame(5, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($contexto['usuario']));
+    }
+
+    public function test_sessao_encerrada_responde_401_json(): void
+    {
+        $contexto = $this->adminComDoisFatores();
+        $usuario = $contexto['usuario'];
+
+        // A conta foi bloqueada em outro lugar depois de esta sessao abrir.
+        $this->travel(1)->seconds();
+        app(BloqueioDeConta::class)->bloquear($usuario, OrigemDoBloqueio::Login);
+
+        $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $this->codigoAtual($usuario)])
+            ->assertUnauthorized()
+            ->assertJsonPath('message', app(BloqueioDeConta::class)->mensagem($usuario->refresh()));
+
+        $this->assertGuest();
+        $this->assertEstadoIntacto($contexto['rede']);
+    }
+
+    public function test_codigo_com_espaco_muda_a_configuracao(): void
+    {
+        $contexto = $this->adminComDoisFatores();
+        $codigo = $this->codigoAtual($contexto['usuario']);
+
+        $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => substr($codigo, 0, 3).' '.substr($codigo, 3)])
+            ->assertOk();
+
+        $this->assertTrue($contexto['rede']->refresh()->exigir_2fa_exportar);
     }
 
     // ── Trilha e avisos (spec 8.8) ────────────────────────────────────────
@@ -524,7 +679,7 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_codigo_errado_nao_registra_atividade_nem_avisa(): void
+    public function test_codigo_errado_so_deixa_a_linha_de_identidade_recusada_e_nao_avisa(): void
     {
         Mail::fake();
         $contexto = $this->criarRede('a');
@@ -536,7 +691,9 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         $this->alterar('dois_fatores_obrigatorio', ['ativa' => true, 'codigo' => $this->codigoErrado($contexto['usuario'])])
             ->assertUnprocessable();
 
-        $this->assertSame($antes, Activity::query()->count());
+        // A unica linha nova e a recusa do codigo (mesmo contador da confirmacao); nada de mudanca nem aviso.
+        $this->assertSame($antes + 1, Activity::query()->count());
+        $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::IdentidadeRecusada->value)->count());
         $this->assertEstadoIntacto($contexto['rede']);
         Mail::assertNothingSent();
     }

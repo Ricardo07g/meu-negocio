@@ -266,6 +266,10 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             ->where('chave', '[a-z0-9_]+')
             ->middleware('throttle:5,1,configuracoes-seguranca')
             ->name('seguranca.configuracoes.alterar');
+        Route::patch('seguranca/configuracoes/{chave}/modo', [ConfiguracoesDeSegurancaController::class, 'alterarModo'])
+            ->where('chave', '[a-z0-9_]+')
+            ->middleware('throttle:5,1,configuracoes-seguranca')
+            ->name('seguranca.configuracoes.modo');
         Route::get('minha-assinatura', [AssinaturaController::class, 'index'])->name('assinatura.index');
         Route::post('minha-assinatura/transicionar', [AssinaturaController::class, 'transicionar'])->name('assinatura.transicionar');
         Route::post('minha-assinatura/renovar-teste', [AssinaturaController::class, 'renovarTeste'])->name('assinatura.renovar-teste');

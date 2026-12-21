@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Auth;
 
 use App\Modules\Auth\Services\DoisFatoresService;
+use App\Modules\Seguranca\Services\BloqueioDeConta;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -209,7 +210,8 @@ class DoisFatoresLoginTest extends TestCase
         $errado = $this->codigoAtual($usuario) === '000000' ? '111111' : '000000';
         $this->post(route('login.dois-fatores'), ['codigo' => $errado])
             ->assertRedirect(route('login'))
-            ->assertSessionHas('erro', 'Muitas tentativas inválidas. Entre com email e senha novamente.');
+            ->assertSessionHas('erro', app(BloqueioDeConta::class)->mensagem($usuario->refresh()));
+        $this->assertTrue($usuario->estaBloqueado());
         $this->assertGuest();
     }
 
@@ -274,5 +276,101 @@ class DoisFatoresLoginTest extends TestCase
 
         $this->entrarComSenha($comDoisFatores)->assertSessionHas('login.dois_fatores');
         $this->entrarComSenha($semDoisFatores)->assertSessionMissing('login.dois_fatores');
+    }
+
+    public function test_desafio_usa_o_componente_e_a_ajuda(): void
+    {
+        $usuario = $this->criarRede()['usuario'];
+        $this->ativarDoisFatores($usuario);
+        $this->entrarComSenha($usuario);
+
+        $this->get(route('login.dois-fatores'))
+            ->assertOk()
+            ->assertSee('data-codigo-verificacao', false)
+            ->assertSee('Precisa de ajuda?')
+            ->assertSee('name="codigo_recuperacao"', false)
+            ->assertSee('Voltar para o login')
+            ->assertSeeInOrder(['class="btn btn-light w-100"', 'Voltar para o login'], false)
+            ->assertDontSee('Restam');
+    }
+
+    public function test_desafio_mostra_tentativas_restantes_depois_do_erro(): void
+    {
+        $usuario = $this->criarRede()['usuario'];
+        $this->ativarDoisFatores($usuario);
+        $this->entrarComSenha($usuario);
+
+        $this->post(route('login.dois-fatores'), ['codigo' => '000000']);
+        $this->get(route('login.dois-fatores'))
+            ->assertSee('Restam 4 tentativas. Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos.')
+            ->assertDontSee('Está com dificuldade? Veja as opções');
+
+        $this->post(route('login.dois-fatores'), ['codigo' => '000000']);
+        $this->get(route('login.dois-fatores'))
+            ->assertSee('Restam 3 tentativas.')
+            ->assertSee('Está com dificuldade? Veja as opções');
+    }
+
+    public function test_desafio_do_admin_aponta_o_suporte(): void
+    {
+        $contexto = $this->criarRede();
+        $this->ativarDoisFatores($contexto['usuario']);
+        $this->entrarComSenha($contexto['usuario']);
+
+        $this->get(route('login.dois-fatores'))
+            ->assertSee('Não tem os códigos? Fale com o suporte do Meu Negócio.')
+            ->assertDontSee('Peça ao administrador da sua empresa');
+
+        $comum = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa']);
+        $this->ativarDoisFatores($comum);
+        auth()->logout();
+        $this->flushSession();
+        $this->entrarComSenha($comum);
+
+        $this->get(route('login.dois-fatores'))
+            ->assertSee('Peça ao administrador da sua empresa para redefinir sua verificação.')
+            ->assertDontSee('Fale com o suporte do Meu Negócio');
+    }
+
+    public function test_codigo_com_espaco_entra(): void
+    {
+        $usuario = $this->criarRede()['usuario'];
+        $this->ativarDoisFatores($usuario);
+        $this->entrarComSenha($usuario);
+        $codigo = $this->codigoAtual($usuario);
+
+        $this->post(route('login.dois-fatores'), ['codigo' => substr($codigo, 0, 3).' '.substr($codigo, 3)])
+            ->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($usuario);
+    }
+
+    public function test_formulario_de_recuperacao_leva_a_armadilha_do_anti_bot(): void
+    {
+        $usuario = $this->criarRede()['usuario'];
+        $this->ativarDoisFatores($usuario);
+        $this->entrarComSenha($usuario);
+
+        config(['guarda-bot.modo' => 'observar']); // `desligado` nao renderiza a armadilha
+        $html = $this->get(route('login.dois-fatores'))->getContent();
+        $form = strstr(substr($html, (int) strpos($html, 'data-ajuda-painel')), 'codigo_recuperacao', true);
+
+        $this->assertStringContainsString('<form', $form);
+        $this->assertStringContainsString('guarda_bot_t', $form, 'armadilha do GuardaBot dentro do form de recuperacao');
+        $this->assertGreaterThanOrEqual(2, substr_count($html, 'guarda_bot_t'));
+    }
+
+    public function test_erro_do_codigo_de_recuperacao_volta_com_o_painel_aberto(): void
+    {
+        $usuario = $this->criarRede()['usuario'];
+        $this->ativarDoisFatores($usuario);
+        $this->entrarComSenha($usuario);
+
+        $this->post(route('login.dois-fatores'), ['codigo_recuperacao' => 'ERRADO-ERRADO']);
+        $html = $this->get(route('login.dois-fatores'))->getContent();
+
+        $this->assertDoesNotMatchRegularExpression('/data-ajuda-painel\s+hidden/', $html);
+        $this->assertStringContainsString('aria-expanded="true"', $html);
+        $this->assertMatchesRegularExpression('/<details\s+open\s*>\s*<summary[^>]*>Perdi/', $html);
+        $this->assertMatchesRegularExpression('/name="codigo_recuperacao".*?Código inválido\./s', $html);
     }
 }

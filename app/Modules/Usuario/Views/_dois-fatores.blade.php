@@ -112,23 +112,19 @@
     {{-- A senha liga o 2FA e derruba as sessoes abertas em outros aparelhos (logoutOtherDevices). --}}
     <form action="{{ route('perfil.dois-fatores.confirmar') }}" method="POST" data-form-2fa="confirmar">
         @csrf
-        <div class="row g-3 align-items-start">
-            <div class="col-md-4">
-                <label class="form-label">Código do aplicativo</label>
-                <input type="text" name="codigo" class="form-control text-center fs-16 @error('codigo', 'confirmar') is-invalid @enderror"
-                       placeholder="000000" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
-                @error('codigo', 'confirmar') <div class="invalid-feedback">{{ $message }}</div> @enderror
-            </div>
-            <div class="col-md-4">
-                <label class="form-label">Sua senha</label>
-                <input type="password" name="senha_2fa" class="form-control @error('senha_2fa', 'confirmar') is-invalid @enderror"
-                       autocomplete="current-password" required>
-                @error('senha_2fa', 'confirmar') <div class="invalid-feedback">{{ $message }}</div> @enderror
-            </div>
-            <div class="col-md-4 align-self-end">
-                <button type="submit" class="btn btn-primary w-100"><i class="feather-check me-2"></i>Confirmar e ativar</button>
-            </div>
+        {{-- Passo 1: a senha. Passo 2: o codigo em 6 espacos — o sexto digito envia; com a senha vazia
+             o componente nao envia (nao conta erro), leva o foco a senha e avisa. Enter na senha envia. --}}
+        <div class="mb-4">
+            <label for="campo-senha-2fa" class="form-label fw-semibold">1. Sua senha</label>
+            <input type="password" id="campo-senha-2fa" name="senha_2fa" class="form-control @error('senha_2fa', 'confirmar') is-invalid @enderror"
+                   autocomplete="current-password" required autofocus>
+            @error('senha_2fa', 'confirmar') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>
+        <div class="mb-3">
+            <p class="form-label fw-semibold">2. Código do aplicativo</p>
+            <x-codigo-verificacao name="codigo" :erro="$errors->confirmar->first('codigo')" exige-campo="campo-senha-2fa" rotulo="Código de 6 dígitos do aplicativo" />
+        </div>
+        <button type="submit" class="btn btn-primary" data-codigo-enviar><i class="feather-check me-2"></i>Confirmar e ativar</button>
         <p class="fs-12 text-muted mt-3 mb-0">Ao ativar, você sai da conta nos outros aparelhos e navegadores — eles vão pedir login com o código.</p>
     </form>
 @else

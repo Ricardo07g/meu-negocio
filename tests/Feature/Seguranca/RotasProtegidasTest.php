@@ -63,6 +63,24 @@ class RotasProtegidasTest extends TestCase
     }
 
     /**
+     * "Hoje" da auditoria: o do fuso de Sao Paulo, nao o do app (UTC). Das 21h as 24h locais o UTC
+     * ja virou o dia, e a auditoria recusa o dia que ainda nao chegou.
+     */
+    private function hojeNaAuditoria(): string
+    {
+        return now((string) config('auditoria.fuso'))->toDateString();
+    }
+
+    /**
+     * 22h30 em Sao Paulo (o UTC ja e o dia seguinte): o teste que pede o arquivo de hoje cobre a
+     * virada do dia a qualquer hora em que a suite rodar, e nao so depois das 21h.
+     */
+    private function irParaAs22h30EmSaoPaulo(): void
+    {
+        $this->travelTo(now((string) config('auditoria.fuso'))->setTime(22, 30)->utc());
+    }
+
+    /**
      * @param  list<string>  $rotas
      */
     private function assertSemMiddleware(array $rotas, string $middleware): void
@@ -204,8 +222,9 @@ class RotasProtegidasTest extends TestCase
     public function test_download_da_auditoria_confirmado_volta_para_a_pagina_de_onde_clicou(): void
     {
         config(['seguranca.confirmacao_identidade.modo' => 'ativo']);
+        $this->irParaAs22h30EmSaoPaulo();
         $this->criarRedeAutenticada();
-        $hoje = now()->toDateString();
+        $hoje = $this->hojeNaAuditoria();
 
         foreach ([
             route('auditoria.exportar', ['de' => $hoje, 'ate' => $hoje, 'formato' => 'csv']),
@@ -266,7 +285,7 @@ class RotasProtegidasTest extends TestCase
         session([ConfirmacaoDeIdentidade::CHAVE_EXIGIDA => true]);
 
         $this->from(route('auditoria.index'))
-            ->get(route('auditoria.pdf', ['dia' => now()->toDateString()]))
+            ->get(route('auditoria.pdf', ['dia' => $this->hojeNaAuditoria()]))
             ->assertRedirect(route('identidade.confirmar'));
 
         $this->post(route('identidade.confirmar.enviar'), ['valor' => 'password'])
@@ -279,7 +298,7 @@ class RotasProtegidasTest extends TestCase
         config(['seguranca.confirmacao_identidade.modo' => 'ativo']);
         $this->criarRedeAutenticada();
         // Parametros em ordem alfabetica: e assim que a sessao guarda a ultima URL (fullUrl).
-        $download = route('auditoria.pdf', ['dia' => now()->toDateString()]);
+        $download = route('auditoria.pdf', ['dia' => $this->hojeNaAuditoria()]);
 
         // Sem Referer e com a ultima tela sendo o proprio arquivo (ex.: baixou antes, a janela venceu).
         $this->withSession(['_previous' => ['url' => $download]])
@@ -299,11 +318,13 @@ class RotasProtegidasTest extends TestCase
             'guarda-bot.area_logada.modo' => 'observar',
             'guarda-bot.sinais_navegador.modo' => 'observar',
         ]);
+        $this->irParaAs22h30EmSaoPaulo();
         $this->criarRedeAutenticada();
+        $hoje = $this->hojeNaAuditoria();
 
         $this->get(route('clientes.index'))->assertOk();
         $this->getJson(route('clientes.buscar', ['q' => 'cl']))->assertOk();
         $this->get(route('usuarios.index'))->assertOk();
-        $this->get(route('auditoria.exportar', ['de' => now()->toDateString(), 'ate' => now()->toDateString(), 'formato' => 'csv']))->assertOk();
+        $this->get(route('auditoria.exportar', ['de' => $hoje, 'ate' => $hoje, 'formato' => 'csv']))->assertOk();
     }
 }

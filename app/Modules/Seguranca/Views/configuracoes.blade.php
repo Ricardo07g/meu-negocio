@@ -16,9 +16,12 @@
     Ganchos do JS da tela (resources/js/seguranca-configuracoes.js), que liga a janela do codigo e
     o (i): raiz `[data-configuracoes-seguranca][data-url-base]`; cada chave
     `button.chave-seguranca[role=switch][aria-checked][data-chave][data-nome][data-peso]` com
-    `data-o-que-muda`/`data-sem-isso` em JSON (`disabled` quando o Admin nao tem 2FA); cada (i)
+    `data-o-que-muda` (o que a janela de ligar mostra: num item com modos, so o modo gravado) e
+    `data-sem-isso` em JSON (`disabled` quando o Admin nao tem 2FA); na raiz, `data-restantes` e
+    `data-limite-tentativas` (o contador da conta, para a janela abrir dizendo quanto resta); cada (i)
     `button[data-detalhe-seguranca][aria-expanded][aria-controls]`, painel com `hidden`. A janela
-    do codigo e o SweetAlert do tema, montado pelo JS (estilo `.seg-janela*` abaixo).
+    do codigo e o SweetAlert do tema, montado pelo JS (estilo `.seg-janela*` abaixo). Item com modos:
+    `fieldset[data-modos-seguranca][data-chave][data-modo-atual]` com radios `input[type=radio][data-rotulo][data-efeito]`.
     CSP com nonce (ADR-0023): nenhum script inline aqui.
 --}}
 @php
@@ -67,6 +70,15 @@
     .seg-info:focus-visible { outline: 3px solid color-mix(in srgb, var(--cor-destaque) 35%, transparent); outline-offset: 2px; }
     .seg-trava { display: inline-flex; align-items: center; gap: .25rem; font-size: 12px; color: var(--cor-texto-muted); }
 
+    .seg-modos { margin: .75rem 0 0 3.25rem; padding: .625rem .875rem; border: 1px solid var(--cor-borda); border-radius: 10px; min-width: 0; }
+    .seg-modos .seg-rotulo { float: none; width: auto; padding: 0; }
+    .seg-modo { display: flex; align-items: flex-start; gap: .625rem; padding: .375rem 0; font-size: 13.5px; cursor: pointer; }
+    .seg-modo input { margin-top: .2rem; flex-shrink: 0; }
+    .seg-modo small { display: block; font-size: 12px; color: var(--cor-texto-muted); }
+    .seg-modo:has(input:disabled) { cursor: not-allowed; opacity: .6; }
+    .seg-modos-aviso { margin: .25rem 0 0; font-size: 12px; color: var(--cor-texto-muted); }
+    @media (max-width: 767.98px) { .seg-modos { margin-left: 0; } }
+
     .seg-detalhe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .875rem; margin: .75rem 0 0 3.25rem; padding: .75rem .875rem; border: 1px solid var(--cor-borda); border-radius: 10px; background: var(--cor-fundo-escuro); font-size: 12.5px; line-height: 1.55; }
     .seg-detalhe[hidden] { display: none; }
     @media (max-width: 767.98px) {
@@ -80,7 +92,6 @@
     .seg-janela .seg-janela-corpo { text-align: left; font-size: 14px; }
     .seg-janela .seg-janela-efeito { margin: 0 0 1rem; padding: .625rem .75rem; border-radius: 8px; background: var(--cor-fundo-escuro); color: var(--cor-texto); font-size: 13.5px; line-height: 1.55; }
     .seg-janela .seg-janela-rotulo { display: block; margin-bottom: .375rem; font-size: 13px; font-weight: 600; color: var(--cor-texto); }
-    .seg-janela .seg-janela-codigo { width: 100%; max-width: 100%; box-sizing: border-box; height: 46px; padding: 0 .75rem; font-size: 22px; letter-spacing: .4em; text-indent: .4em; text-align: center; font-variant-numeric: tabular-nums; }
     .seg-janela .seg-janela-ajuda { margin: .375rem 0 0; font-size: 12px; line-height: 1.45; color: var(--cor-texto-muted); }
     .seg-janela .swal2-validation-message { justify-content: flex-start; background: #fdecea; color: #b42318; font-size: 13px; font-weight: 400; text-align: left; }
     html.app-skin-dark .seg-janela .swal2-validation-message { background: rgba(240, 68, 56, .15); color: #f97066; }
@@ -93,7 +104,8 @@
 @endpush
 
 @section('content')
-    <div class="seg-config" data-configuracoes-seguranca data-url-base="{{ url('seguranca/configuracoes') }}">
+    <div class="seg-config" data-configuracoes-seguranca data-url-base="{{ url('seguranca/configuracoes') }}"
+         data-restantes="{{ $restantes }}" data-limite-tentativas="{{ $limiteDeTentativas }}">
         @unless($podeAlterar)
             <div class="alert alert-warning d-flex flex-wrap align-items-center gap-3 mb-4" role="status">
                 <i class="feather-lock fs-4 flex-shrink-0" aria-hidden="true"></i>
@@ -186,12 +198,37 @@
                                                     data-chave="{{ $item['chave'] }}"
                                                     data-nome="{{ $item['nome'] }}"
                                                     data-peso="{{ $item['peso'] }}"
-                                                    data-o-que-muda='@json($item['oQueMuda'])'
+                                                    data-o-que-muda='@json($item['oQueMudaAoLigar'])'
                                                     data-sem-isso='@json($item['semIsso'])'
                                                     @unless($podeAlterar) disabled aria-describedby="seg-so-leitura" title="Ative a verificação em duas etapas na sua conta para mudar" @endunless></button>
                                         @endif
                                     </div>
                                 </div>
+
+                                @if($item['modos'] !== null)
+                                    @php
+                                        $explicacoes = [
+                                            'janela' => 'Depois do código, a pessoa exporta à vontade por 15 minutos neste navegador.',
+                                            'cada_download' => 'Todo download pede o código de novo. Mais seguro e mais trabalhoso.',
+                                        ];
+                                        $modosLiberados = $podeAlterar && $item['ativo'];
+                                    @endphp
+                                    <fieldset class="seg-modos" data-modos-seguranca data-chave="{{ $item['chave'] }}" data-nome="{{ $item['nome'] }}"
+                                              data-modo-atual="{{ $item['modo'] }}" @unless($item['ativo']) aria-describedby="seg-modos-aviso-{{ $item['chave'] }}" @endunless>
+                                        <legend class="seg-rotulo">Como pedir o código</legend>
+                                        @foreach($item['modos'] as $valor => $rotulo)
+                                            <label class="seg-modo">
+                                                <input type="radio" name="modo-{{ $item['chave'] }}" value="{{ $valor }}"
+                                                       data-rotulo="{{ $rotulo }}" data-efeito="{{ $explicacoes[$valor] ?? '' }}"
+                                                       @checked($item['modo'] === $valor) @disabled(! $modosLiberados)>
+                                                <span>{{ $rotulo }} <small>{{ $explicacoes[$valor] ?? '' }}</small></span>
+                                            </label>
+                                        @endforeach
+                                        @unless($item['ativo'])
+                                            <p class="seg-modos-aviso" id="seg-modos-aviso-{{ $item['chave'] }}">Ligue o item para escolher como o código é pedido.</p>
+                                        @endunless
+                                    </fieldset>
+                                @endif
 
                                 <div class="seg-detalhe" id="{{ $painel }}" hidden>
                                     <div>

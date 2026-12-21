@@ -16,6 +16,14 @@ O tema usa Feather como **fonte CSS**: use a classe `feather-nome` (ex.: `<i cla
 **Nao** use `data-feather="..."` — nao renderiza neste tema.
 
 ## Padroes consolidados
+- **"Voltar" e acoes secundarias sao sempre botoes**: `btn btn-light` com seta (`feather-arrow-left`) e
+  texto, nunca link de texto — o publico inclui idosos, que nao reconhecem link minimalista como acao.
+  Nao vale na janela de Configuracoes (SweetAlert, ADR-0030).
+- **Codigo de 6 digitos**: use `<x-codigo-verificacao name restantes erro exigeCampo rotulo>` (um
+  `<input>` real desenhado como 6 caixas; o sexto digito envia o form; sem JS vira campo comum) e
+  `<x-ajuda-codigo admin chamando acao erro>` (o "Precisa de ajuda?" com o codigo de recuperacao). O
+  componente empurra o script sozinho (`@once`): nao repita `@vite`. Textos fixos na spec
+  `2026-12-20-codigo-2fa-e-exportacao-design.md`; nunca invente variante do campo de codigo.
 - **Form CRUD**: `_form.blade.php` partial compartilhado (create/edit) com
   `@php $entidade = $entidade ?? null; @endphp`.
 - **Botoes de form**: componente `<x-form-botoes>` (Voltar/Salvar, min-width 300px).

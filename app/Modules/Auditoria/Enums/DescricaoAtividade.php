@@ -49,6 +49,7 @@ enum DescricaoAtividade: string
     case RedeDeixouDeExigirDoisFatores = 'Rede deixou de exigir verificação em duas etapas';
     case RedePassouAExigirDoisFatoresParaExportar = 'Rede passou a exigir verificação em duas etapas para exportar';
     case RedeDeixouDeExigirDoisFatoresParaExportar = 'Rede deixou de exigir verificação em duas etapas para exportar';
+    case ModoDaExportacaoAlterado = 'Mudou como o código é pedido para exportar';
 
     /** Usuario logado recebeu 403 de uma Policy/Gate (rota e metodo nas propriedades; nunca o payload). */
     case AcaoNegada = 'Ação negada por falta de permissão';
@@ -61,6 +62,13 @@ enum DescricaoAtividade: string
     case IdentidadeConfirmada = 'Identidade confirmada';
     case IdentidadeRecusada = 'Confirmação de identidade recusada';
     case AutomacaoDetectada = 'Atividade automatizada detectada';
+
+    /**
+     * 5 erros de codigo (login, "Confirme que e voce" ou Configuracoes) bloquearam a conta por
+     * 10 minutos (BloqueioDeConta). Sem causer — quem errou nao e identificado; o lugar vai em
+     * `properties.origem` (OrigemDoBloqueio). Conta como tentativa de entrada (ponto de atencao).
+     */
+    case ContaBloqueadaPorErrosDeCodigo = 'Conta bloqueada por 10 minutos por erros no código';
 
     // ── Alteracoes com diff proprio (log `alteracoes`) ────────────────────
     case CaixaReaberto = 'Caixa reaberto';
@@ -80,7 +88,7 @@ enum DescricaoAtividade: string
     /** @return list<self> tentativas de entrada que falharam */
     public static function tentativasDeEntrada(): array
     {
-        return [self::SenhaIncorreta, self::ContaInativa, self::CodigoIncorreto, self::EntradaDeContaSuspensa];
+        return [self::SenhaIncorreta, self::ContaInativa, self::CodigoIncorreto, self::EntradaDeContaSuspensa, self::ContaBloqueadaPorErrosDeCodigo];
     }
 
     /** @return list<self> automacao detectada e a conta suspensa por ela (ponto de atencao proprio) */
@@ -122,9 +130,11 @@ enum DescricaoAtividade: string
             self::CodigoDeRecuperacaoUsado, self::CodigosDeRecuperacaoRegenerados,
             self::RedePassouAExigirDoisFatores, self::RedeDeixouDeExigirDoisFatores,
             self::RedePassouAExigirDoisFatoresParaExportar, self::RedeDeixouDeExigirDoisFatoresParaExportar,
+            self::ModoDaExportacaoAlterado,
             self::AcaoNegada,
             self::ContaSuspensa, self::ContaReativada, self::EntradaDeContaSuspensa,
-            self::IdentidadeConfirmada, self::IdentidadeRecusada, self::AutomacaoDetectada => CategoriaAuditoria::Acessos,
+            self::IdentidadeConfirmada, self::IdentidadeRecusada, self::AutomacaoDetectada,
+            self::ContaBloqueadaPorErrosDeCodigo => CategoriaAuditoria::Acessos,
 
             self::CaixaReaberto, self::CriouPerfilDeAcesso, self::AlterouPerfilDeAcesso,
             self::ExcluiuPerfilDeAcesso, self::AtribuiuPerfilAoUsuario, self::AlterouPerfilDoUsuario => CategoriaAuditoria::Alteracoes,

@@ -89,6 +89,23 @@ de conta, exportacoes) precisam **re-ligar** apos injetar linhas — veja `bindC
 `Conta/Views/extrato.blade.php` — ou usar delegacao de evento no `document`, como faz o
 `public/js/mn-admin.js`.
 
+## Codigo de 6 digitos (`resources/js/codigo-verificacao.js`)
+
+Entry do Vite (importa `resources/css/codigo-verificacao.css`), usado pelo componente Blade
+`<x-codigo-verificacao>`. Exporta: `montarCodigo(raiz, opcoes)` (liga caixas, colar, apagar, envio no
+6o digito, tremor/erro, foco), `criarCodigo({name, rotulo, id})` (monta o mesmo DOM por JS, para telas
+que nascem por script) e `textoRestantes(restantes)` (o texto fixo das tentativas; uma copia no JS, a
+do PHP e `ConfirmacaoDeIdentidade::textoDasTentativasRestantes`).
+O painel devolvido tem `verificando()` (trava e escreve "Verificando…"), `erro(msg, restantes)`,
+`restantes(n)`, `informar(msg)`, `limpar()` e `focar()`. Estado explicito em `data-estado` na raiz
+(`verificando`, `erro`; a janela das Configuracoes acrescenta `encerrada`). Mudar o valor apaga o erro e
+as tentativas antigas (`aria-invalid` volta a `false`); colar com o campo travado nao envia de novo; o
+`maxlength` sai quando o JS assume (o `limpo()` corta em 6). As caixas sao fluidas (ate 338 px).
+A janela do SweetAlert das Configuracoes (`seguranca-configuracoes.js`) monta com `criarCodigo` +
+`montarCodigo` e cuida do proprio envio; a 9.7.1 nao tem `isConfirmed` e os hooks sao `onOpen` etc.
+Download automatico apos confirmar: `public/js/mn-admin.js` le `<meta name="download-automatico">` e
+troca o botao `[data-download-automatico-botao]` pelo aviso de que o download comecou.
+
 ## Onde cada coisa mora
 
 - **`public/js/mn-admin.js`** — comportamento global do admin (loading de submit). Fora do Vite,

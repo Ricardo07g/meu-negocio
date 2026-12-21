@@ -20,6 +20,8 @@ enum TipoAviso: string
     case EmailAlterado = 'email_alterado';
     case SenhaAlterada = 'senha_alterada';
     case DoisFatoresDesligado = 'dois_fatores_desligado';
+    case ContaBloqueadaPorErros = 'conta_bloqueada_por_erros';
+    case ContaDeUsuarioBloqueada = 'conta_de_usuario_bloqueada';
     case Resumo = 'resumo';
 
     public function assunto(): string
@@ -35,6 +37,8 @@ enum TipoAviso: string
             self::EmailAlterado => 'E-mail da conta alterado — Meu Negócio',
             self::SenhaAlterada => 'Senha alterada — Meu Negócio',
             self::DoisFatoresDesligado => 'Verificação em duas etapas desligada — Meu Negócio',
+            self::ContaBloqueadaPorErros => 'Sua conta foi bloqueada por 10 minutos — Meu Negócio',
+            self::ContaDeUsuarioBloqueada => 'Conta bloqueada por erros na confirmação — Meu Negócio',
             self::Resumo => 'Muitos avisos de segurança — Meu Negócio',
         };
     }
@@ -52,6 +56,8 @@ enum TipoAviso: string
             self::EmailAlterado => 'O e-mail da sua conta foi alterado.',
             self::SenhaAlterada => 'A senha da sua conta foi alterada.',
             self::DoisFatoresDesligado => 'A verificação em duas etapas da sua conta foi desligada.',
+            self::ContaBloqueadaPorErros => 'Alguém tentou entrar ou confirmar uma ação na sua conta e errou a confirmação 5 vezes (o código do aplicativo ou a senha). A conta ficou bloqueada por 10 minutos. Se não foi você, troque a senha.',
+            self::ContaDeUsuarioBloqueada => 'Uma conta da sua rede ficou bloqueada por 10 minutos por erros na confirmação (código do aplicativo ou senha). Ela libera sozinha.',
             self::Resumo => 'Houve muitos avisos de segurança em pouco tempo. Os próximos serão retidos por um período; confira o sistema.',
         };
     }

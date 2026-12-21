@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Modules\Seguranca\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemDeSeguranca, NivelDeSeguranca};
-use App\Modules\Seguranca\Requests\AlterarConfiguracaoRequest;
-use App\Modules\Seguranca\Services\ConfiguracoesDeSeguranca;
+use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemComModos, ItemDeSeguranca, NivelDeSeguranca};
+use App\Modules\Seguranca\Exceptions\{CodigoRecusadoNasConfiguracoes, ContaBloqueadaNasConfiguracoes};
+use App\Modules\Seguranca\Requests\{AlterarConfiguracaoRequest, AlterarModoRequest};
+use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade};
 use App\Modules\Usuario\Models\Usuario;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -25,6 +27,8 @@ class ConfiguracoesDeSegurancaController extends Controller
     public function __construct(
         private readonly CatalogoDeSeguranca $catalogo,
         private readonly ConfiguracoesDeSeguranca $configuracoes,
+        private readonly BloqueioDeConta $bloqueio,
+        private readonly ConfirmacaoDeIdentidade $confirmacao,
     ) {}
 
     public function index(Request $request): View|RedirectResponse|JsonResponse
@@ -47,13 +51,20 @@ class ConfiguracoesDeSegurancaController extends Controller
                     'sempreAtivo' => $item->sempreAtivo(),
                     'ativo' => $item->ativo($rede),
                     'oQueMuda' => $item->oQueMuda(),
+                    // A janela de ligar: so o modo gravado, num item com modos; os outros, o (i).
+                    'oQueMudaAoLigar' => $item instanceof ItemComModos ? $item->oQueMudaAoLigar($rede) : $item->oQueMuda(),
                     'semIsso' => $item->semIsso(),
                     'comoFunciona' => $item->comoFunciona(),
+                    'modos' => $item instanceof ItemComModos ? $item->modos() : null,
+                    'modo' => $item instanceof ItemComModos ? $item->modo($rede) : null,
                 ], $this->catalogo->itens()),
                 'nota' => $nota,
                 'nivel' => NivelDeSeguranca::daNota($nota),
                 'faltam' => $this->catalogo->faltam($rede),
                 'podeAlterar' => $usuario->temDoisFatoresAtivo(),
+                // O contador da conta (o mesmo da confirmacao): a janela abre dizendo quanto resta.
+                'restantes' => $this->confirmacao->tentativasRestantes($usuario),
+                'limiteDeTentativas' => (int) config('seguranca.confirmacao_identidade.tentativas', 5),
             ]);
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar as configurações de segurança');
@@ -62,15 +73,14 @@ class ConfiguracoesDeSegurancaController extends Controller
 
     /**
      * JSON para o JS da tela. Recusas sobem como estao — 403 (Request), 404 (chave fora do
-     * catalogo) e 422 (`configuracao`/`codigo`) — para a janela mostrar a mensagem; so o
+     * catalogo) e 422 (`configuracao`/`codigo`, esta com `restantes`) — para a janela mostrar a
+     * mensagem; o 5o erro de codigo bloqueia a conta e vira 401 `encerrada` (sessao encerrada); so o
      * inesperado vira o 500 generico do `tratarErro`. O sucesso tambem vai para a sessao: a tela
      * recarrega e o layout mostra o aviso.
      */
     public function alterar(AlterarConfiguracaoRequest $request, string $chave): JsonResponse|RedirectResponse
     {
-        try {
-            /** @var Usuario $usuario */
-            $usuario = $request->user();
+        return $this->responder($request, 'Erro ao alterar a configuração de segurança', function (Usuario $usuario) use ($request, $chave): JsonResponse {
             $ativa = $request->boolean('ativa');
 
             ['item' => $item, 'mudou' => $mudou] = $this->configuracoes->alterar($usuario, $chave, $ativa, $request->string('codigo')->toString());
@@ -82,10 +92,60 @@ class ConfiguracoesDeSegurancaController extends Controller
             session()->flash('sucesso', $mensagem);
 
             return response()->json(['mensagem' => $mensagem]);
+        });
+    }
+
+    /** Mudar o "como" de um item ligado: mesmo codigo, mesmo contador e mesmos contratos 422/401. */
+    public function alterarModo(AlterarModoRequest $request, string $chave): JsonResponse|RedirectResponse
+    {
+        return $this->responder($request, 'Erro ao alterar o modo da configuração de segurança', function (Usuario $usuario) use ($request, $chave): JsonResponse {
+            ['item' => $item, 'mudou' => $mudou] = $this->configuracoes->alterarModo(
+                $usuario,
+                $chave,
+                $request->string('modo')->toString(),
+                $request->string('codigo')->toString(),
+            );
+
+            $rotulo = $item->modos()[$item->modo($usuario->rede)] ?? '';
+            $mensagem = $mudou
+                ? sprintf('%s: agora o código é pedido assim: %s. Registrado na auditoria.', $item->nome(), mb_strtolower($rotulo))
+                : sprintf('%s já estava assim: %s.', $item->nome(), mb_strtolower($rotulo));
+            session()->flash('sucesso', $mensagem);
+
+            return response()->json(['mensagem' => $mensagem]);
+        });
+    }
+
+    /** @param \Closure(Usuario): JsonResponse $acao */
+    private function responder(Request $request, string $erroGenerico, \Closure $acao): JsonResponse|RedirectResponse
+    {
+        try {
+            /** @var Usuario $usuario */
+            $usuario = $request->user();
+
+            return $acao($usuario);
+        } catch (CodigoRecusadoNasConfiguracoes $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => $e->errors(),
+                'restantes' => $e->restantes,
+            ], 422);
+        } catch (ContaBloqueadaNasConfiguracoes) {
+            /** @var Usuario $usuario */
+            $usuario = $request->user();
+            $mensagem = $this->bloqueio->mensagem($usuario->refresh());
+
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            // A janela leva ao login: la a mensagem tambem fica (sessao nova).
+            $request->session()->flash('erro', $mensagem);
+
+            return response()->json(['message' => $mensagem, 'encerrada' => true], 401);
         } catch (HttpExceptionInterface $e) {
             throw $e;
         } catch (\Throwable $e) {
-            return $this->tratarErro($e, 'Erro ao alterar a configuração de segurança');
+            return $this->tratarErro($e, $erroGenerico);
         }
     }
 }
