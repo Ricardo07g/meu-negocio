@@ -95,6 +95,23 @@ class DoisFatoresPerfilTest extends TestCase
         $this->get(route('perfil.index', ['aba' => 'seguranca']))->assertDontSee('data-codigos-recuperacao', false);
     }
 
+    public function test_confirmar_pede_senha_antes_do_codigo(): void
+    {
+        $this->criarRedeAutenticada();
+        $this->post(route('perfil.dois-fatores.iniciar'));
+
+        $html = $this->get(route('perfil.index', ['aba' => 'seguranca']))->assertOk()->getContent();
+
+        $posSenha = strpos($html, 'name="senha_2fa"');
+        $posCodigo = strpos($html, 'data-codigo-verificacao');
+        $this->assertNotFalse($posSenha);
+        $this->assertNotFalse($posCodigo);
+        $this->assertLessThan($posCodigo, $posSenha, 'A senha vem antes do codigo.');
+        $this->assertMatchesRegularExpression('/data-exige-campo="campo-senha-2fa"[^>]*>/', $html);
+        $this->assertStringContainsString('id="campo-senha-2fa"', $html);
+        $this->assertStringContainsString('data-codigo-enviar', $html);
+    }
+
     public function test_confirmar_com_codigo_errado_nao_ativa(): void
     {
         $usuario = $this->criarRedeAutenticada()['usuario'];
