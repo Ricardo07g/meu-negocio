@@ -45,7 +45,9 @@
  * (os dois layouts, so na resposta com o flash). O arquivo e pedido uma vez, so
  * da propria origem, e a tela continua aberta (a resposta e um anexo). Voltar
  * pelo historico nao baixa de novo: a passagem e de uso unico. Se nao comecar,
- * o flash tem o botao "Baixar o arquivo".
+ * o flash tem o botao "Baixar o arquivo" (sem JS, so ele). Quando o download
+ * comeca sozinho, o botao (`[data-download-automatico-botao]`) vira o aviso de
+ * que comecou: clicar nele pediria outro codigo, porque a passagem ja foi usada.
  */
 
 (function () {
@@ -258,6 +260,14 @@
 
         if (destino !== '' && daMesmaOrigem(destino)) {
             window.location.assign(destino);
+
+            document.querySelectorAll('[data-download-automatico-botao]').forEach(function (bloco) {
+                const aviso = document.createElement('p');
+                aviso.className = 'mb-0';
+                aviso.setAttribute('data-download-comecou', '');
+                aviso.textContent = 'O download começou. Confira a pasta de downloads.';
+                bloco.replaceChildren(aviso);
+            });
         }
     })();
 

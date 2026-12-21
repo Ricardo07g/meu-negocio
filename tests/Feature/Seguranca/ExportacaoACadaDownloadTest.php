@@ -435,7 +435,9 @@ class ExportacaoACadaDownloadTest extends TestCase
                 ->assertSee('<meta name="download-automatico" content="'.e($download['url']).'">', false)
                 ->assertSee(self::SUCESSO)
                 ->assertSee('href="'.e($download['url']).'"', false)
-                ->assertSee('Baixar o arquivo');
+                ->assertSee('Baixar o arquivo')
+                // O gancho que o mn-admin.js troca pelo aviso quando o download comeca sozinho.
+                ->assertSee('data-download-automatico-botao', false);
 
             // O flash some na tela seguinte: o download comeca uma vez.
             $this->get($download['origem'])->assertDontSee('name="download-automatico"', false);
@@ -476,6 +478,19 @@ class ExportacaoACadaDownloadTest extends TestCase
             ->get(route('login'))
             ->assertOk()
             ->assertSee('<meta name="download-automatico" content="'.e($url).'">', false)
-            ->assertSee('Baixar o arquivo');
+            ->assertSee('Baixar o arquivo')
+            ->assertSee('data-download-automatico-botao', false);
+    }
+
+    /**
+     * Depois do download automatico, o botao nao fica pedindo outro codigo (o passe foi usado): o
+     * mn-admin.js troca o botao pelo aviso. Sem JS, o botao continua. O clique real prova o efeito.
+     */
+    public function test_script_troca_o_botao_pelo_aviso_quando_o_download_comeca(): void
+    {
+        $js = (string) file_get_contents(public_path('js/mn-admin.js'));
+
+        $this->assertStringContainsString('[data-download-automatico-botao]', $js);
+        $this->assertStringContainsString('O download começou. Confira a pasta de downloads.', $js);
     }
 }

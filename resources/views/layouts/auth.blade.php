@@ -42,8 +42,9 @@
                             <div class="alert alert-success" role="alert">
                                 {{ session('sucesso') }}
                                 @if(session('download_automatico'))
-                                {{-- Sem JS, ou se o download nao comecar sozinho: o mesmo arquivo pelo botao. --}}
-                                <div class="mt-2">
+                                {{-- Sem JS, ou se o download nao comecar sozinho: o mesmo arquivo pelo botao. Quando o
+                                     mn-admin.js baixa sozinho, troca o botao pelo aviso (a passagem ja foi usada). --}}
+                                <div class="mt-2" data-download-automatico-botao>
                                     <a href="{{ session('download_automatico') }}" class="btn btn-primary"><i class="feather-download me-2"></i>Baixar o arquivo</a>
                                 </div>
                                 @endif
