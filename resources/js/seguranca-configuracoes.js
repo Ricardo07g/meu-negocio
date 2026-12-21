@@ -16,7 +16,8 @@
 //
 // Ganchos para o clique de verdade: a chave `button.chave-seguranca[data-chave]`, o campo
 // `#seg-janela-codigo` e os botoes `[data-seg-janela="confirmar"]`/`[data-seg-janela="cancelar"]`;
-// o erro aparece em `[data-codigo-aviso]` e as tentativas em `[data-codigo-restantes]`.
+// o erro aparece em `[data-codigo-aviso]` e as tentativas em `[data-codigo-restantes]`; o estado do
+// codigo fica em `[data-codigo-verificacao][data-estado]` (`verificando`, `erro`, `encerrada`).
 
 import { criarCodigo, montarCodigo } from './codigo-verificacao.js';
 
@@ -236,9 +237,9 @@ async function enviar(Swal, janela, opcoes) {
     if (codigo.length !== 6) return recusar(painel, MENSAGENS.formato);
 
     // O SweetAlert ja desabilitou Ativar/Cancelar ao clicar; o loading troca o botao pelo
-    // spinner e trava o Esc (allowEscapeKey).
+    // spinner e trava o Esc (allowEscapeKey). O codigo trava e diz "Verificando…".
     Swal.showLoading();
-    campo.readOnly = true;
+    painel.verificando();
 
     let resposta;
     try {

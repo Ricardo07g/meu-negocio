@@ -31,7 +31,7 @@
                             <div class="mb-4">
                                 <x-codigo-verificacao name="valor" :restantes="$restantes" :erro="$erroNaRecuperacao ? null : $erro" />
                             </div>
-                            {{-- Sem JS este botao envia; com JS o componente o esconde e envia sozinho na 6a digito. --}}
+                            {{-- Sem JS este botao envia; com JS o componente o esconde e envia sozinho no 6o digito. --}}
                             <button type="submit" class="btn btn-primary w-100" data-codigo-enviar>Confirmar</button>
                         @else
                             <div class="mb-4 text-start">

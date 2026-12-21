@@ -57,15 +57,35 @@ export function criarCodigo({ name = 'codigo', rotulo = 'Código de 6 dígitos',
     return raiz;
 }
 
+/**
+ * Liga as caixas a um componente (Blade ou `criarCodigo`). Estado explicito na raiz, em
+ * `data-estado`: vazio (digitando), `verificando` (6o digito enviado, campo travado) ou `erro`
+ * (quem usa a janela das Configuracoes acrescenta `encerrada`). A regiao viva diz o que acontece:
+ * mudar o valor apaga o erro e as tentativas antigas; `verificando()` escreve "Verificando…".
+ */
 export function montarCodigo(raiz, opcoes = {}) {
     const campo = raiz.querySelector('input');
     raiz.classList.add('codigo-ativo');
+    // O maxlength cortaria "123 456" vindo por `input` (chip de codigo do teclado do celular) em
+    // "123 45": com o JS ativo quem corta em 6 e o `limpo()`. Sem JS, o atributo continua.
+    campo.removeAttribute('maxlength');
     const caixas = Array.from(raiz.querySelectorAll('.codigo-caixa'));
     const aviso = raiz.querySelector('[data-codigo-aviso]');
     const restantes = raiz.querySelector('[data-codigo-restantes]');
     let ultimoCompleto = null;
+    let valorAnterior = limpo(campo.value);
 
-    const limpo = (texto) => String(texto ?? '').replace(SO_DIGITOS, '').slice(0, TAMANHO);
+    function limpo(texto) {
+        return String(texto ?? '').replace(SO_DIGITOS, '').slice(0, TAMANHO);
+    }
+
+    function marcar(estado) {
+        if (estado) {
+            raiz.dataset.estado = estado;
+        } else {
+            delete raiz.dataset.estado;
+        }
+    }
 
     function desenhar() {
         const valor = campo.value;
@@ -86,10 +106,26 @@ export function montarCodigo(raiz, opcoes = {}) {
         aviso.classList.toggle('text-danger', !info);
     }
 
+    function escreverRestantes(n) {
+        if (restantes) restantes.textContent = n === undefined || n === null ? '' : textoRestantes(n);
+    }
+
+    /** Um valor novo: o erro e as tentativas de antes deixam de valer na tela. */
+    function esquecerErro() {
+        escrever('');
+        escreverRestantes();
+        campo.setAttribute('aria-invalid', 'false');
+        raiz.classList.remove('erro');
+        if (raiz.dataset.estado === 'erro') marcar('');
+    }
+
     function aposMudar() {
         const valor = limpo(campo.value);
         if (campo.value !== valor) campo.value = valor;
-        raiz.classList.remove('erro');
+        if (valor !== valorAnterior) {
+            valorAnterior = valor;
+            esquecerErro();
+        }
         if (valor.length < TAMANHO) {
             ultimoCompleto = null;
         } else if (valor !== ultimoCompleto) {
@@ -106,9 +142,14 @@ export function montarCodigo(raiz, opcoes = {}) {
 
     campo.addEventListener('input', aposMudar);
     campo.addEventListener('paste', (evento) => {
+        // Verificando (campo travado): colar nao muda nada nem envia de novo.
+        if (campo.readOnly || campo.disabled) {
+            evento.preventDefault();
+            return;
+        }
         const texto = evento.clipboardData?.getData('text');
         if (texto === undefined) return;
-        // O maxlength cortaria "123 456" em "123 45" antes do `input`: a gente limpa antes.
+        // Limpa antes de o navegador inserir: espacos e hifens do codigo colado ficam de fora.
         evento.preventDefault();
         campo.value = limpo(texto);
         aposMudar();
@@ -118,25 +159,46 @@ export function montarCodigo(raiz, opcoes = {}) {
     campo.addEventListener('click', () => { ponteiroNoFim(); desenhar(); });
     campo.addEventListener('keyup', desenhar);
 
+    // Erro vindo do servidor (Blade com `aria-invalid="true"`): o estado ja nasce `erro`.
+    if (campo.getAttribute('aria-invalid') === 'true') marcar('erro');
     desenhar();
 
     return {
+        /** Campo vazio e destravado, sem mensagem (o `erro` escreve a dele depois). */
         limpar() {
             campo.readOnly = false;
             campo.value = '';
+            valorAnterior = '';
             ultimoCompleto = null;
+            esquecerErro();
             raiz.classList.remove('verificando');
+            marcar('');
+            desenhar();
+        },
+        /** Trava o campo e diz "Verificando…" na regiao viva (o envio e de quem chama). */
+        verificando() {
+            campo.readOnly = true;
+            raiz.classList.add('verificando');
+            marcar('verificando');
+            escreverRestantes();
+            escrever('Verificando…', true);
             desenhar();
         },
         erro(mensagem, tentativasRestantes) {
             this.limpar();
-            if (restantes) restantes.textContent = tentativasRestantes === undefined ? '' : textoRestantes(tentativasRestantes);
+            escreverRestantes(tentativasRestantes);
             escrever(mensagem);
+            campo.setAttribute('aria-invalid', 'true');
             raiz.classList.remove('erro');
             void raiz.offsetWidth; // reinicia a animacao quando o erro se repete
             raiz.classList.add('erro');
+            marcar('erro');
             campo.focus();
         },
+        /** As tentativas que restam, sem erro novo (ex.: ao abrir a janela depois de erros antigos). */
+        restantes(n) { escreverRestantes(n); },
+        /** Uma dica que nao e erro (ex.: "Digite sua senha para concluir"). */
+        informar(mensagem) { escrever(mensagem, true); },
         focar() { campo.focus(); },
     };
 }
@@ -145,23 +207,16 @@ function ligarEnvioAutomatico(raiz) {
     const form = raiz.closest('form');
     if (!form) return null;
 
-    const campo = raiz.querySelector('input');
     const idExigido = raiz.dataset.exigeCampo;
     const painel = montarCodigo(raiz, {
         aoCompletar() {
             const exigido = idExigido ? document.getElementById(idExigido) : null;
             if (exigido && exigido.value === '') {
                 exigido.focus();
-                const aviso = raiz.querySelector('[data-codigo-aviso]');
-                if (aviso) {
-                    aviso.textContent = 'Digite sua senha para concluir';
-                    aviso.classList.add('info');
-                    aviso.classList.remove('text-danger');
-                }
+                painel.informar('Digite sua senha para concluir');
                 return; // nada e enviado: a pessoa conclui pelo botao do formulario (que fica visivel) ou com Enter no campo exigido
             }
-            campo.readOnly = true; // readonly ainda vai no POST (disabled nao iria)
-            raiz.classList.add('verificando');
+            painel.verificando(); // readonly ainda vai no POST (disabled nao iria)
             form.requestSubmit();
         },
     });
