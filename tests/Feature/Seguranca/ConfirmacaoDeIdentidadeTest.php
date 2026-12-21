@@ -108,18 +108,20 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
     {
         $this->get('/teste-critico');
 
-        $this->confirmarCom('errada')->assertSessionHasErrors(['valor' => 'Código ou senha inválidos.']);
+        $this->confirmarCom('errada')->assertSessionHasErrors(['valor' => 'Senha incorreta.']);
 
         $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
         $this->assertTrue(Activity::where('description', DescricaoAtividade::IdentidadeRecusada->value)->exists());
     }
 
+    /** Com 2FA, a senha nao vale ali: o erro fala so do codigo. */
     public function test_codigo_errado_e_recusado(): void
     {
         $this->ativarDoisFatores($this->usuario);
         $this->get('/teste-critico');
 
-        $this->confirmarCom('000000')->assertSessionHasErrors('valor');
+        $this->confirmarCom('000000')->assertSessionHasErrors(['valor' => 'Código inválido.']);
+        $this->confirmarCom('password')->assertSessionHasErrors(['valor' => 'Código inválido.']);
 
         $this->get('/teste-critico')->assertRedirect(route('identidade.confirmar'));
     }
@@ -446,6 +448,33 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
             ->assertSee('Restam 4 tentativas. Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos.');
     }
 
+    /** Quem nao tem 2FA confirma com a senha: o mesmo texto das tentativas, sob o campo, numa regiao viva. */
+    public function test_senha_errada_mostra_tentativas_restantes_sob_o_campo(): void
+    {
+        $antes = (string) $this->get(route('identidade.confirmar'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('Restam', $antes);
+        $this->assertMatchesRegularExpression('/<input type="password"[^>]*aria-describedby="valor-status"/', $antes);
+
+        $html = (string) $this->from(route('identidade.confirmar'))
+            ->followingRedirects()
+            ->post(route('identidade.confirmar.enviar'), ['valor' => 'errada'])
+            ->assertOk()
+            ->getContent();
+
+        $this->assertMatchesRegularExpression('/<input type="password"[^>]*aria-describedby="valor-erro valor-status"[^>]*aria-invalid="true"/', $html);
+        $this->assertStringContainsString('<div id="valor-erro" class="invalid-feedback">Senha incorreta.</div>', $html);
+        $this->assertMatchesRegularExpression(
+            '/<div id="valor-status"[^>]*role="status"[^>]*>\s*Restam 4 tentativas\. Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos\.\s*<\/div>/',
+            $html,
+        );
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->confirmarCom('errada');
+        }
+        $this->get(route('identidade.confirmar'))
+            ->assertSee('Resta 1 tentativa. Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos.');
+    }
+
     public function test_antes_do_primeiro_erro_nao_mostra_restantes(): void
     {
         $this->ativarDoisFatores($this->usuario);
@@ -472,7 +501,7 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
             ->post(route('identidade.confirmar.enviar'), ['valor' => '000000'])
             ->getContent();
 
-        $this->assertStringContainsString('data-codigo-aviso>Código ou senha inválidos.', $html);
+        $this->assertStringContainsString('data-codigo-aviso>Código inválido.', $html);
         $this->assertStringNotContainsString('data-ajuda-erro', $html);
     }
 
@@ -486,8 +515,8 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString('data-ajuda-erro', $html);
-        $this->assertStringContainsString('Código ou senha inválidos.', $html);
-        $this->assertStringNotContainsString('data-codigo-aviso>Código ou senha', $html);
+        $this->assertStringContainsString('Código inválido.', $html);
+        $this->assertStringNotContainsString('data-codigo-aviso>Código', $html);
         $this->assertStringNotContainsString('AAAAA-BBBBB', $html, 'o valor digitado nunca volta na tela');
     }
 

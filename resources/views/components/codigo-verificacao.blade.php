@@ -35,9 +35,7 @@
     </div>
     <div id="{{ $idStatus }}" class="codigo-status" role="status" aria-live="polite">
         <span class="codigo-aviso text-danger" data-codigo-aviso>{{ $erro }}</span>
-        <span class="codigo-restantes" data-codigo-restantes>@if($restantes !== null && $restantes > 0){{ $restantes === 1
-            ? 'Resta 1 tentativa. Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos.'
-            : 'Restam '.$restantes.' tentativas. Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos.' }}@endif</span>
+        <span class="codigo-restantes" data-codigo-restantes>{{ \App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade::textoDasTentativasRestantes($restantes) }}</span>
     </div>
 </div>
 

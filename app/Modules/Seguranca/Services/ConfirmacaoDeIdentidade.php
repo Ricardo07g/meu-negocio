@@ -282,6 +282,21 @@ class ConfirmacaoDeIdentidade
         return $erros >= $limite ? $this->estourar($usuario, $origem) : ResultadoConfirmacao::Recusada;
     }
 
+    /**
+     * O texto fixo das tentativas restantes (spec 7.2), vazio sem tentativas. Uma copia no PHP (o
+     * componente do codigo e o campo de senha da confirmacao) e uma no JS (`textoRestantes`).
+     */
+    public static function textoDasTentativasRestantes(?int $restantes): string
+    {
+        if ($restantes === null || $restantes <= 0) {
+            return '';
+        }
+
+        $depois = 'Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos.';
+
+        return $restantes === 1 ? "Resta 1 tentativa. {$depois}" : "Restam {$restantes} tentativas. {$depois}";
+    }
+
     /** Quantas tentativas erradas ainda cabem antes de a sessao ser encerrada. */
     public function tentativasRestantes(Usuario $usuario): int
     {

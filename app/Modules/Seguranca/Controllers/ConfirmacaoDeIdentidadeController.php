@@ -88,8 +88,9 @@ class ConfirmacaoDeIdentidadeController extends Controller
             }
 
             if ($resultado === ResultadoConfirmacao::Recusada) {
+                // Com 2FA a senha nao vale aqui: o erro fala so do codigo (do app ou de recuperacao).
                 return back()
-                    ->withErrors(['valor' => 'Código ou senha inválidos.'])
+                    ->withErrors(['valor' => $this->service->metodo($usuario) === 'codigo' ? 'Código inválido.' : 'Senha incorreta.'])
                     ->withInput(['origem' => $request->input('origem') === 'recuperacao' ? 'recuperacao' : '']);
             }
 

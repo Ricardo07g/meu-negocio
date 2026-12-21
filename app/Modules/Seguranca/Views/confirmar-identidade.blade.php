@@ -34,11 +34,16 @@
                             {{-- Sem JS este botao envia; com JS o componente o esconde e envia sozinho no 6o digito. --}}
                             <button type="submit" class="btn btn-primary w-100" data-codigo-enviar>Confirmar</button>
                         @else
+                            {{-- O mesmo texto das tentativas do componente do codigo, sob o campo, numa regiao viva. --}}
                             <div class="mb-4 text-start">
                                 <label for="valor" class="form-label fw-semibold">Senha</label>
                                 <input type="password" id="valor" name="valor" autocomplete="current-password"
-                                       class="form-control @if($erro) is-invalid @endif" required autofocus>
-                                @if($erro) <div class="invalid-feedback">{{ $erro }}</div> @endif
+                                       class="form-control @if($erro) is-invalid @endif" required autofocus
+                                       aria-describedby="{{ $erro ? 'valor-erro valor-status' : 'valor-status' }}" @if($erro) aria-invalid="true" @endif>
+                                @if($erro) <div id="valor-erro" class="invalid-feedback">{{ $erro }}</div> @endif
+                                <div id="valor-status" class="fs-12 text-muted mt-2" role="status" aria-live="polite">
+                                    {{ \App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade::textoDasTentativasRestantes($restantes) }}
+                                </div>
                             </div>
                             <button type="submit" class="btn btn-primary w-100">Confirmar</button>
                         @endif
