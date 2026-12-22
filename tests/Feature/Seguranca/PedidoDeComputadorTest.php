@@ -197,7 +197,7 @@ class PedidoDeComputadorTest extends TestCase
     public function test_recusado_mostra_quem_recusou_e_pedir_de_novo(): void
     {
         ['comum' => $comum, 'admin' => $admin] = $this->redeComItem();
-        $admin->forceFill(['nome' => 'Ricardo'])->saveQuietly();
+        $admin->forceFill(['nome' => 'Marta'])->saveQuietly();
         AutorizacaoDeComputadorFactory::new()->doToken($this->token)->create([
             'usuario_id' => $comum->id,
             'situacao' => SituacaoDaAutorizacao::Recusada,
@@ -208,7 +208,7 @@ class PedidoDeComputadorTest extends TestCase
         $this->comCracha()->get(route('computador.autorizacao'))
             ->assertOk()
             ->assertSee('O pedido foi recusado')
-            ->assertSee('Ricardo recusou o acesso deste computador em 22/12 às 12:00.')
+            ->assertSee('Marta recusou o acesso deste computador em 22/12 às 12:00.')
             ->assertSee('Pedir de novo');
     }
 
@@ -282,18 +282,18 @@ class PedidoDeComputadorTest extends TestCase
     public function test_admin_recebe_o_link_ao_chegar_e_so_uma_vez(): void
     {
         ['admin' => $admin] = $this->redeComItem();
-        $admin->forceFill(['email' => 'ricardo@empresa.com.br'])->saveQuietly();
+        $admin->forceFill(['email' => 'marta@empresa.com.br'])->saveQuietly();
         $this->actingAs($admin->fresh());
 
         $this->comCracha()->get(route('computador.autorizacao'))
             ->assertOk()
             ->assertSee('Confirme este computador pelo seu e-mail')
-            ->assertSee('r•••••@empresa.com.br')
+            ->assertSee('m•••••@empresa.com.br')
             ->assertSee('Reenviar e-mail');
         $this->comCracha()->get(route('computador.autorizacao'))->assertOk();
 
         Mail::assertSent(ConfirmarComputadorMailable::class, 1);
-        Mail::assertSent(ConfirmarComputadorMailable::class, fn (ConfirmarComputadorMailable $m) => $m->hasTo('ricardo@empresa.com.br')
+        Mail::assertSent(ConfirmarComputadorMailable::class, fn (ConfirmarComputadorMailable $m) => $m->hasTo('marta@empresa.com.br')
             && str_contains($m->url, '/computador/email/'));
         Mail::assertNotSent(PedidoDeComputadorMailable::class);
         $pedido = AutorizacaoDeComputador::query()->sole();

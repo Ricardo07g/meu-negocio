@@ -40,7 +40,7 @@ class ComputadoresTest extends TestCase
     {
         $contexto = $this->criarRede($sufixo);
         $contexto['rede']->forceFill(['computador_autorizado' => true])->save();
-        $contexto['usuario']->forceFill(['nome' => 'Ricardo'])->saveQuietly();
+        $contexto['usuario']->forceFill(['nome' => 'Marta'])->saveQuietly();
         $ana = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], 'Recepcao');
         $ana->forceFill(['nome' => 'Ana Souza'])->saveQuietly();
         AutorizacaoDeComputadorFactory::new()->aprovada()->doToken($this->tokenDoAdmin)
