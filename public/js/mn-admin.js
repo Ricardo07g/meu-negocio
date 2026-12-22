@@ -40,6 +40,10 @@
  *   - 403 com o cabecalho `X-Troca-Senha`: a senha precisa ser trocada (ADR-0034;
  *     pedido do Admin ou prazo vencido). Leva a tela de troca (`trocar_url`, so
  *     da propria origem); sem endereco legivel, recarrega e a barreira leva.
+ *   - 403 com o cabecalho `X-Computador-Autorizado`: este navegador nao esta
+ *     autorizado para a pessoa (ADR-0035; revogado, prazo mudado ou vencido). Leva
+ *     a tela de pedido (`computador_url`, so da propria origem); sem endereco
+ *     legivel, recarrega e a barreira leva.
  *
  * ── Download automatico ────────────────────────────────────────────────────
  *
@@ -217,10 +221,16 @@
             return true;
         }
 
-        // Troca de senha obrigatoria: o cabecalho separa este 403 de uma permissao negada.
-        if (resposta.status === 403 && resposta.headers && resposta.headers.get('X-Troca-Senha') === '1') {
+        // Computador nao autorizado (ADR-0035) e troca de senha obrigatoria: o cabecalho separa
+        // cada 403 de uma permissao negada; o corpo traz para onde levar a pessoa.
+        const barreira = resposta.status === 403 && resposta.headers
+            ? (resposta.headers.get('X-Computador-Autorizado') === '1' ? 'computador_url'
+                : (resposta.headers.get('X-Troca-Senha') === '1' ? 'trocar_url' : null))
+            : null;
+
+        if (barreira !== null) {
             resposta.clone().json().then((dados) => {
-                const destino = dados && dados.trocar_url;
+                const destino = dados && dados[barreira];
 
                 if (typeof destino === 'string' && destino !== '' && daMesmaOrigem(destino)) {
                     window.location.assign(destino);

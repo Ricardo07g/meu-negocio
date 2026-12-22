@@ -15,7 +15,7 @@ use App\Modules\FormaPagamento\Controllers\FormaPagamentoController;
 use App\Modules\Pagamento\Controllers\PagamentoController;
 use App\Modules\PerfilAcesso\Controllers\PerfilAcessoController;
 use App\Modules\Produto\Controllers\{CategoriaProdutoController, ProdutoArquivoController, ProdutoController};
-use App\Modules\Seguranca\Controllers\{ConfiguracoesDeSegurancaController, ConfirmacaoDeIdentidadeController, ExportacaoExigeDoisFatoresController, SuspensaoController, TrocaDeSenhaController};
+use App\Modules\Seguranca\Controllers\{AutorizacaoDoComputadorController, ConfiguracoesDeSegurancaController, ConfirmacaoDeIdentidadeController, ExportacaoExigeDoisFatoresController, SuspensaoController, TrocaDeSenhaController};
 use App\Modules\Seguranca\Support\LimitesDeVolume;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
@@ -68,11 +68,19 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta'])->group(function (
         ->name('verificacao.reenviar');
 });
 
+// Computador autorizado (ADR-0035): a tela de pedido fica FORA do `exigir.computador.autorizado`
+// (e da troca de senha e do 2FA, que vem depois dele) — e para onde a barreira manda.
+Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede'])->group(function () {
+    Route::get('computador/autorizacao', [AutorizacaoDoComputadorController::class, 'mostrar'])->name('computador.autorizacao');
+});
+
 // Rotas autenticadas com verificacao de rede (e de e-mail confirmado)
 // `auth.session`: sessao cai quando o hash da senha muda — e o que faz o logoutOtherDevices
 // derrubar os outros aparelhos ao ligar o 2FA (e qualquer troca/redefinicao de senha).
-// `exigir.troca.senha` antes do `exigir.2fa`: quem precisa trocar a senha troca primeiro (sem laco).
-Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede', 'exigir.troca.senha', 'exigir.2fa'])->group(function () {
+// `exigir.computador.autorizado` primeiro: num computador nao aprovado nao se troca senha nem se
+// configura 2FA. `exigir.troca.senha` antes do `exigir.2fa`: quem precisa trocar a senha troca
+// primeiro (sem laco).
+Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede', 'exigir.computador.autorizado', 'exigir.troca.senha', 'exigir.2fa'])->group(function () {
 
     // Meu Perfil — self-service (fora do verificar.empresa, perfil nao depende de empresa selecionada)
     // Trocar o e-mail (`:email` = so quando ele muda) e a senha pede "confirme que e voce".
