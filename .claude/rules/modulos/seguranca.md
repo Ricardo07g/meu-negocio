@@ -28,14 +28,14 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
 - Middlewares: `verificar.conta` (derruba suspenso/desativado a cada requisicao) e
   `confirmar.identidade` (tela `identidade.confirmar`, fora do proprio middleware).
 - `Services/BloqueioDeConta` (ADR-0031), `Support/PasseDeDownload`, enums `OrigemDoBloqueio` e `ModoExportacao`.
-- Colunas: `usuarios.suspenso_em`, `usuarios.motivo_suspensao`, `usuarios.bloqueado_ate`, `redes.exigir_2fa_exportar_modo`. Limites e modos em `config/seguranca.php`.
+- Colunas: `usuarios.suspenso_em`, `usuarios.motivo_suspensao`, `usuarios.bloqueado_ate`, `usuarios.senha_alterada_em`, `redes.exigir_2fa_exportar_modo`, `redes.troca_senha_*` (ADR-0034). Limites e modos em `config/seguranca.php`.
 
 ## Configuracoes da rede (ADR-0030)
 - Tela `seguranca.configuracoes` + `PATCH seguranca.configuracoes.alterar` (so Admin da rede). Catalogo
   em `Configuracoes/`: interface `ItemDeSeguranca` (chave estavel, peso, textos, `ativo`/`definir`),
   `CatalogoDeSeguranca` (nota = `round(100 x pesos ativos / pesos totais)`), `NivelDeSeguranca`
   (Basica < 40 <= Boa < 70 <= Forte < 100 = Excelente) e `Itens/` (`SenhaForte` 20, sempre ativo e sem
-  chave; `DoisFatoresObrigatorio` 50; `DoisFatoresParaExportar` 30). **Os pesos devem somar 100**: a nota
+  chave; `DoisFatoresObrigatorio` 50; `DoisFatoresParaExportar` 20; `TrocaDeSenhaPeriodica` 10). **Os pesos devem somar 100**: a nota
   e normalizada, mas a tela mostra o peso cru ("+N pts"); ao adicionar item, rebalanceie
   (`test_pesos_do_catalogo_somam_100` barra).
 - **Item novo:** classe em `Itens/` implementando `ItemDeSeguranca` + uma linha no
@@ -105,6 +105,34 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   "Da para mudar em..."); os tres estados ficam no (i). A tela entrega `data-restantes`/
   `data-limite-tentativas` (contador da conta) para a janela abrir dizendo quanto resta.
 - `Rede` tem `$attributes` com `exigir_2fa_exportar_modo = janela` (instancia nova nunca tem modo nulo).
+- **`ItemComModos` carrega os textos do item** (legenda, explicacao, efeito, pergunta da janela,
+  confirmacao, aviso de desligado e as duas recusas): a tela, o JS (`data-pergunta`/`data-efeito`) e o
+  service so os leem. Opcoes sem explicacao ficam lado a lado (`.seg-modos-em-linha`).
+
+## Troca de senha (ADR-0034)
+- **`usuarios.senha_alterada_em`**: o `Usuario::saving` grava quando `password` muda — todo caminho
+  (cadastro, Perfil, redefinicao, edicao pelo Admin, troca obrigatoria). Fora da trilha. Nulo = "antes
+  de qualquer pedido". Para simular senha antiga em teste, `update` pelo query builder (o model regrava).
+- **Regra em `Services/TrocaDeSenha`** (`motivo`, `venceEm`, `aviso`, `podeTrocar`, `pedir`, `progresso`,
+  `totalDaEquipe`); enums `MotivoTrocaDeSenha` (Periodica/PedidoDoAdmin) e `QuandoTrocarSenha`.
+- **Item `TrocaDeSenhaPeriodica`** (peso 10; modos `30/45/60/90`, padrao 45 em `redes.troca_senha_dias`):
+  vence em `max(senha_alterada_em, troca_senha_desde) + dias`. **Ligar e mudar o periodo regravam
+  `troca_senha_desde`** (ninguem e barrado pela mudanca). Faixa no layout 7 dias antes (`DIAS_DE_AVISO`).
+- **Pedido do Admin** (`POST seguranca.configuracoes.troca-senha`, mesmo codigo/contador/throttle das
+  Configuracoes): `troca_senha_pedida_em` + `troca_senha_vale_a_partir` (agora ou 00:00 de amanha no
+  `auditoria.fuso`). Precisa trocar quem tem senha anterior ao pedido. Pedir de novo substitui. Na
+  janela, o 6o digito **nao** envia sozinho (`envioAutomatico: false`).
+- **Barreira `exigir.troca.senha`** (`App\Http\Middleware\ExigirTrocaDeSenha`) depois do `verificar.rede`
+  e ANTES do `exigir.2fa`, que libera `senha.trocar*`. Pagina: `setIntendedUrl` + redirect; JSON: 403
+  `troca_senha: true`.
+- **Tela `senha.trocar`** (`TrocaDeSenhaController`, `layouts.auth` com `@section('sem-voltar-ao-site')`):
+  senha atual (nao aparada — `bootstrap/app.php`), nova e repeticao. Senha atual errada =
+  `registrarErroDeCodigo(..., OrigemDoBloqueio::TrocaDeSenha)`; 5o = encerra e bloqueia. Sucesso: trilha
+  `AlterouAPropriaSenha` com `motivo`, e-mail `SenhaAlterada`, `redirect()->intended`. Sem motivo nem
+  aviso, volta ao inicio (troca voluntaria e no Meu Perfil).
+- As datas `troca_senha_desde/pedida_em/vale_a_partir` ficam fora da trilha de alteracoes da Rede
+  (`$atividadeIgnorar`); cada acao tem linha propria (`RedePassouAExigirTrocaDeSenhaPeriodica`,
+  `RedeDeixouDe...`, `PeriodoDaTrocaDeSenhaAlterado`, `PediuTrocaDeSenhaDaEquipe`).
 
 ## Armadilhas
 - **Admin nunca e suspenso** (Admin de SISTEMA: `ehAdminDoSistema`; perfil de rede homonimo nao escapa).
