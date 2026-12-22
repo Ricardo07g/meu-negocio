@@ -1,6 +1,7 @@
 # Segurança › Confirmação de identidade: a rede escolhe onde o sistema pede "Confirme que é você"
 
-> Desenho aprovado em conversa com o dono do projeto em 2026-12-22. Branch
+> Desenho combinado em conversa com o dono do projeto em 2026-12-22 (seção 7). A seção 12 traz as
+> decisões do autor, a conferir na leitura; a seção 13, as perguntas ainda em aberto. Branch
 > `feat/confirmacao-de-identidade`. Vira o ADR-0037 (o 0035 é o painel por perfil, já na `main`; o
 > 0036 fica para o computador autorizado, PR #60). Altera o ADR-0028 (confirmação nas rotas
 > críticas), o ADR-0030 (item "2FA para exportar") e o ADR-0031 (modos da exportação).
@@ -207,8 +208,11 @@ senha; o código vale 15 min e a senha 5 min.
 3. **Aprovar um computador** (PR #60): sempre pede; com o item ligado, segue o método e a validade do
    item; desligado, a regra padrão.
 
-`CONFIRMACAO_IDENTIDADE_MODO=desligado` (chave do ambiente) desliga as exceções e, como hoje, **não**
-desliga o que a rede escolheu no item (política da rede, como o 2FA para exportar no ADR-0030).
+`CONFIRMACAO_IDENTIDADE_MODO=desligado` (chave do ambiente), como hoje, desliga só as confirmações
+**por rota**: as exceções 1 e 3 (trocar o e-mail e aprovar computador, inclusive com o item ligado).
+**Não** desliga a suspeita (exceção 2, regida pelos modos do GuardaBot, `GUARDA_BOT_AREA_LOGADA_MODO`
+e `_VOLUME_MODO`, como hoje) nem as partes que a rede marcou no item (política da rede, como o 2FA
+para exportar no ADR-0030).
 
 ### 8.7 Meu Perfil e 2FA
 
@@ -228,6 +232,8 @@ desliga o que a rede escolheu no item (política da rede, como o 2FA para export
   em suspensão (o botão "Reativar" da conta suspensa continua na edição).
 - **Recusas** (servidor, cada uma com mensagem clara): inativar a si mesmo; inativar o último Admin
   ativo da rede; alvo fora da alçada.
+- **A si mesmo:** ninguém se inativa nem se exclui (outro Admin faz). Tirar o próprio perfil Admin só
+  é aceito se restar outro Admin ativo (a trava da seção 8.9 cobre o resto).
 - Trilha: linhas próprias "inativou" / "reativou" com o alvo. Inativar um Admin avisa os outros
   Admins por e-mail.
 - A lista deixa claro o estado (o selo atual) e o interruptor tem rótulo acessível
@@ -303,3 +309,16 @@ existentes); a disposição visual do cartão nas Configurações (seguindo o pa
 - A chave do ambiente desliga as exceções, mas não a escolha da rede.
 - Inativar um Admin avisa os outros Admins por e-mail.
 - A trava do último Admin também barra o rebaixamento pela edição.
+- Ninguém exclui a si mesmo (simetria com o interruptor); tirar o próprio Admin só com outro Admin
+  ativo na rede.
+- A chave do ambiente desliga só as confirmações por rota (e-mail e computador), não a suspeita.
+
+## 13. Em aberto (decisão do dono)
+
+1. **Inativar tira a pessoa da agenda e das vendas?** Hoje `Usuario::scopeAtendentesDaEmpresa`
+   (Agenda, Venda, `RegrasDeVinculo`) filtra só por `atende`: o inativo continua aparecendo como
+   profissional. Se sim, decidir os agendamentos futuros dela (recusar a inativação, avisar ou nada).
+2. **Inativo libera o assento do plano?** Hoje `Empresa::contarUsuarios()` conta os inativos (o
+   Grátis tem 2 assentos). Se sim, mudam a contagem, o rebaixamento de plano
+   (`TransicionarPlanoAction`), a tela de assinatura, e o interruptor ganha a recusa "reativar sem
+   assento livre".
