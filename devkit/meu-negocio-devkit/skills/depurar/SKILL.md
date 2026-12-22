@@ -22,7 +22,7 @@ Bug e investigacao, nao adivinhacao. Uma hipotese por vez, confirmada por eviden
 6. **Validar**: feche com a skill `validar-implementacao`.
 
 ## Suspeitos comuns deste projeto
-- **Teste passa no MySQL e falha no Postgres** (a suite roda em Postgres 17) — SQL/feature so-MySQL (ex.: `LIKE` sensivel a maiuscula, funcoes de data).
+- **Teste passa no MySQL e falha no Postgres** (a suite roda em Postgres 18) — SQL/feature so-MySQL (ex.: `LIKE` sensivel a maiuscula, funcoes de data).
 - **`Model::factory()` quebra**: models NAO usam `HasFactory` (namespace modular) — use
   `XxxFactory::new()->create([...])`.
 - **403 inesperado**: Policy nao registrada em `AppServiceProvider`, permissao faltando, ou cache —

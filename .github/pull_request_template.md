@@ -14,7 +14,7 @@ Preencha o que se aplica e apague o resto — checklist e para pensar, nao para 
 
 ```
 docker exec meu-negocio-app php artisan test
-docker exec meu-negocio-app vendor/bin/phpstan analyse --no-progress
+docker exec meu-negocio-app vendor/bin/phpstan analyse --no-progress --memory-limit=512M
 docker exec meu-negocio-app vendor/bin/pint --test
 ```
 

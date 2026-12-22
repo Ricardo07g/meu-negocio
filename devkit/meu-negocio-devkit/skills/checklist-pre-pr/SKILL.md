@@ -12,7 +12,7 @@ comando `/pre-pr`; esta skill e o roteiro completo (o que checar e por que).
 
 Rode e exija sucesso antes de seguir:
 - **Estilo**: `docker exec meu-negocio-app vendor/bin/pint --test` → zero diffs.
-- **Analise estatica**: `docker exec meu-negocio-app vendor/bin/phpstan analyse --no-progress` → sem erros no nivel configurado.
+- **Analise estatica**: `docker exec meu-negocio-app vendor/bin/phpstan analyse --no-progress --memory-limit=512M` → sem erros no nivel configurado.
 - **Testes**: `docker exec meu-negocio-app php artisan test` → todos verdes.
 
 Atalho: `/pre-pr` encadeia os tres e resume. So prossiga com tudo verde — o CI repete esses passos e
@@ -27,7 +27,7 @@ nenhum vazamento `rede_id`/`empresa_id`, Policies registradas, `authorize()` nas
 ## 3. Migrations e dados
 
 - Toda migration nova tem `down()` reversivel?
-- Precisa de seed/factory novo para o CI conseguir testar? (a suite roda em Postgres 17).
+- Precisa de seed/factory novo para o CI conseguir testar? (a suite roda em Postgres 18).
 - Nada de SQL exclusivo de MySQL/SQLite que quebre no Postgres dos testes (ex.: `LIKE` direto — use `whereLike` + `Busca::termo`).
 
 ## 4. Documentacao

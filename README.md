@@ -5,8 +5,7 @@
 [![CI](https://github.com/Ricardo07g/meu-negocio/actions/workflows/ci.yml/badge.svg)](https://github.com/Ricardo07g/meu-negocio/actions/workflows/ci.yml)
 [![PHP](https://img.shields.io/badge/PHP-%5E8.3-777BB4?logo=php&logoColor=white)](https://www.php.net/)
 [![Laravel](https://img.shields.io/badge/Laravel-%5E13.0-FF2D20?logo=laravel&logoColor=white)](https://laravel.com)
-[![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com/)
-[![Redis](https://img.shields.io/badge/Redis-Alpine-DC382D?logo=redis&logoColor=white)](https://redis.io/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -81,7 +80,7 @@ Saldo de abertura, entradas/saídas, sangria, reforço e fechamento — com nave
 ### Backend
 - **PHP** ^8.3
 - **Laravel** ^13.0
-- **Postgres** 17 (testes, CI e padrão do ambiente; MySQL 8.0 ainda no Compose) + **Redis** (cache/session/queue)
+- **Postgres** 18 — a mesma versão em produção, no ambiente local, nos testes e no CI ([ADR-0027](docs/ADR/0027-postgres-como-banco-do-projeto.md), [ADR-0032](docs/ADR/0032-ambiente-local-igual-a-producao.md))
 - **Spatie Laravel Permission** ^7.2 (RBAC)
 - **Spatie Laravel Data** ^4.20 (DTOs imutáveis)
 - **Spatie Laravel Activitylog** ^4.12 (auditoria)
@@ -94,7 +93,7 @@ Saldo de abertura, entradas/saídas, sangria, reforço e fechamento — com nave
 - **SweetAlert2** (modais de confirmação)
 
 ### Infra de dev
-- **Docker Compose** (app PHP-FPM + Nginx 8080 + MySQL 3306 + Postgres 5433 + Redis 6379)
+- **Docker Compose** (app FrankenPHP na 8080, a mesma imagem da produção + Postgres 18 na 5433; agendador/fila e MySQL/Redis legados em perfis opcionais)
 
 ### Padrões aplicados
 
@@ -136,7 +135,7 @@ cd meu-negocio
 # 2. Copiar .env exemplo
 cp .env.example .env
 
-# 3. Subir os containers (app, nginx:8080, mysql:3306, pgsql:5433, redis:6379)
+# 3. Subir os containers (app FrankenPHP na 8080 e pgsql:5433 — o mesmo servidor e o mesmo Postgres 18 da producao)
 docker compose up -d
 
 # 4. Instalar dependências PHP e gerar APP_KEY
@@ -149,9 +148,9 @@ docker compose exec app php artisan migrate:fresh --seed
 # 6. (Opcional) Popular com dados volumosos para demonstração
 docker compose exec app php artisan db:seed --class=DesenvolvimentoSeeder
 
-# 7. Build dos assets
-docker compose exec app npm install
-docker compose exec app npm run build
+# 7. Build dos assets (o Node roda no host, nao no container)
+npm install
+npm run build
 ```
 
 Acesse [http://localhost:8080](http://localhost:8080).
@@ -165,10 +164,16 @@ docker compose logs -f app
 # Shell no container PHP
 docker compose exec app bash
 
-# Rodar testes
+# Rodar testes (Postgres 18, banco proprio `meu_negocio_testes`)
 docker compose exec app composer test
-# (enquanto os containers nao forem recriados com a imagem nova, use:
-#  docker compose run --rm --no-deps app php artisan test)
+
+# O padrao sobe so app (FrankenPHP) + Postgres 18, como a producao (ADR-0032/ADR-0033).
+# Vindo do ambiente antigo (nginx + php-fpm)? Uma vez: docker compose up -d --build --remove-orphans
+# Mexeu no Caddyfile ou num .ini? O container le do projeto: docker compose restart app
+# Agendador e worker de fila, quando precisar:
+docker compose --profile processos up -d scheduler
+# MySQL/Redis legados (dados preservados):
+docker compose --profile legado up -d mysql
 
 # Lint (PSR-12 via Laravel Pint)
 docker compose exec app vendor/bin/pint --test
@@ -233,7 +238,7 @@ Próximas evoluções planejadas, em ordem de prioridade. A base modular (Servic
 | 6 | **Tempo real** (WebSockets) | Agenda colaborativa e atualização ao vivo entre atendentes. |
 | 7 | **Internacionalização (i18n)** | Hoje PT-BR by design; abrir o caminho para outros idiomas. |
 
-> **Para colocar em produção** (auto-hospedagem): APP_KEY real, fila de jobs com supervisor, um transporte de e-mail de verdade (ver abaixo), backup do MySQL, HTTPS na borda (Caddy/Traefik) e log centralizado.
+> **Para colocar em produção** (auto-hospedagem): APP_KEY real, fila de jobs com supervisor, um transporte de e-mail de verdade (ver abaixo), backup do Postgres, HTTPS na borda (Caddy/Traefik) e log centralizado.
 
 ### Runtime de produção
 
@@ -252,7 +257,7 @@ alguns pontos, e os segredos vivem só nas variáveis da plataforma — nunca no
 | Variável | Papel |
 |---|---|
 | `APP_URL` | Origem HTTPS real. Não é cosmético: o cabeçalho dos e-mails usa `config('app.url')` direto, então errado aqui o link da marca aponta para `localhost` na caixa de quem recebeu. |
-| `DB_CONNECTION` / `DB_DATABASE` | SQLite num volume persistente, em vez do MySQL do Compose. |
+| `DB_CONNECTION` / `DB_URL` | `pgsql` com a URL do serviço Postgres 18 da plataforma (ADR-0027). |
 | `QUEUE_CONNECTION` | `sync` — não há worker; a exportação de extrato roda inline. |
 | `CACHE_STORE` / `SESSION_DRIVER` | `database` / `file`. `SESSION_DRIVER=database` **não** funciona: não existe migration da tabela `sessions`. |
 | `MAIL_MAILER` | `resend` — a API HTTPS, não SMTP. Voltar para `log` desliga o envio sem deploy. |

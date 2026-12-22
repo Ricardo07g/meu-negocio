@@ -34,11 +34,13 @@ ADRs são imutáveis após aceitos. Mudanças de rumo viram um novo ADR que **su
 | [0024](0024-guarda-bot-pacote-anti-bot.md) | GuardaBot: anti-bot em camadas, como pacote Composer | Aceito |
 | [0025](0025-perfis-de-acesso-por-rede.md) | Perfis de acesso pertencem à rede | Aceito |
 | [0026](0026-auditoria-por-rede-e-logs-estruturados.md) | Auditoria por rede e logs estruturados | Aceito |
-| [0027](0027-postgres-como-banco-do-projeto.md) | Postgres 17 como banco do projeto (local, testes e CI primeiro) | Aceito |
+| [0027](0027-postgres-como-banco-do-projeto.md) | Postgres 17 como banco do projeto (local, testes e CI primeiro; produção concluída, 18 no ADR-0032) | Aceito |
 | [0028](0028-resposta-em-degraus-e-confirmacao-de-identidade.md) | Resposta em degraus e confirmação de identidade | Aceito |
 | [0029](0029-auditoria-por-periodo.md) | Auditoria por período (1 a 31 dias) | Aceito |
 | [0030](0030-configuracoes-de-seguranca-da-rede.md) | Configurações de segurança da rede (catálogo, nota e 2FA para exportar) | Aceito |
 | [0031](0031-codigo-2fa-modos-da-exportacao-e-bloqueio.md) | Código do 2FA em 6 espaços, modos da exportação e bloqueio da conta (altera 0028) | Aceito |
+| [0032](0032-ambiente-local-igual-a-producao.md) | Ambiente local igual à produção (Postgres 18, fila sync, perfis do compose) | Aceito |
+| [0033](0033-frankenphp-no-local-e-servidor-endurecido.md) | FrankenPHP também no local, com o servidor endurecido (só o `index.php` executa, sem root, limites) | Aceito |
 
 ## Como ler
 

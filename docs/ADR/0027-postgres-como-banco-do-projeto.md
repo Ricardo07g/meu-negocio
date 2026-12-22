@@ -1,6 +1,7 @@
 # ADR-0027 — Postgres 17 como banco do projeto
 
-- **Status:** Aceito
+- **Status:** Aceito — **troca concluída:** a produção roda o Postgres 18 da plataforma; local, testes e CI
+  passaram para o 18 no ADR-0032
 - **Data:** 2026-12-19
 - **Contexto:** `docker-compose.yml`, `phpunit.xml`, `.github/workflows/ci.yml`; `Dockerfile`,
   `docker/railway/entrypoint.sh` e `banco:importar-sqlite` (Etapa 1); a troca da produção, em etapas seguintes
@@ -150,6 +151,10 @@ existe para o deploy da troca falhar fechado; deixada para trás, o mesmo compor
 não volta junto. Para tentar a troca de novo depois de uma volta, o Postgres precisa estar zerado
 (`migrate:fresh` nele, ou o banco recriado): com os dados da primeira tentativa, o importador não
 faria nada, e o que foi gravado no SQLite durante a volta ficaria de fora.
+
+Desde o ADR-0033 o processo roda sem root, e o volume `/data` é montado como root: para gravar no
+SQLite de novo, a volta também exige que o processo rode como root (`RAILWAY_RUN_UID=0` no serviço)
+ou que o volume passe para o usuário `app`.
 
 ### Ensaio local (dados sintéticos)
 
