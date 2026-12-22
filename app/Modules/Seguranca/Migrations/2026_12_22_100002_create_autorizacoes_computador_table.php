@@ -7,7 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Autorizacao de uma pessoa num navegador (ADR-0035). O navegador e identificado por um token
+ * Autorizacao de uma pessoa num navegador (ADR-0037). O navegador e identificado por um token
  * aleatorio no cookie `mn_computador`; aqui fica so o SHA-256 dele (`computador_hash`). Uma linha
  * por pedido: a situacao conta a historia (pendente -> aprovada/recusada -> encerrada).
  *

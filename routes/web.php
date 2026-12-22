@@ -68,7 +68,7 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta'])->group(function (
         ->name('verificacao.reenviar');
 });
 
-// Computador autorizado (ADR-0035): a tela de pedido fica FORA do `exigir.computador.autorizado`
+// Computador autorizado (ADR-0037): a tela de pedido fica FORA do `exigir.computador.autorizado`
 // (e da troca de senha e do 2FA, que vem depois dele) — e para onde a barreira manda.
 Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede'])->group(function () {
     Route::get('computador/autorizacao', [AutorizacaoDoComputadorController::class, 'mostrar'])->name('computador.autorizacao');
@@ -85,7 +85,7 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         ->name('computador.autorizacao.reenviar');
 });
 
-// Link do e-mail do Admin (ADR-0035): publico (o Admin pode abri-lo no celular, sem login),
+// Link do e-mail do Admin (ADR-0037): publico (o Admin pode abri-lo no celular, sem login),
 // assinado e temporario (30 min), com token de uso unico. O GET so mostra a pagina com o botao —
 // antivirus e pre-visualizacao de e-mail abrem links sozinhos; quem aprova e o POST. A assinatura
 // e conferida no controller (link vencido ou adulterado recebe uma pagina clara, nao o 403 cru).
@@ -310,7 +310,7 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             ->where('chave', '[a-z0-9_]+')
             ->middleware('throttle:5,1,configuracoes-seguranca')
             ->name('seguranca.configuracoes.modo');
-        // Seguranca > Computadores (ADR-0035): pedidos, autorizados e encerrados — so o Admin da rede.
+        // Seguranca > Computadores (ADR-0037): pedidos, autorizados e encerrados — so o Admin da rede.
         Route::get('seguranca/computadores', [ComputadoresController::class, 'index'])->name('seguranca.computadores');
         // O total do sino (a cada 60 s).
         Route::get('seguranca/computadores/pendentes', [ComputadoresController::class, 'pendentes'])

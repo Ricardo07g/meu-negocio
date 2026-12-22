@@ -352,7 +352,7 @@ Régua de `.claude/rules/testes-por-feature.md`:
 
 ## 10. Documentação
 
-ADR-0035 (computador autorizado), `.claude/rules/modulos/seguranca.md`, `CLAUDE.md` (módulo Segurança,
+ADR-0037 (computador autorizado), `.claude/rules/modulos/seguranca.md`, `CLAUDE.md` (módulo Segurança,
 tabelas, contagem de testes), devkit sincronizado.
 
 ## 11. Deixado para quem implementa

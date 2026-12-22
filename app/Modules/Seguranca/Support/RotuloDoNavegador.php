@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Seguranca\Support;
 
 /**
- * "Chrome no Windows": o que o Admin le num pedido de computador (ADR-0035). So o rotulo e
+ * "Chrome no Windows": o que o Admin le num pedido de computador (ADR-0037). So o rotulo e
  * guardado — o User-Agent cru nao. A ordem importa: Edge e Opera se declaram Chrome, e o Chrome
  * se declara Safari; iPhone, iPad e Android vem antes de macOS e Linux pelo mesmo motivo.
  */

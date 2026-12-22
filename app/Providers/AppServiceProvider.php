@@ -95,7 +95,7 @@ class AppServiceProvider extends ServiceProvider
             $app->make(DoisFatoresObrigatorio::class),
             $app->make(DoisFatoresParaExportar::class),
             $app->make(TrocaDeSenhaPeriodica::class),
-            // Opcional, fora da nota (ADR-0035).
+            // Opcional, fora da nota (ADR-0037).
             $app->make(ComputadorAutorizado::class),
         ]));
 

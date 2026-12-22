@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
- * Saida de emergencia do suporte (ADR-0035): o Admin perdeu o acesso ao e-mail e a nenhum computador
+ * Saida de emergencia do suporte (ADR-0037): o Admin perdeu o acesso ao e-mail e a nenhum computador
  * autorizado, ou a rede inteira parou. Desliga a exigencia de uma rede, com motivo na trilha.
  */
 class DesligarComputadorAutorizadoComandoTest extends TestCase

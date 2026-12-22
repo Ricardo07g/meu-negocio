@@ -51,7 +51,7 @@ class ConfiguracoesDeSegurancaController extends Controller
                     'descricao' => $item->descricao(),
                     'icone' => $item->icone(),
                     'peso' => $item->peso(),
-                    // Fora da nota (ADR-0035): "Opcional: nao muda a nota" no lugar de "+N pts".
+                    // Fora da nota (ADR-0037): "Opcional: nao muda a nota" no lugar de "+N pts".
                     'opcional' => $item instanceof ItemOpcional,
                     'sempreAtivo' => $item->sempreAtivo(),
                     'ativo' => $item->ativo($rede),

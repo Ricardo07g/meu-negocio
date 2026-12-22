@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Seguranca\Enums;
 
-/** Por que uma autorizacao (ou um pedido) de computador deixou de valer (ADR-0035). */
+/** Por que uma autorizacao (ou um pedido) de computador deixou de valer (ADR-0037). */
 enum MotivoDoEncerramento: string
 {
     case Revogada = 'revogada';

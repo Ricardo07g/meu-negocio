@@ -37,7 +37,7 @@ class CatalogoDeSegurancaTest extends TestCase
     {
         $chaves = array_map(fn (ItemDeSeguranca $i) => $i->chave(), $this->catalogo()->itens());
 
-        // O quinto (computador autorizado, ADR-0035) e opcional: peso 0, fora da nota.
+        // O quinto (computador autorizado, ADR-0037) e opcional: peso 0, fora da nota.
         $this->assertSame(['senha_forte', 'dois_fatores_obrigatorio', 'dois_fatores_exportar', 'troca_senha_periodica', 'computador_autorizado'], $chaves);
         $this->assertNull($this->catalogo()->item('inexistente'));
         $this->assertSame('dois_fatores_exportar', $this->catalogo()->item('dois_fatores_exportar')?->chave());

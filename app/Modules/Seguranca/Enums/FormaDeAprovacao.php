@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Seguranca\Enums;
 
-/** Como a autorizacao de computador foi aprovada (ADR-0035). */
+/** Como a autorizacao de computador foi aprovada (ADR-0037). */
 enum FormaDeAprovacao: string
 {
     /** Um Admin aprovou o pedido de uma pessoa da equipe (tela Computadores ou sino). */

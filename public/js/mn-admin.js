@@ -41,7 +41,7 @@
  *     pedido do Admin ou prazo vencido). Leva a tela de troca (`trocar_url`, so
  *     da propria origem); sem endereco legivel, recarrega e a barreira leva.
  *   - 403 com o cabecalho `X-Computador-Autorizado`: este navegador nao esta
- *     autorizado para a pessoa (ADR-0035; revogado, prazo mudado ou vencido). Leva
+ *     autorizado para a pessoa (ADR-0037; revogado, prazo mudado ou vencido). Leva
  *     a tela de pedido (`computador_url`, so da propria origem); sem endereco
  *     legivel, recarrega e a barreira leva.
  *
@@ -221,7 +221,7 @@
             return true;
         }
 
-        // Computador nao autorizado (ADR-0035) e troca de senha obrigatoria: o cabecalho separa
+        // Computador nao autorizado (ADR-0037) e troca de senha obrigatoria: o cabecalho separa
         // cada 403 de uma permissao negada; o corpo traz para onde levar a pessoa.
         const barreira = resposta.status === 403 && resposta.headers
             ? (resposta.headers.get('X-Computador-Autorizado') === '1' ? 'computador_url'
@@ -261,7 +261,7 @@
         return true;
     }
 
-    // ── Sino de pedidos de computador (ADR-0035) ──────────────────────────────
+    // ── Sino de pedidos de computador (ADR-0037) ──────────────────────────────
 
     // So existe para o Admin (partials/sino-computadores). A cada 60 s, com a aba visivel, consulta
     // o total; o contador muda e, se ha pedidos novos desde que a pagina abriu, o menu oferece

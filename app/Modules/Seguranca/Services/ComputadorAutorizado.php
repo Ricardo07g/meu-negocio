@@ -24,7 +24,7 @@ use function Illuminate\Support\defer;
 use Illuminate\Support\Facades\{Cookie, DB, Log, Mail, RateLimiter, URL};
 
 /**
- * Computador autorizado (ADR-0035, spec 2026-12-22, 8.1 a 8.3). O navegador leva um "cracha" — o
+ * Computador autorizado (ADR-0037, spec 2026-12-22, 8.1 a 8.3). O navegador leva um "cracha" — o
  * cookie `mn_computador`, um token aleatorio que sozinho nao libera nada; no banco fica so o
  * SHA-256 dele. A autorizacao e de uma PESSOA naquele navegador: duas pessoas no mesmo computador
  * sao duas autorizacoes. Toda regra mora aqui; telas, item do catalogo, e-mails e o comando de

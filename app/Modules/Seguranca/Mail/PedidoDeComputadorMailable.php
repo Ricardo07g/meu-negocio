@@ -11,7 +11,7 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Str;
 
 /**
- * Aos Admins da rede: alguem da equipe pediu para usar o sistema num computador novo (ADR-0035).
+ * Aos Admins da rede: alguem da equipe pediu para usar o sistema num computador novo (ADR-0037).
  * O botao so leva ao sistema — este e-mail nao aprova nada sozinho (um e-mail encaminhado ou
  * vazado nao libera ninguem).
  */

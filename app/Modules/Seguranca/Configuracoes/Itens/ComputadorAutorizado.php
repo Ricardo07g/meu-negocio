@@ -13,7 +13,7 @@ use App\Modules\Usuario\Models\Usuario;
 use LogicException;
 
 /**
- * `redes.computador_autorizado` + `computador_autorizado_meses` (ADR-0035, spec 2026-12-22, 8.7): a
+ * `redes.computador_autorizado` + `computador_autorizado_meses` (ADR-0037, spec 2026-12-22, 8.7): a
  * equipe so usa o sistema nos computadores que um Admin aprovou. **Fora da nota** (decisao do dono):
  * nao faz sentido para todo negocio. A regra mora em `Services\ComputadorAutorizado`; a barreira, no
  * `exigir.computador.autorizado`.

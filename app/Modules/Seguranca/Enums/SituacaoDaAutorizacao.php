@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Seguranca\Enums;
 
-/** Situacao de uma autorizacao de computador (ADR-0035). "Vencida" nao e situacao: e aprovada com o prazo no passado. */
+/** Situacao de uma autorizacao de computador (ADR-0037). "Vencida" nao e situacao: e aprovada com o prazo no passado. */
 enum SituacaoDaAutorizacao: string
 {
     case Pendente = 'pendente';

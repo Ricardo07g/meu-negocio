@@ -165,7 +165,7 @@ class ConfiguracoesDeSegurancaTest extends TestCase
             ->assertSee('4 de 4 ativas')
             ->assertSee('Tudo ativo. Sua rede está no nível máximo.');
 
-        // "Tudo ativo" fala da nota: o item opcional (ADR-0035) pode estar desligado.
+        // "Tudo ativo" fala da nota: o item opcional (ADR-0037) pode estar desligado.
         foreach ($this->chaves($resposta) as $tag) {
             $esperado = str_contains($tag, 'data-chave="computador_autorizado"') ? 'aria-checked="false"' : 'aria-checked="true"';
             $this->assertStringContainsString($esperado, $tag);

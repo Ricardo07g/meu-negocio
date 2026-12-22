@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * Autorizacao de uma pessoa num navegador (ADR-0035). O navegador e o "cracha" do cookie
+ * Autorizacao de uma pessoa num navegador (ADR-0037). O navegador e o "cracha" do cookie
  * `mn_computador`; aqui so o hash dele. Quem grava e o service `ComputadorAutorizado` (situacao,
  * hashes e datas ficam fora do $fillable de proposito: politica de seguranca nao entra por
  * mass-assignment). Sem `RegistraAtividade`: cada decisao tem linha propria na trilha.

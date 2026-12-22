@@ -206,11 +206,11 @@
 
 ### Task 9: Documentação
 
-**Files:** `docs/ADR/0035-computador-autorizado.md` (+ índice `docs/ADR/README.md`), `.claude/rules/modulos/seguranca.md` (seção nova), `CLAUDE.md` (módulo Segurança, tabela `autorizacoes_computador`, colunas de `redes`, contagem de testes), `.env.example`; `bash bin/sync-devkit.sh`.
+**Files:** `docs/ADR/0037-computador-autorizado.md` (+ índice `docs/ADR/README.md`), `.claude/rules/modulos/seguranca.md` (seção nova), `CLAUDE.md` (módulo Segurança, tabela `autorizacoes_computador`, colunas de `redes`, contagem de testes), `.env.example`; `bash bin/sync-devkit.sh`.
 
 - [ ] **Step 1:** Escrever (skill `documentar-adr` para o ADR).
 - [ ] **Step 2:** `bash bin/sync-devkit.sh --check` → OK.
-- [ ] **Step 3:** Commit `docs(seguranca): registra o computador autorizado no ADR-0035 e nas regras`.
+- [ ] **Step 3:** Commit `docs(seguranca): registra o computador autorizado no ADR-0037 e nas regras`.
 
 ### Task 10: Porta de qualidade, navegador, PR e revisão
 

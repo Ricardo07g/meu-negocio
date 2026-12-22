@@ -27,7 +27,7 @@
     CSP com nonce (ADR-0023): nenhum script inline aqui.
 --}}
 @php
-    // O contador fala da nota: item opcional (fora dela, ADR-0035) nao entra — senao a rede com 100
+    // O contador fala da nota: item opcional (fora dela, ADR-0037) nao entra — senao a rede com 100
     // pontos leria "4 de 5 ativas", como se faltasse algo.
     $daNota = array_filter($itens, fn (array $item): bool => ! $item['opcional']);
     $ativas = count(array_filter($daNota, fn (array $item): bool => $item['ativo']));

@@ -8,7 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
-/** As duas migrations do computador autorizado (ADR-0035) descem e sobem sem sobra. */
+/** As duas migrations do computador autorizado (ADR-0037) descem e sobem sem sobra. */
 class ComputadorAutorizadoMigracoesTest extends TestCase
 {
     use RefreshDatabase;

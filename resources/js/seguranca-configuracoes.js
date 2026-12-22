@@ -308,7 +308,7 @@ function montarConteudo(chave, ativar) {
     } else {
         const semIsso = lerJson(chave.dataset.semIsso);
         const paragrafo = elemento('p', 'mb-0');
-        // Item opcional (fora da nota, ADR-0035): a nota nao cai; fica so o "sem isso".
+        // Item opcional (fora da nota, ADR-0037): a nota nao cai; fica so o "sem isso".
         if (!('opcional' in chave.dataset)) {
             paragrafo.append(elemento('strong', '', `A nota da sua rede cai ${chave.dataset.peso || ''} pontos.`), ' ');
         }

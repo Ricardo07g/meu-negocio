@@ -1,4 +1,4 @@
-{{-- Link do proprio Admin (ADR-0035): abre uma pagina com o botao de autorizar (o GET nao muda nada,
+{{-- Link do proprio Admin (ADR-0037): abre uma pagina com o botao de autorizar (o GET nao muda nada,
      porque antivirus e pre-visualizacao abrem links sozinhos). Uso unico, 30 minutos. --}}
 <x-mail::message>
 # Autorizar um computador novo na sua conta?

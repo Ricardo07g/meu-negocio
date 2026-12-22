@@ -7,7 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Computador autorizado (Seguranca > Configuracoes, ADR-0035): a chave do item e o prazo de cada
+ * Computador autorizado (Seguranca > Configuracoes, ADR-0037): a chave do item e o prazo de cada
  * autorizacao em meses (1, 3, 6 ou 12). O prazo sobrevive a desligar e ligar o item.
  */
 return new class extends Migration

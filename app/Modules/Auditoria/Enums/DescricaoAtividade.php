@@ -59,7 +59,7 @@ enum DescricaoAtividade: string
     /** O Admin pediu a troca de senha de toda a equipe (`properties.quando` e `vale_a_partir`, em UTC). */
     case PediuTrocaDeSenhaDaEquipe = 'Pediu a troca de senha de toda a equipe';
 
-    // Computador autorizado (ADR-0035): pedido, decisao do Admin e a chave/prazo da rede.
+    // Computador autorizado (ADR-0037): pedido, decisao do Admin e a chave/prazo da rede.
     case PediuAutorizacaoDeComputador = 'Pediu autorização de computador';
     case AutorizouComputador = 'Autorizou um computador';
     case RecusouComputador = 'Recusou um computador';

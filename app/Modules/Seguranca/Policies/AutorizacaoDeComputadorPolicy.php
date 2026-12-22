@@ -8,7 +8,7 @@ use App\Modules\Seguranca\Models\AutorizacaoDeComputador;
 use App\Modules\Usuario\Models\Usuario;
 
 /**
- * Computador autorizado (ADR-0035): so o Admin do sistema DA MESMA rede ve e decide os pedidos —
+ * Computador autorizado (ADR-0037): so o Admin do sistema DA MESMA rede ve e decide os pedidos —
  * "quem aprova e sempre do perfil Admin". As recusas de regra (ja decidido, pedido de Admin, o
  * proprio navegador em uso) ficam no service.
  */

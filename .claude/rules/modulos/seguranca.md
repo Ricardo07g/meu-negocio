@@ -28,7 +28,7 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
 - Middlewares: `verificar.conta` (derruba suspenso/desativado a cada requisicao) e
   `confirmar.identidade` (tela `identidade.confirmar`, fora do proprio middleware).
 - `Services/BloqueioDeConta` (ADR-0031), `Support/PasseDeDownload`, enums `OrigemDoBloqueio` e `ModoExportacao`.
-- Colunas: `usuarios.suspenso_em`, `usuarios.motivo_suspensao`, `usuarios.bloqueado_ate`, `usuarios.senha_alterada_em`, `redes.exigir_2fa_exportar_modo`, `redes.troca_senha_*` (ADR-0034), `redes.computador_autorizado*` (ADR-0035). Limites e modos em `config/seguranca.php`.
+- Colunas: `usuarios.suspenso_em`, `usuarios.motivo_suspensao`, `usuarios.bloqueado_ate`, `usuarios.senha_alterada_em`, `redes.exigir_2fa_exportar_modo`, `redes.troca_senha_*` (ADR-0034), `redes.computador_autorizado*` (ADR-0037). Limites e modos em `config/seguranca.php`.
 
 ## Configuracoes da rede (ADR-0030)
 - Tela `seguranca.configuracoes` + `PATCH seguranca.configuracoes.alterar` (so Admin da rede). Catalogo
@@ -39,7 +39,7 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   `ComputadorAutorizado` 0, opcional). **Os pesos devem somar 100**: a nota
   e normalizada, mas a tela mostra o peso cru ("+N pts"); ao adicionar item, rebalanceie
   (`test_pesos_do_catalogo_somam_100` barra) — ou marque-o `ItemOpcional` (peso 0, fora da nota e do
-  "O que falta", "Opcional: nao muda a nota" na tela, fora do contador "X de N ativas"; ADR-0035).
+  "O que falta", "Opcional: nao muda a nota" na tela, fora do contador "X de N ativas"; ADR-0037).
 - Interfaces opcionais do catalogo: `ItemComAlertaDosModos` (aviso fixo sob as opcoes + alerta vermelho
   na janela ANTES do efeito + texto do botao; `data-alerta`/`data-botao` nos radios) e
   `ItemComConfirmacaoPropria` (a frase de ligar/desligar, quando "<nome> ativada" nao concorda).
@@ -158,7 +158,7 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   (`$atividadeIgnorar`); cada acao tem linha propria (`RedePassouAExigirTrocaDeSenhaPeriodica`,
   `RedeDeixouDe...`, `PeriodoDaTrocaDeSenhaAlterado`, `PediuTrocaDeSenhaDaEquipe`).
 
-## Computador autorizado (ADR-0035)
+## Computador autorizado (ADR-0037)
 - **Regra em `Services/ComputadorAutorizado`**; tabela `autorizacoes_computador` (model
   `AutorizacaoDeComputador`, BaseModel; enums `SituacaoDaAutorizacao` Pendente/Aprovada/Recusada/Encerrada,
   `FormaDeAprovacao` Admin/Email/AoConfigurar, `MotivoDoEncerramento` Revogada/PrazoAlterado/Substituida/Vencida/ItemDesligado).

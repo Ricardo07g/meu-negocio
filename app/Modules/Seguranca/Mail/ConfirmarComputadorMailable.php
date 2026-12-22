@@ -11,7 +11,7 @@ use Illuminate\Queue\SerializesModels;
 
 /**
  * Ao proprio Admin: o link de uso unico (30 min) que autoriza o computador onde ele pediu
- * (ADR-0035). O link abre uma pagina com o botao: abrir o link nao aprova nada sozinho.
+ * (ADR-0037). O link abre uma pagina com o botao: abrir o link nao aprova nada sozinho.
  */
 class ConfirmarComputadorMailable extends Mailable
 {

@@ -94,7 +94,7 @@ return [
     ],
 
     /*
-     | Computador autorizado (ADR-0035): a rede liga o item nas Configuracoes; aqui ficam so a
+     | Computador autorizado (ADR-0037): a rede liga o item nas Configuracoes; aqui ficam so a
      | chave de emergencia e os limites. `modo`: ativo|desligado — so `desligado` (normalizado)
      | desliga a barreira de TODAS as redes (defeito, provedor de e-mail fora do ar); valor
      | desconhecido vale `ativo`. `teto_emails_por_hora`: e-mails de pedido aos Admins por rede (no

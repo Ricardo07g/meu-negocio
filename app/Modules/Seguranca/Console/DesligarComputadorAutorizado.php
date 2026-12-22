@@ -9,7 +9,7 @@ use App\Modules\Tenant\Models\Rede;
 use Illuminate\Console\Command;
 
 /**
- * Saida de emergencia do suporte (ADR-0035): desliga a exigencia de computador autorizado de uma
+ * Saida de emergencia do suporte (ADR-0037): desliga a exigencia de computador autorizado de uma
  * rede — o Admin perdeu o acesso ao e-mail e nao tem nenhum computador autorizado, ou a equipe
  * inteira parou. As autorizacoes ficam guardadas: se o Admin ligar de novo, voltam a valer.
  *

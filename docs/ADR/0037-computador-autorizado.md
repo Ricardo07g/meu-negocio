@@ -1,4 +1,4 @@
-# ADR-0035 — Acesso só por computador autorizado
+# ADR-0037 — Acesso só por computador autorizado
 
 - **Status:** Aceito
 - **Data:** 2026-12-22

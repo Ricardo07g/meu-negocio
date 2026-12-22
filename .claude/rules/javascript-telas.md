@@ -111,7 +111,7 @@ troca o botao `[data-download-automatico-botao]` pelo aviso de que o download co
 Todo `fetch` das telas internas entrega a resposta ao helper de `public/js/mn-admin.js` antes de ler o
 corpo. Ele devolve `true` e **ja leva a pessoa** em quatro casos: 401 (sessao encerrada: recarrega),
 403 com `X-Troca-Senha: 1` (vai a troca de senha), 403 com `X-Computador-Autorizado: 1` (vai ao pedido
-de autorizacao do computador, ADR-0035) e 423 (vai confirmar a identidade). Com `true`, pare: a
+de autorizacao do computador, ADR-0037) e 423 (vai confirmar a identidade). Com `true`, pare: a
 operacao nao aconteceu. Se a tela mostrar alguma mensagem nesse instante, escolha pelo status **e pelo
 cabecalho** — "confirme sua identidade" e **so do 423**, e os dois 403 se distinguem pelo cabecalho (o
 `seguranca-configuracoes.js` e o `produto-imagens.js` ja mostraram o texto errado nos dois casos).

@@ -1,4 +1,4 @@
-{{-- Pedido de computador aos Admins (ADR-0035). Nomes digitados por pessoas: o `{{ }}` escapa HTML e
+{{-- Pedido de computador aos Admins (ADR-0037). Nomes digitados por pessoas: o `{{ }}` escapa HTML e
      Markdown (Markdown::withSecuredEncoding) e o squish tira as quebras de linha. O botao so leva ao
      sistema: a aprovacao e feita la dentro. --}}
 <x-mail::message>

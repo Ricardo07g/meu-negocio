@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Computador autorizado (ADR-0035, spec 2026-12-22, 8.4): com o item ligado na rede, quem nao tem
+ * Computador autorizado (ADR-0037, spec 2026-12-22, 8.4): com o item ligado na rede, quem nao tem
  * autorizacao valida NESTE navegador so alcanca a tela de pedido (grupo proprio de rotas, fora
  * desta barreira) e sair. Vale para todos, inclusive o Admin. Roda depois do `verificar.rede` e
  * ANTES do `exigir.troca.senha` e do `exigir.2fa`: num computador nao aprovado nao se troca senha
