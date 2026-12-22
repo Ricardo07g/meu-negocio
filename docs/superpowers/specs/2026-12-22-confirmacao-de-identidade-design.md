@@ -2,8 +2,8 @@
 
 > Desenho combinado em conversa com o dono do projeto em 2026-12-22 (seção 7). A seção 12 traz as
 > decisões do autor, a conferir na leitura. Branch
-> `feat/confirmacao-de-identidade`. Vira o ADR-0037 (o 0035 é o painel por perfil, já na `main`; o
-> 0036 fica para o computador autorizado, PR #60). Altera o ADR-0028 (confirmação nas rotas
+> `feat/confirmacao-de-identidade`. Vira o ADR-0038 (na `main`: 0035 painel por perfil, 0036 relógio do
+> negócio; 0037 é o computador autorizado, PR #60). Altera o ADR-0028 (confirmação nas rotas
 > críticas), o ADR-0030 (item "2FA para exportar") e o ADR-0031 (modos da exportação).
 > **Depende do PR #60** (computador autorizado): a aprovação de computador é uma das exceções.
 
@@ -303,7 +303,7 @@ mensagem: "A rede precisa de pelo menos um Admin ativo."
 
 ## 10. Documentação
 
-ADR-0037 (altera 0028, 0030, 0031), `.claude/rules/modulos/seguranca.md`,
+ADR-0038 (altera 0028, 0030, 0031), `.claude/rules/modulos/seguranca.md`,
 `.claude/rules/javascript-telas.md` (a janela de confirmação ao salvar), CLAUDE.md (bullet da
 confirmação de identidade e do item), `bin/sync-devkit.sh`.
 
