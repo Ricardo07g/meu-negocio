@@ -62,7 +62,7 @@ host.
 
 ## Subagents
 
-- **laravel-test-writer** — testes Feature/Unit no padrao da suite (trait `CriaTenant`, Postgres 17 de testes) + factories.
+- **laravel-test-writer** — testes Feature/Unit no padrao da suite (trait `CriaTenant`, Postgres 18 de testes) + factories.
 - **laravel-module-scaffolder** — esqueleto de modulo (Controller fino, Service/Action, Request/DTO unificados, Policy registrada, BaseModel, Views com `_form`).
 - **tenancy-security-reviewer** — revisor read-only de isolamento `rede_id`/`empresa_id`, Policies e `authorize()`.
 - **tech-product-owner** — PO tecnico (especifica features, criterios de aceite, trade-offs).

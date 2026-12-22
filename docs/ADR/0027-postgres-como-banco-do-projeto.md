@@ -1,6 +1,7 @@
 # ADR-0027 — Postgres 17 como banco do projeto
 
-- **Status:** Aceito
+- **Status:** Aceito — **troca concluída:** a produção roda o Postgres 18 da plataforma; local, testes e CI
+  passaram para o 18 no ADR-0032
 - **Data:** 2026-12-19
 - **Contexto:** `docker-compose.yml`, `phpunit.xml`, `.github/workflows/ci.yml`; `Dockerfile`,
   `docker/railway/entrypoint.sh` e `banco:importar-sqlite` (Etapa 1); a troca da produção, em etapas seguintes

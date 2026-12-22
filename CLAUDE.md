@@ -8,21 +8,21 @@ Projeto de portfolio, preparado para open source.
 > escopo) e nas skills em `.claude/skills/`. Veja a secao **Automacao** no fim.
 
 ## Stack
-- PHP ^8.3, Laravel ^13.0 · **Postgres 17** (testes, CI e `.env.example`; ADR-0027) · MySQL 8.0 (dev
-  legado, sai com a troca do ambiente local) · Redis
-- Docker Compose (app, nginx:8080, mysql:3306, **pgsql:5433**, redis:6379, **queue** = worker `queue:work`,
-  **scheduler** = `schedule:work`) — **nao ha PHP no host**; rode tudo via `docker exec meu-negocio-app
-  <cmd>`. Fila em driver `database`: jobs assincronos (ex.: exportacao de extrato — ADR-0012) precisam do
-  `queue` no ar; tarefas agendadas precisam do `scheduler`. **A lista de tarefas mora em
+- PHP ^8.3, Laravel ^13.0 · **Postgres 18** — a mesma versao em producao, local, testes e CI (ADR-0027)
+- **Local igual a producao (ADR-0032).** Docker Compose sobe por padrao so `app`, `nginx:8080` e
+  **`pgsql:5433`** (Postgres 18) — **nao ha PHP no host**; rode tudo via `docker exec meu-negocio-app <cmd>`.
+  Como na producao: fila `sync` (o job roda na hora, sem worker), sessao em arquivo, CSP em `relatorio`,
+  GuardaBot e confirmacao de identidade em `ativo`, e nenhum processo de agendador. Perfis opcionais:
+  `processos` (`queue` = `queue:work`, `scheduler` = `schedule:work`) e `legado` (MySQL 8 e Redis, com os
+  dados preservados) — `docker compose --profile <perfil> up -d <servico>`. Diferem de proposito: e-mail
+  no log, arquivos no disco local, debug ligado e nenhuma chave da producao. **A lista de tarefas mora em
   `config/cron.php`** (comando => expressao cron) e tem dois consumidores: `routes/console.php`
   (`schedule:work`) e o endpoint `POST /cron/executar` — o caminho de producao, acionado por um Cron
   Trigger do Cloudflare Workers, onde nao ha processo de scheduler (ADR-0016).
-- **Banco de producao: SQLite ate a troca (ADR-0027).** Ate la, SQL e migrations precisam funcionar em
-  SQLite **e** em Postgres: nada de `ilike` cru, `::`, `->>` nem funcao de um banco so (use o query builder:
-  `whereLike`, `whereBetween`); o CI so roda Postgres, entao SQL so de Postgres passa nele e da 500 em
-  producao. Coluna de tipo fora de `ImportadorDoSqlite::TIPOS` faz o importador recusar e trava o deploy da
-  troca. Ordem no deploy: `migrate` -> importacao (`banco:importar-sqlite`, so com `DB_CONNECTION=pgsql` e
-  `DB_IMPORT_SQLITE`) -> `db:seed`; a variavel sai logo depois da troca confirmada.
+- **Banco de producao: Postgres 18 (troca do SQLite concluida — ADR-0027).** O SQL nao precisa mais
+  rodar em SQLite; continue preferindo o query builder (`whereLike`, `whereBetween`) a SQL cru. O
+  importador (`banco:importar-sqlite`) e o volume `/data` com o SQLite antigo ficam ate existir o backup
+  diario do Postgres; nao recrie `DB_IMPORT_SQLITE` na producao.
 - **Producao** (Railway) roda o `Dockerfile` da raiz: **FrankenPHP** (Caddy + PHP embarcado) servindo
   `public/`, com a politica de cache dos estaticos em `docker/railway/Caddyfile` — ADR-0017. Nao e o
   mesmo runtime do dev (nginx + php-fpm no compose); ao mexer em servidor/estaticos, lembre dos dois.
@@ -247,11 +247,11 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   nonce do cabecalho, modos de rollout da CSP, debug travado em producao), o anti-bot (todo POST
   publico protegido, robo barrado em modo ativo, navegador real passando) e os perfis de acesso
   por rede (isolamento, nome reservado, migracao reversivel e alcada sobre o perfil Admin).
-- `composer test` em **Postgres 17** (banco `meu_negocio_testes` do servico `pgsql`; `docker compose run
-  --rm --no-deps app php artisan test`; o CI usa um servico postgres) — ADR-0027. Models **NAO usam `HasFactory`** —
-  instancie via `XxxFactory::new()->create([...])`. Trait `tests/Concerns/CriaTenant.php`.
-  **Ate os containers serem recriados com a imagem nova** (com `pdo_pgsql`), `docker exec meu-negocio-app php artisan test`
-  e `/testar` nao funcionam: use `docker compose run --rm --no-deps app php artisan test`.
+- `composer test` em **Postgres 18** (banco `meu_negocio_testes` do servico `pgsql`; `docker exec
+  meu-negocio-app php artisan test` ou `docker compose run --rm --no-deps app php artisan test`; o CI usa um
+  servico `postgres:18`) — ADR-0027. O `phpunit.xml` fixa os modos (GuardaBot e confirmacao desligados, CSP
+  `ativo`), entao a suite nao depende do `.env`. Models **NAO usam `HasFactory`** — instancie via
+  `XxxFactory::new()->create([...])`. Trait `tests/Concerns/CriaTenant.php`.
 - Skills `gerar-teste-model` (escrever testes/factories) e `validar-implementacao` (validar uma
   feature ponta-a-ponta: testes + pint + phpstan + smoke).
 
@@ -266,7 +266,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (31 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (32 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 
 ---
