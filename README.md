@@ -93,7 +93,7 @@ Saldo de abertura, entradas/saídas, sangria, reforço e fechamento — com nave
 - **SweetAlert2** (modais de confirmação)
 
 ### Infra de dev
-- **Docker Compose** (app PHP-FPM + Nginx 8080 + Postgres 18 na 5433; agendador/fila e MySQL/Redis legados em perfis opcionais)
+- **Docker Compose** (app FrankenPHP na 8080, a mesma imagem da produção + Postgres 18 na 5433; agendador/fila e MySQL/Redis legados em perfis opcionais)
 
 ### Padrões aplicados
 
@@ -135,7 +135,7 @@ cd meu-negocio
 # 2. Copiar .env exemplo
 cp .env.example .env
 
-# 3. Subir os containers (app, nginx:8080, pgsql:5433 — Postgres 18, como a producao)
+# 3. Subir os containers (app FrankenPHP na 8080 e pgsql:5433 — o mesmo servidor e o mesmo Postgres 18 da producao)
 docker compose up -d
 
 # 4. Instalar dependências PHP e gerar APP_KEY
@@ -148,9 +148,9 @@ docker compose exec app php artisan migrate:fresh --seed
 # 6. (Opcional) Popular com dados volumosos para demonstração
 docker compose exec app php artisan db:seed --class=DesenvolvimentoSeeder
 
-# 7. Build dos assets
-docker compose exec app npm install
-docker compose exec app npm run build
+# 7. Build dos assets (o Node roda no host, nao no container)
+npm install
+npm run build
 ```
 
 Acesse [http://localhost:8080](http://localhost:8080).
@@ -167,7 +167,7 @@ docker compose exec app bash
 # Rodar testes (Postgres 18, banco proprio `meu_negocio_testes`)
 docker compose exec app composer test
 
-# O padrao sobe so app + nginx + Postgres 18, como a producao (ADR-0032).
+# O padrao sobe so app (FrankenPHP) + Postgres 18, como a producao (ADR-0032/ADR-0033).
 # Agendador e worker de fila, quando precisar:
 docker compose --profile processos up -d scheduler
 # MySQL/Redis legados (dados preservados):

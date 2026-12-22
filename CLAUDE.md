@@ -9,8 +9,8 @@ Projeto de portfolio, preparado para open source.
 
 ## Stack
 - PHP ^8.3, Laravel ^13.0 · **Postgres 18** — a mesma versao em producao, local, testes e CI (ADR-0027)
-- **Local igual a producao (ADR-0032).** Docker Compose sobe por padrao so `app`, `nginx:8080` e
-  **`pgsql:5433`** (Postgres 18) — **nao ha PHP no host**; rode tudo via `docker exec meu-negocio-app <cmd>`.
+- **Local igual a producao (ADR-0032/ADR-0033).** Docker Compose sobe por padrao so `app` (FrankenPHP na
+  8080) e **`pgsql:5433`** (Postgres 18) — **nao ha PHP no host**; rode tudo via `docker exec meu-negocio-app <cmd>`.
   Como na producao: fila `sync` (o job roda na hora, sem worker), sessao em arquivo, CSP em `relatorio`,
   GuardaBot e confirmacao de identidade em `ativo`, e nenhum processo de agendador. Perfis opcionais:
   `processos` (`queue` = `queue:work`, `scheduler` = `schedule:work`) e `legado` (MySQL 8 e Redis, com os
@@ -23,11 +23,15 @@ Projeto de portfolio, preparado para open source.
   rodar em SQLite; continue preferindo o query builder (`whereLike`, `whereBetween`) a SQL cru. O
   importador (`banco:importar-sqlite`) e o volume `/data` com o SQLite antigo ficam ate existir o backup
   diario do Postgres; nao recrie `DB_IMPORT_SQLITE` na producao.
-- **Producao** (Railway) roda o `Dockerfile` da raiz: **FrankenPHP** (Caddy + PHP embarcado) servindo
-  `public/`, com a politica de cache dos estaticos em `docker/railway/Caddyfile` — ADR-0017. Nao e o
-  mesmo runtime do dev (nginx + php-fpm no compose); ao mexer em servidor/estaticos, lembre dos dois.
-  Os dois bloqueiam dotfiles e mandam `nosniff` nos estaticos; o PHP de producao tem
-  `docker/railway/php.ini` (`expose_php`/`display_errors` desligados) — ADR-0023. **Producao exige
+- **Servidor: FrankenPHP (Caddy + PHP embarcado) na producao E no local** — uma imagem so, do
+  `Dockerfile` da raiz (estagios `base`, `dev` para o compose, `app` para o Railway), com o MESMO
+  `docker/railway/Caddyfile` e `docker/railway/php.ini` (ADR-0017, ADR-0033). O local so difere no codigo
+  montado e no OPcache que revalida (`docker/frankenphp/dev.ini`). O servidor garante: so o `index.php`
+  executa PHP (qualquer outro `.php`/`.phtml`/`.phar` da 404), processo sem root com o codigo so de
+  leitura, funcoes de processo (`exec`, `proc_open`...) desligadas no PHP da web, corpo ate 12 MiB e
+  upload ate 10 MB (acima do anexo de 8 MB do app — `LimitesDoServidorTest` vigia), dotfiles bloqueados,
+  `nosniff`, `expose_php`/`display_errors` desligados (ADR-0023). O entrypoint de producao roda
+  `php artisan optimize` (nunca chame `env()` fora de `config/`). **Producao exige
   `APP_ENV=production` e `APP_DEBUG=false`**; com `production`, `GuardaDeDebug` desliga o debug de
   qualquer jeito.
 - Vite + Tailwind CSS 4 + @toast-ui/calendar ^2.1.3 (Node so no host).
@@ -266,7 +270,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (32 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (33 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 
 ---

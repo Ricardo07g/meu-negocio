@@ -15,8 +15,8 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Registrado com `prepend` no middleware global, de proposito: fica por fora ate do
  * `ValidatePathEncoding`, entao a resposta de erro de uma URL malformada tambem sai
- * protegida. Os estaticos (CSS/JS/imagem) nao passam por aqui — o Caddy (producao)
- * e o nginx (dev) cuidam do `nosniff` deles.
+ * protegida. Os estaticos (CSS/JS/imagem) nao passam por aqui — o Caddy (o mesmo na
+ * producao e no local, ADR-0033) cuida do `nosniff` deles.
  */
 class CabecalhosSeguranca
 {

@@ -32,7 +32,8 @@ Cada diferença é um lugar onde algo passa no dev e quebra no ar, ou o contrár
   - CSP em `relatorio`;
   - GuardaBot em `ativo`: modo geral, sinais, volume e área logada;
   - confirmação de identidade em `ativo`.
-- **Mesmos processos.** Por padrão sobem só `app`, `nginx` e `pgsql`. O worker e o agendador vão para o
+- **Mesmos processos.** Por padrão sobem só `app` e `pgsql` (o servidor web é o mesmo da produção desde o
+  ADR-0033). O worker e o agendador vão para o
   perfil `processos`, porque na produção a fila é síncrona e as tarefas agendadas chegam por HTTP
   (`POST /cron/executar`). MySQL e Redis vão para o perfil `legado`, com os volumes intactos.
 - **A suíte não herda o `.env`.** O `phpunit.xml` já fixava os modos do GuardaBot e da confirmação e agora
@@ -45,8 +46,8 @@ Cada diferença é um lugar onde algo passa no dev e quebra no ar, ou o contrár
 - o debug fica ligado;
 - nenhuma chave da produção entra no ambiente local (Turnstile, IA, R2, e-mail).
 
-O servidor web também continua diferente: nginx + php-fpm no local e FrankenPHP na produção (ADR-0017).
-Alinhar o servidor fica para uma decisão própria.
+O servidor web ficou para uma decisão própria. O ADR-0033 a tomou: o local passou a rodar o mesmo
+FrankenPHP da produção, com o mesmo Caddyfile e o mesmo `php.ini`.
 
 ## Consequências
 

@@ -4,6 +4,7 @@
 
 Aceito — agosto/2026. Primeira troca do runtime web de produção. Resolve, de uma vez, a ausência de
 cache nos assets e o limite de um request por vez que o ADR-0016 registrou como negativa conhecida.
+Desde o ADR-0033, o ambiente local roda o mesmo FrankenPHP, e o servidor foi endurecido.
 
 ## Contexto
 

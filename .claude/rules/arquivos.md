@@ -98,8 +98,8 @@ criacao. **Os dois juntos** — um sem o outro nao resolve.
   `_galeria.blade.php`; usa `fetch` + `<meta csrf-token>` (o layout admin nao carrega `app.js`).
 
 ## Gotchas
-- **GD precisa de `--with-webp`** — os dois Dockerfiles (`docker/php/Dockerfile` e o `Dockerfile` de
-  producao/Railway) instalam `libwebp-dev` e configuram a extensao com a flag. Sem isso
+- **GD precisa de suporte a WebP** — o `Dockerfile` da raiz (estagio `base`, o mesmo da producao e do
+  ambiente local, ADR-0033) instala o gd pelo `install-php-extensions`, que ja o compila com WebP. Sem isso
   `imagewebp()` nao existe: `deveConverterParaWebp()` devolve false e o upload degrada para "como
   enviado" em vez de estourar. Confira com
   `docker exec meu-negocio-app php -r "var_dump(gd_info()['WebP Support']);"`.
