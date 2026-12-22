@@ -32,9 +32,11 @@
 <body>
 @php
     // A licenca e da empresa em contexto, nao da rede: duas unidades da mesma rede
-    // podem estar em planos diferentes, e a sidebar acompanha a troca de contexto.
+    // podem estar em planos diferentes, e a sidebar acompanha a troca de contexto. Com
+    // "Todas as empresas", vale o plano mais completo da selecao — a mesma regra das rotas
+    // (`PlanoVigente::resolver`). O aviso do teste gratis segue a unidade padrao.
     $empresaVigente = \App\Support\PlanoVigente::empresa();
-    $planoVigente = $empresaVigente?->plano;
+    $planoVigente = \App\Support\PlanoVigente::resolver();
 
     // Erros de validacao: a lista no topo do conteudo e o SweetAlert "Revise os campos
     // destacados". Uma tela com lugar proprio para eles (ex.: a auditoria, na barra) define a
