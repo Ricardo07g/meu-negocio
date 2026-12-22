@@ -86,11 +86,40 @@ class CarteiraBotaoAnalisarPorPermissaoTest extends TestCase
         session(['empresas_atuais' => [$this->empresa->id]]);
     }
 
+    public function test_quem_so_ve_clientes_nao_alcanca_a_carteira_nem_o_menu(): void
+    {
+        $this->semearCarteira();
+        $this->entrarComPermissoes(['cliente.ver', 'ia.ver', 'ia.analisar']);
+
+        // A carteira e quanto cada cliente gasta: sem o financeiro, nem a tela nem a analise.
+        $this->get(route('clientes.carteira'))->assertForbidden();
+        $this->postJson(route('clientes.carteira.analisar'))
+            ->assertStatus(403)
+            ->assertJson(['ok' => false, 'motivo' => 'sem_permissao']);
+        $this->assertSame(0, FakeIa::$chamadas);
+
+        $this->get(route('clientes.index'))
+            ->assertOk()
+            ->assertDontSee('Carteira de clientes')
+            ->assertDontSee(route('clientes.carteira'), false);
+    }
+
+    public function test_com_clientes_e_financeiro_a_carteira_mostra_os_valores_e_o_menu(): void
+    {
+        $this->semearCarteira();
+        $this->entrarComPermissoes(['cliente.ver', 'pagamento.ver']);
+
+        $this->get(route('clientes.carteira'))
+            ->assertOk()
+            ->assertSee('Ticket médio')
+            ->assertSee('Carteira de clientes');
+    }
+
     public function test_quem_so_le_a_analise_ve_o_texto_sem_o_botao_de_analisar(): void
     {
         $this->semearCarteira();
         $this->gerarAnaliseComoAdmin();
-        $this->entrarComPermissoes(['cliente.ver', 'ia.ver']);
+        $this->entrarComPermissoes(['cliente.ver', 'pagamento.ver', 'ia.ver']);
 
         $this->get(route('clientes.carteira'))
             ->assertOk()
@@ -105,7 +134,7 @@ class CarteiraBotaoAnalisarPorPermissaoTest extends TestCase
     public function test_quem_so_le_e_ainda_nao_ha_analise_ve_aviso_sem_convite_para_clicar(): void
     {
         $this->semearCarteira();
-        $this->entrarComPermissoes(['cliente.ver', 'ia.ver']);
+        $this->entrarComPermissoes(['cliente.ver', 'pagamento.ver', 'ia.ver']);
 
         $this->get(route('clientes.carteira'))
             ->assertOk()
@@ -119,7 +148,7 @@ class CarteiraBotaoAnalisarPorPermissaoTest extends TestCase
         $this->gerarAnaliseComoAdmin();
         // Venda nova muda o hash do pedido: a leitura guardada fica desatualizada.
         $this->semearCarteira(3);
-        $this->entrarComPermissoes(['cliente.ver', 'ia.ver']);
+        $this->entrarComPermissoes(['cliente.ver', 'pagamento.ver', 'ia.ver']);
 
         $this->get(route('clientes.carteira'))
             ->assertOk()
@@ -131,7 +160,7 @@ class CarteiraBotaoAnalisarPorPermissaoTest extends TestCase
     public function test_quem_pode_analisar_ve_o_botao_e_o_script(): void
     {
         $this->semearCarteira();
-        $this->entrarComPermissoes(['cliente.ver', 'ia.ver', 'ia.analisar']);
+        $this->entrarComPermissoes(['cliente.ver', 'pagamento.ver', 'ia.ver', 'ia.analisar']);
 
         $this->get(route('clientes.carteira'))
             ->assertOk()
@@ -144,7 +173,7 @@ class CarteiraBotaoAnalisarPorPermissaoTest extends TestCase
     public function test_pedir_analise_sem_ia_ver_e_recusado(): void
     {
         $this->semearCarteira();
-        $this->entrarComPermissoes(['cliente.ver', 'ia.analisar']);
+        $this->entrarComPermissoes(['cliente.ver', 'pagamento.ver', 'ia.analisar']);
 
         // A resposta traz o texto da analise: quem nao le analises nao a recebe por aqui.
         $this->postJson(route('clientes.carteira.analisar'))->assertForbidden();
@@ -153,7 +182,7 @@ class CarteiraBotaoAnalisarPorPermissaoTest extends TestCase
     public function test_sem_ia_ver_nao_aparece_a_leitura_nem_o_botao(): void
     {
         $this->semearCarteira();
-        $this->entrarComPermissoes(['cliente.ver', 'ia.analisar']);
+        $this->entrarComPermissoes(['cliente.ver', 'pagamento.ver', 'ia.analisar']);
 
         $this->get(route('clientes.carteira'))
             ->assertOk()
