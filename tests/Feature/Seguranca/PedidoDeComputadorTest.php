@@ -131,7 +131,7 @@ class PedidoDeComputadorTest extends TestCase
         $this->assertNotContains($adminB->email, $avisados);
         Mail::assertSent(PedidoDeComputadorMailable::class, fn (PedidoDeComputadorMailable $m) => $m->nomeDaPessoa === 'Ana Souza'
             && $m->nomeDoComputador === 'Recepção'
-            && $m->link === route('seguranca.computadores'));
+            && $m->link === rtrim((string) config('app.url'), '/').'/seguranca/computadores');
     }
 
     public function test_pedir_de_novo_nao_manda_outro_email(): void

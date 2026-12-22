@@ -63,6 +63,38 @@ class ComputadorPorEmailTest extends TestCase
         return ['rede' => $contexto['rede'], 'admin' => $contexto['usuario'], 'url' => $url, 'pedido' => AutorizacaoDeComputador::query()->withoutGlobalScopes()->latest('id')->firstOrFail()];
     }
 
+    /** Assina como o app: o caminho com a assinatura, na raiz do `app.url`. */
+    private function assinar(int $id, string $token): string
+    {
+        return rtrim((string) config('app.url'), '/').URL::temporarySignedRoute('computador.email.mostrar', now()->addMinutes(30), ['autorizacao' => $id, 'token' => $token], absolute: false);
+    }
+
+    public function test_link_usa_o_endereco_do_app_e_nao_o_host_da_requisicao(): void
+    {
+        config(['app.url' => 'https://app.exemplo.test']);
+        $contexto = $this->criarRede('a');
+        $contexto['rede']->forceFill(['computador_autorizado' => true])->save();
+        $this->actingAs($contexto['usuario']);
+
+        $this->withHeaders(['X-Forwarded-Host' => 'outro-host.test', 'X-Forwarded-Proto' => 'https'])
+            ->withCookie(ComputadorAutorizado::COOKIE, $this->tokenDoNavegador)
+            ->get(route('computador.autorizacao'))->assertOk();
+
+        $url = '';
+        Mail::assertSent(ConfirmarComputadorMailable::class, function (ConfirmarComputadorMailable $m) use (&$url): bool {
+            $url = $m->url;
+
+            return true;
+        });
+        $this->assertStringStartsWith('https://app.exemplo.test/computador/email/', $url);
+        $this->assertStringNotContainsString('outro-host.test', $url);
+
+        // A assinatura nao depende do host: o link vale no endereco em que o app responde.
+        auth()->logout();
+        $caminho = (string) parse_url($url, PHP_URL_PATH).'?'.parse_url($url, PHP_URL_QUERY);
+        $this->post($caminho)->assertOk()->assertSee('Pronto. Pode voltar ao computador');
+    }
+
     public function test_get_mostra_a_pagina_sem_login_e_nao_aprova(): void
     {
         ['url' => $url, 'pedido' => $pedido] = $this->linkDoAdmin();
@@ -125,7 +157,7 @@ class ComputadorPorEmailTest extends TestCase
     public function test_token_trocado_nao_vale_mesmo_assinado(): void
     {
         ['pedido' => $pedido] = $this->linkDoAdmin();
-        $outro = URL::temporarySignedRoute('computador.email.mostrar', now()->addMinutes(30), ['autorizacao' => $pedido->id, 'token' => Str::random(40)]);
+        $outro = $this->assinar($pedido->id, Str::random(40));
 
         $this->post($outro)->assertStatus(410);
         $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedido->refresh()->situacao);
@@ -148,7 +180,7 @@ class ComputadorPorEmailTest extends TestCase
         $token = Str::random(40);
         $pedido = $pedidoDoAdmin->replicate();
         $pedido->forceFill(['usuario_id' => $comum->id, 'link_hash' => hash('sha256', $token), 'link_expira_em' => now()->addMinutes(30)])->save();
-        $url = URL::temporarySignedRoute('computador.email.mostrar', now()->addMinutes(30), ['autorizacao' => $pedido->id, 'token' => $token]);
+        $url = $this->assinar($pedido->id, $token);
 
         $this->post($url)->assertStatus(410);
         $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedido->refresh()->situacao);

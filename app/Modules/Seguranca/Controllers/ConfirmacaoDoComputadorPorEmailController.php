@@ -16,7 +16,8 @@ use Illuminate\Http\{Request, Response};
  * sem login —, assinada, temporaria (30 min) e com um token de uso unico (so o hash no banco).
  *
  * O GET so mostra a pagina com o botao: antivirus e pre-visualizacao de e-mail abrem links sozinhos.
- * Quem aprova e o POST (mesma URL assinada, com o GuardaBot). A assinatura e conferida aqui e nao
+ * Quem aprova e o POST (mesma URL assinada, com o GuardaBot). A assinatura cobre o caminho e os
+ * parametros (nao o host: o link e montado no `app.url`). Ela e conferida aqui e nao
  * pelo middleware `signed`: link vencido ou adulterado recebe a mesma pagina clara (410), sem dizer
  * qual dos motivos.
  */
@@ -36,7 +37,8 @@ class ConfirmacaoDoComputadorPorEmailController extends Controller
             'estado' => 'confirmar',
             'pedido' => $pedido,
             'quando' => CarbonImmutable::instance($pedido->pedida_em)->setTimezone((string) config('auditoria.fuso')),
-            'acao' => $request->fullUrl(),
+            // Mesmo caminho assinado, relativo: o POST vai ao endereco em que a pagina abriu.
+            'acao' => $request->getRequestUri(),
         ]);
     }
 
@@ -62,7 +64,8 @@ class ConfirmacaoDoComputadorPorEmailController extends Controller
     {
         $token = $request->query('token');
 
-        if (! $request->hasValidSignature() || ! is_string($token) || preg_match('/^[A-Za-z0-9]{40}$/', $token) !== 1) {
+        // Assinado sem o host (`absolute: false`, ver `ComputadorAutorizado::enviarLinkAoAdmin`).
+        if (! $request->hasValidSignature(absolute: false) || ! is_string($token) || preg_match('/^[A-Za-z0-9]{40}$/', $token) !== 1) {
             return null;
         }
 

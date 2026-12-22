@@ -304,6 +304,12 @@ class ComputadorAutorizado
             && $pedido->link_expira_em?->isFuture() === true;
     }
 
+    /** Endereco absoluto a partir do `app.url` (links de e-mail nao usam o host da requisicao). */
+    private function urlDoApp(string $caminho): string
+    {
+        return rtrim((string) config('app.url'), '/').'/'.ltrim($caminho, '/');
+    }
+
     private function emitirCookie(Request $request, string $token): void
     {
         Cookie::queue(Cookie::make(
@@ -367,7 +373,7 @@ class ComputadorAutorizado
             $pedido->nome,
             $pedido->navegador,
             $this->quando($pedido->pedida_em),
-            route('seguranca.computadores'),
+            $this->urlDoApp(route('seguranca.computadores', [], false)),
         );
 
         $this->enviar($emails, $mensagem, (int) $pedido->rede_id);
@@ -403,7 +409,9 @@ class ComputadorAutorizado
         $expira = now()->addMinutes(self::VALIDADE_DO_LINK_MINUTOS);
         $pedido->forceFill(['link_hash' => $this->hash($token), 'link_expira_em' => $expira])->save();
 
-        $url = URL::temporarySignedRoute('computador.email.mostrar', $expira, ['autorizacao' => $pedido->getKey(), 'token' => $token]);
+        // Assinatura so do caminho e dos parametros, na raiz do endereco configurado do app: o link
+        // do e-mail nunca depende do host que veio na requisicao.
+        $url = $this->urlDoApp(URL::temporarySignedRoute('computador.email.mostrar', $expira, ['autorizacao' => $pedido->getKey(), 'token' => $token], absolute: false));
         $mensagem = fn (): ConfirmarComputadorMailable => new ConfirmarComputadorMailable(
             $pedido->nome,
             $pedido->navegador,
