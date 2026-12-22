@@ -275,10 +275,15 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - `.github/workflows/ci.yml` em `push`/`pull_request` para `main`: setup PHP 8.3 (pcov) -> composer
   install -> key:generate -> **PHPStan** (nivel 5 + baseline) -> **testes** (`--coverage --min=30`)
   -> **Pint** (`--test`) -> **pacote GuardaBot** (testes isolados, testbench) -> **sync devkit**
-  (`bin/sync-devkit.sh --check`).
+  (`bin/sync-devkit.sh --check`) -> **tratamento da saida da revisao automatica**
+  (`bin/testar-saida-da-revisao.sh`, sem LLM).
 - `.github/workflows/code-review.yml` em `pull_request`: revisao automatica que **comenta** no PR
   (nunca reprova), priorizando tenancy, JS de tela e a regua de testes. E o unico revisor do fluxo
-  que nao escreveu o codigo — todo o resto e auto-review. Sem o secret `ANTHROPIC_API_KEY`, pula.
+  que nao escreveu o codigo — todo o resto e auto-review. Credencial: `CLAUDE_CODE_OAUTH_TOKEN` (assinatura,
+  `claude setup-token`; sem cobranca por token) tem preferencia sobre `ANTHROPIC_API_KEY`; sem nenhuma, pula; erro
+  da API (sem credito, chave invalida) vira aviso no log, nunca comentario. Custo de cada revisao no log
+  e no resumo do job; teto de 50 passos (`--max-turns`). Quem decide e `bin/tratar-saida-da-revisao.sh`,
+  numa etapa sem o secret.
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao

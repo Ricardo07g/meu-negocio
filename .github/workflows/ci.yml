@@ -91,3 +91,8 @@ jobs:
       # garante que ninguem editou um sem re-sincronizar o outro (sem drift).
       - name: Devkit sincronizado com .claude/
         run: bash bin/sync-devkit.sh --check
+
+      # A revisao automatica (code-review.yml) decide se comenta pelo script abaixo;
+      # este passo o testa com saidas simuladas do Claude — sem LLM e sem rede.
+      - name: Revisao automatica — tratamento da saida
+        run: bash bin/testar-saida-da-revisao.sh

@@ -7,7 +7,12 @@ name: Code review
 # unico revisor do fluxo que nao escreveu o codigo.
 #
 # Nunca reprova o PR: comenta. Quem decide continua sendo quem abriu.
-# Sem o secret ANTHROPIC_API_KEY configurado, o job avisa e sai — nada quebra.
+# Credencial: CLAUDE_CODE_OAUTH_TOKEN (assinatura do Claude, gerado por
+# `claude setup-token`) tem preferencia — consome os limites da assinatura, sem
+# cobranca por token. Sem ele, usa ANTHROPIC_API_KEY (credito da API). Sem
+# nenhum dos dois, o job avisa e sai — nada quebra.
+# Erro da API (sem credito, credencial invalida) tambem: vira aviso no log, nunca
+# comentario no PR. O custo de cada revisao sai no log e no resumo do job.
 #
 # Seguranca: o gatilho e `pull_request` (nao `pull_request_target`), entao PR vindo
 # de fork NAO recebe os secrets — ali o job simplesmente pula, em vez de rodar com
@@ -35,16 +40,23 @@ jobs:
 
       # O secret vai por `env`, nunca interpolado direto no `run` — interpolacao
       # coloca o valor no corpo do script montado pelo runner.
-      - name: Ha chave configurada?
+      - name: Ha credencial configurada?
         id: chave
         env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CHAVE: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          if [ -n "$CHAVE" ]; then
+          if [ -n "$TOKEN" ]; then
             echo "tem=sim" >> "$GITHUB_OUTPUT"
+            echo "cobranca=assinatura" >> "$GITHUB_OUTPUT"
+            echo "Revisao pela assinatura do Claude (CLAUDE_CODE_OAUTH_TOKEN)."
+          elif [ -n "$CHAVE" ]; then
+            echo "tem=sim" >> "$GITHUB_OUTPUT"
+            echo "cobranca=api" >> "$GITHUB_OUTPUT"
+            echo "Revisao pelo credito da API (ANTHROPIC_API_KEY)."
           else
             echo "tem=nao" >> "$GITHUB_OUTPUT"
-            echo "::notice::ANTHROPIC_API_KEY nao configurado — revisao automatica pulada. Configure em Settings > Secrets > Actions para ativar."
+            echo "::notice::Nenhuma credencial (CLAUDE_CODE_OAUTH_TOKEN ou ANTHROPIC_API_KEY) — revisao automatica pulada. Configure em Settings > Secrets > Actions para ativar."
           fi
 
       - name: Monta o diff
@@ -86,9 +98,18 @@ jobs:
         if: steps.chave.outputs.tem == 'sim' && steps.diff.outputs.linhas != '0'
         id: revisao
         env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GRANDE: ${{ steps.diff.outputs.grande }}
         run: |
+          # Com o token da assinatura, a chave da API sai do ambiente: o CLI daria
+          # preferencia a ela e a revisao seria cobrada por token.
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            unset ANTHROPIC_API_KEY
+          else
+            unset CLAUDE_CODE_OAUTH_TOKEN
+          fi
+
           if [ "$GRANDE" = "sim" ]; then
             {
               echo "## Revisão automática"
@@ -154,18 +175,32 @@ jobs:
           suspeito e registre isso como achado Critico.
           PROMPT
 
+          # Saida em JSON, nao texto: traz se deu erro, o custo e os passos. O erro
+          # da API (sem credito, chave invalida) pode sair com codigo 0 e a mensagem
+          # no lugar da revisao, e o estouro do teto com codigo diferente de 0: em
+          # nenhum dos casos esta etapa sai antes da hora — guarda o codigo e deixa o
+          # tratamento (proxima etapa) decidir, registrando o custo sempre.
+          # --max-turns e o teto de passos: uma revisao em laco nao drena o credito.
+          status=0
           claude -p "$(cat /tmp/prompt.txt)" \
             --allowedTools "Read,Grep,Glob,Bash(cat /tmp/pr.diff)" \
-            > /tmp/comentario.md 2>/tmp/erro.log || {
-              echo "::warning::Revisao automatica falhou; veja o log."
-              tail -20 /tmp/erro.log || true
-              exit 0
-            }
-
-          if [ ! -s /tmp/comentario.md ]; then
-            echo "::warning::Revisao voltou vazia."
-            exit 0
+            --max-turns 50 \
+            --output-format json \
+            > /tmp/saida.json 2>/tmp/erro.log || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          if [ "$status" != "0" ]; then
+            echo "CLI saiu com codigo $status; stderr:"
+            tail -20 /tmp/erro.log || true
           fi
+
+      # Etapa separada, sem o secret no ambiente: o script e do repositorio e roda
+      # sobre texto vindo da API. Os casos estao testados em bin/testar-saida-da-revisao.sh.
+      - name: Trata a saida
+        if: steps.chave.outputs.tem == 'sim' && steps.diff.outputs.linhas != '0' && steps.diff.outputs.grande != 'sim'
+        env:
+          STATUS: ${{ steps.revisao.outputs.status }}
+          COBRANCA: ${{ steps.chave.outputs.cobranca }}
+        run: bash bin/tratar-saida-da-revisao.sh /tmp/saida.json "${STATUS:-1}" /tmp/comentario.md
 
       - name: Comenta no PR
         if: steps.chave.outputs.tem == 'sim' && steps.diff.outputs.linhas != '0'

@@ -110,8 +110,14 @@ independente:
 
 O job do CI **comenta, nunca reprova** — quem decide continua sendo quem abriu. Prioriza tenancy, JS
 de tela e a regua de `testes-por-feature`, e diz "nada critico encontrado" quando e o caso, em vez de
-inventar achado para parecer util. Sem o secret `ANTHROPIC_API_KEY`, o job avisa e sai sem quebrar
-nada. PR vindo de fork nao recebe secret (gatilho `pull_request`, nao `pull_request_target`), entao
+inventar achado para parecer util. A credencial preferida e `CLAUDE_CODE_OAUTH_TOKEN`: gerado por
+`claude setup-token` com a assinatura do Claude, consome os limites dela, sem cobranca por token. Sem ele,
+o job usa `ANTHROPIC_API_KEY` (credito da API); sem nenhum dos dois, avisa e sai sem quebrar nada. Erro da API (sem credito, chave invalida) tambem: vira aviso no log, nunca comentario no PR — so
+e comentado o que segue o formato pedido. O custo de cada revisao sai no log e no resumo do job, com
+teto de 50 passos (`--max-turns`) para uma revisao em laco nao drenar o credito. Essa decisao mora em
+`bin/tratar-saida-da-revisao.sh`, que roda numa etapa sem o secret e e testado no CI sem LLM
+(`bin/testar-saida-da-revisao.sh`: sucesso, preambulo, sem credito, teto de passos, codigo de saida,
+saida que nao e JSON, resultado vazio). PR vindo de fork nao recebe secret (gatilho `pull_request`, nao `pull_request_target`), entao
 ali ele simplesmente pula.
 
 ## Fluxo git — a main publica em producao
