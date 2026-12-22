@@ -188,8 +188,10 @@ class ContaController extends Controller
     public function excluirExportacao(Conta $conta, Exportacao $exportacao): RedirectResponse
     {
         // Fora do try: authorize (403) e o guard de posse (404) devem propagar como status HTTP.
+        // O 404 vem antes: exportacao de outra conta nao existe para esta rota.
         $this->authorize('view', $conta);
         abort_unless($exportacao->conta_id === $conta->id, 404);
+        $this->authorize('excluirExportacao', [$conta, $exportacao]);
 
         try {
             if ($exportacao->disco && $exportacao->caminho) {
@@ -213,6 +215,7 @@ class ContaController extends Controller
 
         $registros = Exportacao::where('conta_id', $conta->id)
             ->orderByDesc('id')->limit(8)->get();
+        $usuario = auth()->user();
 
         return response()->json([
             'processando' => $registros->contains(fn (Exportacao $e) => $e->status === StatusExportacao::Processando),
@@ -225,7 +228,8 @@ class ContaController extends Controller
                 'cor' => $e->status->cor(),
                 'expiraEm' => $e->expiraEm()->format('d/m/Y H:i'),
                 'pronta' => $e->estaPronta(),
-                'podeExcluir' => $e->podeExcluir(),
+                // O botao Excluir so aparece se o status permite E a pessoa pode (ContaPolicy).
+                'podeExcluir' => $e->podeExcluir() && (bool) $usuario?->can('excluirExportacao', [$conta, $e]),
                 'urlDownload' => $e->estaPronta()
                     ? route('contas.exportacoes.baixar', ['conta' => $conta, 'exportacao' => $e])
                     : null,

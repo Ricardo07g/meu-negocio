@@ -43,6 +43,10 @@ class PagamentoController extends Controller
     public function baixaParcelaForm(ParcelaPagamento $parcela): View|RedirectResponse
     {
         try {
+            // A tela so serve para dar baixa: exige a mesma permissao do POST
+            // (SalvarBaixaParcelaRequest, rota parcelas-pagamento.*).
+            $this->authorize('pagamento.editar');
+
             $parcela->load(['pagamento.cliente', 'baixas']);
             if ($parcela->saldoRestante() <= 0) {
                 return redirect()->route('pagamentos.index')->with('erro', 'Esta parcela já está quitada.');

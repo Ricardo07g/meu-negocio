@@ -143,6 +143,24 @@ class MovimentacaoDiaTest extends TestCase
         $this->assertStringContainsString('Imobiliária Central', (string) $despesa['detalhe']);
     }
 
+    public function test_link_para_a_venda_so_aparece_para_quem_abre_vendas(): void
+    {
+        $contexto = $this->criarRedeAutenticada();
+        $venda = $this->venderProduto($contexto, 45.00, TipoFormaPagamento::CartaoCredito);
+        $linkDaVenda = route('vendas.show', ['produto', $venda->id]);
+
+        $this->assertSame($linkDaVenda, $this->timeline()['linhas'][0]['url']);
+
+        // Quem cuida do caixa sem acesso as vendas ve a linha, sem o link (que daria "sem permissao").
+        $caixa = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], 'Caixa');
+        $caixa->givePermissionTo(['financeiro.ver']);
+        $this->actingAs($caixa);
+
+        $linha = $this->timeline()['linhas'][0];
+        $this->assertNull($linha['url']);
+        $this->assertSame(45.00, $linha['valor']);
+    }
+
     /**
      * Regressao estrutural: venda em dinheiro grava UMA BaixaPagamento **e** UM
      * Lancamento de credito na gaveta. A timeline le as vendas pelo eixo das baixas e

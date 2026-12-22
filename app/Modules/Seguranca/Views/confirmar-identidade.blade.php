@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('titulo', 'Confirme sua identidade - Meu Negocio')
+@section('titulo', 'Confirme sua identidade - Meu Negócio')
 @section('titulo-pagina', 'Confirme sua identidade')
 @section('breadcrumb')
     <li class="breadcrumb-item active">Confirmar identidade</li>

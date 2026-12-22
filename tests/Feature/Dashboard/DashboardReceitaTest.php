@@ -60,6 +60,19 @@ class DashboardReceitaTest extends TestCase
         );
     }
 
+    public function test_sem_receita_no_mes_anterior_o_card_nao_inventa_percentual(): void
+    {
+        $contexto = $this->criarRedeAutenticada();
+        $this->baixaDoMes($contexto, ['valor' => 500.00, 'multa' => 0, 'juros' => 0, 'desconto' => 0]);
+
+        // Mes anterior zerado: nao ha base para comparar. "+100%" seria um numero inventado.
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('R$ 500,00')
+            ->assertSee('sem dados do mês anterior')
+            ->assertDontSee('100,0% vs. mês anterior');
+    }
+
     public function test_receita_soma_apenas_as_baixas_vivas(): void
     {
         $contexto = $this->criarRedeAutenticada();

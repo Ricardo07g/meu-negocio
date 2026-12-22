@@ -70,13 +70,15 @@
                                 </li>
                             @endif
                         @endif
-                        {{-- Total agendamentos --}}
+                        {{-- Total agendamentos (so com acesso a agenda: o controller manda null sem ele) --}}
+                        @if ($agendamentos)
                         <li class="hstack justify-content-between {{ $servico->descricao ? 'mb-4' : 'mb-0' }}">
                             <span class="text-muted fw-medium hstack gap-3">
                                 <i class="feather-calendar"></i>Agendamentos
                             </span>
                             <span class="fw-bold">{{ $agendamentos->total() }}</span>
                         </li>
+                        @endif
                         {{-- Descricao --}}
                         @if ($servico->descricao)
                             <li class="mb-0">
@@ -104,7 +106,8 @@
             </div>
         </div>
 
-        {{-- Coluna direita: agendamentos + vendas em etapas (se aplicavel) --}}
+        {{-- Coluna direita: agendamentos + vendas em etapas (se aplicavel). So com acesso a agenda. --}}
+        @if ($agendamentos)
         <div class="col-xxl-8 col-xl-7">
             <div class="card stretch stretch-full">
                 <div class="card-header">
@@ -195,5 +198,6 @@
                 </div>
             @endif
         </div>
+        @endif
     </div>
 @endsection

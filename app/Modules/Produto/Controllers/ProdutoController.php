@@ -6,12 +6,13 @@ namespace App\Modules\Produto\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Arquivo\Services\ArquivoService;
+use App\Modules\Estoque\Models\MovimentoEstoque;
 use App\Modules\Estoque\Services\EstoqueService;
 use App\Modules\Produto\DTOs\ProdutoData;
 use App\Modules\Produto\Models\{CategoriaProduto, Produto};
 use App\Modules\Produto\Requests\SalvarProdutoRequest;
 use App\Modules\Produto\Services\ProdutoService;
-use App\Support\Busca;
+use App\Support\{Busca, PlanoVigente};
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
 use Illuminate\Support\Str;
@@ -79,11 +80,18 @@ class ProdutoController extends Controller
         }
     }
 
-    public function show(Produto $produto): View|RedirectResponse
+    public function show(Request $request, Produto $produto): View|RedirectResponse
     {
         try {
             $this->authorize('view', $produto);
-            $movimentos = $this->estoqueService->listarMovimentos(['produto_id' => $produto->id]);
+
+            // As movimentacoes seguem a regra da tela de estoque: `movimento_estoque.ver` e o
+            // estoque no plano da empresa em contexto.
+            $verMovimentos = (bool) $request->user()?->can('viewAny', MovimentoEstoque::class)
+                && (bool) PlanoVigente::resolver()?->tem_estoque;
+            $movimentos = $verMovimentos
+                ? $this->estoqueService->listarMovimentos(['produto_id' => $produto->id])
+                : null;
 
             return view('produto::show', compact('produto', 'movimentos'));
         } catch (\Throwable $e) {
@@ -129,6 +137,8 @@ class ProdutoController extends Controller
 
     public function buscar(Request $request): JsonResponse
     {
+        $this->authorize('buscar', Produto::class);
+
         $q = $request->query('q', '');
 
         if (strlen($q) < 2) {

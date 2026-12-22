@@ -20,6 +20,15 @@ class ServicoPolicy
             && $usuario->can('servico.ver');
     }
 
+    /**
+     * Busca AJAX de servicos. Alem do cadastro, ela alimenta a tela de venda e o agendamento
+     * rapido da agenda: libera tambem a quem pode agendar.
+     */
+    public function buscar(Usuario $usuario): bool
+    {
+        return $usuario->canAny(['servico.ver', 'agendamento.criar', 'agendamento.editar']);
+    }
+
     public function create(Usuario $usuario): bool
     {
         return $usuario->can('servico.criar');

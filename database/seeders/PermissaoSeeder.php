@@ -16,12 +16,12 @@ class PermissaoSeeder extends Seeder
         // Reset cache
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        // Catalogo completo de permissoes do sistema
+        // Catalogo completo de permissoes do sistema. Toda permissao aqui precisa ser consultada por
+        // alguma tela ou regra: as que nao liberam nada viram caixas enganosas na tela de Perfis de
+        // Acesso. Assinatura e Seguranca nao tem permissao propria — sao do Admin, pelo perfil.
         $permissoes = [
-            // Rede
-            'rede.ver', 'rede.editar', 'rede.configurar', 'rede.cobranca',
-            // Empresa
-            'empresa.ver', 'empresa.criar', 'empresa.editar', 'empresa.excluir',
+            // Empresa (contratar ou encerrar unidade e ato do operador, fora do tenant)
+            'empresa.ver', 'empresa.editar',
             // Usuario
             'usuario.ver', 'usuario.criar', 'usuario.editar', 'usuario.excluir',
             // Cliente
@@ -32,10 +32,10 @@ class PermissaoSeeder extends Seeder
             'agendamento.ver', 'agendamento.criar', 'agendamento.editar', 'agendamento.cancelar', 'agendamento.excluir',
             // Encaixe fora do expediente: agendar nao implica poder furar o horario.
             'agendamento.forcar_horario',
-            // Financeiro
-            'financeiro.ver', 'financeiro.criar', 'financeiro.editar', 'financeiro.excluir', 'financeiro.relatorio',
-            // Pagamento
-            'pagamento.ver', 'pagamento.criar', 'pagamento.editar', 'pagamento.excluir',
+            // Caixa e recebimentos (o modulo do caixa do dia; tambem os numeros financeiros do painel)
+            'financeiro.ver', 'financeiro.criar', 'financeiro.editar',
+            // Contas a receber (o titulo nasce da venda; nao ha criar nem excluir avulso)
+            'pagamento.ver', 'pagamento.editar',
             // Despesa
             'despesa.ver', 'despesa.criar', 'despesa.editar', 'despesa.excluir',
             // Categoria de Despesa
@@ -44,16 +44,12 @@ class PermissaoSeeder extends Seeder
             'forma_pagamento.ver', 'forma_pagamento.criar', 'forma_pagamento.editar', 'forma_pagamento.excluir',
             // Conta financeira
             'conta.ver', 'conta.criar', 'conta.editar', 'conta.excluir',
-            // Estoque
-            'estoque.ver', 'estoque.criar', 'estoque.editar', 'estoque.excluir',
             // Produto
             'produto.ver', 'produto.criar', 'produto.editar', 'produto.excluir',
             // Movimento estoque
             'movimento_estoque.ver', 'movimento_estoque.criar',
             // Perfil de Acesso (slug "papel" mantido por compatibilidade com codigo legado)
             'papel.ver', 'papel.criar', 'papel.editar', 'papel.excluir',
-            // Plano
-            'plano.ver', 'plano.alterar',
             // Analise por IA — 'analisar' e separada de 'ver' porque gasta cota da unidade:
             // consultar o resultado guardado nao e o mesmo que mandar rodar de novo.
             'ia.ver', 'ia.analisar',

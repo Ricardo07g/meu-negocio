@@ -1296,8 +1296,8 @@ document.addEventListener('DOMContentLoaded', function() {
             var tipo = item.tipo;
             if (typeof tipo === 'object' && tipo !== null) tipo = tipo.value || tipo;
             var badge = tipo === 'etapas' ? '<span class="badge bg-info ms-1">Etapas</span>' : '<span class="badge bg-secondary ms-1">Único</span>';
-            var mini = item.imagem_thumb_url ? '<img src="' + item.imagem_thumb_url + '" class="rounded me-2" style="width:32px;height:32px;object-fit:cover;vertical-align:middle;">' : '';
-            return mini + '<strong>' + item.nome + '</strong> ' + badge + '<br><small class="text-muted">R$ ' + parseFloat(item.valor).toFixed(2).replace('.', ',') + ' — ' + item.duracao + ' min</small>';
+            var mini = item.imagem_thumb_url ? '<img src="' + escaparHtml(item.imagem_thumb_url) + '" class="rounded me-2" style="width:32px;height:32px;object-fit:cover;vertical-align:middle;">' : '';
+            return mini + '<strong>' + escaparHtml(item.nome) + '</strong> ' + badge + '<br><small class="text-muted">R$ ' + parseFloat(item.valor).toFixed(2).replace('.', ',') + ' — ' + escaparHtml(item.duracao) + ' min</small>';
         },
         displayText: function(item) { return item.nome; },
         onSelect: function(item) {
@@ -1343,6 +1343,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var card = document.getElementById('clienteCard');
         if (!card || !item) return;
 
+        var fichaCompleta = Object.prototype.hasOwnProperty.call(item, 'cpf');
         var inicial = item.nome ? item.nome.trim().charAt(0).toUpperCase() : '?';
         var fotoUrl = item.imagem_thumb_url || item.imagem_url;
         var avatar = fotoUrl
@@ -1402,11 +1403,15 @@ document.addEventListener('DOMContentLoaded', function() {
                     + '</div>'
                     + '<div class="row g-3">'
                         + campo('Telefone', telefone, 'col-6 col-md-4')
-                        + campo('Email', item.email ? escaparHtml(item.email) : '-', 'col-6 col-md-4')
-                        + campo('CPF', item.cpf ? escaparHtml(item.cpf) : '-', 'col-6 col-md-4')
-                        + campo('Nascimento', nascimento, 'col-6 col-md-4')
-                        + campo('Sexo', sexo, 'col-6 col-md-4')
-                        + campo('Endereço', endereco, 'col-12 col-md-8')
+                        // Ficha completa so para quem pode ver clientes: a busca de quem so vende
+                        // devolve nome e telefone. Sem as linhas, nao parece "cliente sem CPF".
+                        + (fichaCompleta
+                            ? campo('Email', item.email ? escaparHtml(item.email) : '-', 'col-6 col-md-4')
+                                + campo('CPF', item.cpf ? escaparHtml(item.cpf) : '-', 'col-6 col-md-4')
+                                + campo('Nascimento', nascimento, 'col-6 col-md-4')
+                                + campo('Sexo', sexo, 'col-6 col-md-4')
+                                + campo('Endereço', endereco, 'col-12 col-md-8')
+                            : '')
                     + '</div>'
                 + '</div>'
             + '</div>';
@@ -1427,8 +1432,8 @@ document.addEventListener('DOMContentLoaded', function() {
         hiddenId: 'clienteHidden',
         url: cfg.urls.clientes,
         renderItem: function(item) {
-            var mini = item.imagem_thumb_url ? '<img src="' + item.imagem_thumb_url + '" class="rounded-circle me-2" style="width:32px;height:32px;object-fit:cover;vertical-align:middle;">' : '';
-            return mini + '<strong>' + item.nome + '</strong>' + (item.telefone ? '<br><small class="text-muted">' + item.telefone + '</small>' : '');
+            var mini = item.imagem_thumb_url ? '<img src="' + escaparHtml(item.imagem_thumb_url) + '" class="rounded-circle me-2" style="width:32px;height:32px;object-fit:cover;vertical-align:middle;">' : '';
+            return mini + '<strong>' + escaparHtml(item.nome) + '</strong>' + (item.telefone ? '<br><small class="text-muted">' + escaparHtml(item.telefone) + '</small>' : '');
         },
         displayText: function(item) { return item.nome; },
         onSelect: function(item) { renderClienteCard(item); },
@@ -1446,8 +1451,8 @@ document.addEventListener('DOMContentLoaded', function() {
         hiddenId: 'produtoHidden',
         url: cfg.urls.produtos,
         renderItem: function(item) {
-            var mini = item.imagem_thumb_url ? '<img src="' + item.imagem_thumb_url + '" class="rounded me-2" style="width:32px;height:32px;object-fit:cover;vertical-align:middle;">' : '';
-            return mini + '<strong>' + item.nome + '</strong><br><small class="text-muted">R$ ' + parseFloat(item.valor_venda).toFixed(2).replace('.', ',') + ' — ' + item.quantidade + ' em estoque</small>';
+            var mini = item.imagem_thumb_url ? '<img src="' + escaparHtml(item.imagem_thumb_url) + '" class="rounded me-2" style="width:32px;height:32px;object-fit:cover;vertical-align:middle;">' : '';
+            return mini + '<strong>' + escaparHtml(item.nome) + '</strong><br><small class="text-muted">R$ ' + parseFloat(item.valor_venda).toFixed(2).replace('.', ',') + ' — ' + escaparHtml(item.quantidade) + ' em estoque</small>';
         },
         displayText: function(item) { return item.nome; },
         onSelect: function(item) {

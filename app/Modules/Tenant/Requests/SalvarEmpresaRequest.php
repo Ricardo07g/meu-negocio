@@ -10,9 +10,8 @@ class SalvarEmpresaRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->isMethod('post')
-            ? $this->user()->can('empresa.criar')
-            : $this->user()->can('empresa.editar');
+        // So edicao: a unidade nasce pelo operador (ver EmpresaPolicy), nunca por POST do painel.
+        return $this->user()->can('empresa.editar');
     }
 
     public function rules(): array

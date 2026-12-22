@@ -72,10 +72,10 @@
                 @if (count($papeis) === 1 && $papeis->first() === 'Admin')
                     <small class="text-muted d-block mt-1">
                         <i class="feather-info me-1"></i>
-                        Apenas o perfil Admin esta disponivel.
+                        Apenas o perfil Admin está disponível.
                         @can('papel.criar')
                             <a href="{{ route('perfis-acesso.index') }}">Crie perfis customizados</a>
-                            (Recepcao, Financeiro, etc) com permissoes especificas.
+                            (Recepção, Financeiro etc.) com permissões específicas.
                         @endcan
                     </small>
                 @endif

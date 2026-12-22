@@ -89,6 +89,9 @@
                             </span>
                             <span class="fw-bold">R$ {{ number_format($produto->valor_venda, 2, ',', '.') }}</span>
                         </li>
+                        {{-- Custo e margem sao dado financeiro: so para quem edita o produto (que ja ve o
+                             custo no formulario). Quem so consulta ou vende ve o preco de venda. --}}
+                        @can('produto.editar')
                         {{-- Preço de Custo --}}
                         <li class="hstack justify-content-between mb-4">
                             <span class="text-muted fw-medium hstack gap-3">
@@ -114,6 +117,7 @@
                                 @endif
                             </span>
                         </li>
+                        @endcan
                         {{-- Quantidade em Estoque --}}
                         <li class="hstack justify-content-between mb-4">
                             <span class="text-muted fw-medium hstack gap-3">
@@ -171,7 +175,9 @@
             </div>
         </div>
 
-        {{-- Coluna direita: Movimentações de Estoque --}}
+        {{-- Coluna direita: Movimentações de Estoque (so com acesso ao estoque e o estoque no plano:
+             o controller manda null sem eles) --}}
+        @if($movimentos)
         <div class="col-xxl-8 col-xl-7">
             <div class="card stretch stretch-full">
                 <div class="card-header">
@@ -222,5 +228,6 @@
                 @endif
             </div>
         </div>
+        @endif
     </div>
 @endsection

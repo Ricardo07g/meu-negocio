@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('titulo', 'Novo Cliente - Meu Negocio')
+@section('titulo', 'Novo Cliente - Meu Negócio')
 @section('titulo-pagina', 'Novo Cliente')
 @section('breadcrumb')
     <li class="breadcrumb-item"><a href="{{ route('clientes.index') }}">Clientes</a></li>

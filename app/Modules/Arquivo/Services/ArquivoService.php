@@ -313,7 +313,7 @@ class ArquivoService
         try {
             $imagem = $this->imageManager->decode((string) $arquivo->getRealPath());
         } catch (Throwable $e) {
-            throw new NegocioException('Nao foi possivel ler a imagem enviada. Verifique se o arquivo nao esta corrompido.');
+            throw new NegocioException('Não foi possível ler a imagem enviada. Verifique se o arquivo não está corrompido.');
         }
 
         $disco = Storage::disk($this->disco());

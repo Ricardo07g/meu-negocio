@@ -49,6 +49,10 @@ class AgendaController extends Controller
 
             $agendamentos = $this->service->listarPorPeriodo($start, $end);
 
+            // Arrastar/redimensionar no calendario reagenda (rota `reagendar`, policy `update`):
+            // quem nao tem `agendamento.editar` recebe os eventos travados.
+            $podeEditar = (bool) $request->user()?->can('agendamento.editar');
+
             $empresaId = ContextoEmpresa::resolver();
             $atendentesLista = ($empresaId
                 ? Usuario::atendentesDaEmpresa($empresaId)
@@ -61,7 +65,7 @@ class AgendaController extends Controller
                 'borderColor' => $this->coresAtendente[$i % count($this->coresAtendente)],
             ]);
 
-            $eventos = $agendamentos->map(function (Agendamento $ag) {
+            $eventos = $agendamentos->map(function (Agendamento $ag) use ($podeEditar) {
                 $cancelado = $ag->status === StatusAgendamento::Cancelado;
                 $finalizado = $ag->status === StatusAgendamento::Finalizado;
                 $situacao = $ag->situacaoFinanceira();
@@ -73,7 +77,7 @@ class AgendaController extends Controller
                     'start' => $ag->inicio->format('Y-m-d\TH:i:s'),
                     'end' => $ag->fim->format('Y-m-d\TH:i:s'),
                     'category' => 'time',
-                    'isReadOnly' => $cancelado || $finalizado,
+                    'isReadOnly' => $cancelado || $finalizado || ! $podeEditar,
                     'raw' => [
                         'status' => $ag->status->value,
                         'status_label' => $ag->status->label(),
@@ -262,9 +266,27 @@ class AgendaController extends Controller
             $resumoExpediente = $this->expediente->resumoPorDia((int) $empresaDaAgenda);
             $podeForcarHorario = $request->user()->can('agendamento.forcar_horario');
 
+            // O que o calendario oferece a esta pessoa, pelas mesmas regras das rotas: a tela
+            // so mostra a acao que a rota aceita (a rota continua decidindo).
+            // - criar: `agenda.criar-rapido` (policy `create`);
+            // - editar: confirmar, finalizar e reagendar (policy `update`);
+            // - cancelar: `agenda.cancelar` (policy `cancel`);
+            // - cobrar: "Finalizar e cobrar" abre a venda em modo cobranca, que pede criar
+            //   (vendas.create/store) e editar o atendimento.
+            $usuario = $request->user();
+            $podeCriar = $usuario->can('create', Agendamento::class);
+            $podeEditar = $usuario->can('agendamento.editar');
+            $permissoesAgenda = [
+                'criar' => $podeCriar,
+                'editar' => $podeEditar,
+                'cancelar' => $usuario->can('agendamento.cancelar'),
+                'cobrar' => $podeCriar && $podeEditar,
+            ];
+
             return view('agenda::index', compact(
                 'atendentes', 'cores', 'motivosSemCobranca',
                 'horaInicial', 'horaFinal', 'resumoExpediente', 'podeForcarHorario',
+                'permissoesAgenda',
             ));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao listar agenda');

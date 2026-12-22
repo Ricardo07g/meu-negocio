@@ -59,244 +59,7 @@
             </div>
             <div class="navbar-content">
                 <ul class="nxl-navbar">
-                    {{-- Dashboard --}}
-                    <li class="nxl-item">
-                        <a href="{{ route('dashboard') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-airplay"></i></span>
-                            <span class="nxl-mtext">Início</span>
-                        </a>
-                    </li>
-
-                    <li class="nxl-item nxl-caption">
-                        <label>Cadastros</label>
-                    </li>
-                    {{-- Clientes --}}
-                    @can('cliente.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('clientes.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-users"></i></span>
-                            <span class="nxl-mtext">Clientes</span>
-                        </a>
-                    </li>
-                    @endcan
-                    {{-- Carteira de clientes (segmentacao RFM; a leitura por IA e opcional) --}}
-                    @can('cliente.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('clientes.carteira') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-pie-chart"></i></span>
-                            <span class="nxl-mtext">Carteira</span>
-                        </a>
-                    </li>
-                    @endcan
-                    {{-- Produtos --}}
-                    @can('produto.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('produtos.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-package"></i></span>
-                            <span class="nxl-mtext">Produtos</span>
-                        </a>
-                    </li>
-                    @endcan
-                    {{-- Servicos --}}
-                    @can('servico.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('servicos.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-briefcase"></i></span>
-                            <span class="nxl-mtext">Serviços</span>
-                        </a>
-                    </li>
-                    @endcan
-                    {{-- Vendas --}}
-                    @can('agendamento.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('vendas.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-shopping-bag"></i></span>
-                            <span class="nxl-mtext">Vendas</span>
-                        </a>
-                    </li>
-                    @endcan
-                    {{-- Agendamentos --}}
-                    <li class="nxl-item nxl-caption">
-                        <label>Agendamentos</label>
-                    </li>
-                    @can('agendamento.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('agenda.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-calendar"></i></span>
-                            <span class="nxl-mtext">Agenda</span>
-                        </a>
-                    </li>
-                    @endcan
-
-                    @if($planoVigente?->tem_financeiro)
-                    <li class="nxl-item nxl-caption">
-                        <label>Financeiro</label>
-                    </li>
-                    {{-- Pagamentos --}}
-                    @can('pagamento.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('pagamentos.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-dollar-sign"></i></span>
-                            <span class="nxl-mtext">Contas a Receber</span>
-                        </a>
-                    </li>
-                    @endcan
-                    {{-- Despesas --}}
-                    @can('despesa.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('despesas.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-trending-down"></i></span>
-                            <span class="nxl-mtext">Contas a Pagar</span>
-                        </a>
-                    </li>
-                    @endcan
-                    {{-- Caixa --}}
-                    @can('financeiro.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('caixas.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-inbox"></i></span>
-                            <span class="nxl-mtext">Caixa</span>
-                        </a>
-                    </li>
-                    {{-- Recebimentos por periodo: a casa unica do "o que entrou, por forma"
-                         (ADR-0011), inclusive cartao/pix que nao passam pela gaveta. --}}
-                    <li class="nxl-item">
-                        <a href="{{ route('caixas.recebimentos') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-download"></i></span>
-                            <span class="nxl-mtext">Recebimentos</span>
-                        </a>
-                    </li>
-                    @endcan
-                    {{-- Formas de Pagamento --}}
-                    @can('forma_pagamento.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('formas-pagamento.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-credit-card"></i></span>
-                            <span class="nxl-mtext">Formas de Pagamento</span>
-                        </a>
-                    </li>
-                    @endcan
-                    {{-- Contas --}}
-                    @can('conta.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('contas.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-briefcase"></i></span>
-                            <span class="nxl-mtext">Contas</span>
-                        </a>
-                    </li>
-                    @endcan
-                    @endif
-
-                    @if($planoVigente?->tem_estoque)
-                    <li class="nxl-item nxl-caption">
-                        <label>Estoque</label>
-                    </li>
-                    {{-- Movimentações de Estoque --}}
-                    @can('movimento_estoque.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('movimentos-estoque.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-repeat"></i></span>
-                            <span class="nxl-mtext">Movimentações</span>
-                        </a>
-                    </li>
-                    @endcan
-                    @endif
-
-                    {{-- Cadastros auxiliares (submenu) --}}
-                    @if(auth()->user()->can('produto.ver') || auth()->user()->can('categoria_despesa.ver'))
-                    @php
-                        $rotaAtiva = request()->routeIs('categorias-produto.*') || request()->routeIs('categorias-despesa.*');
-                    @endphp
-                    <li class="nxl-item nxl-hasmenu {{ $rotaAtiva ? 'active nxl-trigger' : '' }}">
-                        <a href="#" class="nxl-link" role="button">
-                            <span class="nxl-micon"><i class="feather-folder"></i></span>
-                            <span class="nxl-mtext">Cadastros</span>
-                            <span class="nxl-arrow"><i class="feather-chevron-right"></i></span>
-                        </a>
-                        <ul class="nxl-submenu" @if($rotaAtiva) style="display:block;" @endif>
-                            @can('produto.ver')
-                            <li class="nxl-item {{ request()->routeIs('categorias-produto.*') ? 'active' : '' }}">
-                                <a class="nxl-link" href="{{ route('categorias-produto.index') }}">Categorias de Produto</a>
-                            </li>
-                            @endcan
-                            @can('categoria_despesa.ver')
-                            <li class="nxl-item {{ request()->routeIs('categorias-despesa.*') ? 'active' : '' }}">
-                                <a class="nxl-link" href="{{ route('categorias-despesa.index') }}">Categorias de Despesa</a>
-                            </li>
-                            @endcan
-                        </ul>
-                    </li>
-                    @endif
-
-                    <li class="nxl-item nxl-caption">
-                        <label>Administração</label>
-                    </li>
-                    {{-- Seguranca (submenu): configuracoes (so o Admin da rede), auditoria (so o Admin: traz
-                         IP e navegador de toda a equipe) e perfis de acesso. Aparece para quem pode ver ao
-                         menos um dos tres. Configuracoes marca o menu pelo nome EXATO da rota: a tela de
-                         exportacao bloqueada (`seguranca.exportacao-exige-2fa`) serve a qualquer perfil e
-                         nao pode abrir o menu do Admin (spec 8.7). --}}
-                    @php
-                        $podeConfigurarSeguranca = auth()->user()->can('configurarSeguranca', auth()->user()->rede);
-                        $podeAuditoria = auth()->user()->can('viewAny', \App\Modules\Auditoria\Models\Atividade::class);
-                        $podePerfis = auth()->user()->can('papel.ver');
-                        $rotaAtiva = request()->routeIs('seguranca.configuracoes') || request()->routeIs('auditoria.*') || request()->routeIs('perfis-acesso.*');
-                    @endphp
-                    @if($podeConfigurarSeguranca || $podeAuditoria || $podePerfis)
-                    <li class="nxl-item nxl-hasmenu {{ $rotaAtiva ? 'active nxl-trigger' : '' }}">
-                        {{-- `#` e nao `javascript:void(0)` (a CSP bloqueia URL javascript:); o mn-admin.js
-                             cancela o clique, e o tema abre o submenu. --}}
-                        <a href="#" class="nxl-link" role="button">
-                            <span class="nxl-micon"><i class="feather-shield"></i></span>
-                            <span class="nxl-mtext">Segurança</span>
-                            <span class="nxl-arrow"><i class="feather-chevron-right"></i></span>
-                        </a>
-                        <ul class="nxl-submenu" @if($rotaAtiva) style="display:block;" @endif>
-                            @if($podeConfigurarSeguranca)
-                            <li class="nxl-item {{ request()->routeIs('seguranca.configuracoes') ? 'active' : '' }}">
-                                <a class="nxl-link" href="{{ route('seguranca.configuracoes') }}">Configurações</a>
-                            </li>
-                            @endif
-                            @if($podeAuditoria)
-                            <li class="nxl-item {{ request()->routeIs('auditoria.*') ? 'active' : '' }}">
-                                <a class="nxl-link" href="{{ route('auditoria.index') }}">Auditoria</a>
-                            </li>
-                            @endif
-                            @if($podePerfis)
-                            <li class="nxl-item {{ request()->routeIs('perfis-acesso.*') ? 'active' : '' }}">
-                                <a class="nxl-link" href="{{ route('perfis-acesso.index') }}">Perfis de Acesso</a>
-                            </li>
-                            @endif
-                        </ul>
-                    </li>
-                    @endif
-                    {{-- Usuarios --}}
-                    @can('usuario.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('usuarios.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-user"></i></span>
-                            <span class="nxl-mtext">Usuários</span>
-                        </a>
-                    </li>
-                    @endcan
-                    {{-- Minhas Empresas --}}
-                    @can('empresa.ver')
-                    <li class="nxl-item">
-                        <a href="{{ route('empresas.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-briefcase"></i></span>
-                            <span class="nxl-mtext">Minhas Empresas</span>
-                        </a>
-                    </li>
-                    @endcan
-                    {{-- Minha Assinatura (so o Admin: preco e fatura sao assunto do dono) --}}
-                    @can('viewAny', \App\Modules\Tenant\Models\Fatura::class)
-                    <li class="nxl-item">
-                        <a href="{{ route('assinatura.index') }}" class="nxl-link">
-                            <span class="nxl-micon"><i class="feather-credit-card"></i></span>
-                            <span class="nxl-mtext">Minha Assinatura</span>
-                        </a>
-                    </li>
-                    @endcan
+                    @include('partials.menu-lateral', ['secoes' => \App\Support\Menu\MenuLateral::para(auth()->user(), $planoVigente)])
                 </ul>
             </div>
         </div>
@@ -306,7 +69,7 @@
     <header class="nxl-header">
         <div class="header-wrapper">
             <div class="header-left d-flex align-items-center gap-4">
-                <a href="javascript:void(0);" class="nxl-head-mobile-toggler" id="mobile-collapse">
+                <a href="#" role="button" class="nxl-head-mobile-toggler" id="mobile-collapse" aria-label="Abrir o menu">
                     <div class="hamburger hamburger--arrowturn">
                         <div class="hamburger-box">
                             <div class="hamburger-inner"></div>
@@ -314,16 +77,11 @@
                     </div>
                 </a>
                 <div class="nxl-navigation-toggle">
-                    <a href="javascript:void(0);" id="menu-mini-button">
+                    <a href="#" role="button" id="menu-mini-button" aria-label="Recolher o menu" title="Recolher o menu">
                         <i class="feather-align-left"></i>
                     </a>
-                    <a href="javascript:void(0);" id="menu-expander-button" style="display: none;">
+                    <a href="#" role="button" id="menu-expend-button" style="display: none;" aria-label="Expandir o menu" title="Expandir o menu">
                         <i class="feather-arrow-right"></i>
-                    </a>
-                </div>
-                <div class="nxl-lavel-mega-menu-toggle d-flex d-lg-none">
-                    <a href="javascript:void(0);" id="nxl-lavel-mega-menu-open">
-                        <i class="feather-align-left"></i>
                     </a>
                 </div>
             </div>
@@ -345,7 +103,7 @@
                          listeners nunca sao registrados e sobra o dropdown padrao do Bootstrap,
                          igual ao que ja acontece no mobile. Nao devolva a classe `dropdown` aqui. --}}
                     <div class="nxl-h-item nxl-user-menu">
-                        <a href="javascript:void(0);" data-bs-toggle="dropdown" role="button" data-bs-auto-close="outside">
+                        <a href="#" data-bs-toggle="dropdown" role="button" data-bs-auto-close="outside" aria-label="Menu da conta">
                             @if($fotoTopo)
                                 <img src="{{ $fotoTopo }}" alt="{{ auth()->user()->nome }}" class="avatar-md rounded-circle" style="object-fit:cover;">
                             @else

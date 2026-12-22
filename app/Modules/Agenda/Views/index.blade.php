@@ -52,17 +52,26 @@
     <div class="col-xl-3 col-lg-4 agenda-sidebar">
         <div class="card stretch stretch-full">
             <div class="card-body">
+                {{-- Criar agendamento exige `agendamento.criar` (rota agenda.criar-rapido). --}}
+                @if($permissoesAgenda['criar'])
                 <button type="button" class="btn btn-primary w-100 mb-3" data-bs-toggle="modal" data-bs-target="#modalNovoAgendamento">
                     <i class="feather-plus me-2"></i>Novo Agendamento
                 </button>
+                @endif
 
                 <div class="fs-12 text-muted fw-semibold text-uppercase mb-2">Expediente</div>
                 <div class="fs-12 text-muted mb-3 lh-base">
                     @foreach($resumoExpediente as $linhaExpediente)
                         <div>{{ $linhaExpediente }}</div>
                     @endforeach
+                    {{-- A lista de unidades pede `empresa.ver` e alterar o expediente pede
+                         `empresa.editar`: o botao so aparece para quem tem as duas. --}}
+                    @can('empresa.ver')
                     @can('empresa.editar')
-                        <a href="{{ route('empresas.index') }}" class="d-block mt-1">Alterar</a>
+                        <a href="{{ route('empresas.index') }}" class="btn btn-light mn-btn-acao mt-2">
+                            <i class="feather-edit-3"></i>Alterar expediente
+                        </a>
+                    @endcan
                     @endcan
                 </div>
 
@@ -122,14 +131,16 @@
                      data-motivos-sem-cobranca='@json($motivosSemCobranca)'
                      data-hora-inicial="{{ $horaInicial }}"
                      data-hora-final="{{ $horaFinal }}"
-                     data-pode-forcar-horario="{{ $podeForcarHorario ? '1' : '0' }}">
+                     data-pode-forcar-horario="{{ $podeForcarHorario ? '1' : '0' }}"
+                     data-permissoes='@json($permissoesAgenda)'>
                 </div>
             </div>
         </div>
     </div>
 </div>
 
-{{-- Modal Novo Agendamento --}}
+{{-- Modal Novo Agendamento: so existe para quem pode criar (o calendar.js trata a ausencia). --}}
+@if($permissoesAgenda['criar'])
 <div class="modal fade" id="modalNovoAgendamento" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -172,21 +183,28 @@
         </div>
     </div>
 </div>
+@endif
 @endsection
 
 @push('js')
 <script @nonce>
 document.addEventListener('DOMContentLoaded', function () {
+    // O nome vem do cadastro (texto livre): entra no HTML da lista sempre escapado.
+    function esc(valor) {
+        var div = document.createElement('div');
+        div.textContent = valor === null || valor === undefined ? '' : String(valor);
+        return div.innerHTML.replace(/"/g, '&quot;');
+    }
     if (typeof initAjaxSearch === 'function') {
         initAjaxSearch({
             inputId: 'agenda-cliente-input',
             hiddenId: 'agenda-cliente-id',
             url: '{{ route('clientes.buscar') }}',
             renderItem: function (c) {
-                var mini = c.imagem_thumb_url ? '<img src="' + c.imagem_thumb_url + '" class="rounded-circle me-2" style="width:32px;height:32px;object-fit:cover;vertical-align:middle;">' : '';
+                var mini = c.imagem_thumb_url ? '<img src="' + esc(c.imagem_thumb_url) + '" class="rounded-circle me-2" style="width:32px;height:32px;object-fit:cover;vertical-align:middle;">' : '';
                 return '<div class="d-flex align-items-center">' + mini + '<div>' +
-                    '<div class="fw-semibold">' + (c.nome || '') + '</div>' +
-                    (c.telefone ? '<div class="fs-12 text-muted">' + c.telefone + '</div>' : '') +
+                    '<div class="fw-semibold">' + esc(c.nome) + '</div>' +
+                    (c.telefone ? '<div class="fs-12 text-muted">' + esc(c.telefone) + '</div>' : '') +
                     '</div></div>';
             },
             displayText: function (c) { return c.nome; },
@@ -196,10 +214,10 @@ document.addEventListener('DOMContentLoaded', function () {
             hiddenId: 'agenda-servico-id',
             url: '{{ route('servicos.buscar') }}',
             renderItem: function (s) {
-                var mini = s.imagem_thumb_url ? '<img src="' + s.imagem_thumb_url + '" class="rounded me-2" style="width:32px;height:32px;object-fit:cover;vertical-align:middle;">' : '';
+                var mini = s.imagem_thumb_url ? '<img src="' + esc(s.imagem_thumb_url) + '" class="rounded me-2" style="width:32px;height:32px;object-fit:cover;vertical-align:middle;">' : '';
                 return '<div class="d-flex align-items-center">' + mini + '<div>' +
-                    '<div class="fw-semibold">' + (s.nome || '') + '</div>' +
-                    (s.duracao ? '<div class="fs-12 text-muted">' + s.duracao + ' min</div>' : '') +
+                    '<div class="fw-semibold">' + esc(s.nome) + '</div>' +
+                    (s.duracao ? '<div class="fs-12 text-muted">' + esc(s.duracao) + ' min</div>' : '') +
                     '</div></div>';
             },
             displayText: function (s) { return s.nome; },

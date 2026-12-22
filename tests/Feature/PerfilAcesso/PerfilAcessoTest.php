@@ -248,13 +248,13 @@ class PerfilAcessoTest extends TestCase
         $this->criarRedeAutenticada();
 
         $perfil = PerfilAcesso::create(['name' => 'Estoquista', 'guard_name' => 'web']);
-        $perfil->syncPermissions(['estoque.ver']);
+        $perfil->syncPermissions(['movimento_estoque.ver']);
         $this->esquecerCachePermissoes();
 
         // Mesmo nome, so muda permissoes -> unique deve ignorar o proprio id.
         $response = $this->put(route('perfis-acesso.update', $perfil), [
             'name' => 'Estoquista',
-            'permissoes' => ['estoque.ver', 'produto.ver'],
+            'permissoes' => ['movimento_estoque.ver', 'produto.ver'],
         ]);
 
         $response->assertSessionDoesntHaveErrors('name');

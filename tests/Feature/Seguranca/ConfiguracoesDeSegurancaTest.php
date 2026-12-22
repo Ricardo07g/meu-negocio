@@ -237,9 +237,9 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         $this->get(route('perfis-acesso.index'))->assertOk()
             ->assertSeeInOrder(['Segurança', $link, 'Configurações', route('auditoria.index'), route('perfis-acesso.index')], false);
 
-        // Na propria tela, o submenu abre com o item marcado.
+        // Na propria tela, o submenu abre com o item marcado (tambem para leitor de tela).
         $tela = (string) $this->get(route('seguranca.configuracoes'))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/<li class="nxl-item active">\s*<a class="nxl-link" '.preg_quote($link, '/').'>/', $tela);
+        $this->assertMatchesRegularExpression('/<li class="nxl-item active">\s*<a class="nxl-link" '.preg_quote($link, '/').'\s+aria-current="page"\s*>/', $tela);
 
         $this->actingAs($gerente);
         $this->get(route('perfis-acesso.index'))->assertOk()

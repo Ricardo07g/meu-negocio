@@ -41,8 +41,22 @@ O tema usa Feather como **fonte CSS**: use a classe `feather-nome` (ex.: `<i cla
   pega (so clique real no browser). Use `result.value` (padrao do repo) ou aceite os dois.
 - **Flash em Swal**: passe a mensagem com `@json(session('sucesso'))`, nunca `'{{ session(...) }}'` —
   interpolar em aspas simples exibe `&quot;` no lugar das aspas e quebra o script se houver apostrofo.
-- **Ações por permissao**: gates `@can(...)` ocultam itens de menu/dropdown; checar plano para
-  ocultar financeiro/estoque quando o plano nao permite.
+- **Ações por permissao**: gates `@can(...)` ocultam botoes; checar plano para ocultar
+  financeiro/estoque quando o plano nao permite. **Botao e rota dizem a mesma coisa** (ADR-0035): se a
+  rota recusa, o botao nao aparece — e JS da tela nao pode quebrar quando o elemento some.
+- **Menu lateral**: e dado, nao HTML — item novo entra em `App\Support\Menu\MenuLateral` (permissao,
+  plano, `rotasAtivas`); a partial `partials/menu-lateral.blade.php` so desenha e secao sem item some.
+- **Botao de acao** `.btn.mn-btn-acao` (`public/css/mn-admin.css`): icone + texto no tamanho da tela,
+  sem caixa alta — use em card, cabecalho e linha de tabela; `.mn-btn-acao-lg` (44 px) nos atalhos
+  principais. A borda inferior dos botoes na ultima linha de tabela e restaurada no mesmo CSS (o tema
+  a apagava).
+- **Nada de menu ou coluna vazia**: `<x-acoes-linha>` nao desenha nada sem acao para a pessoa (e o
+  divisor so aparece com algo antes do Excluir). Listagem em que toda acao depende de permissao
+  esconde a coluna: `@php $podeAgir = auth()->user()->canAny([...]) @endphp` + `@if($podeAgir)` no
+  `<th>Ações</th>`, no `<td>` e no `colspan` da linha vazia. Menu feito a mao: so com pelo menos um
+  item garantido. Travado por `MenuDeAcoesSemItemVazioTest`.
+- **Celular (390 px)**: a pagina nao pode rolar para o lado; alvo de toque >= 24 px (44 px nos
+  principais). Guia completo e fontes: `docs/GUIA_DE_INTERFACE.md`.
 - **Confirmacao destrutiva**: SweetAlert2 via `data-confirm`.
 - **Layout admin** usa `asset()` (assets pre-compilados do Duralux em `public/assets/`), **nao** Vite;
   a landing publica e telas novas com Vite usam entries dedicados.

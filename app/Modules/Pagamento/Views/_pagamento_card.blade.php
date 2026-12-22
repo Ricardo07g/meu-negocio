@@ -42,11 +42,15 @@
         (bool) $pagamento->venda_produto_id => route('vendas.show', ['produto', $pagamento->venda_produto_id]),
         default => null,
     };
+    // Receber, renegociar e cancelar parcela exigem `pagamento.editar` (mesma regra dos
+    // requests das rotas de parcela): sem ela essas acoes nao aparecem.
+    $podeEditarParcelas = auth()->user()->can('pagamento.editar');
+
     // So mostra o menu de acoes quando ha ao menos uma acao disponivel (evita
     // o botao de tres pontinhos abrindo um menu vazio numa venda cancelada).
     $temAcaoPagamento = ($rotaVenda && auth()->user()->can('agendamento.ver'))
         || $valorPago > 0
-        || $proxima;
+        || ($proxima && $podeEditarParcelas);
 @endphp
 
 <div class="d-flex align-items-stretch">
@@ -112,7 +116,7 @@
                         </a>
                     </li>
                     @endif
-                    @if($proxima)
+                    @if($proxima && $podeEditarParcelas)
                         <li>
                             <a href="{{ route('parcelas-pagamento.baixa-form', $proxima) }}" class="dropdown-item text-primary">
                                 <i class="feather-plus-circle me-2"></i>Receber próxima parcela
@@ -197,6 +201,9 @@
                 <div class="tab-pane fade p-0" id="{{ $tabParcelasId }}" role="tabpanel">
                     @if($parcelas->count())
                         <div class="table-responsive">
+                            {{-- Coluna "Ações" so quando alguma parcela tem acao para a pessoa: quem so consulta, ou
+                                 titulo ja quitado/cancelado, nao ve uma coluna vazia. --}}
+                            @php $colunaAcoesParcelas = $podeEditarParcelas && $parcelas->contains(fn ($p) => in_array($p->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado])); @endphp
                             <table class="table table-hover mb-0 align-middle">
                                 <thead>
                                     <tr>
@@ -209,7 +216,7 @@
                                         <th class="text-end">Desconto</th>
                                         <th class="text-end">Multa</th>
                                         <th class="text-end">Juros</th>
-                                        <th class="text-center">Ações</th>
+                                        @if($colunaAcoesParcelas)<th class="text-center">Ações</th>@endif
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -218,9 +225,10 @@
                                             $statusEfetivo = $parcela->statusEfetivo();
                                             $corParcela = $statusEfetivo->cor();
                                             $saldoP = $parcela->saldoRestante();
-                                            $podeBaixar = in_array($parcela->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado]) && $saldoP > 0;
-                                            $podeRenegociar = in_array($parcela->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado]);
-                                            $podeCancelar = in_array($parcela->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado]);
+                                            $emAberto = in_array($parcela->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado]);
+                                            $podeBaixar = $podeEditarParcelas && $emAberto && $saldoP > 0;
+                                            $podeRenegociar = $podeEditarParcelas && $emAberto;
+                                            $podeCancelar = $podeEditarParcelas && $emAberto;
                                             $descontoTotal = (float) $parcela->baixas->sum('desconto');
                                             $multaTotal = (float) $parcela->baixas->sum('multa');
                                             $jurosTotal = (float) $parcela->baixas->sum('juros');
@@ -241,6 +249,7 @@
                                             <td class="text-end {{ $jurosTotal > 0 ? 'text-warning' : 'text-muted' }}">
                                                 {{ $jurosTotal > 0 ? 'R$ ' . number_format($jurosTotal, 2, ',', '.') : '—' }}
                                             </td>
+                                            @if($colunaAcoesParcelas)
                                             <td class="text-center">
                                                 @if($podeBaixar || $podeRenegociar || $podeCancelar)
                                                     <div class="dropdown d-inline-block">
@@ -281,10 +290,11 @@
                                                     <span class="text-muted">—</span>
                                                 @endif
                                             </td>
+                                            @endif
                                         </tr>
                                         @if($parcela->observacao)
                                             <tr class="bg-light-subtle">
-                                                <td colspan="10" class="fs-12 text-muted">{{ $parcela->observacao }}</td>
+                                                <td colspan="{{ $colunaAcoesParcelas ? 10 : 9 }}" class="fs-12 text-muted">{{ $parcela->observacao }}</td>
                                             </tr>
                                         @endif
                                     @endforeach
