@@ -5,7 +5,8 @@
     common-init do tema abriria no hover e o clique fecharia.
 
     O total se atualiza a cada 60 s (public/js/mn-admin.js: `[data-sino-computadores]` com
-    `data-url` e `data-total`); quando muda, aparece "Há pedidos novos — atualizar".
+    `data-url` e `data-total`), so com alguem mexendo na pagina nos ultimos 15 min e sem nunca tirar a
+    pessoa da pagina; quando muda, aparece "Há pedidos novos — atualizar". Fora das telas de identidade.
 --}}
 @php $sino = app(\App\Modules\Seguranca\Services\ComputadorAutorizado::class)->sino(auth()->user()); @endphp
 @if($sino !== null)

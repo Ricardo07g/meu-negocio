@@ -257,11 +257,13 @@ class ComputadoresTest extends TestCase
             ->assertDontSee('data-contador-computadores', false)
             ->assertDontSee('Ana Souza');
 
-        // Com o cracha autorizado, os dois voltam.
+        // Com o cracha autorizado, o contador do menu volta; o sino, nunca nas telas de
+        // identidade (a consulta dele recebe 423 com a confirmacao exigida e nao pode recarregar a tela).
         $this->comoAdmin()->get(route('identidade.confirmar'))
             ->assertOk()
-            ->assertSee('data-sino-computadores', false)
+            ->assertDontSee('data-sino-computadores', false)
             ->assertSee('data-contador-computadores', false);
+        $this->comoAdmin()->get(route('dashboard'))->assertOk()->assertSee('data-sino-computadores', false);
     }
 
     public function test_comum_nao_ve_o_sino_nem_o_menu(): void

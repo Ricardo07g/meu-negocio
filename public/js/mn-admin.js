@@ -266,6 +266,11 @@
     // So existe para o Admin (partials/sino-computadores). A cada 60 s, com a aba visivel, consulta
     // o total; o contador muda e, se ha pedidos novos desde que a pagina abriu, o menu oferece
     // "Ha pedidos novos — atualizar" (a lista e do servidor: recarregar a mostra certa).
+    //
+    // Consulta de fundo: (1) so com alguem mexendo na pagina nos ultimos 15 min — senao a propria
+    // consulta manteria a sessao viva para sempre num computador sem ninguem, furando a expiracao
+    // por inatividade; (2) nunca tira a pessoa da pagina: qualquer resposta que nao seja 200
+    // (sessao encerrada, computador barrado, confirmacao exigida) so para o sino.
     (function sinoDeComputadores() {
         const sino = document.querySelector('[data-sino-computadores]');
 
@@ -279,6 +284,13 @@
         const resumo = sino.querySelector('[data-sino-resumo]');
         const novos = sino.querySelector('[data-sino-novos]');
         const botao = sino.querySelector('[data-bs-toggle="dropdown"]');
+        const OCIOSO_MS = 15 * 60 * 1000;
+        let ultimaInteracao = Date.now();
+        let temporizador = null;
+
+        ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach((tipo) => {
+            document.addEventListener(tipo, () => { ultimaInteracao = Date.now(); }, { capture: true, passive: true });
+        });
 
         function mostrar(total) {
             if (contador) {
@@ -297,13 +309,14 @@
         }
 
         function consultar() {
-            if (document.visibilityState !== 'visible' || url === '') {
+            if (document.visibilityState !== 'visible' || url === '' || Date.now() - ultimaInteracao > OCIOSO_MS) {
                 return;
             }
 
             fetch(url, { headers: cabecalhosAjax({ Accept: 'application/json' }), credentials: 'same-origin' })
                 .then((resposta) => {
-                    if (pedirConfirmacaoSeNecessario(resposta) || !resposta.ok) {
+                    if (!resposta.ok) {
+                        window.clearInterval(temporizador);
                         return null;
                     }
 
@@ -319,7 +332,7 @@
                 });
         }
 
-        window.setInterval(consultar, 60000);
+        temporizador = window.setInterval(consultar, 60000);
     })();
 
     // ── Download automatico ───────────────────────────────────────────────────

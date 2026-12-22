@@ -191,6 +191,12 @@ class ComputadorAutorizado
             return null;
         }
 
+        // Nas telas de identidade a consulta do sino receberia 423 (confirmacao exigida) e a pessoa
+        // perderia o codigo que esta digitando: ali o sino nao aparece.
+        if (request()->routeIs('identidade.*')) {
+            return null;
+        }
+
         $redeId = (int) $usuario->rede_id;
         $total = $this->pedidosPendentes($redeId)->count();
 
