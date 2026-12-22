@@ -311,6 +311,21 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             ->name('seguranca.configuracoes.modo');
         // Seguranca > Computadores (ADR-0035): pedidos, autorizados e encerrados — so o Admin da rede.
         Route::get('seguranca/computadores', [ComputadoresController::class, 'index'])->name('seguranca.computadores');
+        // O total do sino (a cada 60 s).
+        Route::get('seguranca/computadores/pendentes', [ComputadoresController::class, 'pendentes'])
+            ->middleware('throttle:10,1,computadores-pendentes')
+            ->name('seguranca.computadores.pendentes');
+        // Aprovar e dar acesso (como criar usuario): "confirme que e voce". Recusar e revogar tiram acesso.
+        Route::post('seguranca/computadores/{autorizacao}/aprovar', [ComputadoresController::class, 'aprovar'])
+            ->whereNumber('autorizacao')
+            ->middleware('confirmar.identidade')
+            ->name('seguranca.computadores.aprovar');
+        Route::post('seguranca/computadores/{autorizacao}/recusar', [ComputadoresController::class, 'recusar'])
+            ->whereNumber('autorizacao')
+            ->name('seguranca.computadores.recusar');
+        Route::post('seguranca/computadores/{autorizacao}/revogar', [ComputadoresController::class, 'revogar'])
+            ->whereNumber('autorizacao')
+            ->name('seguranca.computadores.revogar');
         // O Admin pede a troca de senha a toda a equipe (agora ou amanha): o mesmo codigo e o mesmo balde.
         Route::post('seguranca/configuracoes/troca-de-senha', [ConfiguracoesDeSegurancaController::class, 'pedirTrocaDeSenha'])
             ->middleware('throttle:5,1,configuracoes-seguranca')

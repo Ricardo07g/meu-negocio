@@ -1,0 +1,271 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Seguranca;
+
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\PerfilAcesso\Models\PerfilAcesso;
+use App\Modules\Seguranca\Enums\{MotivoDoEncerramento, SituacaoDaAutorizacao};
+use App\Modules\Seguranca\Models\AutorizacaoDeComputador;
+use App\Modules\Seguranca\Services\{ComputadorAutorizado, ConfirmacaoDeIdentidade};
+use App\Modules\Tenant\Models\{Empresa, Rede};
+use App\Modules\Usuario\Models\Usuario;
+use Carbon\CarbonImmutable;
+use Database\Factories\AutorizacaoDeComputadorFactory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Spatie\Activitylog\Models\Activity;
+use Tests\TestCase;
+
+/**
+ * Seguranca > Computadores e o sino do Admin (spec 2026-12-22, 8.8): pedidos, autorizados e
+ * encerrados; aprovar (com "confirme que e voce"), recusar e revogar — so o Admin da rede.
+ */
+class ComputadoresTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $tokenDoAdmin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo(CarbonImmutable::parse('2026-12-22 15:00:00', 'UTC'));
+        $this->tokenDoAdmin = Str::random(40);
+    }
+
+    /** @return array{rede: Rede, empresa: Empresa, admin: Usuario, ana: Usuario} item ligado, logado como o Admin num navegador autorizado */
+    private function redeComItem(string $sufixo = 'a'): array
+    {
+        $contexto = $this->criarRede($sufixo);
+        $contexto['rede']->forceFill(['computador_autorizado' => true])->save();
+        $contexto['usuario']->forceFill(['nome' => 'Ricardo'])->saveQuietly();
+        $ana = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], 'Recepcao');
+        $ana->forceFill(['nome' => 'Ana Souza'])->saveQuietly();
+        AutorizacaoDeComputadorFactory::new()->aprovada()->doToken($this->tokenDoAdmin)
+            ->create(['usuario_id' => $contexto['usuario']->id, 'nome' => 'Escritório']);
+        $this->actingAs($contexto['usuario']->fresh());
+        session(['empresas_atuais' => [$contexto['empresa']->id]]);
+
+        return ['rede' => $contexto['rede'], 'empresa' => $contexto['empresa'], 'admin' => $contexto['usuario']->fresh(), 'ana' => $ana->fresh()];
+    }
+
+    private function comoAdmin(): static
+    {
+        return $this->withCookie(ComputadorAutorizado::COOKIE, $this->tokenDoAdmin);
+    }
+
+    private function pedidoDe(Usuario $usuario, array $atributos = []): AutorizacaoDeComputador
+    {
+        return AutorizacaoDeComputadorFactory::new()->create(['usuario_id' => $usuario->id, 'nome' => 'Recepção', ...$atributos]);
+    }
+
+    // ── Tela ──────────────────────────────────────────────────────────────
+
+    public function test_admin_ve_os_pedidos_com_os_botoes(): void
+    {
+        ['ana' => $ana] = $this->redeComItem();
+        $this->pedidoDe($ana);
+
+        $this->comoAdmin()->get(route('seguranca.computadores'))
+            ->assertOk()
+            ->assertSee('Cada autorização vale por 3 meses.')
+            ->assertSee('Ana Souza')
+            ->assertSee('Recepção')
+            ->assertSee('Aprovar')
+            ->assertSee('Recusar');
+    }
+
+    public function test_admin_ve_os_autorizados_com_o_prazo_e_o_revogar(): void
+    {
+        ['ana' => $ana, 'admin' => $admin] = $this->redeComItem();
+        AutorizacaoDeComputadorFactory::new()->aprovada($admin)->create([
+            'usuario_id' => $ana->id,
+            'nome' => 'Caixa',
+            'expira_em' => CarbonImmutable::parse('2027-01-06 03:00:00', 'UTC'),
+        ]);
+
+        $this->comoAdmin()->get(route('seguranca.computadores', ['aba' => 'autorizados']))
+            ->assertOk()
+            ->assertSee('Caixa')
+            ->assertSee('05/01/2027')
+            ->assertSee('vence em 14 dias')
+            ->assertSee('Revogar')
+            ->assertSee('Escritório')
+            ->assertSee('Este computador');
+    }
+
+    public function test_admin_ve_os_encerrados_com_o_motivo(): void
+    {
+        ['ana' => $ana] = $this->redeComItem();
+        $this->pedidoDe($ana, ['situacao' => SituacaoDaAutorizacao::Encerrada, 'motivo_encerramento' => MotivoDoEncerramento::PrazoAlterado, 'encerrada_em' => now()]);
+
+        $this->comoAdmin()->get(route('seguranca.computadores', ['aba' => 'encerrados']))
+            ->assertOk()
+            ->assertSee('Cancelado pela mudança de prazo');
+    }
+
+    public function test_pedido_de_pessoa_excluida_ou_desativada_nao_aparece_e_a_tela_nao_quebra(): void
+    {
+        ['ana' => $ana, 'rede' => $rede, 'empresa' => $empresa] = $this->redeComItem();
+        $beto = $this->criarUsuarioComum($rede, $empresa, 'Recepcao');
+        $beto->forceFill(['nome' => 'Beto Desativado', 'ativo' => false])->saveQuietly();
+        $this->pedidoDe($beto);
+        $this->pedidoDe($ana);
+        $ana->delete();
+
+        $this->comoAdmin()->get(route('seguranca.computadores'))
+            ->assertOk()
+            ->assertDontSee('Ana Souza')
+            ->assertDontSee('Beto Desativado')
+            ->assertSee('Nenhum pedido esperando');
+    }
+
+    public function test_pedido_de_admin_nao_aparece_para_outro_admin(): void
+    {
+        ['rede' => $rede, 'empresa' => $empresa] = $this->redeComItem();
+        $outroAdmin = $this->criarUsuarioComum($rede, $empresa, PerfilAcesso::ADMIN);
+        $outroAdmin->forceFill(['nome' => 'Carla Admin'])->saveQuietly();
+        $this->pedidoDe($outroAdmin);
+
+        $this->comoAdmin()->get(route('seguranca.computadores'))->assertOk()->assertDontSee('Carla Admin');
+    }
+
+    // ── Acoes ─────────────────────────────────────────────────────────────
+
+    public function test_aprovar_exige_confirmar_que_e_voce(): void
+    {
+        config(['seguranca.confirmacao_identidade.modo' => 'ativo']);
+        ['ana' => $ana] = $this->redeComItem();
+        $pedido = $this->pedidoDe($ana);
+
+        $this->comoAdmin()->post(route('seguranca.computadores.aprovar', $pedido))->assertRedirect(route('identidade.confirmar'));
+        $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedido->refresh()->situacao);
+
+        $this->comoAdmin()->withSession([
+            ConfirmacaoDeIdentidade::CHAVE_CONFIRMADA_EM => now()->timestamp,
+            ConfirmacaoDeIdentidade::CHAVE_CONFIRMADA_POR => 'codigo',
+        ])->post(route('seguranca.computadores.aprovar', $pedido))
+            ->assertRedirect()
+            ->assertSessionHas('sucesso', 'Computador de Ana Souza autorizado até 22/03/2027.');
+        $this->assertSame(SituacaoDaAutorizacao::Aprovada, $pedido->refresh()->situacao);
+    }
+
+    public function test_recusar_grava_e_avisa(): void
+    {
+        ['ana' => $ana] = $this->redeComItem();
+        $pedido = $this->pedidoDe($ana);
+
+        $this->comoAdmin()->post(route('seguranca.computadores.recusar', $pedido))
+            ->assertRedirect()
+            ->assertSessionHas('sucesso', 'Pedido de Ana Souza recusado.');
+        $this->assertSame(SituacaoDaAutorizacao::Recusada, $pedido->refresh()->situacao);
+        $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::RecusouComputador->value)->count());
+    }
+
+    public function test_revogar_grava_e_avisa(): void
+    {
+        ['ana' => $ana, 'admin' => $admin] = $this->redeComItem();
+        $autorizada = AutorizacaoDeComputadorFactory::new()->aprovada($admin)->create(['usuario_id' => $ana->id]);
+
+        $this->comoAdmin()->post(route('seguranca.computadores.revogar', $autorizada))
+            ->assertRedirect()
+            ->assertSessionHas('sucesso', 'Computador de Ana Souza revogado. Na próxima ação, ele pede autorização de novo.');
+        $this->assertSame(SituacaoDaAutorizacao::Encerrada, $autorizada->refresh()->situacao);
+    }
+
+    public function test_nao_revoga_o_proprio_navegador_em_uso(): void
+    {
+        ['admin' => $admin] = $this->redeComItem();
+        $propria = AutorizacaoDeComputador::query()->where('usuario_id', $admin->id)->sole();
+
+        $this->comoAdmin()->post(route('seguranca.computadores.revogar', $propria))
+            ->assertRedirect()
+            ->assertSessionHas('erro', ComputadorAutorizado::MSG_PROPRIO_NAVEGADOR);
+        $this->assertSame(SituacaoDaAutorizacao::Aprovada, $propria->refresh()->situacao);
+    }
+
+    public function test_aprovar_o_que_ja_foi_decidido_avisa_sem_quebrar(): void
+    {
+        ['ana' => $ana] = $this->redeComItem();
+        $pedido = $this->pedidoDe($ana, ['situacao' => SituacaoDaAutorizacao::Recusada]);
+
+        $this->comoAdmin()->post(route('seguranca.computadores.aprovar', $pedido))
+            ->assertRedirect()
+            ->assertSessionHas('erro', ComputadorAutorizado::MSG_JA_DECIDIDO);
+    }
+
+    public function test_pendentes_devolve_o_total(): void
+    {
+        ['ana' => $ana, 'rede' => $rede, 'empresa' => $empresa] = $this->redeComItem();
+        $this->pedidoDe($ana);
+        $this->pedidoDe($this->criarUsuarioComum($rede, $empresa));
+
+        $this->comoAdmin()->withCredentials()->getJson(route('seguranca.computadores.pendentes'))->assertOk()->assertExactJson(['total' => 2]);
+    }
+
+    // ── Sino e menu ───────────────────────────────────────────────────────
+
+    public function test_sino_mostra_os_pedidos_ao_admin(): void
+    {
+        ['ana' => $ana] = $this->redeComItem();
+        $this->pedidoDe($ana);
+
+        $this->comoAdmin()->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('data-sino-computadores', false)
+            ->assertSee('Pedidos de acesso')
+            ->assertSee('Ana Souza')
+            ->assertSee('quer usar o sistema num computador novo')
+            ->assertSee('Ver todos os pedidos')
+            ->assertSee(route('seguranca.computadores'), false);
+    }
+
+    public function test_comum_nao_ve_o_sino_nem_o_menu(): void
+    {
+        ['ana' => $ana] = $this->redeComItem();
+        $this->pedidoDe($ana);
+        $token = Str::random(40);
+        AutorizacaoDeComputadorFactory::new()->aprovada()->doToken($token)->create(['usuario_id' => $ana->id]);
+        $this->actingAs($ana);
+
+        $this->withCookie(ComputadorAutorizado::COOKIE, $token)->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee('data-sino-computadores', false)
+            ->assertDontSee(route('seguranca.computadores'), false);
+    }
+
+    // ── Alcada e isolamento ───────────────────────────────────────────────
+
+    public function test_comum_recebe_403_em_tudo(): void
+    {
+        ['ana' => $ana, 'rede' => $rede, 'empresa' => $empresa] = $this->redeComItem();
+        $colega = $this->criarUsuarioComum($rede, $empresa);
+        $pedido = $this->pedidoDe($colega);
+        $token = Str::random(40);
+        AutorizacaoDeComputadorFactory::new()->aprovada()->doToken($token)->create(['usuario_id' => $ana->id]);
+        $this->actingAs($ana);
+        $comCracha = fn () => $this->withCookie(ComputadorAutorizado::COOKIE, $token);
+
+        $comCracha()->get(route('seguranca.computadores'))->assertForbidden();
+        $comCracha()->post(route('seguranca.computadores.aprovar', $pedido))->assertForbidden();
+        $comCracha()->post(route('seguranca.computadores.recusar', $pedido))->assertForbidden();
+        $comCracha()->withCredentials()->getJson(route('seguranca.computadores.pendentes'))->assertForbidden();
+        $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedido->refresh()->situacao);
+    }
+
+    public function test_admin_de_outra_rede_nao_ve_nem_decide(): void
+    {
+        ['ana' => $anaA] = $this->redeComItem('a');
+        $pedidoA = $this->pedidoDe($anaA);
+        auth()->logout();
+        $this->redeComItem('b');
+
+        $this->comoAdmin()->get(route('seguranca.computadores'))->assertOk()->assertDontSee('Ana Souza');
+        $this->comoAdmin()->post(route('seguranca.computadores.aprovar', $pedidoA->id))->assertNotFound();
+        $this->comoAdmin()->post(route('seguranca.computadores.recusar', $pedidoA->id))->assertNotFound();
+        $this->comoAdmin()->post(route('seguranca.computadores.revogar', $pedidoA->id))->assertNotFound();
+        $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedidoA->refresh()->situacao);
+    }
+}

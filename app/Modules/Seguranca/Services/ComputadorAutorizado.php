@@ -17,11 +17,11 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Mailable;
+use Illuminate\Support\{Collection, Str};
 
 use function Illuminate\Support\defer;
 
 use Illuminate\Support\Facades\{Cookie, DB, Log, Mail, RateLimiter, URL};
-use Illuminate\Support\Str;
 
 /**
  * Computador autorizado (ADR-0035, spec 2026-12-22, 8.1 a 8.3). O navegador leva um "cracha" — o
@@ -137,6 +137,44 @@ class ComputadorAutorizado
             ->where('situacao', SituacaoDaAutorizacao::Aprovada->value)
             ->where('expira_em', '>', now())
             ->count();
+    }
+
+    /**
+     * Pedidos esperando um Admin: de pessoas comuns, ativas e ainda na equipe (pedido de Admin so se
+     * aprova pelo e-mail; pessoa desativada ou excluida nao entra mais, entao o pedido so polui).
+     *
+     * @return Builder<AutorizacaoDeComputador>
+     */
+    public function pedidosPendentes(int $redeId)
+    {
+        return $this->daRede($redeId)
+            ->where('situacao', SituacaoDaAutorizacao::Pendente->value)
+            ->whereHas('usuario', fn ($q) => $q->withoutGlobalScopes()->where('rede_id', $redeId)->where('ativo', true)->whereNull('deleted_at'))
+            ->whereNotIn('usuario_id', Usuario::withoutGlobalScopes()->where('rede_id', $redeId)->adminsDoSistema()->select('id'));
+    }
+
+    /**
+     * O sino do Admin: os 5 pedidos mais recentes e o total. Null quando nao ha o que mostrar
+     * (item desligado e nenhum pedido) ou quem pergunta nao e Admin.
+     *
+     * @return array{total: int, itens: Collection<int, AutorizacaoDeComputador>}|null
+     */
+    public function sino(Usuario $usuario): ?array
+    {
+        if (! $usuario->ehAdminDoSistema()) {
+            return null;
+        }
+
+        $redeId = (int) $usuario->rede_id;
+        $total = $this->pedidosPendentes($redeId)->count();
+
+        if ($total === 0 && ! $usuario->rede?->computador_autorizado) {
+            return null;
+        }
+
+        $itens = $this->pedidosPendentes($redeId)->with('usuario')->latest('pedida_em')->latest('id')->limit(5)->get();
+
+        return ['total' => $total, 'itens' => $itens];
     }
 
     /**

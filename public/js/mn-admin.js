@@ -261,6 +261,67 @@
         return true;
     }
 
+    // ── Sino de pedidos de computador (ADR-0035) ──────────────────────────────
+
+    // So existe para o Admin (partials/sino-computadores). A cada 60 s, com a aba visivel, consulta
+    // o total; o contador muda e, se ha pedidos novos desde que a pagina abriu, o menu oferece
+    // "Ha pedidos novos — atualizar" (a lista e do servidor: recarregar a mostra certa).
+    (function sinoDeComputadores() {
+        const sino = document.querySelector('[data-sino-computadores]');
+
+        if (!sino || typeof window.fetch !== 'function') {
+            return;
+        }
+
+        const url = sino.dataset.url || '';
+        const inicial = parseInt(sino.dataset.total || '0', 10);
+        const contador = sino.querySelector('[data-sino-contador]');
+        const resumo = sino.querySelector('[data-sino-resumo]');
+        const novos = sino.querySelector('[data-sino-novos]');
+        const botao = sino.querySelector('[data-bs-toggle="dropdown"]');
+
+        function mostrar(total) {
+            if (contador) {
+                contador.textContent = String(total);
+                contador.hidden = total === 0;
+            }
+            if (resumo) {
+                resumo.textContent = total + ' esperando';
+            }
+            if (botao) {
+                botao.setAttribute('aria-label', 'Pedidos de acesso: ' + total);
+            }
+            if (novos) {
+                novos.hidden = total <= inicial;
+            }
+        }
+
+        function consultar() {
+            if (document.visibilityState !== 'visible' || url === '') {
+                return;
+            }
+
+            fetch(url, { headers: cabecalhosAjax({ Accept: 'application/json' }), credentials: 'same-origin' })
+                .then((resposta) => {
+                    if (pedirConfirmacaoSeNecessario(resposta) || !resposta.ok) {
+                        return null;
+                    }
+
+                    return resposta.json();
+                })
+                .then((dados) => {
+                    if (dados && typeof dados.total === 'number') {
+                        mostrar(dados.total);
+                    }
+                })
+                .catch(() => {
+                    // Sem conexao por um instante: tenta na proxima volta.
+                });
+        }
+
+        window.setInterval(consultar, 60000);
+    })();
+
     // ── Download automatico ───────────────────────────────────────────────────
 
     // O script vem no fim do <body>: o <head> ja existe. A meta sai do documento ao

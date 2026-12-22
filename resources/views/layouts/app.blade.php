@@ -240,7 +240,8 @@
                         $podeConfigurarSeguranca = auth()->user()->can('configurarSeguranca', auth()->user()->rede);
                         $podeAuditoria = auth()->user()->can('viewAny', \App\Modules\Auditoria\Models\Atividade::class);
                         $podePerfis = auth()->user()->can('papel.ver');
-                        $rotaAtiva = request()->routeIs('seguranca.configuracoes') || request()->routeIs('auditoria.*') || request()->routeIs('perfis-acesso.*');
+                        $podeVerComputadores = auth()->user()->can('viewAny', \App\Modules\Seguranca\Models\AutorizacaoDeComputador::class);
+                        $rotaAtiva = request()->routeIs('seguranca.configuracoes') || request()->routeIs('seguranca.computadores') || request()->routeIs('auditoria.*') || request()->routeIs('perfis-acesso.*');
                     @endphp
                     @if($podeConfigurarSeguranca || $podeAuditoria || $podePerfis)
                     <li class="nxl-item nxl-hasmenu {{ $rotaAtiva ? 'active nxl-trigger' : '' }}">
@@ -255,6 +256,14 @@
                             @if($podeConfigurarSeguranca)
                             <li class="nxl-item {{ request()->routeIs('seguranca.configuracoes') ? 'active' : '' }}">
                                 <a class="nxl-link" href="{{ route('seguranca.configuracoes') }}">Configurações</a>
+                            </li>
+                            @endif
+                            @if($podeVerComputadores)
+                            @php $pedidosDeComputador = app(\App\Modules\Seguranca\Services\ComputadorAutorizado::class)->pedidosPendentes((int) auth()->user()->rede_id)->count(); @endphp
+                            <li class="nxl-item {{ request()->routeIs('seguranca.computadores') ? 'active' : '' }}">
+                                <a class="nxl-link" href="{{ route('seguranca.computadores') }}">Computadores
+                                    @if($pedidosDeComputador > 0)<span class="badge bg-danger rounded-pill ms-1">{{ $pedidosDeComputador }}</span>@endif
+                                </a>
                             </li>
                             @endif
                             @if($podeAuditoria)
@@ -336,6 +345,7 @@
                         </a>
                     </div>
                     --}}
+                    @include('partials.sino-computadores')
                     @php $fotoTopo = auth()->user()->imagem_thumb_url; @endphp
                     {{-- Sem a classe `dropdown`: o common-init.min.js do Duralux varre
                          `.nxl-header .header-wrapper .dropdown` no DOMContentLoaded (so acima de
