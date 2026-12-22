@@ -115,7 +115,7 @@ class ConfiguracoesDeSegurancaTest extends TestCase
 
     // ── Tela ──────────────────────────────────────────────────────────────
 
-    public function test_admin_ve_nota_nivel_e_os_tres_itens(): void
+    public function test_admin_ve_nota_nivel_e_os_quatro_itens(): void
     {
         $this->adminComDoisFatores();
 
@@ -126,8 +126,9 @@ class ConfiguracoesDeSegurancaTest extends TestCase
             ->assertSee('Senha forte')
             ->assertSee('Verificação em duas etapas obrigatória')
             ->assertSee('Verificação em duas etapas para exportar')
+            ->assertSee('Troca de senha periódica')
             ->assertSee('Sempre ativa')
-            ->assertSee('1 de 3 ativas')
+            ->assertSee('1 de 4 ativas')
             ->assertSee('O que muda para a equipe')
             ->assertSee('Sem isso')
             ->assertSee('Como funciona')
@@ -135,18 +136,18 @@ class ConfiguracoesDeSegurancaTest extends TestCase
             ->assertDontSee('Só leitura.');
 
         // O que falta: do maior peso para o menor.
-        $resposta->assertSeeInOrder(['O que falta', 'verificação em duas etapas obrigatória', '+50', 'verificação em duas etapas para exportar', '+30']);
+        $resposta->assertSeeInOrder(['O que falta', 'verificação em duas etapas obrigatória', '+50', 'verificação em duas etapas para exportar', '+20', 'troca de senha periódica', '+10']);
 
-        // Ganchos do JS (Task 5): duas chaves (senha forte e cadeado), habilitadas, com o estado.
+        // Ganchos do JS (Task 5): tres chaves (a senha forte e cadeado), habilitadas, com o estado.
         $chaves = $this->chaves($resposta);
-        $this->assertCount(2, $chaves);
+        $this->assertCount(3, $chaves);
         foreach ($chaves as $tag) {
             $this->assertStringContainsString('role="switch"', $tag);
             $this->assertStringContainsString('aria-checked="false"', $tag);
             $this->assertDoesNotMatchRegularExpression('/\sdisabled\b/', $tag);
         }
         $resposta->assertSee('data-chave="dois_fatores_exportar"', false)
-            ->assertSee('data-peso="30"', false)
+            ->assertSee('data-peso="20"', false)
             ->assertSee('data-configuracoes-seguranca', false)
             ->assertSee('data-url-base="'.url('seguranca/configuracoes').'"', false)
             ->assertSee('data-detalhe-seguranca', false)
@@ -156,11 +157,11 @@ class ConfiguracoesDeSegurancaTest extends TestCase
     public function test_rede_com_tudo_ativo_mostra_o_nivel_maximo(): void
     {
         $contexto = $this->adminComDoisFatores();
-        $contexto['rede']->forceFill(['exigir_2fa' => true, 'exigir_2fa_exportar' => true])->save();
+        $contexto['rede']->forceFill(['exigir_2fa' => true, 'exigir_2fa_exportar' => true, 'troca_senha_periodica' => true, 'troca_senha_desde' => now()])->save();
 
         $resposta = $this->get(route('seguranca.configuracoes'))->assertOk()
             ->assertSeeInOrder(['data-nivel="excelente"', '>Excelente<', '100 de 100 pontos'], false)
-            ->assertSee('3 de 3 ativas')
+            ->assertSee('4 de 4 ativas')
             ->assertSee('Tudo ativo. Sua rede está no nível máximo.');
 
         foreach ($this->chaves($resposta) as $tag) {
@@ -178,7 +179,7 @@ class ConfiguracoesDeSegurancaTest extends TestCase
             ->assertSee('20 de 100 pontos');
 
         $chaves = $this->chaves($resposta);
-        $this->assertCount(2, $chaves);
+        $this->assertCount(3, $chaves);
         foreach ($chaves as $tag) {
             $this->assertMatchesRegularExpression('/\sdisabled\b/', $tag);
         }

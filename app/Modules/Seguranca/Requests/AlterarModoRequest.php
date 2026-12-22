@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Seguranca\Requests;
 
+use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemComModos};
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -43,9 +44,13 @@ class AlterarModoRequest extends FormRequest
     /** @return array<string, string> */
     public function messages(): array
     {
+        // A recusa fala a lingua do item ("Escolha um dos periodos da lista." na troca de senha).
+        $item = app(CatalogoDeSeguranca::class)->item((string) $this->route('chave'));
+        $escolha = $item instanceof ItemComModos ? $item->recusaDoModoInvalido() : 'Escolha uma das opções.';
+
         return [
-            'modo.required' => 'Escolha como o código é pedido.',
-            'modo.string' => 'Escolha como o código é pedido.',
+            'modo.required' => $escolha,
+            'modo.string' => $escolha,
             'codigo.required' => AlterarConfiguracaoRequest::MSG_FORMATO,
             'codigo.regex' => AlterarConfiguracaoRequest::MSG_FORMATO,
         ];

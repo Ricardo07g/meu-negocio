@@ -37,6 +37,9 @@
  *     Leva a pessoa para a tela — so endereco da propria origem.
  *   - 401: a sessao acabou (conta suspensa ou desativada, ou login vencido).
  *     Recarrega a pagina: o servidor manda para o login.
+ *   - 403 com o cabecalho `X-Troca-Senha`: a senha precisa ser trocada (ADR-0034;
+ *     pedido do Admin ou prazo vencido). Leva a tela de troca (`trocar_url`, so
+ *     da propria origem); sem endereco legivel, recarrega e a barreira leva.
  *
  * ── Download automatico ────────────────────────────────────────────────────
  *
@@ -210,6 +213,23 @@
         // Sessao encerrada pelo servidor: insistir na chamada so repete o 401.
         if (resposta.status === 401) {
             window.location.reload();
+
+            return true;
+        }
+
+        // Troca de senha obrigatoria: o cabecalho separa este 403 de uma permissao negada.
+        if (resposta.status === 403 && resposta.headers && resposta.headers.get('X-Troca-Senha') === '1') {
+            resposta.clone().json().then((dados) => {
+                const destino = dados && dados.trocar_url;
+
+                if (typeof destino === 'string' && destino !== '' && daMesmaOrigem(destino)) {
+                    window.location.assign(destino);
+                } else {
+                    window.location.reload();
+                }
+            }).catch(() => {
+                window.location.reload();
+            });
 
             return true;
         }
