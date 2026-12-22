@@ -50,6 +50,11 @@ O tema usa Feather como **fonte CSS**: use a classe `feather-nome` (ex.: `<i cla
   sem caixa alta — use em card, cabecalho e linha de tabela; `.mn-btn-acao-lg` (44 px) nos atalhos
   principais. A borda inferior dos botoes na ultima linha de tabela e restaurada no mesmo CSS (o tema
   a apagava).
+- **Nada de menu ou coluna vazia**: `<x-acoes-linha>` nao desenha nada sem acao para a pessoa (e o
+  divisor so aparece com algo antes do Excluir). Listagem em que toda acao depende de permissao
+  esconde a coluna: `@php $podeAgir = auth()->user()->canAny([...]) @endphp` + `@if($podeAgir)` no
+  `<th>Ações</th>`, no `<td>` e no `colspan` da linha vazia. Menu feito a mao: so com pelo menos um
+  item garantido. Travado por `MenuDeAcoesSemItemVazioTest`.
 - **Celular (390 px)**: a pagina nao pode rolar para o lado; alvo de toque >= 24 px (44 px nos
   principais). Guia completo e fontes: `docs/GUIA_DE_INTERFACE.md`.
 - **Confirmacao destrutiva**: SweetAlert2 via `data-confirm`.

@@ -21,7 +21,10 @@ por perfil está na ADR-0035.
    dentro do próprio cartão.
 6. **Português correto.** Acento e cedilha em todo texto visível, inclusive no título da aba do
    navegador.
-7. **Estado vazio explica o próximo passo.** Painel sem bloco, lista sem item e card sem dado dizem o
+7. **Nada de menu ou coluna vazia.** Se a pessoa não tem nenhuma ação numa linha, o botão "mais
+   ações" (⋯) não aparece; se não tem nenhuma ação na tela inteira, a coluna "Ações" some. Um menu
+   que abre vazio parece defeito.
+8. **Estado vazio explica o próximo passo.** Painel sem bloco, lista sem item e card sem dado dizem o
    que fazer ("Abrir a agenda", "fale com o administrador da conta"), em vez de só mostrar vazio.
 
 ## Componentes deste projeto
@@ -30,6 +33,7 @@ por perfil está na ADR-0035.
 |---|---|
 | `.btn.mn-btn-acao` (`public/css/mn-admin.css`) | Ação em card, cabeçalho ou linha de tabela: ícone + texto, 13 px, sem caixa alta, largura do conteúdo. Combine com a cor (`btn-light`, `btn-outline-primary`, `btn-primary`). |
 | `.mn-btn-acao-lg` | Atalho principal (ex.: os atalhos do painel): alvo de 44 px. |
+| `<x-acoes-linha>` | Menu "mais ações" da linha. Não desenha nada quando a pessoa não tem nenhuma ação, e o divisor só aparece quando há algo antes de "Excluir". Na listagem em que toda ação depende de permissão, esconda também a coluna (`@php $podeAgir = auth()->user()->canAny([...]) @endphp`). |
 | `App\Support\Menu\MenuLateral` | Única fonte do menu lateral. Item novo entra aqui, com permissão e plano; a seção sem item some sozinha. |
 | `App\Modules\Dashboard\Support\BlocosDoPainel` | Decide os blocos do painel por permissão e plano; o serviço só calcula o que vai aparecer. |
 | `App\Modules\Dashboard\Support\AtalhosDoPainel` | Atalhos do topo do painel, cada um seguindo a policy da tela de destino. |
@@ -74,6 +78,9 @@ Vendedor e Financeiro), no computador (1440 px) e no celular (390 px).
 - Nova venda: para quem não vê o cadastro de clientes, o cartão do cliente mostra nome e telefone, sem
   campos "-" que pareciam cadastro incompleto.
 - Perfis de acesso: permissões agrupadas na ordem do menu, com descrição do que cada grupo libera.
+- Menu "mais ações" nunca abre vazio: em categorias de produto e de despesa, usuários, formas de
+  pagamento e unidades, quem só consulta não vê o botão nem a coluna "Ações"; nas parcelas de
+  Contas a receber e a pagar, a coluna só aparece quando alguma parcela tem ação.
 
 ### Consistência
 
