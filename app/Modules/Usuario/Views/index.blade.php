@@ -8,7 +8,7 @@
 
 @section('content')
     @include('partials.aviso-limite-plano', [
-        'recurso' => 'usuarios',
+        'recurso' => 'usuários',
         'atual' => $limite['atual'],
         'maximo' => $limite['maximo'],
         'atingido' => $limite['atingido'],

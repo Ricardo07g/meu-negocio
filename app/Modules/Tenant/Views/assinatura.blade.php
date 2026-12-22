@@ -289,7 +289,7 @@
                     <div class="d-flex justify-content-between align-items-start mb-2">
                         <div>
                             <div class="text-muted fs-12 fw-semibold text-uppercase mb-1">
-                                Usuarios em {{ $empresaVigente?->nome ?? 'sua unidade' }}
+                                Usuários em {{ $empresaVigente?->nome ?? 'sua unidade' }}
                             </div>
                             <div class="uso-numero">{{ $assentosUsados }}</div>
                             <div class="uso-limite">de {{ $assentosMax }}</div>
@@ -413,7 +413,7 @@
                             </div>
                             <div class="col-md-8">
                                 <div class="fatura-info-row">
-                                    <span class="label">Mes de referencia</span>
+                                    <span class="label">Mês de referência</span>
                                     <span class="value">{{ $referenciaAtualLabel }}</span>
                                 </div>
                                 <div class="fatura-info-row">
@@ -446,7 +446,7 @@
     <div class="card stretch stretch-full mt-4">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
-                <h5 class="card-title mb-1">Historico de faturas</h5>
+                <h5 class="card-title mb-1">Histórico de faturas</h5>
                 <small class="text-muted">
                     Total pago em {{ $anoSelecionado }}:
                     <strong class="text-success">R$ {{ number_format($totalPagoNoAno, 2, ',', '.') }}</strong>
@@ -468,7 +468,7 @@
                 <table class="table table-hover mb-0">
                     <thead>
                         <tr>
-                            <th>Referencia</th>
+                            <th>Referência</th>
                             <th>Vencimento</th>
                             <th class="text-end">Valor</th>
                             <th>Pago em</th>
@@ -537,7 +537,7 @@
                                         </li>
                                         <li>
                                             <i class="feather-check-circle text-success"></i>
-                                            <span>Clientes, Servicos, Produtos, Agenda, Vendas</span>
+                                            <span>Clientes, Serviços, Produtos, Agenda, Vendas</span>
                                         </li>
                                         <li class="{{ $p->tem_estoque ? '' : 'inativo' }}">
                                             <i class="feather-{{ $p->tem_estoque ? 'check-circle text-success' : 'x-circle text-muted' }}"></i>
@@ -572,7 +572,7 @@
                 </div>
                 <div class="modal-footer justify-content-between">
                     <small class="text-muted">
-                        O upgrade vale a partir de hoje, com ajuste pro-rata na fatura do mes vigente.
+                        O upgrade vale a partir de hoje, com ajuste proporcional na fatura do mês vigente.
                     </small>
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Fechar</button>
                 </div>

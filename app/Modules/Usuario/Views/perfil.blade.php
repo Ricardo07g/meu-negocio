@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('titulo', 'Meu Perfil - Meu Negocio')
+@section('titulo', 'Meu Perfil - Meu Negócio')
 @section('titulo-pagina', 'Meu Perfil')
 @section('breadcrumb')
     <li class="breadcrumb-item active">Meu Perfil</li>

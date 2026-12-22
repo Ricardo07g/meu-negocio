@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('titulo', 'Clientes - Meu Negocio')
+@section('titulo', 'Clientes - Meu Negócio')
 @section('titulo-pagina', 'Clientes')
 @section('breadcrumb')
     <li class="breadcrumb-item active">Clientes</li>
@@ -75,7 +75,7 @@
                             <th>Telefone</th>
                             <th>Email</th>
                             <th>Cidade</th>
-                            <th class="text-end">Acoes</th>
+                            <th class="text-end">Ações</th>
                         </tr>
                     </thead>
                     <tbody>
