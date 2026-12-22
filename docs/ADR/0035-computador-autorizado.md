@@ -19,7 +19,8 @@ atende fora), então a restrição é opcional.
 
 - **Crachá do navegador + autorização da pessoa.** Cada navegador recebe um cookie próprio
   (`mn_computador`: 40 caracteres aleatórios, HttpOnly, SameSite=Lax, `Secure` em HTTPS, criptografado
-  pelo Laravel, 400 dias). No banco fica **só o hash SHA-256**. A autorização é de uma **pessoa num
+  pelo Laravel, 400 dias contados de quando sai; reemitido uma vez por dia de uso autorizado, para não
+  vencer no meio do expediente). No banco fica **só o hash SHA-256**. A autorização é de uma **pessoa num
   navegador** (`autorizacoes_computador`: rede, usuário, hash, nome opcional do computador, rótulo do
   navegador, situação, quem decidiu, forma, vencimento, encerramento): três funcionárias no mesmo
   computador são três aprovações. O token nunca aparece em log, trilha, tela ou e-mail.
@@ -36,10 +37,14 @@ atende fora), então a restrição é opcional.
   sistema da mesma rede** aprova, recusa ou revoga, em **Segurança › Computadores** ou no **sino** do
   cabeçalho (padrão de notificações do Duralux). Aprovar passa por "confirme que é você" (é dar
   acesso); recusar e revogar tiram acesso e pedem só a confirmação da tela. No máximo 3 pedidos abertos
-  por pessoa. Pedido de pessoa desativada ou excluída não aparece.
+  por pessoa. Pedido de pessoa desativada, suspensa ou excluída não aparece. O sino consulta o total a
+  cada 60 s só com alguém mexendo na página (senão manteria a sessão viva para sempre) e não aparece
+  nas telas de identidade.
 - **O Admin aprova o próprio computador pelo e-mail.** Barrado, ele recebe um link **público,
   assinado, de 30 min e de uso único** (só o hash do token no banco; um link novo invalida o
-  anterior). O GET só mostra a página com o botão, porque antivírus e pré-visualização de e-mail abrem
+  anterior), montado sobre o `APP_URL` e não sobre o endereço da requisição. Chegar à tela não substitui
+  pedidos abertos em outros navegadores: com o máximo aberto, o Admin pede o link de propósito. O GET só
+  mostra a página com o botão, porque antivírus e pré-visualização de e-mail abrem
   links sozinhos; quem aprova é o POST, que passa pelo GuardaBot. Link vencido, usado ou adulterado
   recebe a mesma página (410), sem dizer o motivo. Ligar o item e mudar o prazo autorizam o navegador
   de quem mudou: o Admin nunca se tranca no mesmo clique.
@@ -48,12 +53,14 @@ atende fora), então a restrição é opcional.
 - **Mudar o prazo cancela todas as autorizações valendo** da rede (motivo "Cancelado pela mudança de
   prazo"). A tela diz isso duas vezes: num aviso fixo sob as opções, com quantas estão valendo, e em
   vermelho na janela do código, antes do efeito, com o botão "Mudar e cancelar autorizações". Pedidos
-  esperando não são cancelados: aprovados, já valem o prazo novo. Desligar o item não apaga nada.
+  esperando não são cancelados: aprovados, já valem o prazo novo. Desligar o item mantém as
+  autorizações aprovadas e encerra os pedidos que esperavam: ao religar, quem for barrado pede de novo.
 - Ligar, desligar e mudar o prazo pedem o **código do app** (ADR-0030), têm linha própria na trilha
   e avisam os outros Admins (`TipoAviso::ComputadorAutorizadoAlterado`). Pedido, aprovação, recusa e
   revogação também vão para a trilha (`acessos`), com o nome e o navegador, nunca o hash.
 - **Saída de emergência:** `COMPUTADOR_AUTORIZADO_MODO=desligado` desliga a barreira no ambiente
-  inteiro (valor desconhecido vale `ativo`), e o suporte desliga uma rede com
+  inteiro (valor desconhecido vale `ativo`; cada requisição que seria barrada deixa uma linha no log
+  `seguranca`, só com ids), e o suporte desliga uma rede com
   `php artisan seguranca:desligar-computador-autorizado {rede} --motivo=` (trilha narrada como "O
   suporte desligou...", aviso a todos os Admins).
 - Vale para **todos os planos**.

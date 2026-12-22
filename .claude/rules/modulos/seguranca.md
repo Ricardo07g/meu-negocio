@@ -161,10 +161,11 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
 ## Computador autorizado (ADR-0035)
 - **Regra em `Services/ComputadorAutorizado`**; tabela `autorizacoes_computador` (model
   `AutorizacaoDeComputador`, BaseModel; enums `SituacaoDaAutorizacao` Pendente/Aprovada/Recusada/Encerrada,
-  `FormaDeAprovacao` Admin/Email/AoConfigurar, `MotivoDoEncerramento` Revogada/PrazoAlterado/Substituida/Vencida).
+  `FormaDeAprovacao` Admin/Email/AoConfigurar, `MotivoDoEncerramento` Revogada/PrazoAlterado/Substituida/Vencida/ItemDesligado).
   Colunas `redes.computador_autorizado` e `redes.computador_autorizado_meses` (1/3/6/12, padrao 3), fora
   do `$fillable`.
-- **Cracha**: cookie `mn_computador` (`ComputadorAutorizado::COOKIE`), token `^[A-Za-z0-9]{40}$`, 400 dias,
+- **Cracha**: cookie `mn_computador` (`ComputadorAutorizado::COOKIE`), token `^[A-Za-z0-9]{40}$`, 400 dias
+  (reemitido 1x por dia de uso autorizado: `renovarCracha`, marca na sessao),
   HttpOnly/Lax, criptografado. **So o hash SHA-256 vai ao banco**; token e hash nunca em log, trilha, tela
   ou e-mail. Uma autorizacao por pessoa por navegador.
 - **Barreira `exigir.computador.autorizado`** (`ExigirComputadorAutorizado`) depois do `verificar.rede` e
@@ -177,14 +178,20 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   E-mail do pedido aos Admins com teto proprio por rede (`teto_emails_por_hora`); o botao so leva ao sistema.
 - **Admin barrado** recebe o link do e-mail (`ConfirmacaoDoComputadorPorEmailController`): rota publica,
   assinada (conferida no controller, 410 claro), 30 min, token de uso unico (`link_hash`); GET so mostra,
-  POST aprova (com `guarda-bot`). Ligar o item e mudar o prazo autorizam o navegador de quem mudou
-  (`autorizarNavegadorDoAdmin`, forma AoConfigurar).
+  POST aprova (com `guarda-bot`). Links dos e-mails montados no `app.url` (assinatura `absolute: false`).
+  O GET da tela so abre pedido se couber sem substituir (`temEspacoParaPedido`) e so reenvia o link quando
+  o anterior nao vale (`linkValido`); sem link valendo, estado `admin-sem-link` (sem consulta automatica).
+  Limites do link: 1/min no reenviar (aviso na tela) e 5/h por Admin (`LINKS_POR_HORA`). Ligar o item e
+  mudar o prazo autorizam o navegador de quem mudou (`autorizarNavegadorDoAdmin`, forma AoConfigurar).
 - **Gestao** em `seguranca.computadores` (`ComputadoresController` + `AutorizacaoDeComputadorPolicy`: Admin
   do sistema da mesma rede). Aprovar passa por `confirmar.identidade`; o Admin nao revoga o navegador que
-  esta usando. Sino no layout (`partials/sino-computadores`), total a cada 60 s pelo `public/js/mn-admin.js`.
-  Pedido de pessoa desativada/excluida e de Admin ficam fora da lista (`pedidosPendentes`).
+  esta usando. Sino no layout (`partials/sino-computadores`), total a cada 60 s pelo `public/js/mn-admin.js`
+  so com interacao nos ultimos 15 min, sem nunca navegar (nao-200 para o sino) e fora de `identidade.*`.
+  Pedido de pessoa desativada/suspensa/excluida e de Admin ficam fora da lista (`pedidosPendentes`).
 - **Mudar o prazo** = `encerrarTodasPorPrazo` (um UPDATE nas aprovadas valendo) + prazo novo + reautoriza
-  quem mudou; pendentes ficam. Vencimento: 00:00 (`auditoria.fuso`) do dia seguinte a aprovacao + N meses.
+  quem mudou; pendentes ficam. **Desligar** (tela ou comando) encerra os pendentes
+  (`encerrarPedidosAoDesligar`, motivo ItemDesligado) e mantem as aprovadas. Download barrado guarda a
+  pagina anterior como destino. Vencimento: 00:00 (`auditoria.fuso`) do dia seguinte a aprovacao + N meses.
 - Saida de emergencia do suporte: `php artisan seguranca:desligar-computador-autorizado {rede} --motivo=`
   (trilha sem causador, narrada como "O suporte..."; aviso a todos os Admins).
 
