@@ -26,10 +26,19 @@ class ClienteController extends Controller
     {
         try {
             $this->authorize('viewAny', Cliente::class);
-            $filtros = $request->only(['q', 'situacao_financeira', 'atividade', 'aniversariantes', 'com_whatsapp']);
+
+            // "Situacao financeira" diz quem deve: mesma regra da aba Pagamentos da ficha
+            // (`pagamento.ver` + financeiro no plano). Sem ela, o filtro nao aparece nem se aplica.
+            $podeFiltrarFinanceiro = $request->user()->can('pagamento.ver')
+                && (bool) PlanoVigente::resolver()?->tem_financeiro;
+            $campos = ['q', 'atividade', 'aniversariantes', 'com_whatsapp'];
+            if ($podeFiltrarFinanceiro) {
+                $campos[] = 'situacao_financeira';
+            }
+            $filtros = $request->only($campos);
             $clientes = $this->service->listar($filtros);
 
-            return view('cliente::index', compact('clientes', 'filtros'));
+            return view('cliente::index', compact('clientes', 'filtros', 'podeFiltrarFinanceiro'));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao listar clientes');
         }

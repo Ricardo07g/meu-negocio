@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Cliente\Services;
 
+use App\Enums\StatusParcela;
 use App\Modules\Cliente\Actions\{AtualizarClienteAction, CriarClienteAction};
 use App\Modules\Cliente\DTOs\ClienteData;
 use App\Modules\Cliente\Models\Cliente;
@@ -47,17 +48,22 @@ class ClienteService
         return $query->paginate($perPage)->withQueryString();
     }
 
+    /**
+     * O vencimento mora na PARCELA, nao no titulo (`pagamentos` nao tem `data_vencimento`):
+     * "em aberto" = parcela Pendente (ou Vencido gravado); "vencida" = em aberto com vencimento
+     * no passado. Parcela cancelada (estorno) ou renegociada nao conta.
+     */
     private function aplicarSituacaoFinanceira($query, ?string $situacao): void
     {
         $hoje = now()->toDateString();
+        $emAberto = fn ($q) => $q->whereIn('status', [StatusParcela::Pendente, StatusParcela::Vencido]);
+        $vencida = fn ($q) => $emAberto($q)->whereDate('data_vencimento', '<', $hoje);
 
         match ($situacao) {
-            'em_dia' => $query->whereDoesntHave('pagamentos', fn ($q) => $q->where('status', 'pendente')),
-            'pendente' => $query->whereHas('pagamentos', fn ($q) => $q->where('status', 'pendente')
-                ->where(fn ($sub) => $sub->whereNull('data_vencimento')->orWhereDate('data_vencimento', '>=', $hoje))
-            ),
-            'vencido' => $query->whereHas('pagamentos', fn ($q) => $q->where('status', 'pendente')->whereDate('data_vencimento', '<', $hoje)
-            ),
+            'em_dia' => $query->whereDoesntHave('pagamentos.parcelas', $vencida),
+            'pendente' => $query->whereHas('pagamentos.parcelas', $emAberto)
+                ->whereDoesntHave('pagamentos.parcelas', $vencida),
+            'vencido' => $query->whereHas('pagamentos.parcelas', $vencida),
             default => null,
         };
     }
