@@ -71,8 +71,10 @@ php artisan db:seed --force || echo "!! seed falhou (veja o log acima)"
 # Configuracao, rotas, eventos e views em cache (ADR-0033): cada requisicao deixa de reler
 # dezenas de arquivos de config e de montar as rotas do zero. Depois do migrate/seed, com as
 # variaveis da plataforma ja no ambiente. Se falhar, segue sem cache, como antes.
+# Sem o passo do spatie/laravel-data (`laravel-data`): ele grava as estruturas dos DTOs na
+# tabela `cache`, sem validade, e faria o boot depender do banco; o comportamento fica o de antes.
 echo "==> Cache de configuracao, rotas, eventos e views (php artisan optimize)..."
-if ! php artisan optimize; then
+if ! php artisan optimize --except=laravel-data; then
     echo "!! optimize falhou (veja o log acima) — seguindo sem cache"
     php artisan config:clear || true
     php artisan route:clear || true

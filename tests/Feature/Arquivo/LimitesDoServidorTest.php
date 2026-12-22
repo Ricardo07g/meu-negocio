@@ -36,7 +36,9 @@ class LimitesDoServidorTest extends TestCase
         $postMaxKb = $this->emKb($this->phpIni()['post_max_size'] ?? '8M');
 
         $this->assertSame(1, preg_match('/max_size\s+(\d+)MiB/', $this->caddyfile(), $m), 'O Caddyfile precisa limitar o corpo da requisicao.');
-        $this->assertGreaterThanOrEqual($postMaxKb, (int) $m[1] * 1024);
+        // Estritamente acima: entre o post_max_size e o teto do Caddy, quem responde e o
+        // Laravel (413 com a pagina dele), e nao o servidor com uma resposta em branco.
+        $this->assertGreaterThan($postMaxKb, (int) $m[1] * 1024);
     }
 
     public function test_so_o_front_controller_executa_php(): void

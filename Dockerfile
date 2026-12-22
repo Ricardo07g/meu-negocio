@@ -57,13 +57,15 @@ ENV XDG_DATA_HOME=/var/lib/frankenphp \
 
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
-# Processo sem root. A porta 8080 dispensa a capacidade de abrir porta baixa. No dev, UID/GID
-# seguem os do seu usuario (os arquivos que o container grava no projeto continuam seus).
-# `--non-unique`: o GID do host pode ja existir na imagem (no macOS, o grupo staff e o 20).
+# Processo sem root. A porta 8080 dispensa a capacidade de abrir porta baixa. UID/GID sao
+# argumentos de build, 1000 por padrao. No Linux, se o seu usuario tiver outro id, builde com
+# `UID=$(id -u) GID=$(id -g) docker compose build` para o container gravar no projeto montado.
+# `--non-unique`: o GID pode ja existir na imagem (no macOS, o grupo staff e o 20). A pasta
+# pessoal guarda o cache do composer no dev.
 ARG UID=1000
 ARG GID=1000
 RUN groupadd --non-unique --gid "${GID}" app \
-    && useradd --non-unique --uid "${UID}" --gid "${GID}" --no-create-home --shell /usr/sbin/nologin app \
+    && useradd --non-unique --uid "${UID}" --gid "${GID}" --create-home --home-dir /home/app --shell /usr/sbin/nologin app \
     && mkdir -p /var/lib/frankenphp \
     && chown -R app:app /var/lib/frankenphp
 
@@ -73,16 +75,20 @@ EXPOSE 8080
 # dev — o servico `app` do docker-compose.yml
 # ---------------------------------------------------------------------------
 FROM base AS dev
-COPY docker/frankenphp/dev.ini /usr/local/etc/php/conf.d/zzz-dev.ini
-# O compose monta o projeto aqui (os hooks do Claude Code contam com este caminho).
-ENV APP_ROOT=/var/www/html
+# O compose monta o projeto aqui (os hooks do Claude Code contam com este caminho). O servidor
+# le o Caddyfile e os .ini DIRETO do projeto montado, nao das copias da imagem: editou, basta
+# `docker compose restart app` — o que roda e sempre o que esta no repositorio. Ordem dos .ini:
+# os das extensoes, o de producao (docker/railway/php.ini) e, por ultimo, o do dev.
+ENV APP_ROOT=/var/www/html \
+    PHP_INI_SCAN_DIR=/usr/local/etc/php/conf.d:/var/www/html/docker/railway:/var/www/html/docker/frankenphp
+RUN rm /usr/local/etc/php/conf.d/zz-producao.ini /etc/frankenphp/Caddyfile
 WORKDIR /var/www/html
 USER app
 # A imagem base confere a saude pelo painel do Caddy, que o Caddyfile desliga (`admin off`):
 # aqui a conferencia e o /up do proprio Laravel.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD curl -fsS "http://127.0.0.1:${PORT:-8080}/up" > /dev/null || exit 1
-CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
+CMD ["frankenphp", "run", "--config", "/var/www/html/docker/railway/Caddyfile"]
 
 # ---------------------------------------------------------------------------
 # app — PRODUCAO (Railway). Mantenha como ultimo estagio.

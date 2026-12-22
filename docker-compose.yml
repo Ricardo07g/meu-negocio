@@ -1,5 +1,8 @@
 services:
   app:
+    # Nome proprio da imagem do FrankenPHP: quem ja tinha a imagem antiga (php-fpm) ganha um
+    # build novo no proximo `up`, em vez de reaproveitar a velha. Os tres servicos usam a mesma.
+    image: meu-negocio-dev
     build:
       context: .
       target: dev
@@ -26,6 +29,9 @@ services:
   #   docker compose --profile processos up -d scheduler
   queue:
     profiles: ["processos"]
+    # Nome proprio da imagem do FrankenPHP: quem ja tinha a imagem antiga (php-fpm) ganha um
+    # build novo no proximo `up`, em vez de reaproveitar a velha. Os tres servicos usam a mesma.
+    image: meu-negocio-dev
     build:
       context: .
       target: dev
@@ -50,6 +56,9 @@ services:
 
   scheduler:
     profiles: ["processos"]
+    # Nome proprio da imagem do FrankenPHP: quem ja tinha a imagem antiga (php-fpm) ganha um
+    # build novo no proximo `up`, em vez de reaproveitar a velha. Os tres servicos usam a mesma.
+    image: meu-negocio-dev
     build:
       context: .
       target: dev

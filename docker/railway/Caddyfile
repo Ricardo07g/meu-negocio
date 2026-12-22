@@ -35,9 +35,10 @@
 	encode zstd br gzip
 
 	# Corpo da requisicao: o maior envio legitimo e um anexo de 8 MB (config/arquivos.php).
-	# O mesmo teto do post_max_size do php.ini; acima disso, 413 antes de chegar ao PHP.
+	# Acima do post_max_size do php.ini (24M), para que ate ali quem responda seja o app, com
+	# pagina e mensagem; daqui em diante, 413 seco, antes de chegar ao PHP.
 	request_body {
-		max_size 12MiB
+		max_size 32MiB
 	}
 
 	# So o front controller executa PHP. Qualquer outro caminho com extensao de script
