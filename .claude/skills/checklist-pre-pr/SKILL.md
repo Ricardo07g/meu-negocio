@@ -18,6 +18,10 @@ Rode e exija sucesso antes de seguir:
 Atalho: `/pre-pr` encadeia os tres e resume. So prossiga com tudo verde — o CI repete esses passos e
 vai barrar o PR se algo falhar.
 
+Mexeu no `Dockerfile`, em `docker/`, nas dependencias (`composer.*`, `package*.json`) ou no CSS/JS do
+Vite? Rode tambem `bash bin/conferir-imagem.sh` (no host, nao no conteiner): monta a imagem de producao,
+sobe contra um Postgres descartavel e confere o servidor. O job `Imagem Docker` do CI repete isso no PR.
+
 ## 2. Auditoria de tenancy
 
 Para mudancas que tocam dados tenant-aware (Model/Service/Controller/query), rode a auditoria de

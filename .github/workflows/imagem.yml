@@ -1,0 +1,77 @@
+name: Imagem Docker
+
+# Monta a imagem de producao (a mesma que o Railway monta) e confere que ela sobe e cumpre o que o
+# servidor garante (bin/conferir-imagem.sh, ADR-0033). Os testes do ci.yml rodam o PHP direto e nao
+# enxergam a imagem: sem este job, um build quebrado (inclusive num PR do Dependabot) so apareceria
+# no deploy, depois do merge.
+#
+# Como o ci.yml, so no que vai para a main: PR para a main e o push da main (que tambem deixa o
+# cache pronto para os PRs seguintes). E so quando muda algo que entra na imagem ou no build dela.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker/**
+      - composer.json
+      - composer.lock
+      - packages/guarda-bot/composer.json
+      - package.json
+      - package-lock.json
+      - vite.config.js
+      - resources/css/**
+      - resources/js/**
+      - bin/conferir-imagem.sh
+      - .github/workflows/imagem.yml
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker/**
+      - composer.json
+      - composer.lock
+      - packages/guarda-bot/composer.json
+      - package.json
+      - package-lock.json
+      - vite.config.js
+      - resources/css/**
+      - resources/js/**
+      - bin/conferir-imagem.sh
+      - .github/workflows/imagem.yml
+
+permissions:
+  contents: read
+
+# Um push novo no mesmo PR cancela a conferencia anterior, que ficou velha.
+concurrency:
+  group: imagem-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  imagem:
+    name: Imagem Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Cache das camadas no GitHub (gratuito): extensoes do PHP, npm ci e composer install so
+      # remontam quando o que elas usam muda.
+      - name: Monta a imagem de producao
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: meu-negocio-conferencia
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Confere a imagem
+        run: bash bin/conferir-imagem.sh meu-negocio-conferencia

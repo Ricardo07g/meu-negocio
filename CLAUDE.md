@@ -276,6 +276,10 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   install -> key:generate -> **PHPStan** (nivel 5 + baseline) -> **testes** (`--coverage --min=30`)
   -> **Pint** (`--test`) -> **pacote GuardaBot** (testes isolados, testbench) -> **sync devkit**
   (`bin/sync-devkit.sh --check`).
+- `.github/workflows/imagem.yml` em `push`/`pull_request` para `main`, **so quando muda o que entra na
+  imagem** (`Dockerfile`, `docker/`, `composer.*`, `package*.json`, CSS/JS do Vite): monta a imagem de
+  producao com cache e roda `bin/conferir-imagem.sh` (sobe contra Postgres descartavel e confere o
+  servidor). E o que valida os PRs do Dependabot antes do merge. Local: `bash bin/conferir-imagem.sh`.
 - **Revisao independente: local.** Antes do PR, um subagente com contexto limpo revisa o diff
   (tenancy, JS de tela, regua de testes, bug concreto, padroes) e o resultado vai na descricao do PR
   (skill `checklist-pre-pr`, secao 3). E o unico revisor do fluxo que nao escreveu o codigo. O job de
