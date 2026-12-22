@@ -113,6 +113,9 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
 - **`usuarios.senha_alterada_em`**: o `Usuario::saving` grava quando `password` muda — todo caminho
   (cadastro, Perfil, redefinicao, edicao pelo Admin, troca obrigatoria). Fora da trilha. Nulo = "antes
   de qualquer pedido". Para simular senha antiga em teste, `update` pelo query builder (o model regrava).
+  **Refazer o hash da mesma senha nao conta**: o `ProvedorDeUsuarios` (`App\Modules\Auth\Support`, driver
+  `usuarios` em `config/auth.php`) envolve o `rehashPasswordIfRequired` (login com custo novo,
+  `logoutOtherDevices` ao ligar o 2FA) em `Usuario::semMarcarTrocaDeSenha`.
 - **Regra em `Services/TrocaDeSenha`** (`motivo`, `venceEm`, `aviso`, `podeTrocar`, `pedir`, `progresso`,
   `totalDaEquipe`); enums `MotivoTrocaDeSenha` (Periodica/PedidoDoAdmin) e `QuandoTrocarSenha`.
 - **Item `TrocaDeSenhaPeriodica`** (peso 10; modos `30/45/60/90`, padrao 45 em `redes.troca_senha_dias`):
@@ -123,13 +126,20 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   `auditoria.fuso`). Precisa trocar quem tem senha anterior ao pedido. Pedir de novo substitui. Na
   janela, o 6o digito **nao** envia sozinho (`envioAutomatico: false`).
 - **Barreira `exigir.troca.senha`** (`App\Http\Middleware\ExigirTrocaDeSenha`) depois do `verificar.rede`
-  e ANTES do `exigir.2fa`, que libera `senha.trocar*`. Pagina: `setIntendedUrl` + redirect; JSON: 403
-  `troca_senha: true`.
+  e ANTES do `exigir.2fa`, que libera `senha.trocar*`. Ela libera `identidade.*` (a confirmacao exigida
+  por risco vem antes; sem isso as duas telas se mandam uma para a outra). Pagina: `setIntendedUrl` +
+  redirect; JSON: 403 `troca_senha: true`.
 - **Tela `senha.trocar`** (`TrocaDeSenhaController`, `layouts.auth` com `@section('sem-voltar-ao-site')`):
   senha atual (nao aparada — `bootstrap/app.php`), nova e repeticao. Senha atual errada =
-  `registrarErroDeCodigo(..., OrigemDoBloqueio::TrocaDeSenha)`; 5o = encerra e bloqueia. Sucesso: trilha
+  `registrarErroDeCodigo(..., OrigemDoBloqueio::TrocaDeSenha)`; 5o = encerra e bloqueia 10 min, **sem**
+  `ConfirmacaoDeIdentidadeEstourada` (nao suspende o comum com `area_logada` ativo) e com a mensagem
+  falando da senha (`BloqueioDeConta::mensagem($u, OrigemDoBloqueio::TrocaDeSenha)`). Sucesso: trilha
   `AlterouAPropriaSenha` com `motivo`, e-mail `SenhaAlterada`, `redirect()->intended`. Sem motivo nem
-  aviso, volta ao inicio (troca voluntaria e no Meu Perfil).
+  aviso, volta ao inicio (troca voluntaria e no Meu Perfil). Troca antecipada (`opcional`, vinda da
+  faixa) ganha o botao "Voltar ao sistema".
+- **Segredos fora do `withInput()` da validacao**: `bootstrap/app.php` poe `senha_atual`, `senha_2fa` e
+  `codigo_recuperacao` no `dontFlash` (a sessao fica no banco). **Nunca** acrescente `valor` nem
+  `codigo` ali: sao o dinheiro dos pagamentos e o SKU do produto.
 - As datas `troca_senha_desde/pedida_em/vale_a_partir` ficam fora da trilha de alteracoes da Rede
   (`$atividadeIgnorar`); cada acao tem linha propria (`RedePassouAExigirTrocaDeSenhaPeriodica`,
   `RedeDeixouDe...`, `PeriodoDaTrocaDeSenhaAlterado`, `PediuTrocaDeSenhaDaEquipe`).

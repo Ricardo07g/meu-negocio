@@ -206,8 +206,9 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
 - **Troca de senha** (ADR-0034): item **Troca de senha periodica** (30/45/60/90 dias, peso 10) e o
   cartao **Pedir troca de senha a toda a equipe** (agora ou amanha) nas Configuracoes, os dois com o
   codigo do app. O middleware `exigir.troca.senha` (antes do `exigir.2fa`) leva quem precisa trocar a
-  tela `senha.trocar` (senha atual + nova; o erro da atual conta no bloqueio de 5); faixa no layout 7
-  dias antes. `usuarios.senha_alterada_em` e gravada pelo model. Pesos do catalogo: 20/50/20/10.
+  tela `senha.trocar` (senha atual + nova; o erro da atual conta no bloqueio de 5, sem suspender);
+  faixa no layout 7 dias antes. `usuarios.senha_alterada_em` e gravada pelo model; refazer o hash da
+  mesma senha nao conta (`ProvedorDeUsuarios`, driver `usuarios`). Pesos do catalogo: 20/50/20/10.
 - **Turnstile** (Cloudflare) e o desafio do GuardaBot em login/registro/recuperacao: middleware
   `guarda-bot.turnstile` + `<x-guarda-bot::protecao />` (armadilha + widget) na view. **Desligado sem
   chave** (`TURNSTILE_SITE_KEY`/`SECRET_KEY` vazias): widget nao renderiza e o middleware passa
@@ -249,7 +250,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **2273 testes** (9121 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **2350 testes** (9456 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
