@@ -90,6 +90,12 @@ hooks do Claude Code dependem).
    - O Dependabot (`.github/dependabot.yml`, só para Docker, semanal) abre um PR quando sai versão
      nova. É por ele que as correções de segurança do PHP chegam. Antes chegavam sozinhas a cada
      deploy, mas sem revisão.
+   - O job `Imagem Docker` (`.github/workflows/imagem.yml`) monta a imagem de produção no PR e a confere
+     com `bin/conferir-imagem.sh`: sobe contra um Postgres descartável e confere o servidor (só o
+     `index.php` executa PHP, processo sem root, nenhuma ferramenta de build, cabeçalhos). Os testes
+     rodam o PHP direto e não enxergam a imagem. Sem esse job, um build quebrado só apareceria no
+     deploy, depois do merge. O job roda como o CI, só no PR para a `main` e no push dela, e só quando
+     muda algo que entra na imagem.
 
 ## Alternativas consideradas
 
