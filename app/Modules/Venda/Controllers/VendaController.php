@@ -96,7 +96,11 @@ class VendaController extends Controller
                 ->orderBy('nome')->get();
 
             $clienteOld = old('cliente_id') ? Cliente::find(old('cliente_id')) : null;
-            $clienteSelecionado = $clienteOld?->dadosParaCard();
+            // Mesmo recorte da busca de clientes: a ficha completa so para quem ve clientes.
+            $clienteSelecionado = $clienteOld === null ? null
+                : ($request->user()?->can('viewAny', Cliente::class)
+                    ? $clienteOld->dadosParaCard()
+                    : $clienteOld->dadosParaEscolha());
             $servicoOld = old('servico_id') ? Servico::find(old('servico_id')) : null;
 
             $itensOld = [];
@@ -453,6 +457,7 @@ class VendaController extends Controller
     private function dadosReciboUnico(int $id): array
     {
         $agendamento = Agendamento::with(['empresa', 'cliente', 'servico', 'atendente', 'pagamento.parcelas.baixas'])->findOrFail($id);
+        $this->authorize('view', $agendamento);
         $pagamento = $agendamento->pagamento;
         $valor = $agendamento->servico->valor ?? 0;
 
@@ -513,6 +518,7 @@ class VendaController extends Controller
     private function dadosReciboProduto(int $id): array
     {
         $venda = VendaProduto::with(['empresa', 'cliente', 'usuario', 'itens.produto', 'pagamento.parcelas.baixas'])->findOrFail($id);
+        $this->authorize('view', $venda);
 
         return [
             'empresa' => $venda->empresa,

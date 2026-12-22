@@ -29,6 +29,8 @@ class CaixaController extends Controller
     public function index(Request $request): View|RedirectResponse
     {
         try {
+            $this->authorize('viewAny', Caixa::class);
+
             $data = $request->query('data', today()->toDateString());
             $dataSelecionada = Carbon::parse($data);
 
@@ -91,6 +93,8 @@ class CaixaController extends Controller
     public function recebimentos(Request $request): View|RedirectResponse
     {
         try {
+            $this->authorize('viewAny', Caixa::class);
+
             $de = Carbon::parse($request->query('de', today()->startOfMonth()->toDateString()))->startOfDay();
             $ate = Carbon::parse($request->query('ate', today()->toDateString()))->endOfDay();
             if ($de->gt($ate)) {

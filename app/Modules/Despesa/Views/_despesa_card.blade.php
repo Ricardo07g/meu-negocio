@@ -24,6 +24,20 @@
         $cor = 'danger';
         $statusLabel = 'Vencida';
     }
+
+    // Pagar e cancelar parcela exigem `despesa.editar` (mesma regra dos requests das rotas
+    // de parcela); cancelar a despesa segue a policy (`despesa.editar`) e excluir pede
+    // `despesa.excluir`. Sem nenhuma acao disponivel, o menu de tres pontinhos nao aparece.
+    $podeEditarDespesa = auth()->user()->can('despesa.editar');
+    $podeCancelarDespesa = $podeEditarDespesa
+        && ! in_array($status, [\App\Enums\StatusDespesa::Paga, \App\Enums\StatusDespesa::Cancelada]);
+    $podeExcluirDespesa = auth()->user()->can('despesa.excluir')
+        && in_array($status, [\App\Enums\StatusDespesa::Pendente, \App\Enums\StatusDespesa::Cancelada])
+        && $valorPago == 0;
+    $temAcaoDespesa = $valorPago > 0
+        || ($proxima && $podeEditarDespesa)
+        || $podeCancelarDespesa
+        || $podeExcluirDespesa;
 @endphp
 
 <div class="d-flex align-items-stretch">
@@ -68,6 +82,7 @@
                     <span class="badge bg-soft-primary text-primary">{{ $despesa->categoria->descricao }}</span>
                 @endif
             </div>
+            @if($temAcaoDespesa)
             <div class="dropdown">
                 <a href="javascript:void(0);" class="avatar-text avatar-sm" data-bs-toggle="dropdown" data-bs-offset="0,10">
                     <i class="feather-more-vertical"></i>
@@ -83,40 +98,37 @@
                         </a>
                     </li>
                     @endif
-                    @if($proxima)
+                    @if($proxima && $podeEditarDespesa)
                         <li>
                             <a href="{{ route('parcelas-despesa.baixa-form', $proxima) }}" class="dropdown-item text-primary">
                                 <i class="feather-plus-circle me-2"></i>Pagar próxima parcela
                             </a>
                         </li>
                     @endif
-                    @if (! in_array($status, [\App\Enums\StatusDespesa::Paga, \App\Enums\StatusDespesa::Cancelada]))
-                        @can('despesa.editar')
-                            <li><hr class="dropdown-divider"></li>
-                            <li>
-                                <form action="{{ route('despesas.cancelar', $despesa) }}" method="POST" data-confirm="Cancelar esta despesa? Todas as parcelas em aberto serão canceladas.">
-                                    @csrf @method('PATCH')
-                                    <button type="submit" class="dropdown-item text-warning">
-                                        <i class="feather-x-circle me-2"></i>Cancelar despesa
-                                    </button>
-                                </form>
-                            </li>
-                        @endcan
+                    @if ($podeCancelarDespesa)
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <form action="{{ route('despesas.cancelar', $despesa) }}" method="POST" data-confirm="Cancelar esta despesa? Todas as parcelas em aberto serão canceladas.">
+                                @csrf @method('PATCH')
+                                <button type="submit" class="dropdown-item text-warning">
+                                    <i class="feather-x-circle me-2"></i>Cancelar despesa
+                                </button>
+                            </form>
+                        </li>
                     @endif
-                    @can('despesa.excluir')
-                        @if (in_array($status, [\App\Enums\StatusDespesa::Pendente, \App\Enums\StatusDespesa::Cancelada]) && $valorPago == 0)
-                            <li>
-                                <form action="{{ route('despesas.destroy', $despesa) }}" method="POST" data-confirm="Excluir esta despesa? Esta acao e irreversivel.">
-                                    @csrf @method('DELETE')
-                                    <button type="submit" class="dropdown-item text-danger">
-                                        <i class="feather-trash-2 me-2"></i>Excluir
-                                    </button>
-                                </form>
-                            </li>
-                        @endif
-                    @endcan
+                    @if ($podeExcluirDespesa)
+                        <li>
+                            <form action="{{ route('despesas.destroy', $despesa) }}" method="POST" data-confirm="Excluir esta despesa? Esta acao e irreversivel.">
+                                @csrf @method('DELETE')
+                                <button type="submit" class="dropdown-item text-danger">
+                                    <i class="feather-trash-2 me-2"></i>Excluir
+                                </button>
+                            </form>
+                        </li>
+                    @endif
                 </ul>
             </div>
+            @endif
         </div>
     </div>
 </div>
@@ -225,9 +237,9 @@
                                             $statusEfetivo = $parcela->statusEfetivo();
                                             $corParcela = $statusEfetivo->cor();
                                             $saldoP = $parcela->saldoRestante();
-                                            $podeBaixar = in_array($parcela->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado]) && $saldoP > 0;
-                                            $podeRenegociar = in_array($parcela->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado]);
-                                            $podeCancelar = in_array($parcela->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado]);
+                                            $emAberto = in_array($parcela->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado]);
+                                            $podeBaixar = $podeEditarDespesa && $emAberto && $saldoP > 0;
+                                            $podeCancelar = $podeEditarDespesa && $emAberto;
                                             $descontoTotal = (float) $parcela->baixas->sum('desconto');
                                             $multaTotal = (float) $parcela->baixas->sum('multa');
                                             $jurosTotal = (float) $parcela->baixas->sum('juros');
@@ -249,7 +261,7 @@
                                                 {{ $jurosTotal > 0 ? 'R$ ' . number_format($jurosTotal, 2, ',', '.') : '—' }}
                                             </td>
                                             <td class="text-center">
-                                                @if($podeBaixar || $podeRenegociar || $podeCancelar)
+                                                @if($podeBaixar || $podeCancelar)
                                                     <div class="dropdown d-inline-block">
                                                         <a href="javascript:void(0);" class="avatar-text avatar-sm" data-bs-toggle="dropdown">
                                                             <i class="feather-more-horizontal"></i>

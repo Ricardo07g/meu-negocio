@@ -113,7 +113,9 @@
                                     @else
                                         <span class="text-muted fs-12 align-self-center">Processando…</span>
                                     @endif
-                                    @if($exportacao->podeExcluir())
+                                    {{-- Excluir: o status permite e a pessoa gerou o arquivo ou edita a conta.
+                                         As linhas do polling seguem o mesmo `podeExcluir` do JSON de status. --}}
+                                    @if($exportacao->podeExcluir() && auth()->user()?->can('excluirExportacao', [$conta, $exportacao]))
                                         <form method="POST" action="{{ route('contas.exportacoes.excluir', ['conta' => $conta, 'exportacao' => $exportacao]) }}" data-confirm="Remover esta exportação?" class="d-inline">
                                             @csrf @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-light text-danger" title="Excluir">

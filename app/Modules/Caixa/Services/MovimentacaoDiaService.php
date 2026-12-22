@@ -318,9 +318,16 @@ class MovimentacaoDiaService
         return $partes->isNotEmpty() ? $partes->implode(' · ') : null;
     }
 
-    /** Link para a origem — só onde existe tela de verdade (a venda). */
+    /**
+     * Link para a origem — só onde existe tela de verdade (a venda) e só para quem abre vendas
+     * (`agendamento.ver`, a permissão das telas de venda). Sem ela a linha segue, sem link.
+     */
     private function urlDaVenda(BaixaPagamento $baixa): ?string
     {
+        if (! auth()->user()?->can('agendamento.ver')) {
+            return null;
+        }
+
         $pagamento = $baixa->parcela->pagamento;
 
         return match (true) {

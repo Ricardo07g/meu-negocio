@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Servico\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Servico\DTOs\ServicoData;
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Servico\Requests\SalvarServicoRequest;
@@ -56,17 +57,23 @@ class ServicoController extends Controller
         }
     }
 
-    public function show(Servico $servico): View|RedirectResponse
+    public function show(Request $request, Servico $servico): View|RedirectResponse
     {
         try {
             $this->authorize('view', $servico);
 
-            $agendamentos = $servico->agendamentos()
-                ->with(['cliente', 'atendente'])
-                ->orderByDesc('inicio')
-                ->paginate(10, pageName: 'pageAgenda');
+            // Agendamentos e vendas em etapas (cliente, atendente) sao dado da agenda: so com
+            // `agendamento.ver`, a mesma permissao das Policies de agenda e de venda em etapas.
+            $verAgendamentos = (bool) $request->user()?->can('viewAny', Agendamento::class);
 
-            $vendasEtapas = $servico->isEtapas()
+            $agendamentos = $verAgendamentos
+                ? $servico->agendamentos()
+                    ->with(['cliente', 'atendente'])
+                    ->orderByDesc('inicio')
+                    ->paginate(10, pageName: 'pageAgenda')
+                : null;
+
+            $vendasEtapas = $verAgendamentos && $servico->isEtapas()
                 ? $servico->vendasEtapas()
                     ->with('cliente')
                     ->orderByDesc('created_at')
@@ -117,6 +124,8 @@ class ServicoController extends Controller
 
     public function buscar(Request $request): JsonResponse
     {
+        $this->authorize('buscar', Servico::class);
+
         $q = $request->query('q', '');
 
         if (strlen($q) < 2) {

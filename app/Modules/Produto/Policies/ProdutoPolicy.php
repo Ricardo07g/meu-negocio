@@ -19,6 +19,15 @@ class ProdutoPolicy
         return $usuario->rede_id === $produto->rede_id && $usuario->can('produto.ver');
     }
 
+    /**
+     * Busca AJAX de produtos. Alem do cadastro, ela alimenta o carrinho da tela de venda, que
+     * exige `agendamento.criar`: libera tambem a quem pode vender.
+     */
+    public function buscar(Usuario $usuario): bool
+    {
+        return $usuario->canAny(['produto.ver', 'agendamento.criar']);
+    }
+
     public function create(Usuario $usuario): bool
     {
         return $usuario->can('produto.criar');

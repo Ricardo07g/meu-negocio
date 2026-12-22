@@ -143,4 +143,19 @@ class Cliente extends BaseModel implements PossuiArquivos
             'imagem_url' => $this->imagem_url,
         ];
     }
+
+    /**
+     * O minimo para escolher o cliente numa busca (venda, agenda) sem expor a ficha: quem
+     * agenda mas nao ve o cadastro de clientes recebe isto no lugar de `dadosParaCard()`.
+     *
+     * @return array{id: int, nome: string, telefone: string|null}
+     */
+    public function dadosParaEscolha(): array
+    {
+        return [
+            'id' => $this->id,
+            'nome' => $this->nome,
+            'telefone' => $this->telefone,
+        ];
+    }
 }

@@ -42,11 +42,15 @@
         (bool) $pagamento->venda_produto_id => route('vendas.show', ['produto', $pagamento->venda_produto_id]),
         default => null,
     };
+    // Receber, renegociar e cancelar parcela exigem `pagamento.editar` (mesma regra dos
+    // requests das rotas de parcela): sem ela essas acoes nao aparecem.
+    $podeEditarParcelas = auth()->user()->can('pagamento.editar');
+
     // So mostra o menu de acoes quando ha ao menos uma acao disponivel (evita
     // o botao de tres pontinhos abrindo um menu vazio numa venda cancelada).
     $temAcaoPagamento = ($rotaVenda && auth()->user()->can('agendamento.ver'))
         || $valorPago > 0
-        || $proxima;
+        || ($proxima && $podeEditarParcelas);
 @endphp
 
 <div class="d-flex align-items-stretch">
@@ -112,7 +116,7 @@
                         </a>
                     </li>
                     @endif
-                    @if($proxima)
+                    @if($proxima && $podeEditarParcelas)
                         <li>
                             <a href="{{ route('parcelas-pagamento.baixa-form', $proxima) }}" class="dropdown-item text-primary">
                                 <i class="feather-plus-circle me-2"></i>Receber próxima parcela
@@ -218,9 +222,10 @@
                                             $statusEfetivo = $parcela->statusEfetivo();
                                             $corParcela = $statusEfetivo->cor();
                                             $saldoP = $parcela->saldoRestante();
-                                            $podeBaixar = in_array($parcela->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado]) && $saldoP > 0;
-                                            $podeRenegociar = in_array($parcela->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado]);
-                                            $podeCancelar = in_array($parcela->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado]);
+                                            $emAberto = in_array($parcela->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado]);
+                                            $podeBaixar = $podeEditarParcelas && $emAberto && $saldoP > 0;
+                                            $podeRenegociar = $podeEditarParcelas && $emAberto;
+                                            $podeCancelar = $podeEditarParcelas && $emAberto;
                                             $descontoTotal = (float) $parcela->baixas->sum('desconto');
                                             $multaTotal = (float) $parcela->baixas->sum('multa');
                                             $jurosTotal = (float) $parcela->baixas->sum('juros');

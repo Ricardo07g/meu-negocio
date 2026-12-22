@@ -20,6 +20,16 @@ class ClientePolicy
             && $usuario->can('cliente.ver');
     }
 
+    /**
+     * Busca AJAX de clientes. Alem do cadastro, ela alimenta a tela de venda e o agendamento
+     * rapido da agenda: libera tambem a quem pode agendar. Quem nao tem `cliente.ver` recebe so
+     * o necessario para escolher o cliente (ver `Cliente::dadosParaEscolha`).
+     */
+    public function buscar(Usuario $usuario): bool
+    {
+        return $usuario->canAny(['cliente.ver', 'agendamento.criar', 'agendamento.editar']);
+    }
+
     public function create(Usuario $usuario): bool
     {
         return $usuario->can('cliente.criar');
