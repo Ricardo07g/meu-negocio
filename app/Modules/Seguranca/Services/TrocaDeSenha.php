@@ -124,6 +124,12 @@ class TrocaDeSenha
         return $vale;
     }
 
+    /** Pessoas ativas da rede: as que um pedido de troca alcanca. */
+    public function totalDaEquipe(Rede $rede): int
+    {
+        return $this->equipe($rede)->count();
+    }
+
     /**
      * O andamento do ultimo pedido: pessoas ativas da rede, quantas ja trocaram e quem falta (ate
      * 10 nomes, em ordem alfabetica). Null sem pedido. A rede e filtrada explicitamente (vale fora
@@ -140,10 +146,7 @@ class TrocaDeSenha
             return null;
         }
 
-        $equipe = fn (): Builder => Usuario::withoutGlobalScopes()
-            ->where('rede_id', $rede->getKey())
-            ->where('ativo', true)
-            ->whereNull('deleted_at');
+        $equipe = fn (): Builder => $this->equipe($rede);
 
         $faltando = fn (): Builder => $equipe()->where(
             fn (Builder $q) => $q->whereNull('senha_alterada_em')->orWhere('senha_alterada_em', '<', $pedida),
@@ -163,6 +166,15 @@ class TrocaDeSenha
             'faltam' => $nomes,
             'mais' => max(0, $faltam - self::MAX_NOMES),
         ];
+    }
+
+    /** @return Builder<Usuario> rede filtrada explicitamente (vale fora de uma requisicao) */
+    private function equipe(Rede $rede): Builder
+    {
+        return Usuario::withoutGlobalScopes()
+            ->where('rede_id', $rede->getKey())
+            ->where('ativo', true)
+            ->whereNull('deleted_at');
     }
 
     private function temSenhaDeAntesDoPedido(Rede $rede, Usuario $usuario): bool

@@ -46,6 +46,7 @@ if (raiz) {
     ligarDetalhes(raiz);
     ligarChaves(raiz);
     ligarModos(raiz);
+    ligarPedidoDeTroca(raiz);
 }
 
 // ── (i) Detalhes ─────────────────────────────────────────────────────────────
@@ -145,12 +146,96 @@ function ligarModos(raiz) {
     });
 }
 
+// ── Pedir troca de senha a toda a equipe -> janela do codigo ─────────────────
+//
+// Uma acao, nao uma chave: a janela pergunta QUANDO (agora ou amanha) e pede o codigo. Aqui o 6o
+// digito NAO envia sozinho: a acao interrompe a equipe inteira, e quem digitasse o codigo antes de
+// escolher "Amanha" pediria "Agora" sem querer. Gancho: `button[data-pedir-troca-senha][data-url][data-total]`;
+// a escolha fica em `input[name="seg-quando"]`.
+
+const QUANDO = [
+    {
+        valor: 'agora',
+        rotulo: 'Agora',
+        explicacao: 'No próximo clique de cada pessoa, o sistema para tudo e pede a senha nova.',
+    },
+    {
+        valor: 'amanha',
+        rotulo: 'Amanhã',
+        explicacao: 'Hoje ninguém é interrompido. A partir da meia-noite, a troca é pedida no primeiro acesso.',
+    },
+];
+
+function ligarPedidoDeTroca(raiz) {
+    raiz.addEventListener('click', (evento) => {
+        const botao = evento.target.closest('button[data-pedir-troca-senha]');
+        if (!botao || !raiz.contains(botao) || botao.disabled) return;
+
+        evento.preventDefault();
+
+        if (typeof window.Swal === 'undefined') {
+            console.error('[seguranca] SweetAlert2 (Swal) nao carregado');
+            return;
+        }
+
+        const total = inteiroOu(botao.dataset.total, 0);
+        const conteudo = elemento('div', 'seg-janela-corpo');
+        const efeito = elemento('div', 'seg-janela-efeito');
+        efeito.append(elemento('p', 'mb-0', total > 1
+            ? `As ${total} pessoas da rede, inclusive você, vão precisar criar uma senha nova.`
+            : 'Você vai precisar criar uma senha nova.'));
+
+        const grupo = elemento('fieldset', 'seg-janela-quando');
+        grupo.append(elemento('legend', 'seg-janela-rotulo', 'Quando começa'));
+        QUANDO.forEach((opcao, indice) => {
+            const rotulo = elemento('label', 'seg-modo');
+            const radio = document.createElement('input');
+            radio.type = 'radio';
+            radio.name = 'seg-quando';
+            radio.value = opcao.valor;
+            radio.checked = indice === 0;
+            const texto = elemento('span', '', opcao.rotulo);
+            texto.append(elemento('small', '', opcao.explicacao));
+            rotulo.append(radio, texto);
+            grupo.append(rotulo);
+        });
+
+        const raizCodigo = criarCodigo({ name: 'codigo', rotulo: 'Código do aplicativo autenticador', id: 'seg-janela-codigo' });
+        conteudo.append(
+            efeito,
+            grupo,
+            elemento('p', 'seg-janela-rotulo', 'Código do aplicativo autenticador'),
+            raizCodigo,
+            elemento('p', 'seg-janela-ajuda', AJUDA),
+        );
+
+        abrirJanela({
+            conteudo,
+            raizCodigo,
+            foco: botao,
+            titulo: 'Pedir troca de senha a toda a equipe?',
+            confirmar: 'Pedir troca',
+            cor: '#d33',
+            perigo: true,
+            metodo: 'POST',
+            envioAutomatico: false,
+            url: botao.dataset.url || '',
+            corpo: (codigo) => ({
+                quando: conteudo.querySelector('input[name="seg-quando"]:checked')?.value || 'agora',
+                codigo,
+            }),
+        });
+    });
+}
+
 function abrirJanela(opcoes) {
     const Swal = window.Swal;
     const { conteudo, raizCodigo } = opcoes;
     const estado = { encerrada: false };
+    // Por padrao o 6o digito envia (ADR-0031); o pedido de troca pede o clique (ver acima).
+    const envioAutomatico = opcoes.envioAutomatico !== false;
     const painel = montarCodigo(raizCodigo, {
-        aoCompletar: () => { if (!estado.encerrada) Swal.clickConfirm(); },
+        aoCompletar: () => { if (envioAutomatico && !estado.encerrada) Swal.clickConfirm(); },
     });
     // Erros de antes (aqui, no "Confirme que e voce" ou no login) ja contam: a janela diz quanto resta.
     if (tentativas.restantes < tentativas.limite) painel.restantes(tentativas.restantes);
@@ -261,7 +346,7 @@ async function enviar(Swal, janela, opcoes) {
             'X-CSRF-TOKEN': token,
         };
         resposta = await fetch(opcoes.url, {
-            method: 'PATCH',
+            method: opcoes.metodo || 'PATCH',
             headers: window.MN?.cabecalhosAjax ? window.MN.cabecalhosAjax(cabecalhos) : cabecalhos,
             credentials: 'same-origin',
             body: JSON.stringify(opcoes.corpo(codigo)),

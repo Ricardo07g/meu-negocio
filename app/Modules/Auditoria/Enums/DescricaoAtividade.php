@@ -56,6 +56,9 @@ enum DescricaoAtividade: string
     case RedeDeixouDeExigirTrocaDeSenhaPeriodica = 'Rede deixou de exigir troca de senha periódica';
     case PeriodoDaTrocaDeSenhaAlterado = 'Mudou o período da troca de senha';
 
+    /** O Admin pediu a troca de senha de toda a equipe (`properties.quando` e `vale_a_partir`, em UTC). */
+    case PediuTrocaDeSenhaDaEquipe = 'Pediu a troca de senha de toda a equipe';
+
     /** Usuario logado recebeu 403 de uma Policy/Gate (rota e metodo nas propriedades; nunca o payload). */
     case AcaoNegada = 'Ação negada por falta de permissão';
 
@@ -137,7 +140,7 @@ enum DescricaoAtividade: string
             self::RedePassouAExigirDoisFatoresParaExportar, self::RedeDeixouDeExigirDoisFatoresParaExportar,
             self::ModoDaExportacaoAlterado,
             self::RedePassouAExigirTrocaDeSenhaPeriodica, self::RedeDeixouDeExigirTrocaDeSenhaPeriodica,
-            self::PeriodoDaTrocaDeSenhaAlterado,
+            self::PeriodoDaTrocaDeSenhaAlterado, self::PediuTrocaDeSenhaDaEquipe,
             self::AcaoNegada,
             self::ContaSuspensa, self::ContaReativada, self::EntradaDeContaSuspensa,
             self::IdentidadeConfirmada, self::IdentidadeRecusada, self::AutomacaoDetectada,

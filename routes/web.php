@@ -270,6 +270,10 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             ->where('chave', '[a-z0-9_]+')
             ->middleware('throttle:5,1,configuracoes-seguranca')
             ->name('seguranca.configuracoes.modo');
+        // O Admin pede a troca de senha a toda a equipe (agora ou amanha): o mesmo codigo e o mesmo balde.
+        Route::post('seguranca/configuracoes/troca-de-senha', [ConfiguracoesDeSegurancaController::class, 'pedirTrocaDeSenha'])
+            ->middleware('throttle:5,1,configuracoes-seguranca')
+            ->name('seguranca.configuracoes.troca-senha');
         Route::get('minha-assinatura', [AssinaturaController::class, 'index'])->name('assinatura.index');
         Route::post('minha-assinatura/transicionar', [AssinaturaController::class, 'transicionar'])->name('assinatura.transicionar');
         Route::post('minha-assinatura/renovar-teste', [AssinaturaController::class, 'renovarTeste'])->name('assinatura.renovar-teste');

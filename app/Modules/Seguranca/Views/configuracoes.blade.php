@@ -14,7 +14,7 @@
     propria linha e a chave (switch) — ou o cadeado, para item sempre ativo.
 
     Ganchos do JS da tela (resources/js/seguranca-configuracoes.js), que liga a janela do codigo e
-    o (i): raiz `[data-configuracoes-seguranca][data-url-base]`; cada chave
+    o (i) — e o botao `button[data-pedir-troca-senha][data-url][data-total]` do pedido de troca: raiz `[data-configuracoes-seguranca][data-url-base]`; cada chave
     `button.chave-seguranca[role=switch][aria-checked][data-chave][data-nome][data-peso]` com
     `data-o-que-muda` (o que a janela de ligar mostra: num item com modos, so o modo gravado) e
     `data-sem-isso` em JSON (`disabled` quando o Admin nao tem 2FA); na raiz, `data-restantes` e
@@ -58,6 +58,13 @@
     .seg-icone-inativo { background: var(--cor-fundo-hover); color: var(--cor-texto-claro); }
     .seg-icone-ativo { background: color-mix(in srgb, var(--seg-ok) 14%, transparent); color: var(--seg-ok); }
     .seg-icone-sempre { background: color-mix(in srgb, var(--cor-destaque) 12%, transparent); color: var(--cor-destaque); }
+    .seg-icone-alerta { background: #fdeded; color: #b42318; }
+    html.app-skin-dark .seg-icone-alerta { background: rgba(240, 68, 56, .15); color: #f97066; }
+    .seg-emergencia { border-color: #f5d0cc; }
+    .seg-emergencia .seg-meio { min-width: 260px; }
+    .seg-pedido { padding: .75rem .875rem; border-radius: 10px; background: #fff4e0; border: 1px solid #f4e3c4; color: #7a4a00; font-size: 13px; line-height: 1.5; }
+    html.app-skin-dark .seg-pedido { background: rgba(253, 176, 34, .12); border-color: rgba(253, 176, 34, .3); color: #fdb022; }
+    .seg-pedido-barra { height: 8px; margin: .5rem 0; background: #f4e3c4; }
 
     .seg-info { width: 22px; height: 22px; padding: 0; border: 1px solid var(--cor-borda); border-radius: 50%; background: transparent; color: var(--cor-destaque); font: italic 800 12px/1 Georgia, serif; }
     .seg-info[aria-expanded="true"] { border-color: var(--cor-destaque); background: var(--cor-destaque); color: #fff; }
@@ -101,6 +108,9 @@
     .seg-janela .seg-janela-ajuda { margin: .375rem 0 0; font-size: 12px; line-height: 1.45; color: var(--cor-texto-muted); }
     .seg-janela .swal2-validation-message { justify-content: flex-start; background: #fdecea; color: #b42318; font-size: 13px; font-weight: 400; text-align: left; }
     html.app-skin-dark .seg-janela .swal2-validation-message { background: rgba(240, 68, 56, .15); color: #f97066; }
+    .seg-janela .seg-janela-quando { margin: 0 0 1rem; padding: 0; border: 0; min-width: 0; }
+    .seg-janela .seg-janela-quando .seg-modo { margin-bottom: .5rem; padding: .5rem .75rem; border: 1px solid var(--cor-borda); border-radius: 10px; }
+    .seg-janela .seg-janela-quando .seg-modo:has(input:checked) { border-color: var(--cor-destaque); background: color-mix(in srgb, var(--cor-destaque) 8%, transparent); }
     .swal2-popup .swal2-icon.swal2-warning.seg-janela-icone-desligar { border-color: #f5b3ad; color: #d6473b; }
 </style>
 @endpush
@@ -257,6 +267,59 @@
                             </li>
                         @endforeach
                     </ul>
+                </div>
+
+                {{-- Acao, nao configuracao: pede a troca de senha a toda a equipe (spec troca de senha, 8.5).
+                     O JS abre a janela com Agora/Amanha e o codigo do app; `data-total` diz quantas pessoas. --}}
+                @php
+                    $progresso = $progressoDaTroca;
+                    $faltaTexto = null;
+                    if ($progresso !== null && $progresso['faltam'] !== []) {
+                        $nomes = $progresso['faltam'];
+                        if ($progresso['mais'] > 0) {
+                            $faltaTexto = implode(', ', $nomes).' e mais '.$progresso['mais'].' '.($progresso['mais'] === 1 ? 'pessoa' : 'pessoas');
+                        } else {
+                            $ultimo = array_pop($nomes);
+                            $faltaTexto = $nomes === [] ? $ultimo : implode(', ', $nomes).' e '.$ultimo;
+                        }
+                    }
+                    $percentual = $progresso !== null && $progresso['total'] > 0 ? (int) round(100 * $progresso['trocaram'] / $progresso['total']) : 0;
+                @endphp
+                <div class="card mb-0 mt-4 seg-emergencia">
+                    <div class="card-body d-flex flex-wrap align-items-start gap-3">
+                        <span class="seg-icone seg-icone-alerta" aria-hidden="true"><i class="feather-alert-triangle"></i></span>
+                        <div class="seg-meio">
+                            <h6 class="fw-semibold mb-1">Pedir troca de senha a toda a equipe</h6>
+                            <p class="fs-12 text-muted mb-0">
+                                Para quando você desconfia que uma senha vazou, alguém saiu da empresa levando acessos ou um
+                                computador foi roubado. Todos, inclusive você, criam uma senha nova.
+                            </p>
+                            @if($progresso !== null)
+                                <div class="seg-pedido mt-3" role="status">
+                                    @if($progresso['vale_a_partir']->isFuture())
+                                        <strong>Troca agendada para {{ $progresso['vale_a_partir']->setTimezone($fuso)->format('d/m') }}, a partir da meia-noite.</strong>
+                                    @else
+                                        <strong>Troca pedida em {{ $progresso['pedida_em']->setTimezone($fuso)->format('d/m') }} às {{ $progresso['pedida_em']->setTimezone($fuso)->format('H:i') }}.</strong>
+                                    @endif
+                                    {{ $progresso['trocaram'] }} de {{ $progresso['total'] }} {{ $progresso['total'] === 1 ? 'pessoa já trocou a senha.' : 'pessoas já trocaram a senha.' }}
+                                    <div class="progress seg-pedido-barra" role="progressbar" aria-label="Pessoas que já trocaram a senha"
+                                         aria-valuenow="{{ $progresso['trocaram'] }}" aria-valuemin="0" aria-valuemax="{{ $progresso['total'] }}">
+                                        <div class="progress-bar bg-success" style="width: {{ $percentual }}%"></div>
+                                    </div>
+                                    @if($faltaTexto !== null)
+                                        {{ count($progresso['faltam']) === 1 && $progresso['mais'] === 0 ? 'Ainda falta:' : 'Ainda faltam:' }} {{ $faltaTexto }}.
+                                    @else
+                                        Todos já trocaram a senha.
+                                    @endif
+                                </div>
+                            @endif
+                        </div>
+                        <button type="button" class="btn btn-outline-danger" data-pedir-troca-senha
+                                data-url="{{ route('seguranca.configuracoes.troca-senha') }}" data-total="{{ $totalDaEquipe }}"
+                                @unless($podeAlterar) disabled aria-describedby="seg-so-leitura" title="Ative a verificação em duas etapas na sua conta para pedir" @endunless>
+                            <i class="feather-refresh-cw me-2" aria-hidden="true"></i>{{ $progresso !== null ? 'Pedir de novo' : 'Pedir troca de senha' }}
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

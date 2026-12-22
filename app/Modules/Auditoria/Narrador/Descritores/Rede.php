@@ -31,6 +31,8 @@ final class Rede extends Descritor
             'status' => 'a situação',
             'exigir_2fa' => 'a exigência de verificação em duas etapas',
             'exigir_2fa_exportar' => 'a exigência de verificação em duas etapas para exportar',
+            'troca_senha_periodica' => 'a troca de senha periódica',
+            'troca_senha_dias' => 'o período da troca de senha',
         ];
     }
 

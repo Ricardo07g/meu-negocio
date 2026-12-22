@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Modules\Seguranca\Services;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Auth\Enums\ResultadoCodigo;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemComModos, ItemDeSeguranca};
-use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, ResultadoConfirmacao};
+use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, QuandoTrocarSenha, ResultadoConfirmacao, TipoAviso};
 use App\Modules\Seguranca\Exceptions\{CodigoRecusadoNasConfiguracoes, ContaBloqueadaNasConfiguracoes};
 use App\Modules\Usuario\Models\Usuario;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\{DB, Log, RateLimiter};
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -37,6 +39,8 @@ class ConfiguracoesDeSeguranca
         private readonly CatalogoDeSeguranca $catalogo,
         private readonly DoisFatoresService $doisFatores,
         private readonly ConfirmacaoDeIdentidade $confirmacao,
+        private readonly TrocaDeSenha $trocaDeSenha,
+        private readonly AvisosDeSeguranca $avisos,
     ) {}
 
     /**
@@ -121,6 +125,43 @@ class ConfiguracoesDeSeguranca
         DB::transaction(fn () => $item->definirModo($rede, $modo));
 
         return ['item' => $item, 'mudou' => true];
+    }
+
+    /**
+     * O Admin pede a troca de senha a toda a equipe (spec 2026-12-21, 8.5): mesmas recusas e mesmo
+     * contador de `alterar`. Grava o pedido, a trilha e avisa os outros Admins; devolve quando o
+     * pedido passa a valer. A rede e a do autor — nunca vem da requisicao.
+     *
+     * @throws ValidationException autor sem 2FA
+     * @throws CodigoRecusadoNasConfiguracoes
+     * @throws ContaBloqueadaNasConfiguracoes
+     */
+    public function pedirTrocaDeSenha(Usuario $autor, QuandoTrocarSenha $quando, string $codigo): CarbonImmutable
+    {
+        if (! $autor->temDoisFatoresAtivo()) {
+            throw ValidationException::withMessages(['configuracao' => self::MSG_SEM_DOIS_FATORES]);
+        }
+
+        $this->conferirCodigoOuRecusar($autor, 'troca_de_senha', $codigo);
+
+        $rede = $autor->rede;
+
+        $vale = DB::transaction(function () use ($rede, $quando, $autor): CarbonImmutable {
+            $vale = $this->trocaDeSenha->pedir($rede, $quando);
+
+            activity('acessos')
+                ->performedOn($rede)
+                ->causedBy($autor)
+                ->withProperties(['quando' => $quando->value, 'vale_a_partir' => $vale->utc()->toIso8601String()])
+                ->log(DescricaoAtividade::PediuTrocaDeSenhaDaEquipe->value);
+
+            return $vale;
+        });
+
+        // Fora da transacao: o envio e adiado (defer) e uma falha de e-mail nunca desfaz o pedido.
+        $this->avisos->avisarAdminsDaRede((int) $rede->getKey(), TipoAviso::TrocaDeSenhaPedida, excetoUsuarioId: (int) $autor->getKey());
+
+        return $vale;
     }
 
     /**

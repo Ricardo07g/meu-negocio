@@ -10,7 +10,7 @@ use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloA
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Conta\Models\Conta;
-use App\Modules\Seguranca\Enums\{ModoExportacao, OrigemDoBloqueio};
+use App\Modules\Seguranca\Enums\{ModoExportacao, OrigemDoBloqueio, QuandoTrocarSenha};
 use App\Modules\Seguranca\Support\RotulosDeSeguranca;
 use App\Modules\Tenant\Models\Empresa;
 use App\Modules\Usuario\Models\Usuario;
@@ -86,6 +86,10 @@ final class FrasesManuais
             DescricaoAtividade::PeriodoDaTrocaDeSenhaAlterado => [
                 "{$quem} mudou o período da troca de senha",
                 array_merge($this->so('De', $this->dias($p['de'] ?? null)), $this->so('Para', $this->dias($p['para'] ?? null))),
+            ],
+            DescricaoAtividade::PediuTrocaDeSenhaDaEquipe => [
+                "{$quem} pediu a troca de senha de toda a equipe",
+                $this->so('Quando', $this->quandoDaTroca($p)),
             ],
             DescricaoAtividade::CaixaReaberto => [
                 trim("{$quem} reabriu o caixa ".(($data = $registro->texto('data')) !== null ? "de {$data}" : '')),
@@ -326,6 +330,28 @@ final class FrasesManuais
     private function de(string $alvo): string
     {
         return str_starts_with($alvo, '#') ? $alvo : "de {$alvo}";
+    }
+
+    /**
+     * "Agora" ou "A partir de 22/12" (fuso da auditoria) para o pedido de troca de senha.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function quandoDaTroca(array $p): ?string
+    {
+        if (($p['quando'] ?? null) === QuandoTrocarSenha::Agora->value) {
+            return QuandoTrocarSenha::Agora->rotulo();
+        }
+
+        if (! is_string($p['vale_a_partir'] ?? null)) {
+            return null;
+        }
+
+        try {
+            return 'A partir de '.CarbonImmutable::parse($p['vale_a_partir'])->setTimezone((string) config('auditoria.fuso'))->format('d/m');
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /** "45 dias" a partir do numero gravado nas propriedades (ou null, se nao for um numero). */

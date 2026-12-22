@@ -46,6 +46,14 @@ class Rede extends Model
     ];
 
     /**
+     * Fora da trilha de alteracoes: as datas da troca de senha sao consequencia de ligar o item,
+     * mudar o periodo ou pedir a troca — e cada um desses ja tem linha propria no log `acessos`.
+     *
+     * @var list<string>
+     */
+    protected array $atividadeIgnorar = ['troca_senha_desde', 'troca_senha_pedida_em', 'troca_senha_vale_a_partir'];
+
+    /**
      * O padrao da coluna tambem na instancia nova (antes de reler o banco): sem ele o modo da
      * exportacao seria null ate o `refresh()`. Fora do $fillable de proposito, como as exigencias.
      */
