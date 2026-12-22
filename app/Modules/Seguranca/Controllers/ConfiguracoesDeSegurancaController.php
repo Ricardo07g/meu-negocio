@@ -6,9 +6,10 @@ namespace App\Modules\Seguranca\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemComModos, ItemDeSeguranca, NivelDeSeguranca};
+use App\Modules\Seguranca\Enums\QuandoTrocarSenha;
 use App\Modules\Seguranca\Exceptions\{CodigoRecusadoNasConfiguracoes, ContaBloqueadaNasConfiguracoes};
-use App\Modules\Seguranca\Requests\{AlterarConfiguracaoRequest, AlterarModoRequest};
-use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade};
+use App\Modules\Seguranca\Requests\{AlterarConfiguracaoRequest, AlterarModoRequest, PedirTrocaDeSenhaRequest};
+use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade, TrocaDeSenha};
 use App\Modules\Usuario\Models\Usuario;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
@@ -29,6 +30,7 @@ class ConfiguracoesDeSegurancaController extends Controller
         private readonly ConfiguracoesDeSeguranca $configuracoes,
         private readonly BloqueioDeConta $bloqueio,
         private readonly ConfirmacaoDeIdentidade $confirmacao,
+        private readonly TrocaDeSenha $trocaDeSenha,
     ) {}
 
     public function index(Request $request): View|RedirectResponse|JsonResponse
@@ -55,8 +57,10 @@ class ConfiguracoesDeSegurancaController extends Controller
                     'oQueMudaAoLigar' => $item instanceof ItemComModos ? $item->oQueMudaAoLigar($rede) : $item->oQueMuda(),
                     'semIsso' => $item->semIsso(),
                     'comoFunciona' => $item->comoFunciona(),
-                    'modos' => $item instanceof ItemComModos ? $item->modos() : null,
+                    'modos' => $item instanceof ItemComModos ? $this->opcoes($item) : null,
                     'modo' => $item instanceof ItemComModos ? $item->modo($rede) : null,
+                    'legendaDosModos' => $item instanceof ItemComModos ? $item->legendaDosModos() : null,
+                    'avisoDosModosDesligados' => $item instanceof ItemComModos ? $item->avisoDosModosDesligados() : null,
                 ], $this->catalogo->itens()),
                 'nota' => $nota,
                 'nivel' => NivelDeSeguranca::daNota($nota),
@@ -65,6 +69,10 @@ class ConfiguracoesDeSegurancaController extends Controller
                 // O contador da conta (o mesmo da confirmacao): a janela abre dizendo quanto resta.
                 'restantes' => $this->confirmacao->tentativasRestantes($usuario),
                 'limiteDeTentativas' => (int) config('seguranca.confirmacao_identidade.tentativas', 5),
+                // "Pedir troca de senha a toda a equipe": o andamento do ultimo pedido e o tamanho da equipe.
+                'progressoDaTroca' => $this->trocaDeSenha->progresso($rede),
+                'totalDaEquipe' => $this->trocaDeSenha->totalDaEquipe($rede),
+                'fuso' => (string) config('auditoria.fuso'),
             ]);
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar as configurações de segurança');
@@ -106,14 +114,57 @@ class ConfiguracoesDeSegurancaController extends Controller
                 $request->string('codigo')->toString(),
             );
 
-            $rotulo = $item->modos()[$item->modo($usuario->rede)] ?? '';
+            $modo = $item->modo($usuario->rede);
+            $rotulo = $item->modos()[$modo] ?? '';
             $mensagem = $mudou
-                ? sprintf('%s: agora o código é pedido assim: %s. Registrado na auditoria.', $item->nome(), mb_strtolower($rotulo))
+                ? $item->confirmacaoDoModo($modo).' Registrado na auditoria.'
                 : sprintf('%s já estava assim: %s.', $item->nome(), mb_strtolower($rotulo));
             session()->flash('sucesso', $mensagem);
 
             return response()->json(['mensagem' => $mensagem]);
         });
+    }
+
+    /** O Admin pede a troca de senha a toda a equipe: mesmo codigo, mesmo contador e mesmos contratos 422/401. */
+    public function pedirTrocaDeSenha(PedirTrocaDeSenhaRequest $request): JsonResponse|RedirectResponse
+    {
+        return $this->responder($request, 'Erro ao pedir a troca de senha da equipe', function (Usuario $usuario) use ($request): JsonResponse {
+            $quando = $request->quando();
+            $vale = $this->configuracoes->pedirTrocaDeSenha($usuario, $quando, $request->string('codigo')->toString());
+
+            if ($quando === QuandoTrocarSenha::Agora) {
+                $total = $this->trocaDeSenha->totalDaEquipe($usuario->rede);
+                $mensagem = sprintf('Troca de senha pedida para %d %s. Registrado na auditoria.', $total, $total === 1 ? 'pessoa' : 'pessoas');
+            } else {
+                $mensagem = sprintf(
+                    'Troca de senha agendada para %s, a partir da meia-noite. Registrado na auditoria.',
+                    $vale->setTimezone((string) config('auditoria.fuso'))->format('d/m'),
+                );
+            }
+            session()->flash('sucesso', $mensagem);
+
+            return response()->json(['mensagem' => $mensagem]);
+        });
+    }
+
+    /**
+     * As opcoes de um item com modos, com os textos que a tela e a janela mostram.
+     *
+     * @return array<string, array{rotulo: string, explicacao: string, efeito: string, pergunta: string}>
+     */
+    private function opcoes(ItemComModos $item): array
+    {
+        $opcoes = [];
+        foreach ($item->modos() as $valor => $rotulo) {
+            $opcoes[(string) $valor] = [
+                'rotulo' => $rotulo,
+                'explicacao' => $item->explicacaoDoModo((string) $valor),
+                'efeito' => $item->efeitoDoModo((string) $valor),
+                'pergunta' => $item->perguntaDoModo((string) $valor),
+            ];
+        }
+
+        return $opcoes;
     }
 
     /** @param \Closure(Usuario): JsonResponse $acao */

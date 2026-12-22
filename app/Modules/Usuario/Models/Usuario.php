@@ -31,6 +31,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property Carbon|null $two_factor_confirmed_at
  * @property int|null $two_factor_ultimo_passo
  * @property string $password
+ * @property Carbon|null $senha_alterada_em
  * @property bool $ativo
  * @property Carbon|null $suspenso_em
  * @property string|null $motivo_suspensao
@@ -76,7 +77,46 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
      *
      * @var list<string>
      */
-    protected array $atividadeIgnorar = ['email_verified_at', 'suspenso_em', 'motivo_suspensao', 'bloqueado_ate'];
+    protected array $atividadeIgnorar = ['email_verified_at', 'suspenso_em', 'motivo_suspensao', 'bloqueado_ate', 'senha_alterada_em'];
+
+    /**
+     * Toda senha gravada marca `senha_alterada_em` — cadastro, Meu Perfil, redefinicao por e-mail,
+     * edicao pelo Admin e a troca obrigatoria passam por aqui, sem que cada caminho precise lembrar.
+     * E a referencia do prazo da troca periodica e do pedido de troca do Admin. Fica fora da trilha:
+     * a troca ja tem linha propria no log `acessos`. Refazer o hash da mesma senha nao conta (ver
+     * `semMarcarTrocaDeSenha` e o `ProvedorDeUsuarios`).
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $usuario): void {
+            if ($usuario->isDirty('password') && ! self::$refazendoHash) {
+                $usuario->senha_alterada_em = now();
+            }
+        });
+    }
+
+    /** Ligado so enquanto o hash da MESMA senha e refeito (login com custo novo, logoutOtherDevices). */
+    private static bool $refazendoHash = false;
+
+    /**
+     * Roda `$gravar` sem marcar `senha_alterada_em`: para regravar o hash de uma senha que nao mudou.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $gravar
+     * @return T
+     */
+    public static function semMarcarTrocaDeSenha(callable $gravar): mixed
+    {
+        $anterior = self::$refazendoHash;
+        self::$refazendoHash = true;
+
+        try {
+            return $gravar();
+        } finally {
+            self::$refazendoHash = $anterior;
+        }
+    }
 
     /** Suspensa pela resposta ao GuardaBot (ver SuspensaoDeConta); `ativo` e outra coisa. */
     public function estaSuspenso(): bool
@@ -95,6 +135,7 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'senha_alterada_em' => 'datetime',
             'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',

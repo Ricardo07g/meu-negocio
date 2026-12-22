@@ -86,7 +86,27 @@ class BloqueioDeConta
             'origem' => $origem->value,
         ]));
 
+        // A mensagem do bloqueio em outras telas (login, sessoes abertas) explica pelo que a pessoa
+        // errou. So texto: sem o cache (limpo, fora do ar) a mensagem cai na regra do metodo.
+        $this->semDerrubar(fn () => Cache::put(self::chaveDaOrigem($usuario), $origem->value, $ate));
+
         $this->semDerrubar(fn () => $this->avisar($usuario));
+    }
+
+    private static function chaveDaOrigem(Usuario $usuario): string
+    {
+        return "bloqueio-origem:{$usuario->getKey()}";
+    }
+
+    private function origemGuardada(Usuario $usuario): ?OrigemDoBloqueio
+    {
+        try {
+            return OrigemDoBloqueio::tryFrom((string) Cache::get(self::chaveDaOrigem($usuario)));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
     }
 
     /**
@@ -145,16 +165,22 @@ class BloqueioDeConta
      * O texto fixo da spec, com o fim do bloqueio no fuso de exibicao (o app roda em UTC).
      * O minuto e arredondado para cima: a mensagem nunca promete um horario em que a conta
      * ainda esta bloqueada. O motivo segue o metodo de confirmacao da pessoa: com 2FA, o codigo;
-     * sem 2FA, so a senha pode ter sido errada (a tela nao fala de um codigo que ela nao tem).
+     * sem 2FA, so a senha pode ter sido errada (a tela nao fala de um codigo que ela nao tem). Na
+     * troca de senha obrigatoria so se digita senha: ali a mensagem fala da senha mesmo com 2FA —
+     * tambem no login e nas sessoes abertas durante o bloqueio (a origem fica no cache).
      */
-    public function mensagem(Usuario $usuario): string
+    public function mensagem(Usuario $usuario, ?OrigemDoBloqueio $origem = null): string
     {
+        $origem ??= $this->origemGuardada($usuario);
+
         $ate = ($usuario->bloqueado_ate ?? now()->addMinutes(self::MINUTOS))
             ->copy()
             ->setTimezone((string) config('auditoria.fuso'));
 
         $horario = $this->arredondarParaCima($ate)->format('H:i');
-        $errado = $usuario->temDoisFatoresAtivo() ? 'o código errado' : 'a senha errada';
+        $errado = $usuario->temDoisFatoresAtivo() && $origem !== OrigemDoBloqueio::TrocaDeSenha
+            ? 'o código errado'
+            : 'a senha errada';
 
         return "Por segurança, esta conta está bloqueada até as {$horario} por causa de várias tentativas com {$errado}. Se não foi você, redefina sua senha.";
     }

@@ -59,13 +59,15 @@ return [
     | providers to represent the model / table. These providers may then
     | be assigned to any extra authentication guards you have defined.
     |
-    | Supported: "database", "eloquent"
+    | Supported: "database", "eloquent", "usuarios" (este app: Eloquent em que
+    | refazer o hash da mesma senha nao conta como troca — ProvedorDeUsuarios)
     |
     */
 
     'providers' => [
         'users' => [
-            'driver' => 'eloquent',
+            // Eloquent + "refazer o hash nao e troca de senha" (App\Modules\Auth\Support\ProvedorDeUsuarios).
+            'driver' => 'usuarios',
             'model' => env('AUTH_MODEL', Usuario::class),
         ],
 

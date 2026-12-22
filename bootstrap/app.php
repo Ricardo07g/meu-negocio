@@ -3,13 +3,14 @@
 declare(strict_types=1);
 
 use App\Exceptions\{ConflitoAgendamentoException, EmpresaNaoEncontradaException, NegocioException, PlanoLimiteException, TenantNaoEncontradoException};
-use App\Http\Middleware\{AgruparAtividadesDaRequisicao, AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ConfirmarIdentidade, ExigirDoisFatores, ExigirDoisFatoresParaExportar, IdentificarRequisicao, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede, VerificarSituacaoDaConta};
+use App\Http\Middleware\{AgruparAtividadesDaRequisicao, AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ConfirmarIdentidade, ExigirDoisFatores, ExigirDoisFatoresParaExportar, ExigirTrocaDeSenha, IdentificarRequisicao, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede, VerificarSituacaoDaConta};
 use App\Modules\Arquivo\Console\LimparRascunhosArquivo;
 use App\Modules\Auth\Console\RedefinirDoisFatores;
 use App\Modules\Conta\Console\LimparExportacoes;
 use App\Modules\Ia\Console\TestarIa;
 use App\Modules\Tenant\Console\ExpirarTrial;
 use App\Support\Banco\Console\ImportarSqlite;
+use App\Support\CamposSecretos;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\{Exceptions, Middleware};
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -54,7 +55,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // nao aparam a senha (`password` e afins ja ficam de fora), entao o campo da tela tambem
         // nao. O middleware e global e roda antes do roteamento: o caminho identifica a rota.
         $middleware->trimStrings(except: [
-            fn (Request $request): bool => $request->isMethod('POST') && $request->is('confirmar-identidade'),
+            fn (Request $request): bool => $request->isMethod('POST') && $request->is('confirmar-identidade', 'senha/trocar'),
         ]);
 
         // Uma operacao = um lote na trilha de auditoria (so requests de escrita).
@@ -65,6 +66,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'verificar.conta' => VerificarSituacaoDaConta::class,
             'verificar.rede' => VerificarRede::class,
             'exigir.2fa' => ExigirDoisFatores::class,
+            'exigir.troca.senha' => ExigirTrocaDeSenha::class,
             'confirmar.identidade' => ConfirmarIdentidade::class,
             'exportar.exige.2fa' => ExigirDoisFatoresParaExportar::class,
             'verificar.empresa' => VerificarEmpresa::class,
@@ -75,6 +77,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Segredos nunca voltam no withInput() da validacao: a sessao fica no banco e o campo nem usa
+        // old(). Lista unica com o `TratamentoErros` (o padrao do Laravel e somado, sem repetir).
+        $exceptions->dontFlash(CamposSecretos::CAMPOS);
+
         $exceptions->renderable(function (PlanoLimiteException $e) {
             return redirect()->route('dashboard')
                 ->with('erro', $e->getMessage());

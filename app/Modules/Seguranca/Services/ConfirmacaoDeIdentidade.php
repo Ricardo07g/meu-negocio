@@ -354,7 +354,16 @@ class ConfirmacaoDeIdentidade
         Log::channel(config('seguranca.log_canal'))->warning('Confirmação de identidade: tentativas esgotadas', [
             'evento' => 'seguranca.identidade_estourada',
             'usuario_id' => $usuario->getKey(),
+            // Separa a troca de senha (esquecimento) dos estouros que podem ser automacao.
+            'origem' => $origem->value,
         ]);
+
+        // Na troca de senha obrigatoria so se digita a senha antiga, e num pedido por incidente a
+        // equipe inteira o faz ao mesmo tempo: esquecer nao e sinal de automacao. Fica o bloqueio de
+        // 10 min (e os avisos dele), sem o evento que suspende quem nao e Admin (ADR-0034).
+        if ($origem === OrigemDoBloqueio::TrocaDeSenha) {
+            return ResultadoConfirmacao::Estourada;
+        }
 
         // A sessao de quem estourou e encerrada pelo chamador ao receber `Estourada`: um ouvinte
         // que falhe (ou nem consiga ser montado) nao pode impedir isso.

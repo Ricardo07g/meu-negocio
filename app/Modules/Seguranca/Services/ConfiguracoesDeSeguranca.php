@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Modules\Seguranca\Services;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Auth\Enums\ResultadoCodigo;
 use App\Modules\Auth\Services\DoisFatoresService;
 use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemComModos, ItemDeSeguranca};
-use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, ResultadoConfirmacao};
+use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, QuandoTrocarSenha, ResultadoConfirmacao, TipoAviso};
 use App\Modules\Seguranca\Exceptions\{CodigoRecusadoNasConfiguracoes, ContaBloqueadaNasConfiguracoes};
 use App\Modules\Usuario\Models\Usuario;
-use Illuminate\Support\Facades\{DB, Log, RateLimiter};
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\{DB, Gate, Log, RateLimiter};
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -29,10 +31,6 @@ class ConfiguracoesDeSeguranca
 
     public const MSG_SEM_DOIS_FATORES = 'Para mudar as configurações de segurança, ative a verificação em duas etapas na sua conta.';
 
-    public const MSG_MODO_INVALIDO = 'Escolha uma das opções de como o código é pedido.';
-
-    public const MSG_ITEM_DESLIGADO = 'Ligue o item antes de escolher como o código é pedido.';
-
     public const MSG_CODIGO_INVALIDO = 'Código inválido. Confira o horário do celular e tente o código atual do aplicativo.';
 
     public const MSG_CODIGO_JA_USADO = 'Esse código já foi usado. Espere o aplicativo mostrar o próximo (até 30 segundos).';
@@ -41,6 +39,8 @@ class ConfiguracoesDeSeguranca
         private readonly CatalogoDeSeguranca $catalogo,
         private readonly DoisFatoresService $doisFatores,
         private readonly ConfirmacaoDeIdentidade $confirmacao,
+        private readonly TrocaDeSenha $trocaDeSenha,
+        private readonly AvisosDeSeguranca $avisos,
     ) {}
 
     /**
@@ -56,6 +56,7 @@ class ConfiguracoesDeSeguranca
     /** @return array{item: ItemDeSeguranca, mudou: bool} */
     public function alterar(Usuario $autor, string $chave, bool $ativa, string $codigo): array
     {
+        $this->exigirAlcada($autor);
         $item = $this->catalogo->item($chave) ?? abort(404);
 
         if ($item->sempreAtivo()) {
@@ -81,7 +82,8 @@ class ConfiguracoesDeSeguranca
     }
 
     /**
-     * Muda o "como" de um item ligado (ex.: como o codigo e pedido para exportar). Mesmas recusas
+     * Muda o "como" de um item ligado (como o codigo e pedido para exportar, o periodo da troca de
+     * senha). Mesmas recusas
      * e mesmo contador de erros de `alterar`; as recusas de modo e de item desligado vem antes do
      * codigo e nao contam como erro dele.
      *
@@ -94,6 +96,7 @@ class ConfiguracoesDeSeguranca
      */
     public function alterarModo(Usuario $autor, string $chave, string $modo, string $codigo): array
     {
+        $this->exigirAlcada($autor);
         $item = $this->catalogo->item($chave);
 
         if (! $item instanceof ItemComModos) {
@@ -104,14 +107,15 @@ class ConfiguracoesDeSeguranca
             throw ValidationException::withMessages(['configuracao' => self::MSG_SEM_DOIS_FATORES]);
         }
 
+        // Os textos das recusas sao do item: cada um fala do proprio "como".
         if (! array_key_exists($modo, $item->modos())) {
-            throw ValidationException::withMessages(['configuracao' => self::MSG_MODO_INVALIDO]);
+            throw ValidationException::withMessages(['configuracao' => $item->recusaDoModoInvalido()]);
         }
 
         $rede = $autor->rede;
 
         if (! $item->ativo($rede)) {
-            throw ValidationException::withMessages(['configuracao' => self::MSG_ITEM_DESLIGADO]);
+            throw ValidationException::withMessages(['configuracao' => $item->recusaDoItemDesligado()]);
         }
 
         $this->conferirCodigoOuRecusar($autor, $chave, $codigo);
@@ -123,6 +127,44 @@ class ConfiguracoesDeSeguranca
         DB::transaction(fn () => $item->definirModo($rede, $modo));
 
         return ['item' => $item, 'mudou' => true];
+    }
+
+    /**
+     * O Admin pede a troca de senha a toda a equipe (spec 2026-12-21, 8.5): mesmas recusas e mesmo
+     * contador de `alterar`. Grava o pedido, a trilha e avisa os outros Admins; devolve quando o
+     * pedido passa a valer. A rede e a do autor — nunca vem da requisicao.
+     *
+     * @throws ValidationException autor sem 2FA
+     * @throws CodigoRecusadoNasConfiguracoes
+     * @throws ContaBloqueadaNasConfiguracoes
+     */
+    public function pedirTrocaDeSenha(Usuario $autor, QuandoTrocarSenha $quando, string $codigo): CarbonImmutable
+    {
+        $this->exigirAlcada($autor);
+        if (! $autor->temDoisFatoresAtivo()) {
+            throw ValidationException::withMessages(['configuracao' => self::MSG_SEM_DOIS_FATORES]);
+        }
+
+        $this->conferirCodigoOuRecusar($autor, 'troca_de_senha', $codigo);
+
+        $rede = $autor->rede;
+
+        $vale = DB::transaction(function () use ($rede, $quando, $autor): CarbonImmutable {
+            $vale = $this->trocaDeSenha->pedir($rede, $quando);
+
+            activity('acessos')
+                ->performedOn($rede)
+                ->causedBy($autor)
+                ->withProperties(['quando' => $quando->value, 'vale_a_partir' => $vale->utc()->toIso8601String()])
+                ->log(DescricaoAtividade::PediuTrocaDeSenhaDaEquipe->value);
+
+            return $vale;
+        });
+
+        // Fora da transacao: o envio e adiado (defer) e uma falha de e-mail nunca desfaz o pedido.
+        $this->avisos->avisarAdminsDaRede((int) $rede->getKey(), TipoAviso::TrocaDeSenhaPedida, excetoUsuarioId: (int) $autor->getKey());
+
+        return $vale;
     }
 
     /**
@@ -157,5 +199,14 @@ class ConfiguracoesDeSeguranca
         }
 
         throw CodigoRecusadoNasConfiguracoes::comRestantes(self::MSG_CODIGO_INVALIDO, $this->confirmacao->tentativasRestantes($autor));
+    }
+
+    /**
+     * A mesma alcada dos FormRequests (`RedePolicy::configurarSeguranca`), conferida de novo aqui:
+     * um comando ou job que chame o service direto nao passa pela requisicao.
+     */
+    private function exigirAlcada(Usuario $autor): void
+    {
+        Gate::forUser($autor)->authorize('configurarSeguranca', $autor->rede);
     }
 }

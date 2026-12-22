@@ -51,6 +51,14 @@ enum DescricaoAtividade: string
     case RedeDeixouDeExigirDoisFatoresParaExportar = 'Rede deixou de exigir verificação em duas etapas para exportar';
     case ModoDaExportacaoAlterado = 'Mudou como o código é pedido para exportar';
 
+    /** Troca de senha periodica (spec 2026-12-21): o periodo vai em `properties.dias` ou `de`/`para`. */
+    case RedePassouAExigirTrocaDeSenhaPeriodica = 'Rede passou a exigir troca de senha periódica';
+    case RedeDeixouDeExigirTrocaDeSenhaPeriodica = 'Rede deixou de exigir troca de senha periódica';
+    case PeriodoDaTrocaDeSenhaAlterado = 'Mudou o período da troca de senha';
+
+    /** O Admin pediu a troca de senha de toda a equipe (`properties.quando` e `vale_a_partir`, em UTC). */
+    case PediuTrocaDeSenhaDaEquipe = 'Pediu a troca de senha de toda a equipe';
+
     /** Usuario logado recebeu 403 de uma Policy/Gate (rota e metodo nas propriedades; nunca o payload). */
     case AcaoNegada = 'Ação negada por falta de permissão';
 
@@ -131,6 +139,8 @@ enum DescricaoAtividade: string
             self::RedePassouAExigirDoisFatores, self::RedeDeixouDeExigirDoisFatores,
             self::RedePassouAExigirDoisFatoresParaExportar, self::RedeDeixouDeExigirDoisFatoresParaExportar,
             self::ModoDaExportacaoAlterado,
+            self::RedePassouAExigirTrocaDeSenhaPeriodica, self::RedeDeixouDeExigirTrocaDeSenhaPeriodica,
+            self::PeriodoDaTrocaDeSenhaAlterado, self::PediuTrocaDeSenhaDaEquipe,
             self::AcaoNegada,
             self::ContaSuspensa, self::ContaReativada, self::EntradaDeContaSuspensa,
             self::IdentidadeConfirmada, self::IdentidadeRecusada, self::AutomacaoDetectada,

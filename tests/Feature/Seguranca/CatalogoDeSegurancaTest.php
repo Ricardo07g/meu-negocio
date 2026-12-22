@@ -28,16 +28,16 @@ class CatalogoDeSegurancaTest extends TestCase
         return $this->app->make(CatalogoDeSeguranca::class);
     }
 
-    private function ligar(Rede $rede, bool $obrigatoria, bool $exportar): void
+    private function ligar(Rede $rede, bool $obrigatoria, bool $exportar, bool $troca = false): void
     {
-        $rede->forceFill(['exigir_2fa' => $obrigatoria, 'exigir_2fa_exportar' => $exportar])->save();
+        $rede->forceFill(['exigir_2fa' => $obrigatoria, 'exigir_2fa_exportar' => $exportar, 'troca_senha_periodica' => $troca])->save();
     }
 
-    public function test_catalogo_lista_os_tres_itens_na_ordem(): void
+    public function test_catalogo_lista_os_quatro_itens_na_ordem(): void
     {
         $chaves = array_map(fn (ItemDeSeguranca $i) => $i->chave(), $this->catalogo()->itens());
 
-        $this->assertSame(['senha_forte', 'dois_fatores_obrigatorio', 'dois_fatores_exportar'], $chaves);
+        $this->assertSame(['senha_forte', 'dois_fatores_obrigatorio', 'dois_fatores_exportar', 'troca_senha_periodica'], $chaves);
         $this->assertNull($this->catalogo()->item('inexistente'));
         $this->assertSame('dois_fatores_exportar', $this->catalogo()->item('dois_fatores_exportar')?->chave());
     }
@@ -48,17 +48,23 @@ class CatalogoDeSegurancaTest extends TestCase
         $this->assertSame(100, array_sum(array_map(fn (ItemDeSeguranca $i): int => $i->peso(), $this->catalogo()->itens())));
     }
 
-    public function test_nota_e_nivel_nas_quatro_combinacoes(): void
+    /**
+     * Pesos 20/50/20/10: a chegada da troca periodica nao derruba o nivel de nenhuma rede (2FA
+     * obrigatoria continua em "Forte", exportar continua em "Boa"); so o 100 vira 90 ate ligar o item.
+     */
+    public function test_nota_e_nivel_nas_combinacoes(): void
     {
         $rede = $this->criarRede()['rede'];
 
         foreach ([
-            [false, false, 20, NivelDeSeguranca::Basica, 'Básica'],
-            [false, true, 50, NivelDeSeguranca::Boa, 'Boa'],
-            [true, false, 70, NivelDeSeguranca::Forte, 'Forte'],
-            [true, true, 100, NivelDeSeguranca::Excelente, 'Excelente'],
-        ] as [$obrigatoria, $exportar, $nota, $nivel, $rotulo]) {
-            $this->ligar($rede, $obrigatoria, $exportar);
+            [false, false, false, 20, NivelDeSeguranca::Basica, 'Básica'],
+            [false, true, false, 40, NivelDeSeguranca::Boa, 'Boa'],
+            [true, false, false, 70, NivelDeSeguranca::Forte, 'Forte'],
+            [true, true, false, 90, NivelDeSeguranca::Forte, 'Forte'],
+            [false, false, true, 30, NivelDeSeguranca::Basica, 'Básica'],
+            [true, true, true, 100, NivelDeSeguranca::Excelente, 'Excelente'],
+        ] as [$obrigatoria, $exportar, $troca, $nota, $nivel, $rotulo]) {
+            $this->ligar($rede, $obrigatoria, $exportar, $troca);
 
             $this->assertSame($nota, $this->catalogo()->nota($rede));
             $this->assertSame($nivel, NivelDeSeguranca::daNota($nota));
@@ -142,7 +148,8 @@ class CatalogoDeSegurancaTest extends TestCase
 
         $catalogo = new CatalogoDeSeguranca([...$this->catalogo()->itens(), $fantasma]);
 
-        $this->assertSame(50, $catalogo->nota($rede));
+        // 90 de 200 (a troca periodica desligada).
+        $this->assertSame(45, $catalogo->nota($rede));
     }
 
     public function test_faltam_vem_do_maior_peso_para_o_menor(): void
@@ -151,17 +158,17 @@ class CatalogoDeSegurancaTest extends TestCase
         $this->ligar($rede, false, false);
 
         $this->assertSame(
-            ['dois_fatores_obrigatorio', 'dois_fatores_exportar'],
+            ['dois_fatores_obrigatorio', 'dois_fatores_exportar', 'troca_senha_periodica'],
             array_map(fn (ItemDeSeguranca $i) => $i->chave(), $this->catalogo()->faltam($rede)),
         );
 
         $this->ligar($rede, true, false);
         $this->assertSame(
-            ['dois_fatores_exportar'],
+            ['dois_fatores_exportar', 'troca_senha_periodica'],
             array_map(fn (ItemDeSeguranca $i) => $i->chave(), $this->catalogo()->faltam($rede)),
         );
 
-        $this->ligar($rede, true, true);
+        $this->ligar($rede, true, true, true);
         $this->assertSame([], $this->catalogo()->faltam($rede));
     }
 
@@ -242,7 +249,7 @@ class CatalogoDeSegurancaTest extends TestCase
 
         $this->assertFalse($b['rede']->fresh()->exigir_2fa_exportar);
         $this->assertSame(20, $this->catalogo()->nota($b['rede']->fresh()));
-        $this->assertSame(50, $this->catalogo()->nota($a['rede']->fresh()));
+        $this->assertSame(40, $this->catalogo()->nota($a['rede']->fresh()));
     }
 
     public function test_coluna_fora_do_fillable(): void
