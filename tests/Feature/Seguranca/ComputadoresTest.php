@@ -186,6 +186,28 @@ class ComputadoresTest extends TestCase
         $this->assertSame(SituacaoDaAutorizacao::Aprovada, $propria->refresh()->situacao);
     }
 
+    public function test_nao_aprova_pedido_de_pessoa_desativada_ou_suspensa_mas_recusa(): void
+    {
+        ['ana' => $ana, 'rede' => $rede, 'empresa' => $empresa] = $this->redeComItem();
+        $desativada = $this->pedidoDe($ana);
+        $ana->forceFill(['ativo' => false])->saveQuietly();
+        $beto = $this->criarUsuarioComum($rede, $empresa);
+        $beto->forceFill(['suspenso_em' => now()])->saveQuietly();
+        $suspenso = $this->pedidoDe($beto);
+        $this->withSession([ConfirmacaoDeIdentidade::CHAVE_CONFIRMADA_EM => now()->timestamp, ConfirmacaoDeIdentidade::CHAVE_CONFIRMADA_POR => 'codigo']);
+
+        foreach ([$desativada, $suspenso] as $pedido) {
+            $this->comoAdmin()->post(route('seguranca.computadores.aprovar', $pedido))
+                ->assertRedirect()
+                ->assertSessionHas('erro', ComputadorAutorizado::MSG_PESSOA_FORA);
+            $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedido->refresh()->situacao);
+        }
+
+        // Recusar continua possivel: e faxina, nao da acesso.
+        $this->comoAdmin()->post(route('seguranca.computadores.recusar', $desativada))->assertSessionHas('sucesso');
+        $this->assertSame(SituacaoDaAutorizacao::Recusada, $desativada->refresh()->situacao);
+    }
+
     public function test_aprovar_o_que_ja_foi_decidido_avisa_sem_quebrar(): void
     {
         ['ana' => $ana] = $this->redeComItem();
@@ -222,6 +244,26 @@ class ComputadoresTest extends TestCase
             ->assertSee(route('seguranca.computadores'), false);
     }
 
+    public function test_navegador_barrado_nao_ve_o_sino_nem_o_contador_na_confirmacao_de_identidade(): void
+    {
+        config(['seguranca.confirmacao_identidade.modo' => 'ativo']);
+        ['ana' => $ana] = $this->redeComItem();
+        $this->pedidoDe($ana);
+
+        // Sem o cracha: a barreira libera so `identidade.*`, e o layout dela nao mostra os pedidos.
+        $this->get(route('identidade.confirmar'))
+            ->assertOk()
+            ->assertDontSee('data-sino-computadores', false)
+            ->assertDontSee('data-contador-computadores', false)
+            ->assertDontSee('Ana Souza');
+
+        // Com o cracha autorizado, os dois voltam.
+        $this->comoAdmin()->get(route('identidade.confirmar'))
+            ->assertOk()
+            ->assertSee('data-sino-computadores', false)
+            ->assertSee('data-contador-computadores', false);
+    }
+
     public function test_comum_nao_ve_o_sino_nem_o_menu(): void
     {
         ['ana' => $ana] = $this->redeComItem();
@@ -251,6 +293,9 @@ class ComputadoresTest extends TestCase
         $comCracha()->get(route('seguranca.computadores'))->assertForbidden();
         $comCracha()->post(route('seguranca.computadores.aprovar', $pedido))->assertForbidden();
         $comCracha()->post(route('seguranca.computadores.recusar', $pedido))->assertForbidden();
+        $daColega = AutorizacaoDeComputadorFactory::new()->aprovada()->create(['usuario_id' => $colega->id]);
+        $comCracha()->post(route('seguranca.computadores.revogar', $daColega))->assertForbidden();
+        $this->assertSame(SituacaoDaAutorizacao::Aprovada, $daColega->refresh()->situacao);
         $comCracha()->withCredentials()->getJson(route('seguranca.computadores.pendentes'))->assertForbidden();
         $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedido->refresh()->situacao);
     }
@@ -263,9 +308,23 @@ class ComputadoresTest extends TestCase
         $this->redeComItem('b');
 
         $this->comoAdmin()->get(route('seguranca.computadores'))->assertOk()->assertDontSee('Ana Souza');
+        $this->comoAdmin()->withCredentials()->getJson(route('seguranca.computadores.pendentes'))->assertOk()->assertExactJson(['total' => 0]);
+        $this->comoAdmin()->get(route('dashboard'))->assertOk()->assertDontSee('Ana Souza');
         $this->comoAdmin()->post(route('seguranca.computadores.aprovar', $pedidoA->id))->assertNotFound();
         $this->comoAdmin()->post(route('seguranca.computadores.recusar', $pedidoA->id))->assertNotFound();
         $this->comoAdmin()->post(route('seguranca.computadores.revogar', $pedidoA->id))->assertNotFound();
         $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedidoA->refresh()->situacao);
+    }
+
+    public function test_abas_autorizados_e_encerrados_nao_mostram_outra_rede(): void
+    {
+        ['ana' => $anaA, 'admin' => $adminA] = $this->redeComItem('a');
+        AutorizacaoDeComputadorFactory::new()->aprovada($adminA)->create(['usuario_id' => $anaA->id, 'nome' => 'Balcão da A']);
+        $this->pedidoDe($anaA, ['nome' => 'Sala da A', 'situacao' => SituacaoDaAutorizacao::Recusada]);
+        auth()->logout();
+        $this->redeComItem('b');
+
+        $this->comoAdmin()->get(route('seguranca.computadores', ['aba' => 'autorizados']))->assertOk()->assertDontSee('Balcão da A');
+        $this->comoAdmin()->get(route('seguranca.computadores', ['aba' => 'encerrados']))->assertOk()->assertDontSee('Sala da A');
     }
 }

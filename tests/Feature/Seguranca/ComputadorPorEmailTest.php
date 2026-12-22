@@ -60,7 +60,7 @@ class ComputadorPorEmailTest extends TestCase
         $this->flushSession();
         $this->defaultCookies = [];
 
-        return ['rede' => $contexto['rede'], 'admin' => $contexto['usuario'], 'url' => $url, 'pedido' => AutorizacaoDeComputador::query()->withoutGlobalScopes()->sole()];
+        return ['rede' => $contexto['rede'], 'admin' => $contexto['usuario'], 'url' => $url, 'pedido' => AutorizacaoDeComputador::query()->withoutGlobalScopes()->latest('id')->firstOrFail()];
     }
 
     public function test_get_mostra_a_pagina_sem_login_e_nao_aprova(): void
@@ -152,6 +152,31 @@ class ComputadorPorEmailTest extends TestCase
 
         $this->post($url)->assertStatus(410);
         $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedido->refresh()->situacao);
+    }
+
+    public function test_link_de_admin_desativado_ou_suspenso_nao_vale(): void
+    {
+        foreach (['ativo' => false, 'suspenso_em' => now()] as $coluna => $valor) {
+            ['url' => $url, 'admin' => $admin, 'pedido' => $pedido] = $this->linkDoAdmin($coluna === 'ativo' ? 'a' : 'b');
+            $admin->forceFill([$coluna => $valor])->saveQuietly();
+
+            $this->get($url)->assertStatus(410);
+            $this->post($url)->assertStatus(410);
+            $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedido->refresh()->situacao);
+        }
+    }
+
+    public function test_link_aberto_com_usuario_de_outra_rede_logado_aprova_so_o_pedido_do_link(): void
+    {
+        ['url' => $url, 'pedido' => $pedido, 'rede' => $redeA] = $this->linkDoAdmin('a');
+        $redeB = $this->criarRede('b');
+        $this->actingAs($redeB['usuario']);
+
+        $this->post($url)->assertOk();
+
+        $this->assertSame(SituacaoDaAutorizacao::Aprovada, AutorizacaoDeComputador::withoutGlobalScopes()->findOrFail($pedido->id)->situacao);
+        $linha = Activity::query()->where('description', DescricaoAtividade::AutorizouComputador->value)->sole();
+        $this->assertSame($redeA->id, (int) $linha->getAttribute('rede_id'));
     }
 
     public function test_post_publico_passa_pelo_guarda_bot(): void

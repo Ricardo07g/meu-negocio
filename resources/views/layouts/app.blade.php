@@ -259,10 +259,10 @@
                             </li>
                             @endif
                             @if($podeVerComputadores)
-                            @php $pedidosDeComputador = app(\App\Modules\Seguranca\Services\ComputadorAutorizado::class)->pedidosPendentes((int) auth()->user()->rede_id)->count(); @endphp
+                            @php $pedidosDeComputador = app(\App\Modules\Seguranca\Services\ComputadorAutorizado::class)->contadorDoMenu(auth()->user(), request()); @endphp
                             <li class="nxl-item {{ request()->routeIs('seguranca.computadores') ? 'active' : '' }}">
                                 <a class="nxl-link" href="{{ route('seguranca.computadores') }}">Computadores
-                                    @if($pedidosDeComputador > 0)<span class="badge bg-danger rounded-pill ms-1">{{ $pedidosDeComputador }}</span>@endif
+                                    @if($pedidosDeComputador > 0)<span class="badge bg-danger rounded-pill ms-1" data-contador-computadores>{{ $pedidosDeComputador }}</span>@endif
                                 </a>
                             </li>
                             @endif

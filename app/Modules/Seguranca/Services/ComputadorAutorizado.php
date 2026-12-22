@@ -50,6 +50,11 @@ class ComputadorAutorizado
 
     public const MSG_PROPRIO_NAVEGADOR = 'Você não pode revogar o computador que está usando agora.';
 
+    public const MSG_MUITOS_LINKS = 'Você já pediu muitos links. Espere um pouco e confira a caixa de entrada (e o spam).';
+
+    /** Teto de links ao proprio Admin por hora (chegar a tela + reenviar), por pessoa. */
+    public const LINKS_POR_HORA = 5;
+
     // ── Exigencia e cracha ──────────────────────────────────────────────────────
 
     /** A rede da pessoa ligou o item e o ambiente nao desligou a barreira. Vale para todos, inclusive o Admin. */
@@ -154,6 +159,25 @@ class ComputadorAutorizado
     }
 
     /**
+     * Este navegador pode ver o sistema? (item desligado, ou autorizacao valida). A barreira libera
+     * `identidade.*` num navegador barrado, e o layout daquela tela nao deve mostrar os pedidos.
+     */
+    public function navegadorLiberado(Usuario $usuario, Request $request): bool
+    {
+        return ! $this->exigido($usuario) || $this->autorizacaoValida($usuario, $request) !== null;
+    }
+
+    /** O numero ao lado de "Computadores" no menu: so para o Admin num navegador liberado. */
+    public function contadorDoMenu(Usuario $usuario, Request $request): int
+    {
+        if (! $usuario->ehAdminDoSistema() || ! $this->navegadorLiberado($usuario, $request)) {
+            return 0;
+        }
+
+        return $this->pedidosPendentes((int) $usuario->rede_id)->count();
+    }
+
+    /**
      * O sino do Admin: os 5 pedidos mais recentes e o total. Null quando nao ha o que mostrar
      * (item desligado e nenhum pedido) ou quem pergunta nao e Admin.
      *
@@ -161,7 +185,7 @@ class ComputadorAutorizado
      */
     public function sino(Usuario $usuario): ?array
     {
-        if (! $usuario->ehAdminDoSistema()) {
+        if (! $usuario->ehAdminDoSistema() || ! $this->navegadorLiberado($usuario, request())) {
             return null;
         }
 
@@ -296,14 +320,28 @@ class ComputadorAutorizado
     /**
      * O link de uso unico ao proprio Admin: um token novo a cada envio (o anterior deixa de valer);
      * no banco so o hash. O link abre uma pagina com o botao — o GET nao aprova nada.
+     *
+     * Teto de `LINKS_POR_HORA` por Admin, somando a chegada a tela e o "Reenviar": quem tem a senha
+     * mas nao o e-mail poderia abrir a tela descartando o cookie a cada vez (cada visita vira um
+     * pedido novo) e encher a caixa do Admin. Devolve `false` so quando o teto reteve o envio.
      */
-    public function enviarLinkAoAdmin(AutorizacaoDeComputador $pedido): void
+    public function enviarLinkAoAdmin(AutorizacaoDeComputador $pedido): bool
     {
-        $dono = $this->usuarioDa($pedido);
+        $dono = $this->donoAtivoDa($pedido);
 
         if ($dono === null || ! $dono->ehAdminDoSistema() || $pedido->situacao !== SituacaoDaAutorizacao::Pendente) {
-            return;
+            return true;
         }
+
+        $chave = "computador-link:{$dono->getKey()}";
+
+        if (RateLimiter::tooManyAttempts($chave, self::LINKS_POR_HORA)) {
+            Log::channel('seguranca')->info('seguranca.computador_link_retido', ['usuario_id' => $dono->getKey(), 'rede_id' => $pedido->rede_id]);
+
+            return false;
+        }
+
+        RateLimiter::hit($chave, 3600);
 
         $token = Str::random(40);
         $expira = now()->addMinutes(self::VALIDADE_DO_LINK_MINUTOS);
@@ -318,6 +356,8 @@ class ComputadorAutorizado
         );
 
         $this->enviar([(string) $dono->email], $mensagem, (int) $pedido->rede_id);
+
+        return true;
     }
 
     /** O pedido pendente do link: hash do token confere, dentro dos 30 min, de um Admin do sistema. */
@@ -338,7 +378,7 @@ class ComputadorAutorizado
             return null;
         }
 
-        return $this->usuarioDa($pedido)?->ehAdminDoSistema() ? $pedido : null;
+        return $this->donoAtivoDa($pedido)?->ehAdminDoSistema() ? $pedido : null;
     }
 
     // ── Decisoes do Admin ───────────────────────────────────────────────────────
@@ -366,7 +406,7 @@ class ComputadorAutorizado
     {
         DB::transaction(function () use ($autorizacao): void {
             $linha = $this->travarLinha($autorizacao);
-            $dono = $this->usuarioDa($linha);
+            $dono = $this->donoAtivoDa($linha);
 
             if ($dono === null || ! $dono->ehAdminDoSistema()) {
                 throw new NegocioException(self::MSG_JA_DECIDIDO);
@@ -392,7 +432,8 @@ class ComputadorAutorizado
 
         DB::transaction(function () use ($autorizacao, $admin): void {
             $linha = $this->travarLinha($autorizacao);
-            $dono = $this->donoDoPedido($linha);
+            // Recusar e faxina, nao da acesso: vale tambem para pessoa desativada ou suspensa.
+            $dono = $this->donoDoPedido($linha, exigirAtiva: false);
 
             $linha->forceFill([
                 'situacao' => SituacaoDaAutorizacao::Recusada,
@@ -511,13 +552,14 @@ class ComputadorAutorizado
     }
 
     /** Pendente, de uma pessoa comum ainda na equipe. */
-    private function donoDoPedido(AutorizacaoDeComputador $linha): Usuario
+    /** @param bool $exigirAtiva aprovar exige a pessoa ativa e nao suspensa; recusar, nao */
+    private function donoDoPedido(AutorizacaoDeComputador $linha, bool $exigirAtiva = true): Usuario
     {
         if ($linha->situacao !== SituacaoDaAutorizacao::Pendente) {
             throw new NegocioException(self::MSG_JA_DECIDIDO);
         }
 
-        $dono = $this->usuarioDa($linha);
+        $dono = $exigirAtiva ? $this->donoAtivoDa($linha) : $this->usuarioDa($linha);
 
         if ($dono === null) {
             throw new NegocioException(self::MSG_PESSOA_FORA);
@@ -535,6 +577,20 @@ class ComputadorAutorizado
         return Usuario::withoutGlobalScopes()
             ->where('rede_id', $linha->rede_id)
             ->whereNull('deleted_at')
+            ->find($linha->usuario_id);
+    }
+
+    /**
+     * O dono que ainda pode receber acesso: na equipe, ativo e nao suspenso. Aprovar (pela tela ou
+     * pelo link) exige isto — senao a autorizacao ficaria guardada e voltaria a valer numa reativacao.
+     */
+    private function donoAtivoDa(AutorizacaoDeComputador $linha): ?Usuario
+    {
+        return Usuario::withoutGlobalScopes()
+            ->where('rede_id', $linha->rede_id)
+            ->whereNull('deleted_at')
+            ->where('ativo', true)
+            ->whereNull('suspenso_em')
             ->find($linha->usuario_id);
     }
 

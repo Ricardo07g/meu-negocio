@@ -317,6 +317,36 @@ class PedidoDeComputadorTest extends TestCase
         $this->comCracha()->post(route('computador.autorizacao.reenviar'))->assertStatus(429);
     }
 
+    public function test_admin_que_descarta_o_cracha_nao_recebe_mais_de_5_links_por_hora(): void
+    {
+        ['admin' => $admin] = $this->redeComItem();
+        $this->actingAs($admin);
+
+        // Sem cookie a cada visita: cada uma vira um "navegador novo" com pedido novo.
+        for ($i = 0; $i < 5; $i++) {
+            $this->get(route('computador.autorizacao'))->assertOk();
+        }
+        $this->get(route('computador.autorizacao'))
+            ->assertOk()
+            ->assertSee('Você já pediu muitos links. Espere um pouco e confira a caixa de entrada (e o spam).');
+
+        Mail::assertSent(ConfirmarComputadorMailable::class, 5);
+    }
+
+    public function test_reenvio_conta_no_mesmo_limite_dos_links(): void
+    {
+        ['admin' => $admin] = $this->redeComItem();
+        $this->actingAs($admin);
+        for ($i = 0; $i < 5; $i++) {
+            $this->get(route('computador.autorizacao'))->assertOk();
+        }
+
+        $this->comCracha()->post(route('computador.autorizacao.reenviar'))
+            ->assertRedirect(route('computador.autorizacao'))
+            ->assertSessionHas('erro', 'Você já pediu muitos links. Espere um pouco e confira a caixa de entrada (e o spam).');
+        Mail::assertSent(ConfirmarComputadorMailable::class, 5);
+    }
+
     public function test_funcionario_nao_usa_o_reenvio(): void
     {
         $this->redeComItem();

@@ -12,7 +12,6 @@ use App\Modules\Seguranca\Services\ComputadorAutorizado;
 use App\Modules\Usuario\Models\Usuario;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -25,8 +24,6 @@ use Illuminate\View\View;
 class AutorizacaoDoComputadorController extends Controller
 {
     /** Reenvios do link do Admin por hora (alem do limite de 1 por minuto da rota). */
-    private const REENVIOS_POR_HORA = 5;
-
     public function __construct(private readonly ComputadorAutorizado $computador) {}
 
     public function mostrar(Request $request): View|RedirectResponse
@@ -44,7 +41,10 @@ class AutorizacaoDoComputadorController extends Controller
             // O pedido e o e-mail saem na primeira chegada — recarregar a tela nao manda outro.
             if ($ultima?->situacao !== SituacaoDaAutorizacao::Pendente) {
                 $ultima = $this->computador->pedir($usuario, $request, null);
-                $this->computador->enviarLinkAoAdmin($ultima);
+
+                if (! $this->computador->enviarLinkAoAdmin($ultima)) {
+                    $request->session()->now('erro', ComputadorAutorizado::MSG_MUITOS_LINKS);
+                }
             }
 
             return $this->tela($usuario, 'admin', $ultima);
@@ -112,17 +112,12 @@ class AutorizacaoDoComputadorController extends Controller
             return redirect()->intended(route('dashboard'));
         }
 
-        $chave = "computador-reenvio:{$usuario->getKey()}";
-
-        if (RateLimiter::tooManyAttempts($chave, self::REENVIOS_POR_HORA)) {
-            return redirect()->route('computador.autorizacao')
-                ->with('erro', 'Você já pediu muitos links. Espere um pouco e confira a caixa de entrada (e o spam).');
-        }
-
-        RateLimiter::hit($chave, 3600);
-
+        // O teto por hora e o mesmo da chegada a tela (`ComputadorAutorizado::LINKS_POR_HORA`).
         $pedido = $this->computador->pedir($usuario, $request, null);
-        $this->computador->enviarLinkAoAdmin($pedido);
+
+        if (! $this->computador->enviarLinkAoAdmin($pedido)) {
+            return redirect()->route('computador.autorizacao')->with('erro', ComputadorAutorizado::MSG_MUITOS_LINKS);
+        }
 
         return redirect()->route('computador.autorizacao')->with('sucesso', 'Enviamos um novo link para o seu e-mail.');
     }
