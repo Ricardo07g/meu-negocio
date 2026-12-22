@@ -18,6 +18,7 @@ enum TipoAviso: string
     case ExigenciaDoisFatoresExportarAlterada = 'exigencia_dois_fatores_exportar_alterada';
     case TrocaDeSenhaPeriodicaAlterada = 'troca_de_senha_periodica_alterada';
     case TrocaDeSenhaPedida = 'troca_de_senha_pedida';
+    case ComputadorAutorizadoAlterado = 'computador_autorizado_alterado';
     case AutomacaoAlta = 'automacao_alta';
     case EmailAlterado = 'email_alterado';
     case SenhaAlterada = 'senha_alterada';
@@ -37,6 +38,7 @@ enum TipoAviso: string
             self::ExigenciaDoisFatoresExportarAlterada => 'Exigência de verificação em duas etapas para exportar alterada — Meu Negócio',
             self::TrocaDeSenhaPeriodicaAlterada => 'Troca de senha periódica alterada — Meu Negócio',
             self::TrocaDeSenhaPedida => 'Troca de senha pedida a toda a equipe — Meu Negócio',
+            self::ComputadorAutorizadoAlterado => 'Acesso só por computador autorizado alterado — Meu Negócio',
             self::AutomacaoAlta => 'Atividade incomum detectada — Meu Negócio',
             self::EmailAlterado => 'E-mail da conta alterado — Meu Negócio',
             self::SenhaAlterada => 'Senha alterada — Meu Negócio',
@@ -58,6 +60,7 @@ enum TipoAviso: string
             self::ExigenciaDoisFatoresExportarAlterada => 'A exigência de verificação em duas etapas para exportar da sua rede foi alterada.',
             self::TrocaDeSenhaPeriodicaAlterada => 'A troca de senha periódica da sua rede foi alterada.',
             self::TrocaDeSenhaPedida => 'Foi pedido que toda a equipe da sua rede crie uma senha nova.',
+            self::ComputadorAutorizadoAlterado => 'A exigência de computador autorizado da sua rede foi alterada (ligada, desligada ou com outro prazo). Os detalhes estão na auditoria.',
             self::AutomacaoAlta => 'Detectamos uma atividade incomum em uma conta da sua rede.',
             self::EmailAlterado => 'O e-mail da sua conta foi alterado.',
             self::SenhaAlterada => 'A senha da sua conta foi alterada.',

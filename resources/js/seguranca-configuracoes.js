@@ -121,6 +121,12 @@ function ligarModos(raiz) {
         }
 
         const conteudo = elemento('div', 'seg-janela-corpo');
+        // Efeito colateral que precisa de destaque (mudar o prazo do computador autorizado cancela
+        // todas as autorizacoes): bloco vermelho ANTES do efeito, e o botao vira acao de perigo.
+        const alerta = radio.dataset.alerta || '';
+        if (alerta !== '') {
+            conteudo.append(elemento('div', 'seg-janela-alerta', alerta));
+        }
         const efeito = elemento('div', 'seg-janela-efeito');
         efeito.append(elemento('p', 'mb-0', radio.dataset.efeito || ''));
         const raizCodigo = criarCodigo({ name: 'codigo', rotulo: 'Código do aplicativo autenticador', id: 'seg-janela-codigo' });
@@ -137,9 +143,9 @@ function ligarModos(raiz) {
             foco: radio,
             // O texto e do item (`ItemComModos::perguntaDoModo`): exportacao, periodo da troca de senha...
             titulo: radio.dataset.pergunta || 'Confirmar a mudança?',
-            confirmar: 'Confirmar',
-            cor: '#3454d1',
-            perigo: false,
+            confirmar: radio.dataset.botao || 'Confirmar',
+            cor: alerta !== '' ? '#d33' : '#3454d1',
+            perigo: alerta !== '',
             url: `${urlBase}/${encodeURIComponent(grupo.dataset.chave || '')}/modo`,
             corpo: (codigo) => ({ modo: radio.value, codigo }),
             aoCancelar: voltar,
@@ -301,11 +307,11 @@ function montarConteudo(chave, ativar) {
     } else {
         const semIsso = lerJson(chave.dataset.semIsso);
         const paragrafo = elemento('p', 'mb-0');
-        paragrafo.append(
-            elemento('strong', '', `A nota da sua rede cai ${chave.dataset.peso || ''} pontos.`),
-            ' ',
-            typeof semIsso === 'string' ? semIsso : '',
-        );
+        // Item opcional (fora da nota, ADR-0035): a nota nao cai; fica so o "sem isso".
+        if (!('opcional' in chave.dataset)) {
+            paragrafo.append(elemento('strong', '', `A nota da sua rede cai ${chave.dataset.peso || ''} pontos.`), ' ');
+        }
+        paragrafo.append(typeof semIsso === 'string' ? semIsso : '');
         efeito.append(paragrafo);
     }
 

@@ -33,7 +33,7 @@ use App\Modules\PerfilAcesso\Policies\PerfilAcessoPolicy;
 use App\Modules\Produto\Models\{CategoriaProduto, Produto};
 use App\Modules\Produto\Policies\{CategoriaProdutoPolicy, ProdutoPolicy};
 use App\Modules\Seguranca\Configuracoes\CatalogoDeSeguranca;
-use App\Modules\Seguranca\Configuracoes\Itens\{DoisFatoresObrigatorio, DoisFatoresParaExportar, SenhaForte, TrocaDeSenhaPeriodica};
+use App\Modules\Seguranca\Configuracoes\Itens\{ComputadorAutorizado, DoisFatoresObrigatorio, DoisFatoresParaExportar, SenhaForte, TrocaDeSenhaPeriodica};
 use App\Modules\Seguranca\Models\AutorizacaoDeComputador;
 use App\Modules\Seguranca\Policies\AutorizacaoDeComputadorPolicy;
 use App\Modules\Servico\Models\Servico;
@@ -95,6 +95,8 @@ class AppServiceProvider extends ServiceProvider
             $app->make(DoisFatoresObrigatorio::class),
             $app->make(DoisFatoresParaExportar::class),
             $app->make(TrocaDeSenhaPeriodica::class),
+            // Opcional, fora da nota (ADR-0035).
+            $app->make(ComputadorAutorizado::class),
         ]));
 
         // Provedor de IA por config. Trocar de modelo e trocar `IA_DRIVER` — nenhum

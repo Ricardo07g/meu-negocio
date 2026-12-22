@@ -33,11 +33,12 @@ class CatalogoDeSegurancaTest extends TestCase
         $rede->forceFill(['exigir_2fa' => $obrigatoria, 'exigir_2fa_exportar' => $exportar, 'troca_senha_periodica' => $troca])->save();
     }
 
-    public function test_catalogo_lista_os_quatro_itens_na_ordem(): void
+    public function test_catalogo_lista_os_cinco_itens_na_ordem(): void
     {
         $chaves = array_map(fn (ItemDeSeguranca $i) => $i->chave(), $this->catalogo()->itens());
 
-        $this->assertSame(['senha_forte', 'dois_fatores_obrigatorio', 'dois_fatores_exportar', 'troca_senha_periodica'], $chaves);
+        // O quinto (computador autorizado, ADR-0035) e opcional: peso 0, fora da nota.
+        $this->assertSame(['senha_forte', 'dois_fatores_obrigatorio', 'dois_fatores_exportar', 'troca_senha_periodica', 'computador_autorizado'], $chaves);
         $this->assertNull($this->catalogo()->item('inexistente'));
         $this->assertSame('dois_fatores_exportar', $this->catalogo()->item('dois_fatores_exportar')?->chave());
     }
