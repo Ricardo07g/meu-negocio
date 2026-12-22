@@ -15,7 +15,7 @@ use App\Modules\FormaPagamento\Controllers\FormaPagamentoController;
 use App\Modules\Pagamento\Controllers\PagamentoController;
 use App\Modules\PerfilAcesso\Controllers\PerfilAcessoController;
 use App\Modules\Produto\Controllers\{CategoriaProdutoController, ProdutoArquivoController, ProdutoController};
-use App\Modules\Seguranca\Controllers\{AutorizacaoDoComputadorController, ComputadoresController, ConfiguracoesDeSegurancaController, ConfirmacaoDeIdentidadeController, ConfirmacaoDoComputadorPorEmailController, ExportacaoExigeDoisFatoresController, SuspensaoController, TrocaDeSenhaController};
+use App\Modules\Seguranca\Controllers\{AutorizacaoDoComputadorController, ComputadoresController, ConfiguracoesDeSegurancaController, ConfirmacaoDeIdentidadeController, ConfirmacaoDoComputadorPorEmailController, ExigeDoisFatoresController, SuspensaoController, TrocaDeSenhaController};
 use App\Modules\Seguranca\Support\LimitesDeVolume;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
@@ -113,8 +113,8 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
     Route::get('perfil', [PerfilController::class, 'index'])->name('perfil.index');
     Route::post('perfil', [PerfilController::class, 'atualizar'])
         ->middleware('confirmar.identidade:email')->name('perfil.atualizar');
-    Route::post('perfil/senha', [PerfilController::class, 'atualizarSenha'])
-        ->middleware('confirmar.identidade')->name('perfil.senha');
+    // Trocar a propria senha pede so a senha atual (ADR-0038): sem "confirme que e voce".
+    Route::post('perfil/senha', [PerfilController::class, 'atualizarSenha'])->name('perfil.senha');
 
     // 2FA self-service (aba Seguranca) — liberado pelo exigir.2fa via `perfil.*`
     // Acoes que conferem a senha tem limite proprio: sem ele, viram oraculo de forca bruta.
@@ -145,9 +145,10 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
     Route::post('senha/trocar', [TrocaDeSenhaController::class, 'salvar'])
         ->middleware('throttle:5,1,trocar-senha')
         ->name('senha.trocar.salvar');
-    // Para onde o `exportar.exige.2fa` manda quem nao tem o 2FA (qualquer perfil, sem empresa).
-    Route::get('seguranca/exportacao-exige-2fa', [ExportacaoExigeDoisFatoresController::class, 'mostrar'])
-        ->name('seguranca.exportacao-exige-2fa');
+    // Para onde vai quem nao tem o 2FA numa acao em que a rede pede "so o codigo do app"
+    // (`confirmar.identidade` com parte, `exportar.exige.2fa`; ADR-0038). Qualquer perfil, sem empresa.
+    Route::get('seguranca/exige-2fa', [ExigeDoisFatoresController::class, 'mostrar'])
+        ->name('seguranca.exige-2fa');
 
     // Rotas que necessitam empresa
     Route::middleware(['verificar.empresa', 'aplicar.contexto.empresa'])->group(function () {
@@ -236,16 +237,17 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
 
             // Contas financeiras (caixa, banco, carteira)
             Route::get('contas/{conta}/extrato', [ContaController::class, 'extrato'])->name('contas.extrato');
-            // Exportar e baixar o extrato: confirmacao + GuardaBot. O status fica de fora: a tela
-            // consulta a cada 4 s enquanto processa, e contar isso estouraria o balde. Baixar e
-            // download (`:voltar`): confirmado, a pessoa volta ao extrato e repete.
-            // `exportar.exige.2fa` (antes da confirmacao): a rede pode exigir o 2FA para exportar.
+            // Exportar e baixar o extrato: a parte "Exportacoes" da confirmacao (se a rede marcou,
+            // ADR-0038) + GuardaBot. O status fica de fora: a tela consulta a cada 4 s enquanto
+            // processa, e contar isso estouraria o balde. Baixar e download (`voltar`): confirmado,
+            // a pessoa volta ao extrato e repete. `exportar.exige.2fa` (antes): "so o codigo" e o
+            // modo "um codigo a cada arquivo".
             Route::post('contas/{conta}/exportar', [ContaController::class, 'exportar'])
-                ->middleware(['exportar.exige.2fa', 'confirmar.identidade', 'guarda-bot.sessao', $volumeExportacoes])
+                ->middleware(['exportar.exige.2fa', 'confirmar.identidade:exportacoes', 'guarda-bot.sessao', $volumeExportacoes])
                 ->name('contas.exportar');
             Route::get('contas/{conta}/exportacoes/status', [ContaController::class, 'exportacoesStatus'])->name('contas.exportacoes.status');
             Route::get('contas/{conta}/exportacoes/{exportacao}/baixar', [ContaController::class, 'baixarExportacao'])
-                ->middleware(['exportar.exige.2fa', 'confirmar.identidade:voltar', 'guarda-bot.sessao', $volumeExportacoes])
+                ->middleware(['exportar.exige.2fa', 'confirmar.identidade:exportacoes,voltar', 'guarda-bot.sessao', $volumeExportacoes])
                 ->name('contas.exportacoes.baixar');
             Route::delete('contas/{conta}/exportacoes/{exportacao}', [ContaController::class, 'excluirExportacao'])->name('contas.exportacoes.excluir');
             Route::patch('contas/{conta}/inativar', [ContaController::class, 'inativar'])->name('contas.inativar');
@@ -288,19 +290,18 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         // Contratar/cancelar unidade e ato comercial do operador (painel de superusuario,
         // futuro; hoje `php artisan empresa:contratar`). O tenant so consulta e edita cadastro.
         Route::resource('empresas', EmpresaController::class)->only(['index', 'edit', 'update']);
-        // Acoes criticas de gestao (quem entra, com que permissao, com que 2FA) pedem "confirme
-        // que e voce". Listar e abrir usuario contam volume. `middlewareFor` SUBSTITUI o que um
-        // metodo ja tinha: por isso o `edit`, que leva os dois, tem chamada propria.
+        // Gestao de usuarios e perfis: "confirme que e voce" so ao gravar, e so nas partes que a rede
+        // marcou (ADR-0038; `usuarios` vira "Contas de Admin" quando o alvo e ou passa a ser Admin).
+        // Abrir o cadastro nunca pede. Listar e abrir usuario contam volume.
         Route::post('usuarios/{usuario}/redefinir-2fa', [DoisFatoresController::class, 'redefinir'])
-            ->middleware('confirmar.identidade')->name('usuarios.redefinir-2fa');
+            ->middleware('confirmar.identidade:usuarios')->name('usuarios.redefinir-2fa');
         Route::post('usuarios/{usuario}/reativar', [SuspensaoController::class, 'reativar'])
-            ->middleware('confirmar.identidade')->name('usuarios.reativar');
+            ->middleware('confirmar.identidade:usuarios')->name('usuarios.reativar');
         Route::resource('usuarios', UsuarioController::class)->except(['show'])
-            ->middlewareFor('index', $volumeUsuarios)
-            ->middlewareFor('edit', ['confirmar.identidade', $volumeUsuarios])
-            ->middlewareFor(['create', 'store', 'update', 'destroy'], 'confirmar.identidade');
+            ->middlewareFor(['index', 'edit'], $volumeUsuarios)
+            ->middlewareFor(['store', 'update', 'destroy'], 'confirmar.identidade:usuarios');
         Route::resource('perfis-acesso', PerfilAcessoController::class)->parameters(['perfis-acesso' => 'perfil_acesso'])
-            ->middlewareFor(['create', 'store', 'edit', 'update', 'destroy'], 'confirmar.identidade');
+            ->middlewareFor(['store', 'update', 'destroy'], 'confirmar.identidade:perfis');
         // Seguranca > Configuracoes (so o Admin da rede). Cada mudanca pede o codigo do app no
         // proprio PATCH — por isso SEM `confirmar.identidade`, que pediria o codigo duas vezes.
         // 5 tentativas por minuto por pessoa, num balde proprio.
@@ -320,10 +321,11 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         Route::get('seguranca/computadores/pendentes', [ComputadoresController::class, 'pendentes'])
             ->middleware('throttle:10,1,computadores-pendentes')
             ->name('seguranca.computadores.pendentes');
-        // Aprovar e dar acesso (como criar usuario): "confirme que e voce". Recusar e revogar tiram acesso.
+        // Aprovar e dar acesso: "confirme que e voce" sempre (ADR-0038: com o item ligado, no metodo
+        // e na validade dele). Recusar e revogar tiram acesso.
         Route::post('seguranca/computadores/{autorizacao}/aprovar', [ComputadoresController::class, 'aprovar'])
             ->whereNumber('autorizacao')
-            ->middleware('confirmar.identidade')
+            ->middleware('confirmar.identidade:computador')
             ->name('seguranca.computadores.aprovar');
         Route::post('seguranca/computadores/{autorizacao}/recusar', [ComputadoresController::class, 'recusar'])
             ->whereNumber('autorizacao')
@@ -342,14 +344,14 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         Route::get('auditoria', [AuditoriaController::class, 'index'])->name('auditoria.index');
         // Gerar o arquivo custa (planilha de ate 20 000 linhas, PDF do dia): um balde por pessoa
         // para as duas rotas — 10 por minuto, planilha e PDF somados. Levar a trilha da rede
-        // inteira e exportacao: confirmacao + o mesmo volume do extrato. Sao downloads
-        // (`:voltar`): confirmado, a pessoa volta a tela da auditoria e repete. Antes da
-        // confirmacao, `exportar.exige.2fa` (a rede pode exigir o 2FA para exportar).
+        // inteira e exportacao: a parte "Exportacoes" da confirmacao + o mesmo volume do extrato.
+        // Sao downloads (`voltar`): confirmado, a pessoa volta a tela da auditoria e repete. Antes
+        // da confirmacao, `exportar.exige.2fa` ("so o codigo" e "um codigo a cada arquivo").
         Route::get('auditoria/exportar', [AuditoriaController::class, 'exportar'])
-            ->middleware(['throttle:10,1,auditoria-exportar', 'exportar.exige.2fa', 'confirmar.identidade:voltar', $volumeExportacoes])
+            ->middleware(['throttle:10,1,auditoria-exportar', 'exportar.exige.2fa', 'confirmar.identidade:exportacoes,voltar', $volumeExportacoes])
             ->name('auditoria.exportar');
         Route::get('auditoria/pdf', [AuditoriaController::class, 'pdf'])
-            ->middleware(['throttle:10,1,auditoria-exportar', 'exportar.exige.2fa', 'confirmar.identidade:voltar', $volumeExportacoes])
+            ->middleware(['throttle:10,1,auditoria-exportar', 'exportar.exige.2fa', 'confirmar.identidade:exportacoes,voltar', $volumeExportacoes])
             ->name('auditoria.pdf');
     });
 });

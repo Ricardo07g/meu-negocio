@@ -53,6 +53,8 @@ class ConfirmacaoDeIdentidade
      */
     public const VOLTAR = 'voltar';
 
+    public const MENSAGEM_FALTA_2FA = 'Sua rede pede o código do celular para esta ação. Configure a verificação em duas etapas no Meu Perfil.';
+
     public function __construct(
         private DoisFatoresService $doisFatores,
         private BloqueioDeConta $bloqueio,
@@ -143,6 +145,23 @@ class ConfirmacaoDeIdentidade
     }
 
     /**
+     * "So o codigo do app" e a pessoa sem 2FA (ADR-0038): nada a confirmar ainda — a tela explica e
+     * leva ao Meu Perfil; em JSON, 403 com o endereco para configurar.
+     */
+    public function explicarQueFaltaO2fa(Request $request): Response
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => self::MENSAGEM_FALTA_2FA,
+                'exige_2fa' => true,
+                'perfil_url' => route('perfil.index', ['aba' => 'seguranca']),
+            ], 403);
+        }
+
+        return redirect()->route('seguranca.exige-2fa');
+    }
+
+    /**
      * Em GET de tela guarda a URL atual; em GET por AJAX/JSON, em download (rota com
      * `confirmar.identidade:voltar`) e nos demais metodos, a pagina anterior (a tela que fez a
      * chamada ou onde o formulario estava), com o aviso para repetir — voltar para a URL de uma
@@ -177,8 +196,23 @@ class ConfirmacaoDeIdentidade
     {
         $rota = $request->route();
 
-        return $rota instanceof Route
-            && in_array('confirmar.identidade:'.self::VOLTAR, $rota->gatherMiddleware(), true);
+        return $rota instanceof Route && self::ehRotaDeDownload($rota);
+    }
+
+    /**
+     * A rota e um download: algum `confirmar.identidade:...` dela leva o marcador `voltar`
+     * (ex.: `confirmar.identidade:exportacoes,voltar`). ADR-0038.
+     */
+    public static function ehRotaDeDownload(Route $rota): bool
+    {
+        foreach ($rota->gatherMiddleware() as $middleware) {
+            if (is_string($middleware) && str_starts_with($middleware, 'confirmar.identidade:')
+                && in_array(self::VOLTAR, explode(',', substr($middleware, strlen('confirmar.identidade:'))), true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** So devolve destino do proprio site (nunca um endereco externo). */

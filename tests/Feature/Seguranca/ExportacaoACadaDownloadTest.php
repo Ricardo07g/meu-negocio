@@ -66,7 +66,7 @@ class ExportacaoACadaDownloadTest extends TestCase
 
     private function definirModo(ModoExportacao $modo): void
     {
-        $this->rede->forceFill(['confirmacao_ligada' => true, 'confirmacao_exportacao_modo' => $modo])->save();
+        $this->rede->forceFill(['confirmacao_ligada' => true, 'confirmacao_metodo' => 'so_codigo', 'confirmacao_exportacao_modo' => $modo])->save();
 
         // O usuario logado e a mesma instancia em todas as requisicoes do teste.
         $this->usuario->unsetRelation('rede');
@@ -380,21 +380,17 @@ class ExportacaoACadaDownloadTest extends TestCase
 
     // ── Pedir o extrato e o modo da janela ───────────────────────────────
 
-    public function test_pedir_o_extrato_segue_a_confirmacao_normal(): void
+    public function test_pedir_o_extrato_segue_a_janela_da_parte(): void
     {
-        // Confirmacao das rotas criticas desligada: pedir o extrato nao pede nada (como com o item desligado).
-        $this->exportarExtrato()->assertRedirect(route('contas.extrato', ['conta' => $this->conta]));
-        $this->assertSame(1, Exportacao::count());
-
-        // Ligada: pede a confirmacao uma vez, e a janela de 15 min vale para os pedidos seguintes.
-        config(['seguranca.confirmacao_identidade.modo' => 'ativo']);
+        // Pedir o extrato nao entrega arquivo: pede o codigo uma vez (a parte Exportacoes esta
+        // marcada, com a chave do ambiente em qualquer valor — ADR-0038) e a janela vale para os seguintes.
         $this->exportarExtrato()->assertRedirect(route('identidade.confirmar'));
-        $this->assertSame(1, Exportacao::count());
+        $this->assertSame(0, Exportacao::count());
 
         $this->confirmarComCodigo()->assertSessionHasNoErrors();
         $this->exportarExtrato()->assertRedirect(route('contas.extrato', ['conta' => $this->conta]));
         $this->exportarExtrato()->assertRedirect(route('contas.extrato', ['conta' => $this->conta]));
-        $this->assertSame(3, Exportacao::count());
+        $this->assertSame(2, Exportacao::count());
     }
 
     public function test_modo_janela_continua_como_hoje(): void

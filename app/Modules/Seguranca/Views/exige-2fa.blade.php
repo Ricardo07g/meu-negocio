@@ -1,9 +1,9 @@
 @extends('layouts.app')
 
-@section('titulo', 'Exportação bloqueada - Meu Negócio')
-@section('titulo-pagina', 'Exportação bloqueada')
+@section('titulo', 'Código do celular - Meu Negócio')
+@section('titulo-pagina', 'Código do celular')
 @section('breadcrumb')
-    <li class="breadcrumb-item active">Exportação bloqueada</li>
+    <li class="breadcrumb-item active">Código do celular</li>
 @endsection
 
 {{-- Nao marca o menu: quem chega aqui pode nao ser Admin (spec 8.7). --}}
@@ -15,9 +15,9 @@
                     <div class="avatar-text avatar-xl rounded-circle bg-soft-warning text-warning mx-auto mb-3">
                         <i class="feather-shield" aria-hidden="true"></i>
                     </div>
-                    <h5 class="fw-bold mb-2">Sua rede exige a verificação em duas etapas para exportar</h5>
+                    <h5 class="fw-bold mb-2">Sua rede pede o código do celular para esta ação</h5>
                     <p class="fs-13 text-muted mb-4">
-                        Para exportar, configure a verificação em duas etapas na sua conta. Leva uns 2 minutos:
+                        Para continuar, configure a verificação em duas etapas na sua conta. Leva uns 2 minutos:
                         você precisa do celular com um aplicativo autenticador.
                     </p>
 

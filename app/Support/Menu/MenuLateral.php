@@ -99,7 +99,7 @@ final class MenuLateral
     /**
      * Seguranca: configuracoes (so o Admin da rede), computadores (so o Admin do sistema), auditoria (so o Admin: traz IP e navegador de
      * toda a equipe) e perfis de acesso. Configuracoes marca o menu pelo nome EXATO da rota: a tela
-     * de exportacao bloqueada (`seguranca.exportacao-exige-2fa`) serve a qualquer perfil e nao pode
+     * que explica o codigo do celular (`seguranca.exige-2fa`) serve a qualquer perfil e nao pode
      * abrir o menu do Admin.
      */
     private static function seguranca(Usuario $usuario): ?ItemDoMenu

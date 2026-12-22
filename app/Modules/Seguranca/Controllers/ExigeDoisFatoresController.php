@@ -11,21 +11,22 @@ use Illuminate\Routing\Route;
 use Illuminate\View\View;
 
 /**
- * Tela de quem foi barrado ao exportar porque a rede exige a verificacao em duas etapas e a
- * pessoa ainda nao a configurou (middleware `exportar.exige.2fa`). Serve a qualquer perfil.
+ * Tela de quem foi barrado porque a rede pede "so o codigo do app" naquela acao e a pessoa ainda
+ * nao configurou a verificacao em duas etapas (`confirmar.identidade` com parte, `exportar.exige.2fa`
+ * — ADR-0038). Serve a qualquer perfil.
  */
-class ExportacaoExigeDoisFatoresController extends Controller
+class ExigeDoisFatoresController extends Controller
 {
     use TratamentoErros;
 
     public function mostrar(Request $request): View|RedirectResponse
     {
         try {
-            return view('seguranca::exportacao-exige-2fa', [
+            return view('seguranca::exige-2fa', [
                 'voltar' => $this->paginaAnterior($request),
             ]);
         } catch (\Throwable $e) {
-            return $this->tratarErro($e, 'Erro ao carregar a tela de exportação');
+            return $this->tratarErro($e, 'Erro ao carregar a tela');
         }
     }
 
@@ -37,13 +38,13 @@ class ExportacaoExigeDoisFatoresController extends Controller
 
         return parse_url($anterior, PHP_URL_HOST) === $request->getHost()
             && $anterior !== $request->fullUrl()
-            && ! $this->ehRotaDeExportacao($anterior)
+            && ! $this->ehRotaComBarreira($anterior)
             ? $anterior
             : $painel;
     }
 
-    /** Voltar ao download barrado so repetiria o bloqueio: a rota com a barreira nao serve de destino. */
-    private function ehRotaDeExportacao(string $url): bool
+    /** Voltar a acao barrada so repetiria o bloqueio: a rota com a barreira nao serve de destino. */
+    private function ehRotaComBarreira(string $url): bool
     {
         try {
             $rota = app('router')->getRoutes()->match(Request::create($url, 'GET'));
@@ -52,7 +53,17 @@ class ExportacaoExigeDoisFatoresController extends Controller
             $rota = $this->rotaPorQualquerVerbo($url);
         }
 
-        return $rota !== null && in_array('exportar.exige.2fa', $rota->gatherMiddleware(), true);
+        if ($rota === null) {
+            return false;
+        }
+
+        foreach ($rota->gatherMiddleware() as $middleware) {
+            if ($middleware === 'exportar.exige.2fa' || (is_string($middleware) && str_starts_with($middleware, 'confirmar.identidade'))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function rotaPorQualquerVerbo(string $url): ?Route
@@ -61,7 +72,7 @@ class ExportacaoExigeDoisFatoresController extends Controller
             try {
                 return app('router')->getRoutes()->match(Request::create($url, $verbo));
             } catch (\Throwable) {
-                // Sem rota neste verbo: tenta o proximo. Nenhum casou = nao e exportacao, e o
+                // Sem rota neste verbo: tenta o proximo. Nenhum casou = nao tem a barreira, e o
                 // Voltar usa a pagina anterior normalmente.
                 continue;
             }

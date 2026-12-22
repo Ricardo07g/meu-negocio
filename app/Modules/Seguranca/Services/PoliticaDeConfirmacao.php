@@ -55,6 +55,12 @@ final class PoliticaDeConfirmacao
         return MetodoDeConfirmacao::tryFrom((string) $rede->confirmacao_metodo) ?? MetodoDeConfirmacao::SenhaOuCodigo;
     }
 
+    /** A parte esta marcada com "so o codigo do app": sem 2FA, a pessoa nao faz a acao. */
+    public function soCodigoEm(?Rede $rede, ParteDaConfirmacao $parte): bool
+    {
+        return $this->exige($rede, $parte) && $this->metodo($rede) === MetodoDeConfirmacao::SoCodigo;
+    }
+
     public function minutosDoCodigo(?Rede $rede): int
     {
         if ($rede === null || ! $this->ligada($rede)) {

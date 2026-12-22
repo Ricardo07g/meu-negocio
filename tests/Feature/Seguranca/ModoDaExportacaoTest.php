@@ -47,7 +47,7 @@ class ModoDaExportacaoTest extends TestCase
         $this->ativarDoisFatores($contexto['usuario']);
 
         if ($ligado) {
-            $contexto['rede']->forceFill(['confirmacao_ligada' => true])->save();
+            $contexto['rede']->forceFill(['confirmacao_ligada' => true, 'confirmacao_metodo' => 'so_codigo'])->save();
         }
 
         return $contexto;
@@ -120,7 +120,7 @@ class ModoDaExportacaoTest extends TestCase
         $contexto = $this->criarRede('a');
         $outroAdmin = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], PerfilAcesso::ADMIN);
         $admin = $contexto['usuario'];
-        $contexto['rede']->forceFill(['confirmacao_ligada' => true])->save();
+        $contexto['rede']->forceFill(['confirmacao_ligada' => true, 'confirmacao_metodo' => 'so_codigo'])->save();
         $this->actingAs($admin);
         $this->ativarDoisFatores($admin);
 
@@ -155,7 +155,7 @@ class ModoDaExportacaoTest extends TestCase
     public function test_recusa_sem_2fa_na_conta(): void
     {
         $contexto = $this->criarRedeAutenticada();
-        $contexto['rede']->forceFill(['confirmacao_ligada' => true])->save();
+        $contexto['rede']->forceFill(['confirmacao_ligada' => true, 'confirmacao_metodo' => 'so_codigo'])->save();
 
         $this->mudar('cada_download', '123456')
             ->assertUnprocessable()
@@ -198,7 +198,7 @@ class ModoDaExportacaoTest extends TestCase
     {
         $contexto = $this->criarRedeAutenticada();
         $recuperacao = $this->ativarDoisFatores($contexto['usuario']);
-        $contexto['rede']->forceFill(['confirmacao_ligada' => true])->save();
+        $contexto['rede']->forceFill(['confirmacao_ligada' => true, 'confirmacao_metodo' => 'so_codigo'])->save();
 
         foreach ([$recuperacao[0], str_replace('-', '', $recuperacao[1])] as $codigo) {
             $this->mudar('cada_download', $codigo)
@@ -284,7 +284,7 @@ class ModoDaExportacaoTest extends TestCase
     public function test_quem_nao_e_admin_recebe_403(): void
     {
         $contexto = $this->criarRede();
-        $contexto['rede']->forceFill(['confirmacao_ligada' => true])->save();
+        $contexto['rede']->forceFill(['confirmacao_ligada' => true, 'confirmacao_metodo' => 'so_codigo'])->save();
         $gerente = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], 'Gerente');
         $this->ativarDoisFatores($gerente);
         $this->actingAs($gerente);
@@ -297,9 +297,9 @@ class ModoDaExportacaoTest extends TestCase
     public function test_admin_de_outra_rede_nao_altera(): void
     {
         $b = $this->criarRede('b');
-        $b['rede']->forceFill(['confirmacao_ligada' => true])->save();
+        $b['rede']->forceFill(['confirmacao_ligada' => true, 'confirmacao_metodo' => 'so_codigo'])->save();
         $a = $this->criarRede('a');
-        $a['rede']->forceFill(['confirmacao_ligada' => true])->save();
+        $a['rede']->forceFill(['confirmacao_ligada' => true, 'confirmacao_metodo' => 'so_codigo'])->save();
         $this->actingAs($a['usuario']);
         $this->ativarDoisFatores($a['usuario']);
 

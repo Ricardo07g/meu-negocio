@@ -77,7 +77,7 @@
                     <p class="fs-12 text-muted">O login volta a pedir só a senha.</p>
                     {{-- O que se perde ao desativar (ADR-0030): a barreira de exportacao e, para o Admin,
                          a tela Seguranca > Configuracoes, que so muda com o codigo do app. --}}
-                    @if($usuario->rede?->confirmacao_ligada)
+                    @if(app(\App\Modules\Seguranca\Services\PoliticaDeConfirmacao::class)->soCodigoEm($usuario->rede, \App\Modules\Seguranca\Enums\ParteDaConfirmacao::Exportacoes))
                         <p class="fs-12 text-warning">Sem ela, você não consegue exportar extratos nem relatórios.</p>
                     @endif
                     @can('configurarSeguranca', $usuario->rede)

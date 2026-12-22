@@ -31,7 +31,7 @@ class DoisFatoresPerfilTest extends TestCase
     public function test_desativar_avisa_que_sem_2fa_nao_exporta_quando_a_rede_exige(): void
     {
         $contexto = $this->criarRede();
-        $contexto['rede']->forceFill(['confirmacao_ligada' => true])->save();
+        $contexto['rede']->forceFill(['confirmacao_ligada' => true, 'confirmacao_metodo' => 'so_codigo'])->save();
         $funcionario = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa']);
         $this->ativarDoisFatores($funcionario);
 
