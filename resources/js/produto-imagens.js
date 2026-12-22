@@ -38,9 +38,12 @@ async function requisitar(method, url, { form, json } = {}) {
     }
 
     const res = await fetch(url, { method, headers: cabecalhosAjax(headers), body });
-    // Desvio do helper: a operacao nao aconteceu e a tela diz para onde a pessoa vai.
+    // Desvio do helper: a operacao nao aconteceu e a tela diz para onde a pessoa vai. Marcado,
+    // para quem envia uma fila parar ali (a pagina ja esta saindo).
     if (pediuConfirmacao(res)) {
-        throw new Error(textoDoDesvio(res));
+        const desvio = new Error(textoDoDesvio(res));
+        desvio.desvio = true;
+        throw desvio;
     }
     if (!res.ok) {
         let msg = 'Não foi possível concluir a operação.';
@@ -189,6 +192,8 @@ function initGaleria(raiz) {
                 await enviarUm(arquivo);
             } catch (e) {
                 erro(e.message);
+                // Desvio (sessao, troca de senha, identidade): nao envia o resto da fila.
+                if (e.desvio) break;
             }
             // Um tile de spinner some a cada resposta — sucesso ou erro.
             enviando = Math.max(enviando - 1, 0);

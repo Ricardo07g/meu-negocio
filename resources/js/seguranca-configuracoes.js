@@ -367,12 +367,13 @@ async function enviar(Swal, janela, opcoes) {
     }
 
     // Helper global, que ja navega: 423 leva a confirmar a identidade e o 403 com X-Troca-Senha a
-    // trocar a senha. A janela so diz para onde — a mensagem de identidade e so do 423.
+    // trocar a senha. A janela so diz para onde — a mensagem de identidade e so do 423. Na troca o
+    // helper sempre navega ou recarrega, entao a janela fica travada ate a pagina sair.
     if (window.MN?.pedirConfirmacaoSeNecessario?.(resposta)) {
         if (resposta.status === 423) return recusar(painel, MENSAGENS.confirmarIdentidade);
         painel.informar(MENSAGENS.trocarSenha);
 
-        return false;
+        return esperar();
     }
 
     // 419: o token CSRF venceu (pagina aberta ha muito tempo).
