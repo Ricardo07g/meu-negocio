@@ -46,7 +46,7 @@ class SeedersPerfisTest extends TestCase
         $seeder->semearPerfisDemo($rede->id);
         $seeder->semearPerfisDemo($rede->id);
 
-        foreach (['Recepcao', 'Profissional', 'Financeiro'] as $nome) {
+        foreach (['Recepcao', 'Profissional', 'Vendedor', 'Financeiro'] as $nome) {
             $this->assertSame(1, $this->perfis()->where('name', $nome)->count(), $nome);
             $this->assertSame($rede->id, PerfilAcesso::daRede($rede->id, $nome)->rede_id);
             $this->assertGreaterThan(0, PerfilAcesso::daRede($rede->id, $nome)->permissions()->count());

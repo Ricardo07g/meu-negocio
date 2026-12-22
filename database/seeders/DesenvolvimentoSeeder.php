@@ -80,12 +80,22 @@ class DesenvolvimentoSeeder extends Seeder
                 'produto.ver',
             ],
         ],
+        // Vende servico e produto e marca horario, sem a ficha completa dos clientes nem o financeiro.
+        'Vendedor' => [
+            'email' => 'vendedor@teste.com',
+            'nome' => 'Vendedor Demo',
+            'permissoes' => [
+                'agendamento.ver', 'agendamento.criar',
+                'servico.ver',
+                'produto.ver',
+            ],
+        ],
         'Financeiro' => [
             'email' => 'financeiro@teste.com',
             'nome' => 'Financeiro Demo',
             'permissoes' => [
-                'financeiro.ver', 'financeiro.relatorio',
-                'pagamento.ver', 'pagamento.criar', 'pagamento.editar',
+                'financeiro.ver',
+                'pagamento.ver', 'pagamento.editar',
                 'despesa.ver', 'despesa.criar', 'despesa.editar',
                 'categoria_despesa.ver', 'categoria_despesa.criar', 'categoria_despesa.editar',
                 'cliente.ver',
@@ -346,7 +356,7 @@ class DesenvolvimentoSeeder extends Seeder
         // Evita cache stale do Spatie ao usar can() logo apos semear os papeis.
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        $this->command->info('Perfis de acesso demo: Recepcao, Profissional, Financeiro (1 usuario cada).');
+        $this->command->info('Perfis de acesso demo: Recepcao, Profissional, Vendedor, Financeiro (1 usuario cada).');
     }
 
     private function criarCategoriasEProdutos(): void

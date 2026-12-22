@@ -10,9 +10,6 @@
 @section('content')
     @php
         $ehAdmin = $perfilAcesso->rede_id === null;
-        $permissoesAgrupadas = $perfilAcesso->permissions
-            ->groupBy(fn ($p) => explode('.', $p->name)[0])
-            ->sortKeys();
     @endphp
 
     {{-- Cabeçalho do perfil --}}
@@ -86,19 +83,22 @@
         </div>
     @else
         <div class="row">
-            @foreach($permissoesAgrupadas as $modulo => $perms)
+            @foreach($permissoesAgrupadas as $grupo)
                 <div class="col-md-6 col-xl-4 mb-4">
                     <div class="card stretch stretch-full h-100">
-                        <div class="card-header d-flex align-items-center justify-content-between">
-                            <h6 class="fw-bold mb-0 text-truncate">{{ ucfirst(str_replace('_', ' ', $modulo)) }}</h6>
-                            <span class="badge bg-soft-primary text-primary">{{ $perms->count() }}</span>
+                        <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                            <h6 class="fw-bold mb-0 text-truncate">
+                                <i class="{{ $grupo['icone'] }} me-1 text-muted" aria-hidden="true"></i>{{ $grupo['label'] }}
+                            </h6>
+                            <span class="badge bg-soft-primary text-primary">{{ $grupo['permissoes']->count() }}</span>
                         </div>
                         <div class="card-body">
+                            @if($grupo['descricao'])
+                                <p class="text-muted fs-12 mb-2">{{ $grupo['descricao'] }}</p>
+                            @endif
                             <div class="d-flex flex-wrap gap-2">
-                                @foreach($perms as $perm)
-                                    <span class="badge bg-soft-success text-success text-capitalize">
-                                        {{ str_replace('_', ' ', explode('.', $perm->name)[1] ?? $perm->name) }}
-                                    </span>
+                                @foreach($grupo['permissoes'] as $perm)
+                                    <span class="badge bg-soft-success text-success">{{ $perm['rotulo'] }}</span>
                                 @endforeach
                             </div>
                         </div>

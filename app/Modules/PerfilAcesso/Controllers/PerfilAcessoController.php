@@ -64,8 +64,9 @@ class PerfilAcessoController extends Controller
         try {
             $this->authorize('view', $perfilAcesso);
             $perfilAcesso->load('permissions');
+            $permissoesAgrupadas = $this->service->agrupar($perfilAcesso->permissions);
 
-            return view('perfilacesso::show', compact('perfilAcesso'));
+            return view('perfilacesso::show', compact('perfilAcesso', 'permissoesAgrupadas'));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao exibir perfil de acesso');
         }
