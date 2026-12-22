@@ -109,12 +109,15 @@ troca o botao `[data-download-automatico-botao]` pelo aviso de que o download co
 ## `fetch` interno: passe a resposta por `MN.pedirConfirmacaoSeNecessario`
 
 Todo `fetch` das telas internas entrega a resposta ao helper de `public/js/mn-admin.js` antes de ler o
-corpo. Ele devolve `true` e **ja leva a pessoa** em tres casos: 401 (sessao encerrada: recarrega), 403
-com `X-Troca-Senha: 1` (vai a troca de senha) e 423 (vai confirmar a identidade). Com `true`, pare: a
-operacao nao aconteceu. Se a tela mostrar alguma mensagem nesse instante, escolha pelo status —
-"confirme sua identidade" e **so do 423** (o `seguranca-configuracoes.js` e o `produto-imagens.js`
-mostravam esse texto tambem a quem ia trocar a senha). So o 401 e o 403 da troca **sempre** saem da
-pagina; no 423 sem destino valido (corpo ilegivel, `confirmar_url` de outra origem) a pessoa fica onde
+corpo. Ele devolve `true` e **ja leva a pessoa** em quatro casos: 401 (sessao encerrada: recarrega),
+403 com `X-Troca-Senha: 1` (vai a troca de senha), 403 com `X-Computador-Autorizado: 1` (vai ao pedido
+de autorizacao do computador, ADR-0035) e 423 (vai confirmar a identidade). Com `true`, pare: a
+operacao nao aconteceu. Se a tela mostrar alguma mensagem nesse instante, escolha pelo status **e pelo
+cabecalho** — "confirme sua identidade" e **so do 423**, e os dois 403 se distinguem pelo cabecalho (o
+`seguranca-configuracoes.js` e o `produto-imagens.js` ja mostraram o texto errado nos dois casos).
+Consulta **de fundo** (polling sem acao da pessoa, como o sino) nao passa pelo helper: resposta que nao
+seja 200 so a interrompe — tirar a pessoa da pagina no meio da digitacao e pior. So o 401 e os dois 403
+**sempre** saem da pagina; no 423 sem destino valido (corpo ilegivel, `confirmar_url` de outra origem) a pessoa fica onde
 esta — entao nunca trave a tela no 423. Quem trava a tela ate a pagina sair (`esperar()`) tambem cuida
 do Voltar: a pagina volta do cache do navegador (`pageshow` com `persisted`) ainda travada, e o certo e
 recarregar.

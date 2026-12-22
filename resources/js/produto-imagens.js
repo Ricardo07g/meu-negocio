@@ -17,10 +17,12 @@ const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content ||
 const cabecalhosAjax = (cabecalhos) => (window.MN?.cabecalhosAjax ? window.MN.cabecalhosAjax(cabecalhos) : cabecalhos);
 const pediuConfirmacao = (res) => Boolean(window.MN?.pedirConfirmacaoSeNecessario?.(res));
 
-// O helper ja leva a pessoa (423: confirmar a identidade; 403 com X-Troca-Senha: trocar a senha)
-// ou recarrega a pagina (401). A mensagem so diz para onde — a de identidade e so do 423.
+// O helper ja leva a pessoa (423: confirmar a identidade; 403 com X-Troca-Senha: trocar a senha;
+// 403 com X-Computador-Autorizado: pedir a autorizacao do computador) ou recarrega a pagina (401).
+// A mensagem so diz para onde — a de identidade e so do 423.
 const textoDoDesvio = (res) => {
     if (res.status === 423) return 'Confirme sua identidade para continuar.';
+    if (res.status === 403 && res.headers.get('X-Computador-Autorizado') === '1') return 'Este computador precisa de autorização. Abrindo a tela de pedido…';
     if (res.status === 403) return 'Sua senha precisa ser trocada. Abrindo a tela de troca…';
     return 'Sua sessão terminou. Recarregando a página…';
 };
