@@ -112,6 +112,9 @@ class ComputadoresTest extends TestCase
         $beto = $this->criarUsuarioComum($rede, $empresa, 'Recepcao');
         $beto->forceFill(['nome' => 'Beto Desativado', 'ativo' => false])->saveQuietly();
         $this->pedidoDe($beto);
+        $carla = $this->criarUsuarioComum($rede, $empresa, 'Recepcao');
+        $carla->forceFill(['nome' => 'Carla Suspensa', 'suspenso_em' => now()])->saveQuietly();
+        $this->pedidoDe($carla);
         $this->pedidoDe($ana);
         $ana->delete();
 
@@ -119,6 +122,7 @@ class ComputadoresTest extends TestCase
             ->assertOk()
             ->assertDontSee('Ana Souza')
             ->assertDontSee('Beto Desativado')
+            ->assertDontSee('Carla Suspensa')
             ->assertSee('Nenhum pedido esperando');
     }
 
@@ -173,6 +177,50 @@ class ComputadoresTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('sucesso', 'Computador de Ana Souza revogado. Na próxima ação, ele pede autorização de novo.');
         $this->assertSame(SituacaoDaAutorizacao::Encerrada, $autorizada->refresh()->situacao);
+    }
+
+    public function test_revogar_computador_de_pessoa_excluida_fica_na_trilha(): void
+    {
+        ['ana' => $ana, 'admin' => $admin] = $this->redeComItem();
+        $autorizada = AutorizacaoDeComputadorFactory::new()->aprovada($admin)->create(['usuario_id' => $ana->id]);
+        $ana->delete();
+
+        $this->comoAdmin()->post(route('seguranca.computadores.revogar', $autorizada))->assertSessionHas('sucesso');
+
+        $this->assertSame(SituacaoDaAutorizacao::Encerrada, $autorizada->refresh()->situacao);
+        $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::RevogouComputador->value)->count());
+    }
+
+    public function test_aba_encerrados_mostra_e_ordena_a_vencida_pelo_vencimento(): void
+    {
+        ['ana' => $ana, 'admin' => $admin] = $this->redeComItem();
+        // Recusada ha 10 dias; aprovada em setembro que venceu na virada de ontem para hoje.
+        $this->pedidoDe($ana, ['nome' => 'Recusado antes', 'situacao' => SituacaoDaAutorizacao::Recusada, 'decidida_em' => now()->subDays(10)]);
+        AutorizacaoDeComputadorFactory::new()->aprovada($admin)->create([
+            'usuario_id' => $ana->id,
+            'nome' => 'Venceu agora',
+            'decidida_em' => CarbonImmutable::parse('2026-09-22 13:00:00', 'UTC'),
+            'expira_em' => CarbonImmutable::parse('2026-12-22 03:00:00', 'UTC'),
+        ]);
+
+        $this->comoAdmin()->get(route('seguranca.computadores', ['aba' => 'encerrados']))
+            ->assertOk()
+            ->assertSeeInOrder(['Venceu agora', 'Venceu o prazo', 'hoje, 00:00', 'Recusado antes'])
+            ->assertDontSee('22/09/2026');
+    }
+
+    public function test_aba_autorizados_diz_vence_hoje_e_vence_amanha(): void
+    {
+        ['ana' => $ana, 'admin' => $admin, 'rede' => $rede, 'empresa' => $empresa] = $this->redeComItem();
+        // Hoje e 22/12 (Sao Paulo): vale ate hoje = expira na virada para 23/12; ate amanha = 24/12.
+        AutorizacaoDeComputadorFactory::new()->aprovada($admin)->create(['usuario_id' => $ana->id, 'expira_em' => CarbonImmutable::parse('2026-12-23 03:00:00', 'UTC')]);
+        AutorizacaoDeComputadorFactory::new()->aprovada($admin)->create(['usuario_id' => $this->criarUsuarioComum($rede, $empresa)->id, 'expira_em' => CarbonImmutable::parse('2026-12-24 03:00:00', 'UTC')]);
+
+        $this->comoAdmin()->get(route('seguranca.computadores', ['aba' => 'autorizados']))
+            ->assertOk()
+            ->assertSee('vence hoje')
+            ->assertSee('vence amanhã')
+            ->assertDontSee('vence em 0 dias');
     }
 
     public function test_nao_revoga_o_proprio_navegador_em_uso(): void

@@ -125,7 +125,7 @@
                                 <td>
                                     {{ $fim?->format('d/m/Y') }}
                                     @if($faltam !== null && $faltam <= 15)
-                                        <span class="badge bg-soft-warning text-warning">vence em {{ $faltam }} {{ $faltam === 1 ? 'dia' : 'dias' }}</span>
+                                        <span class="badge bg-soft-warning text-warning">{{ match (true) { $faltam <= 0 => 'vence hoje', $faltam === 1 => 'vence amanhã', default => "vence em {$faltam} dias" } }}</span>
                                     @endif
                                 </td>
                                 <td class="text-end">
@@ -160,7 +160,8 @@
                                         @if($a->encerradaPor) por {{ $a->encerradaPor->nome }} @endif
                                     @endif
                                 </td>
-                                <td>{{ $quando($a->encerrada_em ?? $a->decidida_em ?? $a->expira_em) }}</td>
+                                {{-- A aprovada que venceu nao foi "encerrada" por ninguem: a data e a do vencimento. --}}
+                                <td>{{ $quando($a->situacao === \App\Modules\Seguranca\Enums\SituacaoDaAutorizacao::Aprovada ? $a->expira_em : ($a->encerrada_em ?? $a->decidida_em)) }}</td>
                             </tr>
                         @empty
                             <tr><td colspan="4" class="text-center text-muted py-4">Nada por aqui ainda.</td></tr>

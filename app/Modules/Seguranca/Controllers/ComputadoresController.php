@@ -47,7 +47,8 @@ class ComputadoresController extends Controller
                 ->where('rede_id', $redeId)
                 ->where(fn ($q) => $q->whereIn('situacao', [SituacaoDaAutorizacao::Recusada->value, SituacaoDaAutorizacao::Encerrada->value])
                     ->orWhere(fn ($v) => $v->where('situacao', SituacaoDaAutorizacao::Aprovada->value)->where('expira_em', '<=', now())))
-                ->latest('updated_at')
+                // Pela data que a aba mostra: o vencimento (aprovada que venceu) ou o encerramento/recusa.
+                ->orderByRaw('COALESCE(CASE WHEN situacao = ? THEN expira_em END, encerrada_em, decidida_em, updated_at) DESC', [SituacaoDaAutorizacao::Aprovada->value])
                 ->latest('id'),
         ];
 

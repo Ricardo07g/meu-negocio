@@ -164,7 +164,7 @@ class ComputadorAutorizado
     {
         return $this->daRede($redeId)
             ->where('situacao', SituacaoDaAutorizacao::Pendente->value)
-            ->whereHas('usuario', fn ($q) => $q->withoutGlobalScopes()->where('rede_id', $redeId)->where('ativo', true)->whereNull('deleted_at'))
+            ->whereHas('usuario', fn ($q) => $q->withoutGlobalScopes()->where('rede_id', $redeId)->where('ativo', true)->whereNull('suspenso_em')->whereNull('deleted_at'))
             ->whereNotIn('usuario_id', Usuario::withoutGlobalScopes()->where('rede_id', $redeId)->adminsDoSistema()->select('id'));
     }
 
@@ -532,7 +532,8 @@ class ComputadorAutorizado
 
             $this->encerrar($linha, MotivoDoEncerramento::Revogada, $admin);
 
-            $dono = $this->usuarioDa($linha);
+            // A trilha registra mesmo quando a pessoa ja saiu da equipe (o narrador acha excluidos).
+            $dono = $this->usuarioDa($linha, inclusiveExcluido: true);
             if ($dono !== null) {
                 $this->registrar(DescricaoAtividade::RevogouComputador, $linha, $dono, $admin);
             }
@@ -550,6 +551,25 @@ class ComputadorAutorizado
     }
 
     // ── Configuracoes (ligar o item, mudar o prazo) ─────────────────────────────
+
+    /**
+     * Desligar a exigencia encerra os pedidos que esperavam (um UPDATE). Religar depois nao ressuscita
+     * pedido velho sem aviso: quem for barrado pede de novo, e os Admins recebem o e-mail. As
+     * autorizacoes aprovadas ficam (voltam a valer, dentro do prazo, se ligar de novo).
+     */
+    public function encerrarPedidosAoDesligar(int $redeId): void
+    {
+        $this->daRede($redeId)
+            ->where('situacao', SituacaoDaAutorizacao::Pendente->value)
+            ->update([
+                'situacao' => SituacaoDaAutorizacao::Encerrada->value,
+                'motivo_encerramento' => MotivoDoEncerramento::ItemDesligado->value,
+                'encerrada_em' => now(),
+                'link_hash' => null,
+                'link_expira_em' => null,
+                'updated_at' => now(),
+            ]);
+    }
 
     /**
      * O Admin que liga o item ou muda o prazo acabou de digitar o codigo do app: o navegador dele
@@ -636,11 +656,11 @@ class ComputadorAutorizado
         return $dono;
     }
 
-    private function usuarioDa(AutorizacaoDeComputador $linha): ?Usuario
+    private function usuarioDa(AutorizacaoDeComputador $linha, bool $inclusiveExcluido = false): ?Usuario
     {
         return Usuario::withoutGlobalScopes()
             ->where('rede_id', $linha->rede_id)
-            ->whereNull('deleted_at')
+            ->when(! $inclusiveExcluido, fn ($q) => $q->whereNull('deleted_at'))
             ->find($linha->usuario_id);
     }
 

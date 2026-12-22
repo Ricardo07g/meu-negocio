@@ -113,6 +113,32 @@ class ItemComputadorAutorizadoTest extends TestCase
         $this->withCookie(ComputadorAutorizado::COOKIE, $token)->get(route('seguranca.configuracoes'))->assertOk();
     }
 
+    public function test_desligar_encerra_os_pedidos_que_esperavam(): void
+    {
+        Mail::fake();
+        ['admin' => $admin, 'rede' => $rede, 'empresa' => $empresa] = $this->adminComDoisFatores(ligado: true);
+        $pedido = AutorizacaoDeComputadorFactory::new()->create(['usuario_id' => $this->criarUsuarioComum($rede, $empresa)->id]);
+        $aprovada = AutorizacaoDeComputadorFactory::new()->aprovada()->create(['usuario_id' => $this->criarUsuarioComum($rede, $empresa)->id]);
+
+        $this->alterar(false, $this->codigoAtual($admin))->assertOk();
+        $this->assertSame(SituacaoDaAutorizacao::Aprovada, $aprovada->refresh()->situacao);
+
+        // Religar dias depois nao ressuscita um pedido velho sem aviso: quem for barrado pede de novo
+        // (e os Admins recebem o e-mail do pedido novo).
+        $this->assertSame(SituacaoDaAutorizacao::Encerrada, $pedido->refresh()->situacao);
+        $this->assertSame(MotivoDoEncerramento::ItemDesligado, $pedido->motivo_encerramento);
+    }
+
+    public function test_ligar_nao_gera_a_linha_automatica_de_alteracao_da_rede(): void
+    {
+        ['admin' => $admin] = $this->adminComDoisFatores();
+
+        $this->withCredentials()->patchJson(route('seguranca.configuracoes.alterar', self::CHAVE), ['ativa' => true, 'codigo' => $this->codigoAtual($admin)])->assertOk();
+
+        // Cada acao do item tem linha propria; a alteracao crua da rede seria uma segunda linha.
+        $this->assertSame(0, Activity::query()->where('subject_type', (new Rede)->getMorphClass())->where('description', 'updated')->count());
+    }
+
     public function test_desligar_mantem_as_autorizacoes(): void
     {
         Mail::fake();

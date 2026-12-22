@@ -107,6 +107,8 @@ final class ComputadorAutorizado implements ItemComAlertaDosModos, ItemComConfir
 
         if ($ativo) {
             $this->autorizarQuemMudou();
+        } else {
+            $this->regra->encerrarPedidosAoDesligar((int) $rede->getKey());
         }
 
         $registro = activity('acessos')->performedOn($rede)->causedBy(auth()->user());
@@ -133,6 +135,7 @@ final class ComputadorAutorizado implements ItemComAlertaDosModos, ItemComConfir
         }
 
         $rede->forceFill(['computador_autorizado' => false])->save();
+        $this->regra->encerrarPedidosAoDesligar((int) $rede->getKey());
 
         activity('acessos')
             ->performedOn($rede)

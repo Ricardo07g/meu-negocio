@@ -53,7 +53,11 @@ class Rede extends Model
      *
      * @var list<string>
      */
-    protected array $atividadeIgnorar = ['troca_senha_desde', 'troca_senha_pedida_em', 'troca_senha_vale_a_partir'];
+    // Cada acao destes itens ja tem linha propria na trilha (RedePassouAExigir..., PeriodoDa...).
+    protected array $atividadeIgnorar = [
+        'troca_senha_desde', 'troca_senha_pedida_em', 'troca_senha_vale_a_partir',
+        'computador_autorizado', 'computador_autorizado_meses',
+    ];
 
     /**
      * O padrao da coluna tambem na instancia nova (antes de reler o banco): sem ele o modo da

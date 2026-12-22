@@ -8,9 +8,10 @@ use App\Modules\Auditoria\Enums\{DescricaoAtividade, TipoAtor};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Narrador;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
-use App\Modules\Seguranca\Enums\TipoAviso;
+use App\Modules\Seguranca\Enums\{MotivoDoEncerramento, TipoAviso};
 use App\Modules\Seguranca\Mail\AvisoDeSegurancaMailable;
 use App\Modules\Tenant\Models\Rede;
+use Database\Factories\AutorizacaoDeComputadorFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\Mail;
@@ -66,7 +67,9 @@ class DesligarComputadorAutorizadoComandoTest extends TestCase
         $outroAdmin = $this->criarUsuarioComum($rede, $empresa, PerfilAcesso::ADMIN);
         $comum = $this->criarUsuarioComum($rede, $empresa);
         $rede->forceFill(['computador_autorizado' => true])->save();
+        $pedido = AutorizacaoDeComputadorFactory::new()->create(['usuario_id' => $comum->id]);
         auth()->logout();
+        $alteracoesAntes = Atividade::withoutGlobalScopes()->where('subject_type', $rede->getMorphClass())->where('description', 'updated')->count();
 
         $this->artisan(self::COMANDO, ['rede' => $rede->id, '--motivo' => 'Chamado 123: Admin sem acesso ao e-mail', '--operador' => 'ana.suporte'])
             ->expectsConfirmation($this->pergunta($rede), 'yes')
@@ -82,6 +85,11 @@ class DesligarComputadorAutorizadoComandoTest extends TestCase
         $this->assertSame($rede->id, (int) $atividade->rede_id);
         $this->assertSame('Chamado 123: Admin sem acesso ao e-mail', $atividade->properties['motivo']);
         $this->assertSame('ana.suporte', $atividade->properties['operador']);
+
+        $this->assertSame(MotivoDoEncerramento::ItemDesligado, $pedido->refresh()->motivo_encerramento);
+
+        // So a linha do suporte: nada de "O sistema alterou a rede" ao lado.
+        $this->assertSame($alteracoesAntes, Atividade::withoutGlobalScopes()->where('subject_type', $rede->getMorphClass())->where('description', 'updated')->count());
 
         $linha = app(Narrador::class)->narrar(collect([$atividade]), (int) $rede->id)->sole();
         $this->assertSame(TipoAtor::Suporte, $linha->tipoAtor);
