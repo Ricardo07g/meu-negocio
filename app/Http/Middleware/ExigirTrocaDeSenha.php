@@ -31,7 +31,9 @@ class ExigirTrocaDeSenha
 
         if (
             $usuario instanceof Usuario
-            && ! $request->routeIs('senha.trocar', 'senha.trocar.*')
+            // `identidade.*` tambem passa: a confirmacao exigida por risco (`verificar.conta`, antes daqui)
+            // vem primeiro; sem isso as duas telas se mandariam uma para a outra sem fim.
+            && ! $request->routeIs('senha.trocar', 'senha.trocar.*', 'identidade.*')
             && $this->trocaDeSenha->motivo($usuario) !== null
         ) {
             if ($request->expectsJson()) {

@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Hash, Mail, RateLimiter};
 use Illuminate\Testing\TestResponse;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Concerns\DoisFatores;
 use Tests\TestCase;
 
 /**
@@ -22,6 +23,7 @@ use Tests\TestCase;
  */
 class TelaDeTrocaDeSenhaTest extends TestCase
 {
+    use DoisFatores;
     use RefreshDatabase;
 
     private const NOVA = 'novaSenha2026';
@@ -116,6 +118,17 @@ class TelaDeTrocaDeSenhaTest extends TestCase
         $this->get(route('dashboard'))->assertRedirect(route('perfil.index', ['aba' => 'seguranca']));
     }
 
+    public function test_confirmacao_exigida_por_risco_nao_entra_em_laco_com_a_troca(): void
+    {
+        config(['guarda-bot.area_logada.modo' => 'ativo']);
+        $this->comPedidoDoAdmin();
+        $sessao = [ConfirmacaoDeIdentidade::CHAVE_EXIGIDA => true];
+
+        // Primeiro a confirmacao (o `verificar.conta` roda antes), depois a troca: a tela abre.
+        $this->withSession($sessao)->get(route('dashboard'))->assertRedirect(route('identidade.confirmar'));
+        $this->withSession($sessao)->get(route('identidade.confirmar'))->assertOk();
+    }
+
     public function test_logout_continua_livre(): void
     {
         $this->comPedidoDoAdmin();
@@ -145,7 +158,9 @@ class TelaDeTrocaDeSenhaTest extends TestCase
         $this->comPedidoDoAdmin();
 
         $this->get(route('senha.trocar'))->assertOk()
-            ->assertSee('O administrador da sua rede pediu que toda a equipe crie uma senha nova. É uma medida de segurança.');
+            ->assertSee('O administrador da sua rede pediu que toda a equipe crie uma senha nova. É uma medida de segurança.')
+            // Troca obrigatoria: a unica saida e "Sair do sistema".
+            ->assertDontSee('Voltar ao sistema');
     }
 
     public function test_sem_motivo_nem_aviso_volta_ao_inicio(): void
@@ -164,7 +179,10 @@ class TelaDeTrocaDeSenhaTest extends TestCase
         $this->comPeriodica(40);
 
         $this->get(route('dashboard'))->assertOk();
-        $this->get(route('senha.trocar'))->assertOk()->assertSee('Sua senha vence em 5 dias.');
+        // Troca antecipada (pela faixa) e opcional: quem desistir volta por um botao, nao so saindo.
+        $this->get(route('senha.trocar'))->assertOk()->assertSee('Sua senha vence em 5 dias.')
+            ->assertSee('Voltar ao sistema')
+            ->assertSee('href="'.route('dashboard').'"', false);
 
         $this->salvar()->assertRedirect(route('dashboard'));
         $this->assertTrue(Hash::check(self::NOVA, auth()->user()->fresh()->password));
@@ -217,12 +235,45 @@ class TelaDeTrocaDeSenhaTest extends TestCase
 
         $this->salvar(['senha_atual' => 'errada12345'])
             ->assertRedirect(route('login'))
-            ->assertSessionHas('erro', app(BloqueioDeConta::class)->mensagem($comum->refresh()));
+            ->assertSessionHas('erro', app(BloqueioDeConta::class)->mensagem($comum->refresh(), OrigemDoBloqueio::TrocaDeSenha));
 
         $this->assertGuest();
         $this->assertTrue($comum->refresh()->estaBloqueado());
         $linha = Activity::query()->where('description', DescricaoAtividade::ContaBloqueadaPorErrosDeCodigo->value)->sole();
         $this->assertSame(OrigemDoBloqueio::TrocaDeSenha->value, $linha->properties['origem']);
+    }
+
+    public function test_quinto_erro_de_quem_tem_2fa_fala_da_senha_e_nao_do_codigo(): void
+    {
+        ['comum' => $comum] = $this->comPedidoDoAdmin();
+        $this->ativarDoisFatores($comum);
+        $this->actingAs($comum->refresh());
+        for ($i = 0; $i < 4; $i++) {
+            RateLimiter::hit(ConfirmacaoDeIdentidade::chaveDasTentativas($comum), 600);
+        }
+
+        $resposta = $this->salvar(['senha_atual' => 'errada12345'])->assertRedirect(route('login'));
+
+        // Nesta tela so se digita senha: falar de "codigo errado" confundiria quem foi bloqueado.
+        $this->assertStringContainsString('várias tentativas com a senha errada', (string) $resposta->getSession()->get('erro'));
+    }
+
+    public function test_quinto_erro_com_area_logada_ativa_bloqueia_e_nao_suspende(): void
+    {
+        config(['guarda-bot.area_logada.modo' => 'ativo']);
+        ['comum' => $comum] = $this->comPedidoDoAdmin();
+        for ($i = 0; $i < 4; $i++) {
+            RateLimiter::hit(ConfirmacaoDeIdentidade::chaveDasTentativas($comum), 600);
+        }
+
+        // Num pedido por incidente a equipe inteira digita a senha antiga ao mesmo tempo: esquecer
+        // nao e sinal de robo. Bloqueia 10 min (passa sozinho) em vez de suspender (so o Admin desfaz).
+        $this->salvar(['senha_atual' => 'errada12345'])
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('erro', app(BloqueioDeConta::class)->mensagem($comum->refresh(), OrigemDoBloqueio::TrocaDeSenha));
+
+        $this->assertTrue($comum->refresh()->estaBloqueado());
+        $this->assertFalse($comum->estaSuspenso());
     }
 
     public function test_senha_fraca_e_recusada(): void
@@ -234,6 +285,16 @@ class TelaDeTrocaDeSenhaTest extends TestCase
         $this->assertFalse(Hash::check('abc12345', $comum->refresh()->password));
         // Erro de formato nao chega a conferir a senha atual: nao conta tentativa.
         $this->assertSame(5, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($comum));
+    }
+
+    public function test_senha_atual_nao_volta_na_sessao_quando_a_nova_e_recusada(): void
+    {
+        $this->comPedidoDoAdmin();
+
+        $this->salvar(['password' => 'abc12345', 'password_confirmation' => 'abc12345'])->assertSessionHasErrors('password');
+
+        // A sessao fica no banco: a senha atual nao pode ir junto so para repreencher o campo.
+        $this->assertNull(session()->getOldInput('senha_atual'));
     }
 
     public function test_confirmacao_diferente_e_recusada(): void

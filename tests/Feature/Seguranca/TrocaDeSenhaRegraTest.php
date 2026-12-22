@@ -219,6 +219,24 @@ class TrocaDeSenhaRegraTest extends TestCase
         $this->assertNull($this->regra()->progresso($outraRede['rede']));
     }
 
+    public function test_progresso_ignora_usuario_excluido(): void
+    {
+        ['rede' => $rede, 'empresa' => $empresa, 'usuario' => $admin] = $this->criarRede();
+        $excluido = $this->criarUsuarioComum($rede, $empresa, 'Recepcao');
+        $excluido->forceFill(['nome' => 'Zeca Excluido'])->save();
+        $excluido->delete();
+
+        $this->travel(1)->minutes();
+        $this->regra()->pedir($rede, QuandoTrocarSenha::Agora);
+
+        $progresso = $this->regra()->progresso($rede->refresh());
+
+        $this->assertNotNull($progresso);
+        $this->assertSame(1, $progresso['total']);
+        $this->assertSame([$admin->nome], $progresso['faltam']);
+        $this->assertSame(1, $this->regra()->totalDaEquipe($rede));
+    }
+
     public function test_progresso_lista_ate_10_nomes(): void
     {
         ['rede' => $rede, 'empresa' => $empresa] = $this->criarRede();

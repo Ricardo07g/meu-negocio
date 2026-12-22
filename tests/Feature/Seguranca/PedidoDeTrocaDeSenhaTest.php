@@ -217,6 +217,35 @@ class PedidoDeTrocaDeSenhaTest extends TestCase
         $this->assertNull(app(TrocaDeSenha::class)->motivo($b['usuario']->refresh()));
     }
 
+    public function test_admin_da_rede_b_nao_ve_o_pedido_nem_os_nomes_da_rede_a(): void
+    {
+        $b = $this->criarRede('b');
+        ['rede' => $rede] = $this->equipe();
+        app(TrocaDeSenha::class)->pedir($rede, QuandoTrocarSenha::Amanha);
+        $this->actingAs($b['usuario']->fresh());
+
+        $this->get(route('seguranca.configuracoes'))->assertOk()
+            ->assertDontSee('Troca agendada')
+            ->assertDontSee('Bruno Lima')
+            ->assertDontSee('Carla Mendes')
+            ->assertSee('data-total="1"', false); // so o Admin da rede B
+    }
+
+    public function test_rede_no_payload_e_ignorada(): void
+    {
+        $b = $this->criarRede('b');
+        ['rede' => $rede, 'usuario' => $admin] = $this->equipe();
+
+        $this->postJson(route('seguranca.configuracoes.troca-senha'), [
+            'quando' => 'agora',
+            'codigo' => $this->codigoAtual($admin),
+            'rede_id' => $b['rede']->getKey(),
+        ])->assertOk();
+
+        $this->assertNotNull($rede->refresh()->troca_senha_pedida_em);
+        $this->assertNull($b['rede']->refresh()->troca_senha_pedida_em);
+    }
+
     public function test_tela_mostra_o_pedido_agendado_e_quem_falta(): void
     {
         ['rede' => $rede, 'usuario' => $admin] = $this->equipe();

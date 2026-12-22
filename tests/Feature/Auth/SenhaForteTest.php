@@ -105,6 +105,19 @@ class SenhaForteTest extends TestCase
         $this->assertTrue(Hash::check('password', $contexto['usuario']->refresh()->password));
     }
 
+    public function test_meu_perfil_nao_guarda_a_senha_atual_na_sessao_quando_a_nova_e_recusada(): void
+    {
+        $this->criarRedeAutenticada();
+
+        $this->post(route('perfil.senha'), [
+            'senha_atual' => 'password',
+            'password' => 'abc12345',
+            'password_confirmation' => 'abc12345',
+        ])->assertSessionHasErrors('password');
+
+        $this->assertNull(session()->getOldInput('senha_atual'));
+    }
+
     public function test_redefinicao_recusa_repetir_a_senha_atual(): void
     {
         $contexto = $this->criarRede();

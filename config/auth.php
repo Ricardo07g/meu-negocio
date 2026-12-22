@@ -65,7 +65,8 @@ return [
 
     'providers' => [
         'users' => [
-            'driver' => 'eloquent',
+            // Eloquent + "refazer o hash nao e troca de senha" (App\Modules\Auth\Support\ProvedorDeUsuarios).
+            'driver' => 'usuarios',
             'model' => env('AUTH_MODEL', Usuario::class),
         ],
 

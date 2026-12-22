@@ -5,9 +5,10 @@
 
 {{--
     Troca de senha obrigatoria (spec 2026-12-21, 8.4): o `exigir.troca.senha` traz aqui quem precisa
-    trocar; a faixa de aviso traz quem quer trocar antes. Sem o menu do sistema: a unica saida e
-    "Sair do sistema". A lista de regras acende conforme a pessoa digita (script com nonce, abaixo);
-    sem JS, ela e so o texto das regras e o servidor confere tudo de novo.
+    trocar; a faixa de aviso traz quem quer trocar antes. Sem o menu do sistema: na troca obrigatoria
+    a unica saida e "Sair do sistema"; na antecipada (opcional) ha tambem "Voltar ao sistema". A lista
+    de regras acende conforme a pessoa digita (script com nonce, abaixo); sem JS, ela e so o texto das
+    regras e o servidor confere tudo de novo.
 --}}
 @section('content')
     @php
@@ -55,6 +56,11 @@
 
         <button type="submit" class="btn btn-lg btn-primary w-100" data-texto-carregando="Salvando...">Salvar senha nova</button>
     </form>
+
+    @if($opcional ?? false)
+        {{-- Troca antecipada (pela faixa): opcional, entao quem desistir volta por um botao. --}}
+        <a href="{{ route('dashboard') }}" class="btn btn-light w-100 mt-3"><i class="feather-arrow-left me-2" aria-hidden="true"></i>Voltar ao sistema</a>
+    @endif
 
     <form action="{{ route('logout') }}" method="POST" class="mt-3">
         @csrf

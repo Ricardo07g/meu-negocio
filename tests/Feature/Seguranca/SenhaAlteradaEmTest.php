@@ -8,6 +8,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Hash, Password, Schema};
 use Spatie\Activitylog\Models\Activity;
+use Tests\Concerns\DoisFatores;
 use Tests\TestCase;
 
 /**
@@ -16,6 +17,7 @@ use Tests\TestCase;
  */
 class SenhaAlteradaEmTest extends TestCase
 {
+    use DoisFatores;
     use RefreshDatabase;
 
     private const FORTE = 'senhaForte2026';
@@ -26,6 +28,36 @@ class SenhaAlteradaEmTest extends TestCase
         $contexto = $this->criarRede();
 
         $this->assertTrue($contexto['usuario']->refresh()->senha_alterada_em?->equalTo(now()));
+    }
+
+    public function test_ligar_o_2fa_nao_marca_troca_de_senha(): void
+    {
+        ['usuario' => $usuario] = $this->criarRedeAutenticada();
+        $antes = now()->subDays(200)->startOfSecond();
+        $usuario->newQuery()->whereKey($usuario->getKey())->update(['senha_alterada_em' => $antes]);
+
+        // Ligar o 2FA derruba as outras sessoes (logoutOtherDevices), que regrava o hash da MESMA senha.
+        $this->post(route('perfil.dois-fatores.iniciar'))->assertRedirect();
+        $this->post(route('perfil.dois-fatores.confirmar'), ['codigo' => $this->codigoAtual($usuario), 'senha_2fa' => 'password'])
+            ->assertSessionHas('sucesso');
+
+        $this->assertTrue($usuario->refresh()->temDoisFatoresAtivo());
+        $this->assertEquals($antes, $usuario->senha_alterada_em);
+    }
+
+    public function test_rehash_no_login_nao_marca_troca_de_senha(): void
+    {
+        ['usuario' => $usuario] = $this->criarRede();
+        // Hash com custo diferente do configurado: o login refaz o hash da mesma senha.
+        $hashAntigo = Hash::make('password', ['rounds' => ((int) config('hashing.bcrypt.rounds')) + 1]);
+        $antes = now()->subDays(200)->startOfSecond();
+        $usuario->newQuery()->whereKey($usuario->getKey())->update(['password' => $hashAntigo, 'senha_alterada_em' => $antes]);
+
+        $this->post(route('login'), ['email' => $usuario->email, 'password' => 'password'])->assertRedirect();
+
+        $this->assertAuthenticated();
+        $this->assertNotSame($hashAntigo, $usuario->refresh()->password, 'o login deveria ter refeito o hash');
+        $this->assertEquals($antes, $usuario->senha_alterada_em);
     }
 
     public function test_trocar_senha_no_perfil_grava(): void

@@ -76,6 +76,12 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Segredos nunca voltam no withInput() da validacao: a sessao fica no banco e o campo nem usa
+        // old(). O padrao do Laravel so cobre `password`/`password_confirmation`/`current_password`;
+        // estes sao os nossos (mesma lista de `TratamentoErros::camposQueNaoVoltam`). `valor` e
+        // `codigo` ficam de fora de proposito: sao o dinheiro dos pagamentos e o SKU do produto.
+        $exceptions->dontFlash(['senha_atual', 'senha_2fa', 'codigo_recuperacao']);
+
         $exceptions->renderable(function (PlanoLimiteException $e) {
             return redirect()->route('dashboard')
                 ->with('erro', $e->getMessage());

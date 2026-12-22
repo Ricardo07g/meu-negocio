@@ -54,6 +54,8 @@ class TrocaDeSenhaController extends Controller
 
             return view('seguranca::trocar-senha', [
                 'texto' => $this->texto($usuario),
+                // Sem motivo, a pessoa veio pela faixa (troca antecipada, opcional): ganha o "Voltar".
+                'opcional' => $this->trocaDeSenha->motivo($usuario) === null,
                 // So depois de um erro: a tela nao assusta quem chega pela primeira vez.
                 'restantes' => $restantes < $limite ? $restantes : null,
             ]);
@@ -98,7 +100,7 @@ class TrocaDeSenhaController extends Controller
         if ($this->confirmacao->registrarErroDeCodigo($usuario, OrigemDoBloqueio::TrocaDeSenha) === ResultadoConfirmacao::Estourada) {
             // O ouvinte do estouro pode ter suspendido a conta: a mensagem le o banco.
             $usuario->refresh();
-            $mensagem = $usuario->estaSuspenso() ? SuspensaoDeConta::MENSAGEM : $this->bloqueio->mensagem($usuario);
+            $mensagem = $usuario->estaSuspenso() ? SuspensaoDeConta::MENSAGEM : $this->bloqueio->mensagem($usuario, OrigemDoBloqueio::TrocaDeSenha);
 
             Auth::logout();
             $request->session()->invalidate();

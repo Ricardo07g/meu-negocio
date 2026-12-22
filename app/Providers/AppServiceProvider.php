@@ -9,7 +9,7 @@ use App\Modules\Agenda\Policies\AgendamentoPolicy;
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Policies\AtividadePolicy;
 use App\Modules\Auditoria\Support\{RegistroDeAcessos, RegistroDeNegacoes};
-use App\Modules\Auth\Support\PendenciaDoisFatores;
+use App\Modules\Auth\Support\{PendenciaDoisFatores, ProvedorDeUsuarios};
 use App\Modules\Caixa\Models\Caixa;
 use App\Modules\Caixa\Policies\CaixaPolicy;
 use App\Modules\Cliente\Models\Cliente;
@@ -49,7 +49,7 @@ use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Markdown;
 use Illuminate\Pagination\Paginator;
-use Illuminate\Support\Facades\{Blade, Context, Event, Gate, RateLimiter, Route};
+use Illuminate\Support\Facades\{Auth, Blade, Context, Event, Gate, RateLimiter, Route};
 use Illuminate\Support\{ServiceProvider, Str};
 use Illuminate\Validation\Rules\Password;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -109,6 +109,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Regra unica de senha do sistema (registro, redefinicao, Admin e Meu Perfil).
         Password::defaults(fn () => Password::min(10)->letters()->numbers());
+
+        // Provedor Eloquent que nao conta "refazer o hash da mesma senha" como troca (ADR-0034).
+        Auth::provider('usuarios', fn ($app, array $config) => new ProvedorDeUsuarios($app['hash'], $config['model']));
 
         foreach ($this->policies as $model => $policy) {
             Gate::policy($model, $policy);

@@ -145,16 +145,19 @@ class BloqueioDeConta
      * O texto fixo da spec, com o fim do bloqueio no fuso de exibicao (o app roda em UTC).
      * O minuto e arredondado para cima: a mensagem nunca promete um horario em que a conta
      * ainda esta bloqueada. O motivo segue o metodo de confirmacao da pessoa: com 2FA, o codigo;
-     * sem 2FA, so a senha pode ter sido errada (a tela nao fala de um codigo que ela nao tem).
+     * sem 2FA, so a senha pode ter sido errada (a tela nao fala de um codigo que ela nao tem). Na
+     * troca de senha obrigatoria so se digita senha: ali a mensagem fala da senha mesmo com 2FA.
      */
-    public function mensagem(Usuario $usuario): string
+    public function mensagem(Usuario $usuario, ?OrigemDoBloqueio $origem = null): string
     {
         $ate = ($usuario->bloqueado_ate ?? now()->addMinutes(self::MINUTOS))
             ->copy()
             ->setTimezone((string) config('auditoria.fuso'));
 
         $horario = $this->arredondarParaCima($ate)->format('H:i');
-        $errado = $usuario->temDoisFatoresAtivo() ? 'o código errado' : 'a senha errada';
+        $errado = $usuario->temDoisFatoresAtivo() && $origem !== OrigemDoBloqueio::TrocaDeSenha
+            ? 'o código errado'
+            : 'a senha errada';
 
         return "Por segurança, esta conta está bloqueada até as {$horario} por causa de várias tentativas com {$errado}. Se não foi você, redefina sua senha.";
     }
