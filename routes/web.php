@@ -86,8 +86,9 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
 
 // Link do e-mail do Admin (ADR-0035): publico (o Admin pode abri-lo no celular, sem login),
 // assinado e temporario (30 min), com token de uso unico. O GET so mostra a pagina com o botao —
-// antivirus e pre-visualizacao de e-mail abrem links sozinhos; quem aprova e o POST.
-Route::middleware(['signed', 'throttle:10,1,computador-email'])->group(function () {
+// antivirus e pre-visualizacao de e-mail abrem links sozinhos; quem aprova e o POST. A assinatura
+// e conferida no controller (link vencido ou adulterado recebe uma pagina clara, nao o 403 cru).
+Route::middleware('throttle:10,1,computador-email')->group(function () {
     Route::get('computador/email/{autorizacao}', [ConfirmacaoDoComputadorPorEmailController::class, 'mostrar'])
         ->whereNumber('autorizacao')
         ->name('computador.email.mostrar');
