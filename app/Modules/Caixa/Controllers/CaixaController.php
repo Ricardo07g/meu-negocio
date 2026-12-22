@@ -32,8 +32,14 @@ class CaixaController extends Controller
         try {
             $this->authorize('viewAny', Caixa::class);
 
-            $data = $request->query('data', Relogio::hoje());
-            $dataSelecionada = Carbon::parse($data);
+            // Normaliza para `Y-m-d` (o servico do dia local exige o formato estrito; a URL digitada
+            // a mao pode vir como 2026-12-1). Data que nao se le cai em hoje.
+            try {
+                $dataSelecionada = Carbon::parse((string) $request->query('data', Relogio::hoje()));
+            } catch (\Throwable) {
+                $dataSelecionada = Carbon::parse(Relogio::hoje());
+            }
+            $data = $dataSelecionada->toDateString();
 
             $totalEntradas = 0;
             $totalSaidas = 0;

@@ -199,7 +199,9 @@ class CaixaService
             'tipo' => TipoLancamento::Debito,
             'categoria' => 'sangria',
             'valor' => $valor,
-            'data' => Relogio::hoje(),
+            // A data do PROPRIO caixa: sangria num caixa de ontem esquecido aberto e movimento de
+            // ontem (o saldo e por caixa_id; a linha do tempo, pela data do lancamento).
+            'data' => $caixa->data->toDateString(),
             'descricao' => $descricao,
         ]);
     }
@@ -214,7 +216,7 @@ class CaixaService
             'tipo' => TipoLancamento::Credito,
             'categoria' => 'reforco',
             'valor' => $valor,
-            'data' => Relogio::hoje(),
+            'data' => $caixa->data->toDateString(),
             'descricao' => $descricao,
         ]);
     }
@@ -357,12 +359,15 @@ class CaixaService
             $empresaId = (int) $parcela->empresa_id;
             $conta = $this->resolverContaDestino($forma, $empresaId);
             $vaiPraGaveta = $conta->tipo === TipoConta::Caixa;
+            // Uma leitura so do dia: na virada da meia-noite, o caixa achado e a data do lancamento
+            // nao podem cair em dias diferentes.
+            $hoje = Relogio::hoje();
 
             // Exige caixa aberto so quando o dinheiro entra na gaveta na hora.
             $caixa = null;
             if ($vaiPraGaveta) {
                 // O caixa e do dia LOCAL: as 22h de Brasilia o today() em UTC ja e amanha.
-                $caixa = $this->caixaAbertoDaEmpresa($empresaId, Relogio::hoje());
+                $caixa = $this->caixaAbertoDaEmpresa($empresaId, $hoje);
                 if (! $caixa) {
                     throw new NegocioException($mensagemSemCaixa);
                 }
@@ -434,7 +439,7 @@ class CaixaService
                     'tipo' => $tipoLancamento,
                     'categoria' => 'movimento',
                     'valor' => $totalLiquido,
-                    'data' => Relogio::hoje(),
+                    'data' => $hoje,
                     'descricao' => $descricao,
                     'forma_pagamento_nome' => $forma->nome,
                     $movimentoFk => $baixa->id,

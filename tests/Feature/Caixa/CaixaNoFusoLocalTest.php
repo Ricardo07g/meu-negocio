@@ -9,7 +9,7 @@ use App\Modules\Caixa\Models\{BaixaPagamento, Caixa};
 use App\Modules\Caixa\Services\{CaixaService, MovimentacaoDiaService, NavegacaoCaixaService, ResumoDiaService};
 use App\Modules\Conta\Models\{Conta, Lancamento};
 use Carbon\{Carbon, CarbonImmutable};
-use Database\Factories\{PagamentoFactory, ParcelaPagamentoFactory};
+use Database\Factories\{DespesaFactory, PagamentoFactory, ParcelaDespesaFactory, ParcelaPagamentoFactory};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -116,6 +116,58 @@ class CaixaNoFusoLocalTest extends TestCase
         $this->get(route('caixas.index', ['data' => '2026-12-22']))
             ->assertOk()
             ->assertSee('22:00');
+    }
+
+    public function test_estorno_e_despesa_da_noite_ficam_no_dia_local(): void
+    {
+        $contexto = $this->criarRedeAutenticada();
+        $this->abrirCaixa($contexto, '2026-12-22');
+        $baixa = $this->receberEmDinheiro($contexto, 80.00);
+
+        // 22h30 em Brasilia: estorna a venda e paga uma despesa em dinheiro.
+        Carbon::setTestNow(CarbonImmutable::parse('2026-12-23 01:30:00', 'UTC'));
+        app(CaixaService::class)->estornarPagamento($baixa->parcela->pagamento);
+        $despesa = DespesaFactory::new()->create(['rede_id' => $contexto['rede']->id, 'empresa_id' => $contexto['empresa']->id, 'valor_total' => 30]);
+        $parcelaDespesa = ParcelaDespesaFactory::new()->pendente()->create([
+            'despesa_id' => $despesa->id, 'rede_id' => $contexto['rede']->id, 'empresa_id' => $contexto['empresa']->id,
+            'numero' => 1, 'total' => 1, 'valor' => 30,
+        ]);
+        app(CaixaService::class)->darBaixaParcelaDespesa(
+            parcela: $parcelaDespesa,
+            valor: 30.00,
+            forma: $this->formaPagamento($contexto['rede'], TipoFormaPagamento::Dinheiro),
+        );
+
+        $dia = app(MovimentacaoDiaService::class)->doDia('2026-12-22');
+        $this->assertSame(80.00, $dia['totalEntradas']);
+        $this->assertSame(110.00, $dia['totalSaidas'], 'Estorno (80) e despesa (30) da noite saem no dia em que aconteceram.');
+        $this->assertSame([], app(MovimentacaoDiaService::class)->doDia('2026-12-23')['linhas']);
+
+        $porForma = app(ResumoDiaService::class)->porForma('2026-12-22');
+        $this->assertSame(80.00, $porForma['totalRecebido']);
+        $this->assertSame(80.00, $porForma['totalEstornado']);
+
+        $estorno = Lancamento::where('categoria', 'estorno')->firstOrFail();
+        $this->assertSame('2026-12-22', $estorno->data->toDateString());
+    }
+
+    public function test_sangria_em_caixa_de_ontem_esquecido_aberto_fica_no_dia_do_caixa(): void
+    {
+        $contexto = $this->criarRedeAutenticada();
+        $ontem = $this->abrirCaixa($contexto, '2026-12-21');
+
+        $sangria = app(CaixaService::class)->registrarSangria($ontem, 50.00, 'Troco para o banco');
+
+        $this->assertSame('2026-12-21', $sangria->data->toDateString(), 'O saldo e a linha do tempo do caixa de 21 contam a sangria.');
+    }
+
+    public function test_data_digitada_sem_zero_na_url_abre_o_dia(): void
+    {
+        $this->criarRedeAutenticada();
+
+        $resposta = $this->get(route('caixas.index', ['data' => '2026-12-1']))->assertOk();
+
+        $this->assertSame('2026-12-01', $resposta->viewData('dataSelecionada')->toDateString());
     }
 
     public function test_as_22h_nao_abre_caixa_de_amanha(): void
