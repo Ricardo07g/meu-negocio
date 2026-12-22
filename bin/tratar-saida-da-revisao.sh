@@ -7,6 +7,7 @@
 #     "## Revisão automática"; um preambulo antes dele e descartado).
 #
 # Uso: tratar-saida-da-revisao.sh <saida.json> <codigo de saida do claude> <comentario.md>
+# Env opcional: COBRANCA=assinatura|api (padrao api) — so muda como o custo e descrito.
 # Sempre sai com 0: a revisao nunca reprova o PR. Nao recebe o secret da API.
 # Testes (sem LLM): bin/testar-saida-da-revisao.sh
 set -u
@@ -22,9 +23,16 @@ uma_linha() { tr '\r\n' '  ' | head -c 300; }
 custo=$(jq -r '(.total_cost_usd // .cost_usd) // empty | (. * 10000 | round) / 10000' "$saida" 2>/dev/null || true)
 passos=$(jq -r '.num_turns // empty' "$saida" 2>/dev/null || true)
 if [ -n "$custo" ]; then
-    echo "::notice::Custo da revisao: US\$ ${custo} em ${passos:-?} passos."
+    # Pela assinatura (CLAUDE_CODE_OAUTH_TOKEN) nao ha cobranca por token: o valor e so a
+    # equivalencia em API, util para comparar.
+    if [ "${COBRANCA:-api}" = "assinatura" ]; then
+        linha="Uso da revisao: equivale a US\$ ${custo} em ${passos:-?} passos (pago pela assinatura, sem cobranca por token)."
+    else
+        linha="Custo da revisao: US\$ ${custo} em ${passos:-?} passos."
+    fi
+    echo "::notice::${linha}"
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-        echo "Custo da revisão: US\$ ${custo} em ${passos:-?} passos." >> "$GITHUB_STEP_SUMMARY"
+        echo "$linha" >> "$GITHUB_STEP_SUMMARY"
     fi
 fi
 

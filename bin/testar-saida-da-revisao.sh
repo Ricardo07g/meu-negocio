@@ -3,7 +3,7 @@
 # `claude -p --output-format json` — sem LLM e sem rede. Roda no CI (job "Tests + Pint") e no
 # host: precisa de bash e jq.
 #
-# Cada caso: <nome> <codigo de saida do claude> <comenta|nao> <trecho esperado no log> <saida>
+# Cada caso: <nome> <codigo de saida do claude> <comenta|nao> <trecho esperado no log> <saida> [cobranca]
 set -u
 
 raiz=$(cd "$(dirname "$0")/.." && pwd)
@@ -13,10 +13,10 @@ trap 'rm -rf "$tmp"' EXIT
 
 falhas=0
 caso() {
-    local nome=$1 status=$2 espera=$3 trecho=$4 saida=$5
+    local nome=$1 status=$2 espera=$3 trecho=$4 saida=$5 cobranca=${6:-}
     printf '%s' "$saida" > "$tmp/saida.json"
     : > "$tmp/resumo"
-    GITHUB_STEP_SUMMARY="$tmp/resumo" bash "$script" "$tmp/saida.json" "$status" "$tmp/comentario.md" \
+    COBRANCA="$cobranca" GITHUB_STEP_SUMMARY="$tmp/resumo" bash "$script" "$tmp/saida.json" "$status" "$tmp/comentario.md" \
         > "$tmp/log" 2>&1
     local rc=$?
     local comentou=nao
@@ -65,6 +65,10 @@ caso "JSON de sucesso com codigo 1 nao comenta" 1 nao "o CLI saiu com codigo 1" 
 
 caso "resultado vazio" 0 nao "Revisao voltou vazia" \
     '{"type":"result","subtype":"success","is_error":false,"result":"","total_cost_usd":0.1,"num_turns":3}'
+
+caso "pela assinatura o valor e so equivalencia" 0 comenta "equivale a US\$ 0.252 em 7 passos (pago pela assinatura, sem cobranca por token)" \
+    '{"type":"result","subtype":"success","is_error":false,"result":"## Revisão automática\n\nOk.","total_cost_usd":0.25202800000000003,"num_turns":7}' \
+    assinatura
 
 if [ "$falhas" -gt 0 ]; then
     echo "$falhas caso(s) falharam."
