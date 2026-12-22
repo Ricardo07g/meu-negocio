@@ -8,6 +8,7 @@ use App\Modules\Arquivo\Console\LimparRascunhosArquivo;
 use App\Modules\Auth\Console\RedefinirDoisFatores;
 use App\Modules\Conta\Console\LimparExportacoes;
 use App\Modules\Ia\Console\TestarIa;
+use App\Modules\Seguranca\Console\DesligarComputadorAutorizado;
 use App\Modules\Tenant\Console\ExpirarTrial;
 use App\Support\Banco\Console\ImportarSqlite;
 use App\Support\CamposSecretos;
@@ -34,6 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ExpirarTrial::class,
         TestarIa::class,
         RedefinirDoisFatores::class,
+        DesligarComputadorAutorizado::class,
         ImportarSqlite::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {

@@ -121,6 +121,28 @@ final class ComputadorAutorizado implements ItemComAlertaDosModos, ItemComConfir
         $this->avisarOsOutrosAdmins($rede);
     }
 
+    /**
+     * Saida de emergencia (`seguranca:desligar-computador-autorizado`): sem usuario logado, a linha
+     * da trilha sai sem causador — o narrador a atribui ao suporte — e leva o motivo e o operador.
+     * Avisa TODOS os Admins da rede.
+     */
+    public function desligarPeloSuporte(Rede $rede, string $motivo, string $operador): void
+    {
+        if (! $this->ativo($rede)) {
+            return;
+        }
+
+        $rede->forceFill(['computador_autorizado' => false])->save();
+
+        activity('acessos')
+            ->performedOn($rede)
+            ->causedByAnonymous()
+            ->withProperties(['motivo' => $motivo, 'operador' => $operador])
+            ->log(DescricaoAtividade::RedeDeixouDeExigirComputadorAutorizado->value);
+
+        $this->avisos->avisarAdminsDaRede((int) $rede->getKey(), TipoAviso::ComputadorAutorizadoAlterado);
+    }
+
     public function confirmacaoAoDefinir(bool $ativo, bool $mudou): string
     {
         if (! $mudou) {
