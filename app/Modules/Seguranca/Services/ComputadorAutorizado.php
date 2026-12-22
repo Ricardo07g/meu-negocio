@@ -7,6 +7,7 @@ namespace App\Modules\Seguranca\Services;
 use App\Exceptions\NegocioException;
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Seguranca\Enums\{FormaDeAprovacao, MotivoDoEncerramento, SituacaoDaAutorizacao};
+use App\Modules\Seguranca\Mail\{ConfirmarComputadorMailable, PedidoDeComputadorMailable};
 use App\Modules\Seguranca\Models\AutorizacaoDeComputador;
 use App\Modules\Seguranca\Support\RotuloDoNavegador;
 use App\Modules\Tenant\Models\Rede;
@@ -15,7 +16,11 @@ use Carbon\{CarbonImmutable, CarbonInterface};
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Cookie, DB};
+use Illuminate\Mail\Mailable;
+
+use function Illuminate\Support\defer;
+
+use Illuminate\Support\Facades\{Cookie, DB, Log, Mail, RateLimiter, URL};
 use Illuminate\Support\Str;
 
 /**
@@ -195,6 +200,107 @@ class ComputadorAutorizado
 
             return $pedido;
         });
+    }
+
+    // ── Avisos ──────────────────────────────────────────────────────────────────
+
+    /** Validade do link de uso unico do e-mail do Admin. */
+    public const VALIDADE_DO_LINK_MINUTOS = 30;
+
+    /**
+     * E-mail aos Admins da rede (ativos, nao suspensos) sobre um pedido novo. Teto proprio por rede
+     * e hora: no dia em que o item e ligado, a equipe pede junto; acima do teto o e-mail e retido
+     * (o sino continua mostrando). Envio depois da resposta; falha registrada, nunca derruba o pedido.
+     */
+    public function avisarAdmins(AutorizacaoDeComputador $pedido): void
+    {
+        $dono = $this->usuarioDa($pedido);
+
+        if ($dono === null) {
+            return;
+        }
+
+        $chave = "computador-pedidos:rede:{$pedido->rede_id}";
+        $teto = max(1, (int) config('seguranca.computador_autorizado.teto_emails_por_hora', 20));
+
+        if (RateLimiter::tooManyAttempts($chave, $teto)) {
+            Log::channel(config('seguranca.log_canal'))->info('Aviso de pedido de computador retido pelo teto', [
+                'evento' => 'seguranca.computador_aviso_retido',
+                'rede_id' => $pedido->rede_id,
+                'autorizacao_id' => $pedido->getKey(),
+            ]);
+
+            return;
+        }
+
+        RateLimiter::hit($chave, 3600);
+
+        $emails = Usuario::withoutGlobalScopes()
+            ->where('rede_id', $pedido->rede_id)
+            ->where('ativo', true)
+            ->whereNull('suspenso_em')
+            ->whereNull('deleted_at')
+            ->adminsDoSistema()
+            ->pluck('email')
+            ->all();
+
+        $mensagem = fn (): PedidoDeComputadorMailable => new PedidoDeComputadorMailable(
+            (string) $dono->nome,
+            $pedido->nome,
+            $pedido->navegador,
+            $this->quando($pedido->pedida_em),
+            route('seguranca.computadores'),
+        );
+
+        $this->enviar($emails, $mensagem, (int) $pedido->rede_id);
+    }
+
+    /**
+     * O link de uso unico ao proprio Admin: um token novo a cada envio (o anterior deixa de valer);
+     * no banco so o hash. O link abre uma pagina com o botao — o GET nao aprova nada.
+     */
+    public function enviarLinkAoAdmin(AutorizacaoDeComputador $pedido): void
+    {
+        $dono = $this->usuarioDa($pedido);
+
+        if ($dono === null || ! $dono->ehAdminDoSistema() || $pedido->situacao !== SituacaoDaAutorizacao::Pendente) {
+            return;
+        }
+
+        $token = Str::random(40);
+        $expira = now()->addMinutes(self::VALIDADE_DO_LINK_MINUTOS);
+        $pedido->forceFill(['link_hash' => $this->hash($token), 'link_expira_em' => $expira])->save();
+
+        $url = URL::temporarySignedRoute('computador.email.mostrar', $expira, ['autorizacao' => $pedido->getKey(), 'token' => $token]);
+        $mensagem = fn (): ConfirmarComputadorMailable => new ConfirmarComputadorMailable(
+            $pedido->nome,
+            $pedido->navegador,
+            $this->quando($pedido->pedida_em),
+            $url,
+        );
+
+        $this->enviar([(string) $dono->email], $mensagem, (int) $pedido->rede_id);
+    }
+
+    /** O pedido pendente do link: hash do token confere, dentro dos 30 min, de um Admin do sistema. */
+    public function pedidoDoLink(int $id, string $token): ?AutorizacaoDeComputador
+    {
+        // Sem usuario logado (o Admin pode abrir o link no celular): busca sem o escopo da rede,
+        // pelo id e pelo hash do token de uso unico.
+        $pedido = AutorizacaoDeComputador::withoutGlobalScopes()->find($id);
+
+        if (
+            $pedido === null
+            || $pedido->situacao !== SituacaoDaAutorizacao::Pendente
+            || $pedido->link_hash === null
+            || $pedido->link_expira_em === null
+            || ! $pedido->link_expira_em->isFuture()
+            || ! hash_equals($pedido->link_hash, $this->hash($token))
+        ) {
+            return null;
+        }
+
+        return $this->usuarioDa($pedido)?->ehAdminDoSistema() ? $pedido : null;
     }
 
     // ── Decisoes do Admin ───────────────────────────────────────────────────────
@@ -463,6 +569,37 @@ class ComputadorAutorizado
         return $linha->expira_em
             ? CarbonImmutable::instance($linha->expira_em)->setTimezone((string) config('auditoria.fuso'))->subDay()->format('Y-m-d')
             : null;
+    }
+
+    /** "22/12/2026 às 12:00" no fuso da auditoria. */
+    private function quando(?CarbonInterface $momento): string
+    {
+        return CarbonImmutable::instance($momento ?? now())->setTimezone((string) config('auditoria.fuso'))->format('d/m/Y \à\s H:i');
+    }
+
+    /**
+     * @param  list<string>  $emails
+     * @param  \Closure(): Mailable  $mensagem
+     */
+    private function enviar(array $emails, \Closure $mensagem, int $redeId): void
+    {
+        if ($emails === []) {
+            return;
+        }
+
+        defer(function () use ($emails, $mensagem, $redeId): void {
+            foreach ($emails as $email) {
+                try {
+                    Mail::to($email)->send($mensagem());
+                } catch (\Throwable $e) {
+                    Log::channel(config('seguranca.log_canal'))->error('Falha ao enviar e-mail do computador autorizado', [
+                        'evento' => 'seguranca.computador_email_falhou',
+                        'rede_id' => $redeId,
+                        'excecao' => $e::class,
+                    ]);
+                }
+            }
+        }, always: true);
     }
 
     private function limparNome(?string $nome): ?string

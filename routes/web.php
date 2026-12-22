@@ -15,7 +15,7 @@ use App\Modules\FormaPagamento\Controllers\FormaPagamentoController;
 use App\Modules\Pagamento\Controllers\PagamentoController;
 use App\Modules\PerfilAcesso\Controllers\PerfilAcessoController;
 use App\Modules\Produto\Controllers\{CategoriaProdutoController, ProdutoArquivoController, ProdutoController};
-use App\Modules\Seguranca\Controllers\{AutorizacaoDoComputadorController, ConfiguracoesDeSegurancaController, ConfirmacaoDeIdentidadeController, ExportacaoExigeDoisFatoresController, SuspensaoController, TrocaDeSenhaController};
+use App\Modules\Seguranca\Controllers\{AutorizacaoDoComputadorController, ComputadoresController, ConfiguracoesDeSegurancaController, ConfirmacaoDeIdentidadeController, ConfirmacaoDoComputadorPorEmailController, ExportacaoExigeDoisFatoresController, SuspensaoController, TrocaDeSenhaController};
 use App\Modules\Seguranca\Support\LimitesDeVolume;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
@@ -72,6 +72,29 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta'])->group(function (
 // (e da troca de senha e do 2FA, que vem depois dele) — e para onde a barreira manda.
 Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede'])->group(function () {
     Route::get('computador/autorizacao', [AutorizacaoDoComputadorController::class, 'mostrar'])->name('computador.autorizacao');
+    Route::post('computador/autorizacao', [AutorizacaoDoComputadorController::class, 'pedir'])
+        ->middleware('throttle:5,1,computador-pedir')
+        ->name('computador.autorizacao.pedir');
+    // A tela consulta a cada 5 s: 30 por minuto deixam folga para duas abas.
+    Route::get('computador/autorizacao/situacao', [AutorizacaoDoComputadorController::class, 'situacao'])
+        ->middleware('throttle:30,1,computador-situacao')
+        ->name('computador.autorizacao.situacao');
+    Route::post('computador/autorizacao/reenviar', [AutorizacaoDoComputadorController::class, 'reenviar'])
+        ->middleware('throttle:1,1,computador-reenviar')
+        ->name('computador.autorizacao.reenviar');
+});
+
+// Link do e-mail do Admin (ADR-0035): publico (o Admin pode abri-lo no celular, sem login),
+// assinado e temporario (30 min), com token de uso unico. O GET so mostra a pagina com o botao —
+// antivirus e pre-visualizacao de e-mail abrem links sozinhos; quem aprova e o POST.
+Route::middleware(['signed', 'throttle:10,1,computador-email'])->group(function () {
+    Route::get('computador/email/{autorizacao}', [ConfirmacaoDoComputadorPorEmailController::class, 'mostrar'])
+        ->whereNumber('autorizacao')
+        ->name('computador.email.mostrar');
+    Route::post('computador/email/{autorizacao}', [ConfirmacaoDoComputadorPorEmailController::class, 'confirmar'])
+        ->whereNumber('autorizacao')
+        ->middleware('guarda-bot')
+        ->name('computador.email.confirmar');
 });
 
 // Rotas autenticadas com verificacao de rede (e de e-mail confirmado)
@@ -285,6 +308,8 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             ->where('chave', '[a-z0-9_]+')
             ->middleware('throttle:5,1,configuracoes-seguranca')
             ->name('seguranca.configuracoes.modo');
+        // Seguranca > Computadores (ADR-0035): pedidos, autorizados e encerrados — so o Admin da rede.
+        Route::get('seguranca/computadores', [ComputadoresController::class, 'index'])->name('seguranca.computadores');
         // O Admin pede a troca de senha a toda a equipe (agora ou amanha): o mesmo codigo e o mesmo balde.
         Route::post('seguranca/configuracoes/troca-de-senha', [ConfiguracoesDeSegurancaController::class, 'pedirTrocaDeSenha'])
             ->middleware('throttle:5,1,configuracoes-seguranca')
