@@ -149,13 +149,14 @@
         campo.form.submit();
     });
 
-    // Item do menu lateral que so abre um submenu: o link e `href="#"` (a CSP com nonce
-    // bloqueia `javascript:void(0)` — ADR-0023) e o tema abre o submenu sem cancelar o
-    // clique; sem isto o `#` vai para a URL e a pagina pula para o topo.
+    // Link que so dispara uma acao do tema (abrir submenu, recolher/expandir o menu, abrir o
+    // menu no celular): o link e `href="#"` com `role="button"` (a CSP com nonce bloqueia
+    // `javascript:void(0)` — ADR-0023) e o tema reage ao clique sem cancela-lo; sem isto o `#`
+    // vai para a URL e a pagina pula para o topo.
     document.addEventListener('click', (evento) => {
         const alvo = evento.target instanceof Element ? evento.target : null;
 
-        if (alvo && alvo.closest('.nxl-hasmenu > a.nxl-link[href="#"]')) {
+        if (alvo && alvo.closest('.nxl-hasmenu > a.nxl-link[href="#"], a[href="#"][role="button"]')) {
             evento.preventDefault();
         }
     });
