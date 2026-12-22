@@ -75,7 +75,7 @@
         .galeria-acoes button:hover { background: rgba(0,0,0,.85); }
         .galeria-capa {
             position: absolute; bottom: 0; left: 0; right: 0; text-align: center;
-            font-size: 11px; padding: 2px 0; background: #3454d1; color: #fff;
+            font-size: 12px; padding: 2px 0; background: #3454d1; color: #fff;
         }
         .galeria-add {
             display: flex; flex-direction: column; align-items: center; justify-content: center;

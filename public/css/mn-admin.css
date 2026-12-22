@@ -99,45 +99,15 @@ html.minimenu .nxl-navigation:hover .navbar-wrapper { width: 280px !important; }
     }
 }
 
-/* ── Tipografia legivel (publico mais velho) ───────────────────────────── */
-/* O tema escreve o texto em ~13px, botoes e cabecalhos de tabela em 10px e caixa alta. Para quem */
-/* le de oculos isso cansa: o guia de letramento em saude do governo dos EUA pede 16px como       */
-/* minimo (mais para idosos), e caixa alta tira o desenho das palavras. Escala do sistema:        */
-/* texto 15px, rotulos/menu/itens de menu 14px, botoes 13px em caixa normal, cabecalho de tabela  */
-/* 12px (rotulo curto). Campos de formulario vao a 16px no celular — abaixo disso o iPhone da     */
-/* zoom ao tocar no campo. Detalhe e fontes em docs/GUIA_DE_INTERFACE.md.                         */
-body { font-size: 15px; }
-.form-control,
-.form-select { font-size: 15px; }
-.form-label { font-size: 14px !important; }
-.btn {
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: 0;
-    text-transform: none;
-}
-.btn-sm { font-size: 12.5px; }
-.btn-sm i,
-button.btn-sm i { font-size: 13px; }
-.table thead th { font-size: 12px; }
-.badge { font-size: 12px; }
-.dropdown-item,
-.dropdown-menu .dropdown-item { font-size: 14px; }
-.nxl-navigation .navbar-content .nxl-link,
-.nxl-navigation .navbar-content .nxl-submenu .nxl-link { font-size: 14px; }
-.nxl-caption { font-size: 12px; }
-.fs-10,
-.fs-11 { font-size: 12px; }
-.fs-12 { font-size: 13px; }
-@media (max-width: 767.98px) {
-    .form-control,
-    .form-select { font-size: 16px; }
-}
+/* ── Tipografia legivel ─────────────────────────────────────────────────── */
+/* Mora em public/css/mn-tipografia.css, carregado pelos dois layouts (admin e telas de entrada). */
 
 /* ── Cartao de titulo (Contas a receber / a pagar) no celular ───────────── */
 /* No desktop: nome | valores | situacao, lado a lado. A 390px as tres colunas espremiam o nome   */
 /* em reticencias e quebravam a data no meio ("19/12/20 26"). No celular: nome em cima (ate 2     */
 /* linhas), valores embaixo; situacao e menu seguem a direita. Inline `flex` pede !important.     */
+/* O cabecalho e um <button class="btn">: sem isto o nome herdaria os 13px do botao. */
+.btn.mn-titulo-cabecalho { font-size: inherit; font-weight: inherit; }
 @media (max-width: 575.98px) {
     .mn-titulo-cabecalho {
         flex-direction: column;
@@ -324,7 +294,9 @@ button.btn-sm i { font-size: 13px; }
     .barra-acoes-form { justify-content: space-between; }
     .barra-acoes-form.barra-acoes-form--unico { justify-content: flex-start; }
     .barra-acoes-form.barra-acoes-form--direita { justify-content: flex-end; }
-    .btn-acao-form { min-width: 300px; }
+    /* 300px cada, mas nunca mais que metade da barra: entre 576 e 620px os dois lado a lado
+       passavam da largura do cartao e a pagina rolava para o lado. */
+    .btn-acao-form { min-width: min(300px, calc(50% - .375rem)); }
 }
 
 @media (max-width: 575.98px) {

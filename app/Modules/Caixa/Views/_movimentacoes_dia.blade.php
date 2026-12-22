@@ -9,7 +9,7 @@
                 <th>Tipo</th>
                 <th>Descrição</th>
                 <th>Forma</th>
-                <th>Conta de destino</th>
+                <th>Conta</th>
                 <th class="text-end">Valor</th>
             </tr>
         </thead>

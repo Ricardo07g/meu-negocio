@@ -95,7 +95,7 @@
     .aud-periodo-btn { min-width: 210px; height: 44px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; padding: 0 .75rem; border: 1px solid var(--cor-borda); border-radius: 8px; background: var(--cor-fundo); color: var(--cor-texto); text-align: left; }
     .aud-periodo-btn:hover { background: var(--cor-fundo-escuro); }
     .aud-periodo-btn[aria-expanded="true"] { border-color: var(--cor-destaque); box-shadow: 0 0 0 3px var(--aud-destaque-anel); }
-    .aud-periodo-rotulo { font-size: .66rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--cor-texto-claro); line-height: 1.2; }
+    .aud-periodo-rotulo { font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--cor-texto-claro); line-height: 1.2; }
     .aud-periodo-datas { display: flex; align-items: center; gap: .4rem; font-size: .875rem; font-weight: 700; line-height: 1.3; }
     .aud-periodo-datas i { font-size: 13px; color: var(--cor-icone); }
     .dropdown .dropdown-menu.aud-periodo-pop { width: 380px; max-width: calc(100vw - 2rem); }

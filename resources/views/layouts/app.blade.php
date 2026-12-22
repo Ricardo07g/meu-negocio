@@ -27,6 +27,8 @@
     {{-- Estilos proprios do admin (vars de cor, ajustes do tema e a camada mobile).
          Depois do theme.min.css para sobrescrever o Duralux. --}}
     <link rel="stylesheet" type="text/css" href="{{ asset('css/mn-admin.css') }}?v={{ filemtime(public_path('css/mn-admin.css')) }}">
+    {{-- Escala de texto legivel (a mesma das telas de entrada). --}}
+    <link rel="stylesheet" type="text/css" href="{{ asset('css/mn-tipografia.css') }}?v={{ filemtime(public_path('css/mn-tipografia.css')) }}">
 </head>
 
 <body>

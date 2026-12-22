@@ -50,14 +50,18 @@
                 aria-expanded="false"
                 aria-controls="{{ $collapseId }}">
             <div class="text-start px-3 py-2 mn-titulo-nome" style="flex: 4 1 0; min-width: 0;">
-                <div class="fs-11 text-muted fw-medium">#{{ $despesa->id }}</div>
+                {{-- O selo "x/y pagas" mora na linha do numero: dentro do nome cortado (reticencias) ele
+                     sumia no celular. --}}
+                <div class="fs-11 text-muted fw-medium">
+                    #{{ $despesa->id }}
+                    @if($totalAtivas > 1)
+                        <span class="badge bg-light text-dark ms-1">{{ $pagas }}/{{ $totalAtivas }} pagas</span>
+                    @endif
+                </div>
                 <div class="fw-semibold text-truncate-1-line">
                     {{ $tituloPrincipal }}
                     @if($subtitulo)
                         <span class="text-muted fw-normal">— {{ $subtitulo }}</span>
-                    @endif
-                    @if($totalAtivas > 1)
-                        <span class="badge bg-light text-dark ms-2">{{ $pagas }}/{{ $totalAtivas }} pagas</span>
                     @endif
                 </div>
             </div>
