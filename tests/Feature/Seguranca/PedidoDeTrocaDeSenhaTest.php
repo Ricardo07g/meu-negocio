@@ -13,9 +13,11 @@ use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, C
 use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Modules\Usuario\Models\Usuario;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Hash, Mail, RateLimiter};
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PragmaRX\Google2FA\Google2FA;
 use Spatie\Activitylog\Models\Activity;
 use Tests\Concerns\DoisFatores;
@@ -204,6 +206,49 @@ class PedidoDeTrocaDeSenhaTest extends TestCase
         $this->pedir('agora', $this->codigoAtual($comum))->assertForbidden();
 
         $this->assertSemPedido($rede);
+    }
+
+    public function test_admin_que_pede_agora_ve_a_confirmacao_na_tela_de_troca(): void
+    {
+        ['usuario' => $admin] = $this->equipe();
+
+        $this->pedir('agora', $this->codigoAtual($admin))->assertOk();
+
+        // A janela recarrega as Configuracoes; a barreira leva o proprio Admin a troca, e a
+        // confirmacao do pedido vai junto (senao ele nunca sabe que deu certo).
+        $this->get(route('seguranca.configuracoes'))->assertRedirect(route('senha.trocar'));
+        $this->get(route('senha.trocar'))->assertOk()
+            ->assertSee('Troca de senha pedida para 3 pessoas. Registrado na auditoria.');
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function acoesDoService(): array
+    {
+        return ['ligar item' => ['alterar'], 'mudar modo' => ['alterarModo'], 'pedir troca' => ['pedirTrocaDeSenha']];
+    }
+
+    #[DataProvider('acoesDoService')]
+    public function test_service_recusa_quem_nao_pode_configurar(string $acao): void
+    {
+        ['rede' => $rede, 'comum' => $comum] = $this->equipe();
+        $this->ativarDoisFatores($comum);
+        $servico = app(ConfiguracoesDeSeguranca::class);
+        $codigo = $this->codigoAtual($comum);
+
+        // Defesa em profundidade: um comando ou job que chame o service direto, sem o FormRequest.
+        $this->expectException(AuthorizationException::class);
+
+        try {
+            match ($acao) {
+                'alterar' => $servico->alterar($comum, 'troca_senha_periodica', true, $codigo),
+                'alterarModo' => $servico->alterarModo($comum, 'dois_fatores_exportar', 'cada_download', $codigo),
+                'pedirTrocaDeSenha' => $servico->pedirTrocaDeSenha($comum, QuandoTrocarSenha::Agora, $codigo),
+            };
+        } finally {
+            $rede->refresh();
+            $this->assertFalse($rede->troca_senha_periodica);
+            $this->assertNull($rede->troca_senha_pedida_em);
+        }
     }
 
     public function test_pedido_da_rede_a_nao_barra_a_rede_b(): void

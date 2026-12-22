@@ -168,13 +168,17 @@ class TrocaDeSenha
         ];
     }
 
-    /** @return Builder<Usuario> rede filtrada explicitamente (vale fora de uma requisicao) */
+    /**
+     * Rede filtrada explicitamente (vale fora de uma requisicao, sem usuario logado). So o escopo
+     * `rede` sai; o do SoftDeletes continua e deixa os excluidos de fora.
+     *
+     * @return Builder<Usuario>
+     */
     private function equipe(Rede $rede): Builder
     {
-        return Usuario::withoutGlobalScopes()
-            ->where('rede_id', $rede->getKey())
-            ->where('ativo', true)
-            ->whereNull('deleted_at');
+        return Usuario::withoutGlobalScope('rede')
+            ->where('usuarios.rede_id', $rede->getKey())
+            ->where('ativo', true);
     }
 
     private function temSenhaDeAntesDoPedido(Rede $rede, Usuario $usuario): bool

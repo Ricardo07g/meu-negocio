@@ -98,7 +98,8 @@ class TrocaDeSenhaController extends Controller
     private function recusarSenhaAtual(Request $request, Usuario $usuario): RedirectResponse
     {
         if ($this->confirmacao->registrarErroDeCodigo($usuario, OrigemDoBloqueio::TrocaDeSenha) === ResultadoConfirmacao::Estourada) {
-            // O ouvinte do estouro pode ter suspendido a conta: a mensagem le o banco.
+            // O estouro daqui nao suspende (ConfirmacaoDeIdentidade::estourar); o banco e lido de novo
+            // so por defesa: uma suspensao simultanea por outro caminho mostra a mensagem certa.
             $usuario->refresh();
             $mensagem = $usuario->estaSuspenso() ? SuspensaoDeConta::MENSAGEM : $this->bloqueio->mensagem($usuario, OrigemDoBloqueio::TrocaDeSenha);
 

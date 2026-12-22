@@ -31,6 +31,7 @@
             <div id="senha_atual-status" class="fs-12 text-muted mt-1" role="status" aria-live="polite">
                 {{ \App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade::textoDasTentativasRestantes($restantes) }}
             </div>
+            <div class="fs-12 text-muted mt-1">Não lembra a senha atual? Saia do sistema e use “Esqueci minha senha” na tela de entrada.</div>
         </div>
 
         <div class="mb-3">

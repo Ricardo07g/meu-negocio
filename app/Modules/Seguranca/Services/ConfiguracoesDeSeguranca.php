@@ -12,7 +12,7 @@ use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, QuandoTrocarSenha, ResultadoC
 use App\Modules\Seguranca\Exceptions\{CodigoRecusadoNasConfiguracoes, ContaBloqueadaNasConfiguracoes};
 use App\Modules\Usuario\Models\Usuario;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\{DB, Log, RateLimiter};
+use Illuminate\Support\Facades\{DB, Gate, Log, RateLimiter};
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -56,6 +56,7 @@ class ConfiguracoesDeSeguranca
     /** @return array{item: ItemDeSeguranca, mudou: bool} */
     public function alterar(Usuario $autor, string $chave, bool $ativa, string $codigo): array
     {
+        $this->exigirAlcada($autor);
         $item = $this->catalogo->item($chave) ?? abort(404);
 
         if ($item->sempreAtivo()) {
@@ -95,6 +96,7 @@ class ConfiguracoesDeSeguranca
      */
     public function alterarModo(Usuario $autor, string $chave, string $modo, string $codigo): array
     {
+        $this->exigirAlcada($autor);
         $item = $this->catalogo->item($chave);
 
         if (! $item instanceof ItemComModos) {
@@ -138,6 +140,7 @@ class ConfiguracoesDeSeguranca
      */
     public function pedirTrocaDeSenha(Usuario $autor, QuandoTrocarSenha $quando, string $codigo): CarbonImmutable
     {
+        $this->exigirAlcada($autor);
         if (! $autor->temDoisFatoresAtivo()) {
             throw ValidationException::withMessages(['configuracao' => self::MSG_SEM_DOIS_FATORES]);
         }
@@ -196,5 +199,14 @@ class ConfiguracoesDeSeguranca
         }
 
         throw CodigoRecusadoNasConfiguracoes::comRestantes(self::MSG_CODIGO_INVALIDO, $this->confirmacao->tentativasRestantes($autor));
+    }
+
+    /**
+     * A mesma alcada dos FormRequests (`RedePolicy::configurarSeguranca`), conferida de novo aqui:
+     * um comando ou job que chame o service direto nao passa pela requisicao.
+     */
+    private function exigirAlcada(Usuario $autor): void
+    {
+        Gate::forUser($autor)->authorize('configurarSeguranca', $autor->rede);
     }
 }
