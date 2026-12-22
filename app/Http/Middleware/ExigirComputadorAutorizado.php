@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
-use App\Modules\Seguranca\Services\ComputadorAutorizado;
+use App\Modules\Seguranca\Services\{ComputadorAutorizado, ConfirmacaoDeIdentidade};
 use App\Modules\Usuario\Models\Usuario;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -31,18 +33,38 @@ class ExigirComputadorAutorizado
 
     public function __construct(private readonly ComputadorAutorizado $computador) {}
 
+    private function ehDownload(Request $request): bool
+    {
+        $rota = $request->route();
+
+        return $rota instanceof Route
+            && in_array('confirmar.identidade:'.ConfirmacaoDeIdentidade::VOLTAR, $rota->gatherMiddleware(), true);
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
         $usuario = $request->user();
 
-        if (
-            $usuario instanceof Usuario
+        if (! $usuario instanceof Usuario || $request->routeIs('identidade.*')) {
             // `identidade.*` passa: a confirmacao exigida por risco (`verificar.conta`, antes daqui)
             // vem primeiro; sem isso as duas telas se mandariam uma para a outra sem fim.
-            && ! $request->routeIs('identidade.*')
-            && $this->computador->exigido($usuario)
-            && $this->computador->autorizacaoValida($usuario, $request) === null
-        ) {
+            return $next($request);
+        }
+
+        if (! $this->computador->exigido($usuario)) {
+            // Chave de emergencia do ambiente: a rede exige, mas a barreira esta desligada. Fica no
+            // log (so ids), porque a tela continua mostrando o item ligado.
+            if ($usuario->rede?->computador_autorizado && $this->computador->desligadoNoAmbiente()) {
+                Log::channel('seguranca')->info('seguranca.computador_autorizado_desligado_no_ambiente', [
+                    'usuario_id' => $usuario->getKey(),
+                    'rede_id' => $usuario->rede_id,
+                ]);
+            }
+
+            return $next($request);
+        }
+
+        if ($this->computador->autorizacaoValida($usuario, $request) === null) {
             if ($request->expectsJson()) {
                 return response()->json([
                     'message' => self::MENSAGEM,
@@ -52,11 +74,15 @@ class ExigirComputadorAutorizado
             }
 
             if ($request->isMethod('GET')) {
-                redirect()->setIntendedUrl($request->fullUrl());
+                // Download (rota marcada com `confirmar.identidade:voltar`): o destino e a pagina de
+                // onde veio — voltar ao arquivo deixaria a tela de espera parada depois da aprovacao.
+                redirect()->setIntendedUrl($this->ehDownload($request) ? url()->previous() : $request->fullUrl());
             }
 
             return redirect()->route('computador.autorizacao');
         }
+
+        $this->computador->renovarCracha($request);
 
         return $next($request);
     }

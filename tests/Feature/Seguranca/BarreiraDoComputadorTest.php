@@ -12,6 +12,7 @@ use App\Modules\Usuario\Models\Usuario;
 use Carbon\CarbonImmutable;
 use Database\Factories\AutorizacaoDeComputadorFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\{Cookie, Log};
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -177,6 +178,45 @@ class BarreiraDoComputadorTest extends TestCase
         config(['seguranca.computador_autorizado.modo' => 'desligado']);
 
         $this->get(route('dashboard'))->assertOk();
+    }
+
+    public function test_modo_desligado_no_ambiente_deixa_uma_linha_no_log(): void
+    {
+        ['rede' => $rede, 'comum' => $comum] = $this->redeComItem();
+        config(['seguranca.computador_autorizado.modo' => 'desligado']);
+        Log::shouldReceive('channel')->with('seguranca')->andReturnSelf();
+        Log::shouldReceive('info')->once()->withArgs(fn (string $evento, array $contexto): bool => $evento === 'seguranca.computador_autorizado_desligado_no_ambiente'
+            && $contexto === ['usuario_id' => $comum->id, 'rede_id' => $rede->id]);
+
+        $this->get(route('dashboard'))->assertOk();
+    }
+
+    public function test_autorizado_renova_o_cracha_uma_vez_por_dia(): void
+    {
+        ['comum' => $comum] = $this->redeComItem();
+        $this->autorizar($comum, ['expira_em' => now()->addMonths(3)]);
+
+        // O cookie vale 400 dias a partir de quando sai: renovado no uso, nao vence no meio do expediente.
+        $hoje = now((string) config('auditoria.fuso'))->toDateString();
+        $ontem = now((string) config('auditoria.fuso'))->subDay()->toDateString();
+
+        $this->comCracha()->get(route('dashboard'))->assertOk()->assertCookie(ComputadorAutorizado::COOKIE, $this->token);
+        // O CookieJar e singleton no teste (em producao cada requisicao comeca do zero): esvazia a fila.
+        Cookie::flushQueuedCookies();
+        $this->comCracha()->withSession([ComputadorAutorizado::CHAVE_CRACHA_RENOVADO => $hoje])
+            ->get(route('dashboard'))->assertOk()->assertCookieMissing(ComputadorAutorizado::COOKIE);
+        $this->comCracha()->withSession([ComputadorAutorizado::CHAVE_CRACHA_RENOVADO => $ontem])
+            ->get(route('dashboard'))->assertOk()->assertCookie(ComputadorAutorizado::COOKIE, $this->token);
+    }
+
+    public function test_download_barrado_volta_para_a_pagina_anterior_e_nao_para_o_arquivo(): void
+    {
+        ['admin' => $admin] = $this->redeComItem();
+        $this->actingAs($admin);
+
+        $this->get(route('auditoria.pdf'), ['Referer' => route('auditoria.index')])->assertRedirect(route('computador.autorizacao'));
+
+        $this->assertSame(route('auditoria.index'), session('url.intended'));
     }
 
     public function test_logout_continua_livre(): void

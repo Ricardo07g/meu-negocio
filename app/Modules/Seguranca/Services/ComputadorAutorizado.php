@@ -54,6 +54,9 @@ class ComputadorAutorizado
 
     public const MSG_ESPERE_UM_MINUTO = 'Acabamos de enviar um link. Espere um minuto antes de pedir outro.';
 
+    /** Sessao: o dia (fuso da auditoria) em que o cracha foi reemitido pela ultima vez. */
+    public const CHAVE_CRACHA_RENOVADO = 'computador.cracha_renovado_em';
+
     /** Teto de links ao proprio Admin por hora (chegar a tela + reenviar), por pessoa. */
     public const LINKS_POR_HORA = 5;
 
@@ -79,6 +82,23 @@ class ComputadorAutorizado
         return is_string($valor) && preg_match('/^[A-Za-z0-9]{40}$/', $valor) === 1 ? $valor : null;
     }
 
+    /**
+     * O cookie vale 400 dias a partir de quando sai. Reemitido (o mesmo token) uma vez por dia de uso
+     * autorizado, nunca vence no meio do expediente de um computador usado ha mais de um ano.
+     */
+    public function renovarCracha(Request $request): void
+    {
+        $token = $this->token($request);
+        $hoje = now((string) config('auditoria.fuso'))->toDateString();
+
+        if ($token === null || ! $request->hasSession() || $request->session()->get(self::CHAVE_CRACHA_RENOVADO) === $hoje) {
+            return;
+        }
+
+        $this->emitirCookie($request, $token);
+        $request->session()->put(self::CHAVE_CRACHA_RENOVADO, $hoje);
+    }
+
     /** Le o cracha ou cria um (cookie na resposta e ja visivel no resto desta requisicao). */
     public function garantirToken(Request $request): string
     {
@@ -89,19 +109,7 @@ class ComputadorAutorizado
         }
 
         $token = Str::random(40);
-
-        Cookie::queue(Cookie::make(
-            self::COOKIE,
-            $token,
-            self::VALIDADE_DO_COOKIE_MINUTOS,
-            '/',
-            null,
-            $request->isSecure(),
-            true,
-            false,
-            'lax',
-        ));
-        $request->cookies->set(self::COOKIE, $token);
+        $this->emitirCookie($request, $token);
 
         return $token;
     }
@@ -294,6 +302,22 @@ class ComputadorAutorizado
             && $pedido->situacao === SituacaoDaAutorizacao::Pendente
             && $pedido->link_hash !== null
             && $pedido->link_expira_em?->isFuture() === true;
+    }
+
+    private function emitirCookie(Request $request, string $token): void
+    {
+        Cookie::queue(Cookie::make(
+            self::COOKIE,
+            $token,
+            self::VALIDADE_DO_COOKIE_MINUTOS,
+            '/',
+            null,
+            $request->isSecure(),
+            true,
+            false,
+            'lax',
+        ));
+        $request->cookies->set(self::COOKIE, $token);
     }
 
     // ── Avisos ──────────────────────────────────────────────────────────────────
