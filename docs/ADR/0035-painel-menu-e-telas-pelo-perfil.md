@@ -41,7 +41,8 @@ gera consulta nem chega à view.
 | Saldo das contas | plano com financeiro + `conta.ver` |
 
 Os atalhos do topo (`AtalhosDoPainel`) seguem a policy da tela de destino: "Nova venda" só para quem
-pode criar venda, "Caixa do dia" só para quem abre o caixa, e assim por diante. Quem não tem nenhum
+pode criar **e listar** vendas (depois de salvar, a tela volta para a listagem), "Caixa do dia" só para
+quem abre o caixa, e assim por diante. Quem não tem nenhum
 bloco vê uma saudação que indica o menu e diz a quem pedir acesso, nunca um painel vazio. O mesmo número (receita do
 mês, por exemplo) é igual para todos os perfis que o veem: o perfil muda o que aparece, não a conta.
 
@@ -73,6 +74,12 @@ Na prática:
 - Telas de baixa de parcela usam a mesma permissão do envio (`pagamento.editar` / `despesa.editar`).
   Recibos usam a policy da venda. Excluir uma exportação do extrato fica com quem a gerou ou com quem
   tem `conta.editar`.
+- Dado da ficha do cliente (CPF, e-mail, endereço) só com `cliente.ver`, também nos recibos em PDF:
+  quem só vende imprime o recibo com nome e telefone. O filtro "Situação financeira" da lista de
+  clientes segue a regra da aba de pagamentos (`pagamento.ver` e plano com financeiro).
+- Preço de custo e margem do produto só para quem edita o produto (`produto.editar`), que já vê o
+  custo no formulário.
+- Pedir uma análise por IA devolve o texto da análise, então exige também poder lê-las (`ia.ver`).
 
 ### 4. Catálogo de permissões: só o que tem efeito
 
