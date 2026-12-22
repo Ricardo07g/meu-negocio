@@ -153,13 +153,21 @@
     <main class="nxl-container">
         <div class="nxl-content">
             <div class="page-header">
+                @php
+                    // Breadcrumb de um item so e sem link e so a pagina atual: repetia o titulo
+                    // ("Caixa | Caixa"). Nesse caso some, e o titulo fica sem a barra divisoria.
+                    $trilha = trim(\Illuminate\Support\Facades\View::yieldContent('breadcrumb'));
+                    $temTrilha = $trilha !== '' && (substr_count($trilha, '<li') > 1 || str_contains($trilha, '<a '));
+                @endphp
                 <div class="page-header-left d-flex align-items-center">
                     <div class="page-header-title">
-                        <h5 class="m-b-10">@yield('titulo-pagina', 'Início')</h5>
+                        <h5 class="m-b-10 {{ $temTrilha ? '' : 'mn-titulo-sem-trilha' }}">@yield('titulo-pagina', 'Início')</h5>
                     </div>
+                    @if($temTrilha)
                     <ul class="breadcrumb">
-                        @yield('breadcrumb')
+                        {!! $trilha !!}
                     </ul>
+                    @endif
                 </div>
             </div>
             <div class="main-content">
