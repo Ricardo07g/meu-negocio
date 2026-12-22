@@ -22,6 +22,11 @@ use Illuminate\Support\Carbon;
  * @property bool $exigir_2fa
  * @property bool $exigir_2fa_exportar
  * @property ModoExportacao $exigir_2fa_exportar_modo
+ * @property bool $troca_senha_periodica
+ * @property int $troca_senha_dias
+ * @property Carbon|null $troca_senha_desde
+ * @property Carbon|null $troca_senha_pedida_em
+ * @property Carbon|null $troca_senha_vale_a_partir
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -46,6 +51,8 @@ class Rede extends Model
      */
     protected $attributes = [
         'exigir_2fa_exportar_modo' => ModoExportacao::Janela->value,
+        'troca_senha_periodica' => false,
+        'troca_senha_dias' => 45,
     ];
 
     protected function casts(): array
@@ -55,6 +62,11 @@ class Rede extends Model
             'exigir_2fa' => 'boolean',
             'exigir_2fa_exportar' => 'boolean',
             'exigir_2fa_exportar_modo' => ModoExportacao::class,
+            'troca_senha_periodica' => 'boolean',
+            'troca_senha_dias' => 'integer',
+            'troca_senha_desde' => 'datetime',
+            'troca_senha_pedida_em' => 'datetime',
+            'troca_senha_vale_a_partir' => 'datetime',
         ];
     }
 
