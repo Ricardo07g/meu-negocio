@@ -83,9 +83,9 @@ Single DB + colunas de tenant, em dois niveis:
    (ADR-0013): duas unidades da mesma rede podem estar em planos diferentes. Resolva sempre via
    `App\Support\PlanoVigente` — nunca `$rede->plano`, que nao existe mais. Flags:
    `PlanoVigente::resolver()` (uma unidade em contexto = o plano dela; **"Todas as empresas" = o
-   mais completo da selecao**, para navegar e consultar). **Gravar** e na licenca da unidade do
-   registro: em escrita o `VerificarPlano` confere o `empresa_id` do formulario e o de cada model da
-   rota. Uma unidade so (assentos, assinatura, IA): `PlanoVigente::empresa()`/`empresaId()`. Todo limite e finito: a convencao `0 = ilimitado` foi
+   mais completo da selecao**, para menu e painel). Com planos misturados, o `VerificarPlano` fixa o
+   contexto na unidade licenciada ao abrir a tela do recurso, e confere a unidade de cada model da
+   rota (tambem em GET) e o `empresa_id` do formulario (em escrita, dentro de `empresas_atuais`). Uma unidade so (assentos, assinatura, IA): `PlanoVigente::empresa()`/`empresaId()`. Todo limite e finito: a convencao `0 = ilimitado` foi
    removida junto com `max_empresas`.
 
 ### Permissoes (spatie/laravel-permission)

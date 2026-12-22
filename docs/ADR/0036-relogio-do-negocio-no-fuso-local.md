@@ -41,12 +41,21 @@ Cada coluna de data pertence a uma de três famílias, e cada família tem uma r
   convertem o dia ou o mês local nas bordas UTC (reaproveitam o `DiaLocal`).
 - Validação também segue o dia local: o "não abre caixa de amanhã" compara com
   `Relogio::hoje()`, e não com o `today` do validador.
-- **Os dados antigos ficam como estão.** Nenhuma migração reescreve datas. Um lançamento gravado
-  depois das 21h com o dia UTC continua com aquele dia, que é o que o histórico mostrou na época.
+- **Nenhuma migração reescreve datas.** Coluna `date` antiga fica como está: um lançamento gravado
+  depois das 21h com o dia UTC continua com aquele dia. Já a leitura por instante muda de dia: a
+  baixa antiga feita entre 21h e 24h passa a aparecer no dia local na linha do tempo, no resumo por
+  forma, no painel e no extrato. No caso raro de um caixa aberto "para amanhã" antes desta mudança
+  (a validação aceitava), a conferência daquele fechamento pode não bater com a linha do tempo.
+- Sangria e reforço levam a data do **próprio caixa** (num caixa de ontem esquecido aberto, são
+  movimento de ontem). A baixa lê o dia uma vez só, para o caixa achado e o lançamento não caírem
+  em dias diferentes na virada da meia-noite.
+- A expiração do teste grátis roda às 03:00 UTC (meia-noite em Brasília), que coincide com um dos
+  disparos do Cron Trigger da Cloudflare (ADR-0016).
 - **Testes:** o `phpunit.xml` fixa `APP_FUSO_LOCAL=UTC`. Os testes antigos montam datas com
   `today()`, e o "hoje" deles não pode depender da hora em que a suíte roda. Um teste de fuso liga
-  `America/Sao_Paulo` e congela o relógio às 22h de Brasília (`01:00 UTC`). Cada um falha com o
-  comportamento antigo (conferido trocando o fuso por UTC).
+  `America/Sao_Paulo` e congela o relógio às 22h de Brasília (`01:00 UTC`). Os testes de fuso falham
+  com o comportamento antigo (conferido trocando o fuso por UTC); os de recusa e de robustez do mesmo
+  arquivo (vencimento de ontem, data inválida) protegem a regra sem depender do fuso.
 
 ## Consequências
 

@@ -27,10 +27,13 @@ por perfil está na ADR-0035.
 8. **Estado vazio explica o próximo passo.** Painel sem bloco, lista sem item e card sem dado dizem o
    que fazer ("Abrir a agenda", "fale com o administrador da conta"), em vez de só mostrar vazio.
 9. **Texto que se lê sem esforço.** Texto da tela em 15 px, rótulos e menu em 14 px, botões em 13 px
-   sem caixa alta, cabeçalho de tabela em 12 px. Campo de formulário vai a 16 px no celular (abaixo
-   disso o iPhone dá zoom ao tocar). Nenhum texto abaixo de 12 px (`.fs-10`/`.fs-11` sobem para 12).
-10. **Erro tem saída.** Página de erro (404, 403, 419, 500) em português, com o motivo em palavras e um
-   botão "Voltar ao início" (`resources/views/errors/minimal.blade.php`, textos em `lang/pt_BR.json`).
+   sem caixa alta, cabeçalho de tabela e título de seção do menu em 12 px. Campo de formulário vai a
+   16 px no celular (abaixo disso o iPhone dá zoom ao tocar). Nenhum texto de leitura abaixo de 12 px
+   (`.fs-10`/`.fs-11` sobem para 12). A escala mora em `public/css/mn-tipografia.css`, carregado pelo
+   painel e pelas telas de entrada (login, código, troca de senha).
+10. **Erro tem saída.** Toda página de erro (404, 403, 419, 500 e as sem página própria, por
+   `errors/4xx` e `errors/5xx`) sai em português, com o motivo em palavras e um botão "Voltar ao
+   início" (`resources/views/errors/minimal.blade.php`, textos em `lang/pt_BR.json`).
 
 ## Componentes deste projeto
 
@@ -89,14 +92,18 @@ Vendedor e Financeiro), no computador (1440 px) e no celular (390 px).
 
 ### Tipografia, fuso e erros (segunda passada, dezembro de 2026)
 
-- Escala de texto do princípio 9 em `public/css/mn-admin.css` ("Tipografia legível"), conferida em
-  24 telas no desktop e no celular (390 px) sem rolagem lateral.
+- Escala de texto do princípio 9 (`public/css/mn-tipografia.css`), conferida em 24 telas no desktop e
+  no celular (390 px) sem rolagem lateral, também nas telas de entrada.
 - Cartão de Contas a receber e a pagar no celular: nome em cima (até 2 linhas) e valores embaixo. Antes,
   as três colunas espremiam o nome em reticências e quebravam a data no meio.
 - Breadcrumb que só repetia o título ("Caixa | Caixa") não aparece mais, nem a barra que apontava para
   ele.
-- Caixa: a coluna "Conta de destino" diz **Gaveta** por escrito, e não com um ícone solto, nas linhas
-  em dinheiro.
+- Caixa: a coluna "Conta" diz **Gaveta** por escrito, e não com um ícone solto, nas linhas em
+  dinheiro.
+- Cartão de título: o selo "x/y pagas" foi para a linha do número (dentro do nome cortado ele sumia no
+  celular), e o nome usa o tamanho do texto da tela, não o do botão.
+- Botões Voltar/Salvar dos formulários nunca passam da metade da barra (entre 576 e 620 px a página
+  rolava para o lado).
 - Horários e datas na hora de Brasília (ADR-0036): a venda das 22h aparece às 22h, no dia em que
   aconteceu.
 - Endereço com texto no lugar do número e registro de outra unidade respondem "Página não

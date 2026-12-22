@@ -67,8 +67,8 @@ Tudo em portugues: tabelas, models, controllers, campos, permissoes, rotas.
 - **Licenca por empresa (ADR-0013)**: o `Plano` e da **Empresa** (`empresas.plano_id`), nao da rede —
   cada unidade e um contrato. Feature flags e assentos resolvem pela empresa em contexto via
   `App\Support\PlanoVigente`; **nunca** `$rede->plano` (nao existe). Dois planos: Gratis e Pro. Com
-  "Todas as empresas" vale o plano mais completo da selecao para navegar; gravar confere a licenca da
-  unidade do registro (`VerificarPlano`).
+  "Todas as empresas" o menu vale pelo plano mais completo da selecao; a tela do recurso opera na
+  unidade licenciada e confere a unidade de cada registro (`VerificarPlano`).
 - **Modelo financeiro**: Titulo (`Pagamento`/`Despesa`) + Parcela + Baixa; `forma_pagamento` mora na
   parcela/baixa. -> `.claude/rules/modelo-financeiro.md`.
 - **BaseModel**: `App\Models\BaseModel` (Model + `RedeTrait`). Excecoes (Model direto): Plano, Rede.
@@ -262,7 +262,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **2557 testes** (10273 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **2576 testes** (10330 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
