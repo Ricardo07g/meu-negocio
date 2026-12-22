@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Auditoria\Support;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Seguranca\Enums\MotivoTrocaDeSenha;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Auth\Events\{Login, Logout, PasswordReset, Verified};
 use Illuminate\Auth\SessionGuard;
@@ -87,13 +88,15 @@ class RegistroDeAcessos
      * Troca de senha de quem ja esta logado (Meu Perfil ou edicao de usuario): so o FATO. A
      * propria senha e rotina; a de outra pessoa vira ponto de atencao.
      */
-    public static function senhaAlterada(Usuario $dono, ?Usuario $quem): void
+    public static function senhaAlterada(Usuario $dono, ?Usuario $quem, ?MotivoTrocaDeSenha $motivo = null): void
     {
         $propria = $quem === null || $quem->is($dono);
 
+        // A troca obrigatoria (pedido do Admin ou prazo vencido) leva o motivo; a voluntaria, nada.
         activity('acessos')
             ->performedOn($dono)
             ->causedBy($quem ?? $dono)
+            ->withProperties($motivo !== null ? ['motivo' => $motivo->value] : [])
             ->log(($propria ? DescricaoAtividade::AlterouAPropriaSenha : DescricaoAtividade::SenhaRedefinidaPorOutraPessoa)->value);
     }
 

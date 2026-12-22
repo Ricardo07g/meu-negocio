@@ -23,7 +23,8 @@ class ExigirDoisFatores
             $usuario !== null
             && $usuario->rede?->exigir_2fa
             && ! $usuario->temDoisFatoresAtivo()
-            && ! $request->routeIs('perfil.*', 'identidade.*')
+            // `senha.trocar*`: a troca de senha obrigatoria vem antes (exigir.troca.senha) — sem laco.
+            && ! $request->routeIs('perfil.*', 'identidade.*', 'senha.trocar', 'senha.trocar.*')
         ) {
             if ($request->expectsJson()) {
                 return response()->json([

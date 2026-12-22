@@ -9,7 +9,7 @@ use App\Modules\Agenda\Policies\AgendamentoPolicy;
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Policies\AtividadePolicy;
 use App\Modules\Auditoria\Support\{RegistroDeAcessos, RegistroDeNegacoes};
-use App\Modules\Auth\Support\PendenciaDoisFatores;
+use App\Modules\Auth\Support\{PendenciaDoisFatores, ProvedorDeUsuarios};
 use App\Modules\Caixa\Models\Caixa;
 use App\Modules\Caixa\Policies\CaixaPolicy;
 use App\Modules\Cliente\Models\Cliente;
@@ -33,7 +33,7 @@ use App\Modules\PerfilAcesso\Policies\PerfilAcessoPolicy;
 use App\Modules\Produto\Models\{CategoriaProduto, Produto};
 use App\Modules\Produto\Policies\{CategoriaProdutoPolicy, ProdutoPolicy};
 use App\Modules\Seguranca\Configuracoes\CatalogoDeSeguranca;
-use App\Modules\Seguranca\Configuracoes\Itens\{DoisFatoresObrigatorio, DoisFatoresParaExportar, SenhaForte};
+use App\Modules\Seguranca\Configuracoes\Itens\{DoisFatoresObrigatorio, DoisFatoresParaExportar, SenhaForte, TrocaDeSenhaPeriodica};
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Servico\Policies\ServicoPolicy;
 use App\Modules\Tenant\Models\{Empresa, Fatura, Rede};
@@ -49,7 +49,7 @@ use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Markdown;
 use Illuminate\Pagination\Paginator;
-use Illuminate\Support\Facades\{Blade, Context, Event, Gate, RateLimiter, Route};
+use Illuminate\Support\Facades\{Auth, Blade, Context, Event, Gate, RateLimiter, Route};
 use Illuminate\Support\{ServiceProvider, Str};
 use Illuminate\Validation\Rules\Password;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -91,6 +91,7 @@ class AppServiceProvider extends ServiceProvider
             new SenhaForte,
             $app->make(DoisFatoresObrigatorio::class),
             $app->make(DoisFatoresParaExportar::class),
+            $app->make(TrocaDeSenhaPeriodica::class),
         ]));
 
         // Provedor de IA por config. Trocar de modelo e trocar `IA_DRIVER` — nenhum
@@ -108,6 +109,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Regra unica de senha do sistema (registro, redefinicao, Admin e Meu Perfil).
         Password::defaults(fn () => Password::min(10)->letters()->numbers());
+
+        // Provedor Eloquent que nao conta "refazer o hash da mesma senha" como troca (ADR-0034).
+        Auth::provider('usuarios', fn ($app, array $config) => new ProvedorDeUsuarios($app['hash'], $config['model']));
 
         foreach ($this->policies as $model => $policy) {
             Gate::policy($model, $policy);

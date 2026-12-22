@@ -356,6 +356,13 @@ class ConfirmacaoDeIdentidade
             'usuario_id' => $usuario->getKey(),
         ]);
 
+        // Na troca de senha obrigatoria so se digita a senha antiga, e num pedido por incidente a
+        // equipe inteira o faz ao mesmo tempo: esquecer nao e sinal de automacao. Fica o bloqueio de
+        // 10 min (e os avisos dele), sem o evento que suspende quem nao e Admin (ADR-0034).
+        if ($origem === OrigemDoBloqueio::TrocaDeSenha) {
+            return ResultadoConfirmacao::Estourada;
+        }
+
         // A sessao de quem estourou e encerrada pelo chamador ao receber `Estourada`: um ouvinte
         // que falhe (ou nem consiga ser montado) nao pode impedir isso.
         try {

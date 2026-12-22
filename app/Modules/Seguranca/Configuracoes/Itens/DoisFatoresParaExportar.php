@@ -38,13 +38,19 @@ final class DoisFatoresParaExportar implements ItemComModos, ItemDeSeguranca
 
     public function peso(): int
     {
-        return 30;
+        return 20;
     }
 
     public function sempreAtivo(): bool
     {
         return false;
     }
+
+    /** A explicacao de cada modo: sob o radio e na janela de escolher. */
+    private const EXPLICACOES = [
+        'janela' => 'Depois do código, a pessoa exporta à vontade por 15 minutos neste navegador.',
+        'cada_download' => 'Todo download pede o código de novo. Mais seguro e mais trabalhoso.',
+    ];
 
     private const DESLIGADO = 'Desligado: para exportar, o sistema pede a senha ou o código do aplicativo. A confirmação vale por 15 minutos neste navegador.';
 
@@ -146,5 +152,47 @@ final class DoisFatoresParaExportar implements ItemComModos, ItemDeSeguranca
             TipoAviso::ExigenciaDoisFatoresExportarAlterada,
             excetoUsuarioId: auth()->id() ? (int) auth()->id() : null,
         );
+    }
+
+    public function legendaDosModos(): string
+    {
+        return 'Como pedir o código';
+    }
+
+    public function explicacaoDoModo(string $modo): string
+    {
+        return self::EXPLICACOES[$modo] ?? '';
+    }
+
+    public function efeitoDoModo(string $modo): string
+    {
+        return $this->explicacaoDoModo($modo);
+    }
+
+    public function perguntaDoModo(string $modo): string
+    {
+        return $modo === ModoExportacao::CadaDownload->value
+            ? 'Pedir o código a cada download?'
+            : 'Pedir o código uma vez a cada 15 minutos?';
+    }
+
+    public function confirmacaoDoModo(string $modo): string
+    {
+        return sprintf('%s: agora o código é pedido assim: %s.', $this->nome(), mb_strtolower($this->modos()[$modo] ?? ''));
+    }
+
+    public function avisoDosModosDesligados(): string
+    {
+        return 'Ligue o item para escolher como o código é pedido.';
+    }
+
+    public function recusaDoModoInvalido(): string
+    {
+        return 'Escolha uma das opções de como o código é pedido.';
+    }
+
+    public function recusaDoItemDesligado(): string
+    {
+        return 'Ligue o item antes de escolher como o código é pedido.';
     }
 }

@@ -20,16 +20,27 @@
 </head>
 
 <body>
+    {{-- Telas de quem ja entrou e precisa concluir algo (a troca de senha obrigatoria) escondem o
+         "Voltar ao site" (e o link do logo): para elas, a unica saida e "Sair do sistema". --}}
+    @php($comVoltarAoSite = ! \Illuminate\Support\Facades\View::hasSection('sem-voltar-ao-site'))
+    @if($comVoltarAoSite)
     <a href="{{ route('home') }}" class="position-absolute top-0 start-0 m-4 d-inline-flex align-items-center gap-2 text-muted fs-13 fw-medium text-decoration-none" style="z-index:10;">
         <i class="feather-arrow-left"></i> Voltar ao site
     </a>
+    @endif
     <main class="auth-minimal-wrapper">
         <div class="auth-minimal-inner">
             <div class="minimal-card-wrapper">
                 <div class="card mb-4 mt-5 mx-4 mx-sm-0 position-relative">
+                    @if($comVoltarAoSite)
                     <a href="{{ route('home') }}" class="position-absolute translate-middle top-0 start-50 shadow-lg d-inline-block" style="border-radius:14px;line-height:0;" title="Voltar ao site" aria-label="Voltar para a página inicial">
                         @include('partials.logo-mark', ['size' => 52])
                     </a>
+                    @else
+                    <span class="position-absolute translate-middle top-0 start-50 shadow-lg d-inline-block" style="border-radius:14px;line-height:0;" aria-hidden="true">
+                        @include('partials.logo-mark', ['size' => 52])
+                    </span>
+                    @endif
                     {{-- pt-5 no celular: o logo invade o topo do card e cobria titulo longo e flash. --}}
                     <div class="card-body pt-5 p-sm-5">
                         {{-- Flash das telas de autenticacao. Mora no layout porque o
