@@ -1,7 +1,7 @@
 # Segurança › Confirmação de identidade: a rede escolhe onde o sistema pede "Confirme que é você"
 
 > Desenho combinado em conversa com o dono do projeto em 2026-12-22 (seção 7). A seção 12 traz as
-> decisões do autor, a conferir na leitura; a seção 13, as perguntas ainda em aberto. Branch
+> decisões do autor, a conferir na leitura. Branch
 > `feat/confirmacao-de-identidade`. Vira o ADR-0037 (o 0035 é o painel por perfil, já na `main`; o
 > 0036 fica para o computador autorizado, PR #60). Altera o ADR-0028 (confirmação nas rotas
 > críticas), o ADR-0030 (item "2FA para exportar") e o ADR-0031 (modos da exportação).
@@ -114,7 +114,13 @@ query builder. Chave publicada de item nunca muda (`dois_fatores_exportar` fica)
 - Nota: o item ligado vale 20 pontos; ninguém muda de nota no deploy.
 - "Um código a cada arquivo" só com "só o código"; suspeita aceita senha mesmo com "só o código";
   a trava do último Admin vale também na exclusão; novos códigos e desligar o 2FA passam a pedir o
-  código do app; começar depois do merge do PR #60.
+  código do app.
+- **Inativar tira a pessoa das listas de profissionais** da Agenda e das Vendas (novos agendamentos e
+  vendas); reativar devolve.
+- **Agendamentos futuros da pessoa inativada:** o sistema avisa quantos são e inativa mesmo assim;
+  eles continuam lá para remarcar.
+- **Inativo continua ocupando assento** do plano (o assento só se libera ao excluir).
+- O desenvolvimento começa já, em cima do PR #60 (a aprovação de computador é uma das exceções).
 
 ## 8. Desenho
 
@@ -230,6 +236,15 @@ para exportar no ADR-0030).
   `UsuarioPolicy`). Sem recarregar a página; com a confirmação da seção 8.4 quando a parte pedir.
 - **Inativar:** a pessoa sai na próxima ação e, ao entrar, vê "Sua conta está desativada." Não mexe
   em suspensão (o botão "Reativar" da conta suspensa continua na edição).
+- **Agenda e Vendas:** inativo some das listas de profissionais (`Usuario::scopeAtendentesDaEmpresa`,
+  usado na Agenda, na Venda e em `RegrasDeVinculo`), então não recebe agendamento nem venda nova.
+  Agendamentos e vendas já gravados com ele continuam aparecendo e podem ser abertos e remarcados
+  (a tela que edita um agendamento antigo não pode quebrar por o profissional ter saído da lista).
+- **Agendamentos futuros:** ao inativar, se a pessoa tem agendamentos de hoje em diante ainda não
+  concluídos nem cancelados, a confirmação do interruptor diz quantos são ("Ela tem N agendamentos
+  marcados a partir de hoje. Eles continuam na agenda para você remarcar.") e inativa mesmo assim.
+- **Assento:** o inativo continua contando no plano (`Empresa::contarUsuarios()` não muda); reativar
+  não precisa de assento livre.
 - **Recusas** (servidor, cada uma com mensagem clara): inativar a si mesmo; inativar o último Admin
   ativo da rede; alvo fora da alçada.
 - **A si mesmo:** ninguém se inativa nem se exclui (outro Admin faz). Tirar o próprio perfil Admin só
@@ -312,13 +327,3 @@ existentes); a disposição visual do cartão nas Configurações (seguindo o pa
 - Ninguém exclui a si mesmo (simetria com o interruptor); tirar o próprio Admin só com outro Admin
   ativo na rede.
 - A chave do ambiente desliga só as confirmações por rota (e-mail e computador), não a suspeita.
-
-## 13. Em aberto (decisão do dono)
-
-1. **Inativar tira a pessoa da agenda e das vendas?** Hoje `Usuario::scopeAtendentesDaEmpresa`
-   (Agenda, Venda, `RegrasDeVinculo`) filtra só por `atende`: o inativo continua aparecendo como
-   profissional. Se sim, decidir os agendamentos futuros dela (recusar a inativação, avisar ou nada).
-2. **Inativo libera o assento do plano?** Hoje `Empresa::contarUsuarios()` conta os inativos (o
-   Grátis tem 2 assentos). Se sim, mudam a contagem, o rebaixamento de plano
-   (`TransicionarPlanoAction`), a tela de assinatura, e o interruptor ganha a recusa "reativar sem
-   assento livre".
