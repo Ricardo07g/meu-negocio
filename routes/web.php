@@ -79,8 +79,9 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
     Route::get('computador/autorizacao/situacao', [AutorizacaoDoComputadorController::class, 'situacao'])
         ->middleware('throttle:30,1,computador-situacao')
         ->name('computador.autorizacao.situacao');
+    // Limites (1 por minuto, 5 links por hora) no controller/service, com aviso na tela.
     Route::post('computador/autorizacao/reenviar', [AutorizacaoDoComputadorController::class, 'reenviar'])
-        ->middleware('throttle:1,1,computador-reenviar')
+        ->middleware('throttle:10,1,computador-reenviar')
         ->name('computador.autorizacao.reenviar');
 });
 

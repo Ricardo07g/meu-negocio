@@ -52,6 +52,8 @@ class ComputadorAutorizado
 
     public const MSG_MUITOS_LINKS = 'Você já pediu muitos links. Espere um pouco e confira a caixa de entrada (e o spam).';
 
+    public const MSG_ESPERE_UM_MINUTO = 'Acabamos de enviar um link. Espere um minuto antes de pedir outro.';
+
     /** Teto de links ao proprio Admin por hora (chegar a tela + reenviar), por pessoa. */
     public const LINKS_POR_HORA = 5;
 
@@ -262,6 +264,30 @@ class ComputadorAutorizado
 
             return $pedido;
         });
+    }
+
+    /**
+     * Cabe um pedido novo sem substituir um aberto? A chegada do Admin a tela (GET) so abre pedido
+     * assim: se substituisse, dois navegadores dele esperando se encerrariam um ao outro sem fim
+     * (cada um recarrega ao ver o seu encerrado). Pedir de proposito (POST) pode substituir.
+     */
+    public function temEspacoParaPedido(Usuario $usuario): bool
+    {
+        $maximo = max(1, (int) config('seguranca.computador_autorizado.max_pendentes', 3));
+
+        return $this->daRede((int) $usuario->rede_id)
+            ->where('usuario_id', $usuario->getKey())
+            ->where('situacao', SituacaoDaAutorizacao::Pendente->value)
+            ->count() < $maximo;
+    }
+
+    /** O pedido tem um link do e-mail ainda valendo? */
+    public function linkValido(?AutorizacaoDeComputador $pedido): bool
+    {
+        return $pedido !== null
+            && $pedido->situacao === SituacaoDaAutorizacao::Pendente
+            && $pedido->link_hash !== null
+            && $pedido->link_expira_em?->isFuture() === true;
     }
 
     // ── Avisos ──────────────────────────────────────────────────────────────────

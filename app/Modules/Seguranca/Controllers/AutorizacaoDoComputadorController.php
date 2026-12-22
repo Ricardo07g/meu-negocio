@@ -12,6 +12,7 @@ use App\Modules\Seguranca\Services\ComputadorAutorizado;
 use App\Modules\Usuario\Models\Usuario;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -38,16 +39,22 @@ class AutorizacaoDoComputadorController extends Controller
         $ultima = $this->computador->ultima($usuario, $request);
 
         if ($usuario->ehAdminDoSistema()) {
-            // O pedido e o e-mail saem na primeira chegada — recarregar a tela nao manda outro.
             if ($ultima?->situacao !== SituacaoDaAutorizacao::Pendente) {
-                $ultima = $this->computador->pedir($usuario, $request, null);
-
-                if (! $this->computador->enviarLinkAoAdmin($ultima)) {
-                    $request->session()->now('erro', ComputadorAutorizado::MSG_MUITOS_LINKS);
+                // Ja ha o maximo de pedidos abertos em outros navegadores: o GET nao substitui nenhum.
+                if (! $this->computador->temEspacoParaPedido($usuario)) {
+                    return $this->tela($usuario, 'admin-sem-link', null);
                 }
+
+                $ultima = $this->computador->pedir($usuario, $request, null);
             }
 
-            return $this->tela($usuario, 'admin', $ultima);
+            // O link sai na chegada e de novo quando o anterior venceu (recarregar com o link valendo
+            // nao manda outro). Teto de links por hora no service.
+            if (! $this->computador->linkValido($ultima) && ! $this->computador->enviarLinkAoAdmin($ultima)) {
+                $request->session()->now('erro', ComputadorAutorizado::MSG_MUITOS_LINKS);
+            }
+
+            return $this->tela($usuario, $this->computador->linkValido($ultima->refresh()) ? 'admin' : 'admin-sem-link', $ultima);
         }
 
         return match (true) {
@@ -111,6 +118,13 @@ class AutorizacaoDoComputadorController extends Controller
         if ($this->liberado($usuario, $request)) {
             return redirect()->intended(route('dashboard'));
         }
+
+        // Um por minuto, com aviso na propria tela (o throttle da rota daria a pagina crua de 429).
+        $porMinuto = "computador-reenvio-minuto:{$usuario->getKey()}";
+        if (RateLimiter::tooManyAttempts($porMinuto, 1)) {
+            return redirect()->route('computador.autorizacao')->with('erro', ComputadorAutorizado::MSG_ESPERE_UM_MINUTO);
+        }
+        RateLimiter::hit($porMinuto, 60);
 
         // O teto por hora e o mesmo da chegada a tela (`ComputadorAutorizado::LINKS_POR_HORA`).
         $pedido = $this->computador->pedir($usuario, $request, null);

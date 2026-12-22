@@ -7,10 +7,12 @@
     Computador autorizado (spec 2026-12-22, 8.5): a barreira `exigir.computador.autorizado` traz aqui
     quem nao tem autorizacao valida NESTE navegador. Estados: `pedir` (com o motivo, quando a
     autorizacao anterior venceu, foi revogada ou caiu pela mudanca de prazo), `esperando`, `recusado`
-    e `admin` (o link foi para o e-mail do proprio Admin).
+    `admin` (o link foi para o e-mail do proprio Admin e ainda vale) e `admin-sem-link` (nenhum link
+    valendo para este navegador: o teto de links por hora segurou o envio, ou ja ha pedidos abertos em
+    outros navegadores e a chegada a tela nao substitui nenhum — o botao pede de proposito).
 
     JS da tela: resources/js/computador-autorizacao.js — raiz `[data-computador-autorizacao]` com
-    `data-estado` e `data-situacao-url`; nos estados `esperando` e `admin` consulta a situacao a cada
+    `data-estado` e `data-situacao-url`; nos estados `esperando` e `admin` (nunca em `admin-sem-link`) consulta a situacao a cada
     5 s e, aprovada, vai ao `destino`. Sem JS, o botao "Verificar agora" recarrega a tela.
 --}}
 @section('content')
@@ -76,6 +78,25 @@
                 <input type="hidden" name="nome" value="{{ $autorizacao?->nome }}">
                 <button type="submit" class="btn btn-lg btn-primary w-100" data-texto-carregando="Enviando...">
                     <i class="feather-send me-2" aria-hidden="true"></i>Pedir de novo
+                </button>
+            </form>
+
+        @elseif($estado === 'admin-sem-link')
+            <h2 class="fs-20 fw-bolder mb-2">Confirme este computador pelo seu e-mail</h2>
+            <p class="fs-13 text-muted mb-3">
+                {{ $primeiroNome }}, você é Admin: você mesmo autoriza os seus computadores, por um link
+                enviado para <strong>{{ $emailMascarado }}</strong>.
+            </p>
+            @if($autorizacao === null)
+                <div class="alert alert-warning fs-13 mb-3" role="status">
+                    <strong>Você já tem pedidos abertos em outros computadores.</strong>
+                    O link de cada e-mail vale só para o computador onde foi pedido. Para usar este, peça um link para ele.
+                </div>
+            @endif
+            <form action="{{ route('computador.autorizacao.reenviar') }}" method="POST" class="w-100">
+                @csrf
+                <button type="submit" class="btn btn-lg btn-primary w-100" data-texto-carregando="Enviando...">
+                    <i class="feather-mail me-2" aria-hidden="true"></i>Enviar link para este computador
                 </button>
             </form>
 

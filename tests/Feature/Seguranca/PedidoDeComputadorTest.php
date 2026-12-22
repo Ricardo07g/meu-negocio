@@ -314,36 +314,85 @@ class PedidoDeComputadorTest extends TestCase
         $this->assertNotSame($hashAntes, AutorizacaoDeComputador::query()->sole()->link_hash);
         Mail::assertSent(ConfirmarComputadorMailable::class, 2);
 
-        $this->comCracha()->post(route('computador.autorizacao.reenviar'))->assertStatus(429);
+        // Duas vezes no mesmo minuto: um aviso na propria tela, nunca a pagina crua de 429.
+        $this->comCracha()->post(route('computador.autorizacao.reenviar'))
+            ->assertRedirect(route('computador.autorizacao'))
+            ->assertSessionHas('erro', ComputadorAutorizado::MSG_ESPERE_UM_MINUTO);
+        Mail::assertSent(ConfirmarComputadorMailable::class, 2);
     }
 
-    public function test_admin_que_descarta_o_cracha_nao_recebe_mais_de_5_links_por_hora(): void
+    public function test_admin_que_recarrega_com_o_link_vencido_recebe_um_novo(): void
+    {
+        ['admin' => $admin] = $this->redeComItem();
+        $this->actingAs($admin);
+        $this->comCracha()->get(route('computador.autorizacao'))->assertOk();
+        $hashAntes = AutorizacaoDeComputador::query()->sole()->link_hash;
+        $this->travel(31)->minutes();
+
+        $this->comCracha()->get(route('computador.autorizacao'))
+            ->assertOk()
+            ->assertSee('data-estado="admin"', false)
+            ->assertSee('Enviamos um link para');
+
+        Mail::assertSent(ConfirmarComputadorMailable::class, 2);
+        $this->assertNotSame($hashAntes, AutorizacaoDeComputador::query()->sole()->link_hash);
+    }
+
+    public function test_admin_com_pedidos_abertos_em_outros_navegadores_nao_substitui_nenhum(): void
+    {
+        ['admin' => $admin] = $this->redeComItem();
+        $outros = AutorizacaoDeComputadorFactory::new()->count(3)->create(['usuario_id' => $admin->id]);
+        $this->actingAs($admin);
+
+        $this->comCracha()->get(route('computador.autorizacao'))
+            ->assertOk()
+            ->assertSee('data-estado="admin-sem-link"', false)
+            ->assertSee('Você já tem pedidos abertos em outros computadores.')
+            ->assertSee('Enviar link para este computador');
+
+        // Nenhum pedido dos outros navegadores e encerrado pelo GET (eles se substituiriam sem fim).
+        $this->assertSame(3, AutorizacaoDeComputador::query()->where('situacao', SituacaoDaAutorizacao::Pendente->value)->count());
+        $outros->each(fn (AutorizacaoDeComputador $a) => $this->assertSame(SituacaoDaAutorizacao::Pendente, $a->refresh()->situacao));
+        Mail::assertNotSent(ConfirmarComputadorMailable::class);
+
+        // Pedir o link de proposito (POST) abre o pedido deste, substituindo o mais antigo.
+        $this->comCracha()->post(route('computador.autorizacao.reenviar'))->assertSessionHas('sucesso');
+        $this->assertSame(MotivoDoEncerramento::Substituida, $outros->first()->refresh()->motivo_encerramento);
+        Mail::assertSent(ConfirmarComputadorMailable::class, 1);
+    }
+
+    public function test_admin_que_descarta_o_cracha_nao_abre_mais_pedidos_que_o_maximo(): void
     {
         ['admin' => $admin] = $this->redeComItem();
         $this->actingAs($admin);
 
-        // Sem cookie a cada visita: cada uma vira um "navegador novo" com pedido novo.
-        for ($i = 0; $i < 5; $i++) {
+        // Sem cookie a cada visita: cada uma vira um "navegador novo". Depois do 3o pedido aberto, o
+        // GET nao abre outro nem manda e-mail.
+        for ($i = 0; $i < 3; $i++) {
             $this->get(route('computador.autorizacao'))->assertOk();
         }
         $this->get(route('computador.autorizacao'))
             ->assertOk()
-            ->assertSee('Você já pediu muitos links. Espere um pouco e confira a caixa de entrada (e o spam).');
+            ->assertSee('Você já tem pedidos abertos em outros computadores.');
 
-        Mail::assertSent(ConfirmarComputadorMailable::class, 5);
+        Mail::assertSent(ConfirmarComputadorMailable::class, 3);
+        $this->assertSame(3, AutorizacaoDeComputador::query()->count());
     }
 
-    public function test_reenvio_conta_no_mesmo_limite_dos_links(): void
+    public function test_links_ao_admin_tem_teto_de_5_por_hora(): void
     {
         ['admin' => $admin] = $this->redeComItem();
         $this->actingAs($admin);
-        for ($i = 0; $i < 5; $i++) {
-            $this->get(route('computador.autorizacao'))->assertOk();
+        $this->comCracha()->get(route('computador.autorizacao'))->assertOk();
+        for ($i = 0; $i < 4; $i++) {
+            $this->travel(61)->seconds();
+            $this->comCracha()->post(route('computador.autorizacao.reenviar'))->assertSessionHas('sucesso');
         }
+        $this->travel(61)->seconds();
 
         $this->comCracha()->post(route('computador.autorizacao.reenviar'))
             ->assertRedirect(route('computador.autorizacao'))
-            ->assertSessionHas('erro', 'Você já pediu muitos links. Espere um pouco e confira a caixa de entrada (e o spam).');
+            ->assertSessionHas('erro', ComputadorAutorizado::MSG_MUITOS_LINKS);
         Mail::assertSent(ConfirmarComputadorMailable::class, 5);
     }
 
