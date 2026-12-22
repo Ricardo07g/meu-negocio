@@ -84,8 +84,9 @@ hooks do Claude Code dependem).
 8. **As imagens têm versão fixa, e as atualizações chegam por PR.**
    - A imagem de execução vai fixa por versão e digest (`dunglas/frankenphp:1.14.2-php8.3@sha256:…`):
      o que vai para o ar é sempre o que foi testado.
-   - As imagens de build vão pela versão maior: `node:24-alpine`, a LTS (a 20 já saiu de suporte), e
-     `composer:2`.
+   - As imagens de build vão pela versão maior: `node:26-alpine`, a LTS (a 20 já saiu de suporte), e
+     `composer:2`. O Node só monta o CSS/JS e não vai para a imagem de produção; na troca do 24 para o
+     26 o resultado saiu idêntico, arquivo por arquivo.
    - O Dependabot (`.github/dependabot.yml`, só para Docker, semanal) abre um PR quando sai versão
      nova. É por ele que as correções de segurança do PHP chegam. Antes chegavam sozinhas a cada
      deploy, mas sem revisão.
