@@ -1,0 +1,22 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Seguranca\Enums;
+
+/** Por que uma autorizacao (ou um pedido) de computador deixou de valer (ADR-0035). */
+enum MotivoDoEncerramento: string
+{
+    case Revogada = 'revogada';
+    case PrazoAlterado = 'prazo_alterado';
+    case Substituida = 'substituida';
+
+    public function rotulo(): string
+    {
+        return match ($this) {
+            self::Revogada => 'Revogado pelo Admin',
+            self::PrazoAlterado => 'Cancelado pela mudança de prazo',
+            self::Substituida => 'Substituído por um pedido novo',
+        };
+    }
+}

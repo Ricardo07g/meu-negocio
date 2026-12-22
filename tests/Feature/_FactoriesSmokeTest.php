@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use Database\Factories\{AgendamentoFactory, BaixaPagamentoFactory, CaixaFactory, CategoriaDespesaFactory, CategoriaProdutoFactory, ClienteFactory, DespesaFactory, LancamentoFactory, MovimentoEstoqueFactory, PagamentoFactory, ParcelaDespesaFactory, ParcelaPagamentoFactory, ProdutoFactory, ServicoFactory};
+use App\Modules\Seguranca\Enums\SituacaoDaAutorizacao;
+use Database\Factories\{AgendamentoFactory, AutorizacaoDeComputadorFactory, BaixaPagamentoFactory, CaixaFactory, CategoriaDespesaFactory, CategoriaProdutoFactory, ClienteFactory, DespesaFactory, LancamentoFactory, MovimentoEstoqueFactory, PagamentoFactory, ParcelaDespesaFactory, ParcelaPagamentoFactory, ProdutoFactory, ServicoFactory};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -154,5 +155,17 @@ class _FactoriesSmokeTest extends TestCase
         $this->assertSame($cliente->id, $agendamento->cliente_id);
         $this->assertSame($servico->id, $agendamento->servico_id);
         $this->assertSame($empresa->id, $agendamento->empresa_id);
+    }
+
+    public function test_factory_de_autorizacao_de_computador_persiste_na_rede_do_usuario(): void
+    {
+        $contexto = $this->criarRedeAutenticada();
+
+        $autorizacao = AutorizacaoDeComputadorFactory::new()->create(['usuario_id' => $contexto['usuario']->id]);
+
+        $this->assertModelExists($autorizacao);
+        $this->assertSame(SituacaoDaAutorizacao::Pendente, $autorizacao->situacao);
+        $this->assertSame(64, strlen($autorizacao->computador_hash));
+        $this->assertSame($contexto['rede']->id, $autorizacao->rede_id);
     }
 }
