@@ -98,7 +98,8 @@ class DashboardPorPerfilTest extends TestCase
             ->assertSee('Receita do mês')
             ->assertSee('Caixa de hoje')
             ->assertSee('A receber nos próximos 7 dias')
-            ->assertSee(route('contas.index'), false)
+            // Texto do proprio card: o link de contas tambem esta no menu lateral.
+            ->assertSee('Ver todas as contas')
             ->assertSee('id="chart-fluxo"', false)
             ->assertSee('id="chart-status"', false);
     }
@@ -113,7 +114,8 @@ class DashboardPorPerfilTest extends TestCase
             ->assertDontSee('Receita do mês')
             ->assertDontSee('Caixa de hoje')
             ->assertDontSee('data-painel-bloco="financeiro"', false)
-            ->assertDontSee(route('caixas.index'), false);
+            ->assertDontSee(route('caixas.index'), false)
+            ->assertDontSee(route('despesas.create'), false);
     }
 
     public function test_sem_nenhuma_permissao_mostra_as_boas_vindas_sem_numeros(): void
@@ -160,6 +162,59 @@ class DashboardPorPerfilTest extends TestCase
             ->assertSee('Caixa do dia')
             ->assertDontSee(route('vendas.create'), false)
             ->assertDontSee(route('clientes.create'), false);
+    }
+
+    public function test_atalho_de_criar_exige_poder_listar(): void
+    {
+        // Depois de salvar, a tela volta para a listagem: quem cria sem listar gravaria e cairia
+        // em "sem permissao". O atalho so aparece com as duas.
+        ['usuario' => $usuario] = $this->funcionario(['agendamento.criar', 'cliente.criar', 'financeiro.ver', 'despesa.criar']);
+
+        $this->painel($usuario)
+            ->assertDontSee(route('vendas.create'), false)
+            ->assertDontSee(route('clientes.create'), false)
+            ->assertDontSee(route('despesas.create'), false)
+            ->assertSee('Caixa do dia');
+    }
+
+    public function test_caixa_de_hoje_soma_as_unidades_do_filtro_e_respeita_a_unidade_escolhida(): void
+    {
+        $contexto = $this->criarRedeAutenticada();
+        $filial = $this->criarEmpresaExtra($contexto['rede']->id, 'Filial Norte');
+        app(ContaService::class)->semearPadrao($contexto['rede']->id, $filial->id);
+
+        foreach ([[$contexto['empresa']->id, 100.00], [$filial->id, 50.00]] as [$empresaId, $abertura]) {
+            CaixaFactory::new()->aberto()->create([
+                'rede_id' => $contexto['rede']->id,
+                'empresa_id' => $empresaId,
+                'usuario_id' => $contexto['usuario']->id,
+                'saldo_abertura' => $abertura,
+            ]);
+        }
+        session(['empresas_atuais' => [$contexto['empresa']->id, $filial->id]]);
+
+        $this->get(route('dashboard', ['empresa_id' => 'todas']))->assertOk()
+            ->assertSee('R$ 150,00')
+            ->assertSee('2 caixas abertos hoje');
+
+        // Escolhendo a filial, so o caixa dela: o da unidade central nao entra na soma.
+        $this->get(route('dashboard', ['empresa_id' => $filial->id]))->assertOk()
+            ->assertSee('Aberto hoje com R$ 50,00')
+            ->assertDontSee('R$ 150,00')
+            ->assertDontSee('caixas abertos hoje');
+    }
+
+    public function test_grafico_de_6_meses_no_dia_31_nao_pula_mes(): void
+    {
+        $this->criarRedeAutenticada();
+        $this->travelTo(now()->setDate(2026, 7, 31)->setTime(12, 0));
+
+        $meses = app(DashboardService::class)->fluxoUltimos6Meses();
+
+        // 31/07 menos 5 meses transbordava para 03/03 e fevereiro sumia.
+        $this->assertCount(6, $meses);
+        $this->assertSame('Fev/26', $meses[0]['label']);
+        $this->assertSame('Jul/26', $meses[5]['label']);
     }
 
     public function test_caixa_de_hoje_mostra_o_que_ha_na_gaveta_e_nao_so_a_abertura(): void

@@ -25,15 +25,19 @@ final class AtalhosDoPainel
     {
         $financeiro = (bool) $plano?->tem_financeiro;
 
+        // Criar E listar: depois de salvar, a tela volta para a listagem do modulo. Quem cria sem
+        // poder listar gravaria e cairia em "sem permissao" (e tentaria de novo, duplicando).
+        $criaELista = fn (string $classe): bool => $usuario->can('create', $classe) && $usuario->can('viewAny', $classe);
+
         $atalhos = [
             // Venda (servico ou produto) e agendamento compartilham a permissao de agendar.
-            $usuario->can('create', Agendamento::class)
+            $criaELista(Agendamento::class)
                 ? ['rotulo' => 'Nova venda', 'icone' => 'feather-shopping-bag', 'url' => route('vendas.create'), 'principal' => true] : null,
-            $usuario->can('create', Cliente::class)
+            $criaELista(Cliente::class)
                 ? ['rotulo' => 'Novo cliente', 'icone' => 'feather-user-plus', 'url' => route('clientes.create'), 'principal' => false] : null,
             $financeiro && $usuario->can('viewAny', Caixa::class)
                 ? ['rotulo' => 'Caixa do dia', 'icone' => 'feather-inbox', 'url' => route('caixas.index'), 'principal' => false] : null,
-            $financeiro && $usuario->can('create', Despesa::class)
+            $financeiro && $criaELista(Despesa::class)
                 ? ['rotulo' => 'Nova despesa', 'icone' => 'feather-trending-down', 'url' => route('despesas.create'), 'principal' => false] : null,
         ];
 

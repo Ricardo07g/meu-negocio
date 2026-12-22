@@ -268,7 +268,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <label class="form-check-label d-flex align-items-center flex-grow-1" for="filtro-at-${c.id}">
                     <span class="d-inline-block rounded-circle me-2"
                           style="width:12px;height:12px;background:${c.backgroundColor};"></span>
-                    ${c.name}
+                    ${escapeHtml(c.name)}
                 </label>
             </div>
         `).join('');
@@ -494,7 +494,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         Swal.fire({
-            title: ev.title,
+            // titleText (e nao title): o titulo e nome do cliente + servico, texto do cadastro; a
+            // 9.7.1 trata `title` como HTML.
+            titleText: ev.title,
             customClass: { popup: 'swal-agenda' },
             width: 520,
             showConfirmButton: false,
@@ -502,7 +504,7 @@ document.addEventListener('DOMContentLoaded', function () {
             html: `
                 <div class="swal-status mb-3">
                     <span class="swal-status-pill bg-soft-${corStatus} text-${corStatus}">
-                        <span class="dot bg-${corStatus}"></span>${props.status_label || props.status}
+                        <span class="dot bg-${corStatus}"></span>${escapeHtml(props.status_label || props.status)}
                     </span>
                     <span class="swal-status-pill bg-soft-${props.situacao_cor || 'secondary'} text-${props.situacao_cor || 'secondary'} ms-2">
                         <span class="dot bg-${props.situacao_cor || 'secondary'}"></span>${escapeHtml(props.situacao_label || '—')}

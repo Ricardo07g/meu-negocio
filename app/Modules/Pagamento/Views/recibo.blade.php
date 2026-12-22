@@ -75,8 +75,10 @@
     </tr>
 </table>
 
+{{-- CPF e e-mail sao da ficha do cliente: so para quem ve clientes (`cliente.ver`). --}}
 <div class="section-title">Cliente</div>
 <table class="dados">
+    @can('cliente.ver')
     <tr>
         <td class="label">Nome:</td><td>{{ $pagamento->cliente->nome ?? '—' }}</td>
         <td class="label">CPF:</td><td>{{ $pagamento->cliente->cpf ?? '—' }}</td>
@@ -85,6 +87,12 @@
         <td class="label">Telefone:</td><td>{{ $pagamento->cliente->telefone ?? '—' }}</td>
         <td class="label">E-mail:</td><td>{{ $pagamento->cliente->email ?? '—' }}</td>
     </tr>
+    @else
+    <tr>
+        <td class="label">Nome:</td><td>{{ $pagamento->cliente->nome ?? '—' }}</td>
+        <td class="label">Telefone:</td><td>{{ $pagamento->cliente->telefone ?? '—' }}</td>
+    </tr>
+    @endcan
 </table>
 
 <div class="section-title">Valores</div>

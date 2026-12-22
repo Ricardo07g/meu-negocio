@@ -97,6 +97,9 @@ class CarteiraController extends Controller
     public function analisar(AnalisarCarteiraAction $analisar): JsonResponse
     {
         try {
+            // Pedir a analise devolve o texto dela: exige tambem poder ler analises (`ia.ver`),
+            // a mesma regra do botao na tela (`podeAnalisarIa`).
+            $this->authorize('viewAny', AnaliseIa::class);
             $this->authorize('create', AnaliseIa::class);
 
             // Nao usa o fallback de `PlanoVigente` (empresa default do usuario) de proposito:

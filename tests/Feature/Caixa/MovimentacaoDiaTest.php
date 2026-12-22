@@ -143,12 +143,6 @@ class MovimentacaoDiaTest extends TestCase
         $this->assertStringContainsString('Imobiliária Central', (string) $despesa['detalhe']);
     }
 
-    /**
-     * Regressao estrutural: venda em dinheiro grava UMA BaixaPagamento **e** UM
-     * Lancamento de credito na gaveta. A timeline le as vendas pelo eixo das baixas e
-     * so pega `sangria`/`reforco` do eixo dos lancamentos — se lesse os dois inteiros,
-     * o dia apareceria dobrado.
-     */
     public function test_link_para_a_venda_so_aparece_para_quem_abre_vendas(): void
     {
         $contexto = $this->criarRedeAutenticada();
@@ -167,6 +161,12 @@ class MovimentacaoDiaTest extends TestCase
         $this->assertSame(45.00, $linha['valor']);
     }
 
+    /**
+     * Regressao estrutural: venda em dinheiro grava UMA BaixaPagamento **e** UM
+     * Lancamento de credito na gaveta. A timeline le as vendas pelo eixo das baixas e
+     * so pega `sangria`/`reforco` do eixo dos lancamentos — se lesse os dois inteiros,
+     * o dia apareceria dobrado.
+     */
     public function test_recebimento_em_dinheiro_nao_duplica_na_timeline(): void
     {
         $contexto = $this->criarRedeAutenticada();

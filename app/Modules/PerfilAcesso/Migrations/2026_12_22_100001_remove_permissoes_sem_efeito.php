@@ -27,9 +27,15 @@ return new class extends Migration
         'empresa.criar', 'empresa.excluir',
     ];
 
+    /** A tabela do Spatie e configuravel (`permission.table_names.permissions`). */
+    private static function tabela(): string
+    {
+        return (string) config('permission.table_names.permissions', 'permissions');
+    }
+
     public function up(): void
     {
-        DB::table('permissions')
+        DB::table(self::tabela())
             ->where('guard_name', 'web')
             ->whereIn('name', self::SEM_EFEITO)
             ->delete();
@@ -46,7 +52,7 @@ return new class extends Migration
         $agora = now();
 
         foreach (self::SEM_EFEITO as $nome) {
-            DB::table('permissions')->updateOrInsert(
+            DB::table(self::tabela())->updateOrInsert(
                 ['name' => $nome, 'guard_name' => 'web'],
                 ['created_at' => $agora, 'updated_at' => $agora],
             );

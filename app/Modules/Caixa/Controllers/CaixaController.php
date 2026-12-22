@@ -151,6 +151,8 @@ class CaixaController extends Controller
     public function fechar(FecharCaixaRequest $request, Caixa $caixa): RedirectResponse
     {
         try {
+            // Mesma regra do botao na tela e de reabrir/sangria/reforco.
+            $this->authorize('update', $caixa);
             $dados = FecharCaixaData::from($request->validated());
             $this->service->fechar($caixa, $dados->saldo_fechamento, $dados->observacao);
             $data = $caixa->data instanceof Carbon ? $caixa->data->toDateString() : $caixa->data;

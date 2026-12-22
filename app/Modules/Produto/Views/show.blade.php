@@ -89,6 +89,9 @@
                             </span>
                             <span class="fw-bold">R$ {{ number_format($produto->valor_venda, 2, ',', '.') }}</span>
                         </li>
+                        {{-- Custo e margem sao dado financeiro: so para quem edita o produto (que ja ve o
+                             custo no formulario). Quem so consulta ou vende ve o preco de venda. --}}
+                        @can('produto.editar')
                         {{-- Preço de Custo --}}
                         <li class="hstack justify-content-between mb-4">
                             <span class="text-muted fw-medium hstack gap-3">
@@ -114,6 +117,7 @@
                                 @endif
                             </span>
                         </li>
+                        @endcan
                         {{-- Quantidade em Estoque --}}
                         <li class="hstack justify-content-between mb-4">
                             <span class="text-muted fw-medium hstack gap-3">

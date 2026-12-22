@@ -141,6 +141,15 @@ class CarteiraBotaoAnalisarPorPermissaoTest extends TestCase
             ->assertSee('0 de 10 análises hoje');
     }
 
+    public function test_pedir_analise_sem_ia_ver_e_recusado(): void
+    {
+        $this->semearCarteira();
+        $this->entrarComPermissoes(['cliente.ver', 'ia.analisar']);
+
+        // A resposta traz o texto da analise: quem nao le analises nao a recebe por aqui.
+        $this->postJson(route('clientes.carteira.analisar'))->assertForbidden();
+    }
+
     public function test_sem_ia_ver_nao_aparece_a_leitura_nem_o_botao(): void
     {
         $this->semearCarteira();

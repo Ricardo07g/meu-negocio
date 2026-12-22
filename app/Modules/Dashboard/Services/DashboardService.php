@@ -246,7 +246,9 @@ class DashboardService
     public function fluxoUltimos6Meses(): array
     {
         $meses = collect();
-        $cursor = now()->copy()->subMonths(5)->startOfMonth();
+        // Primeiro o dia 1, depois volta: subMonths no dia 31 transbordaria (31/07 - 5 meses
+        // = 03/03, e fevereiro sumia do grafico).
+        $cursor = now()->copy()->startOfMonth()->subMonths(5);
         $fim = now()->copy()->startOfMonth();
 
         while ($cursor->lte($fim)) {
