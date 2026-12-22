@@ -10,6 +10,7 @@ enum MotivoDoEncerramento: string
     case Revogada = 'revogada';
     case PrazoAlterado = 'prazo_alterado';
     case Substituida = 'substituida';
+    case Vencida = 'vencida';
 
     public function rotulo(): string
     {
@@ -17,6 +18,7 @@ enum MotivoDoEncerramento: string
             self::Revogada => 'Revogado pelo Admin',
             self::PrazoAlterado => 'Cancelado pela mudança de prazo',
             self::Substituida => 'Substituído por um pedido novo',
+            self::Vencida => 'Venceu o prazo',
         };
     }
 }

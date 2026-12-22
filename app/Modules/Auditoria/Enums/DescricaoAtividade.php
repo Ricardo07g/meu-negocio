@@ -59,6 +59,15 @@ enum DescricaoAtividade: string
     /** O Admin pediu a troca de senha de toda a equipe (`properties.quando` e `vale_a_partir`, em UTC). */
     case PediuTrocaDeSenhaDaEquipe = 'Pediu a troca de senha de toda a equipe';
 
+    // Computador autorizado (ADR-0035): pedido, decisao do Admin e a chave/prazo da rede.
+    case PediuAutorizacaoDeComputador = 'Pediu autorização de computador';
+    case AutorizouComputador = 'Autorizou um computador';
+    case RecusouComputador = 'Recusou um computador';
+    case RevogouComputador = 'Revogou um computador';
+    case RedePassouAExigirComputadorAutorizado = 'Rede passou a exigir computador autorizado';
+    case RedeDeixouDeExigirComputadorAutorizado = 'Rede deixou de exigir computador autorizado';
+    case PrazoDoComputadorAutorizadoAlterado = 'Mudou o prazo do computador autorizado';
+
     /** Usuario logado recebeu 403 de uma Policy/Gate (rota e metodo nas propriedades; nunca o payload). */
     case AcaoNegada = 'Ação negada por falta de permissão';
 
@@ -141,6 +150,9 @@ enum DescricaoAtividade: string
             self::ModoDaExportacaoAlterado,
             self::RedePassouAExigirTrocaDeSenhaPeriodica, self::RedeDeixouDeExigirTrocaDeSenhaPeriodica,
             self::PeriodoDaTrocaDeSenhaAlterado, self::PediuTrocaDeSenhaDaEquipe,
+            self::PediuAutorizacaoDeComputador, self::AutorizouComputador, self::RecusouComputador,
+            self::RevogouComputador, self::RedePassouAExigirComputadorAutorizado,
+            self::RedeDeixouDeExigirComputadorAutorizado, self::PrazoDoComputadorAutorizadoAlterado,
             self::AcaoNegada,
             self::ContaSuspensa, self::ContaReativada, self::EntradaDeContaSuspensa,
             self::IdentidadeConfirmada, self::IdentidadeRecusada, self::AutomacaoDetectada,

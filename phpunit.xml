@@ -59,6 +59,7 @@
         <env name="GUARDA_BOT_VOLUME_MODO" value="desligado"/>
         <env name="GUARDA_BOT_AREA_LOGADA_MODO" value="desligado"/>
         <env name="CONFIRMACAO_IDENTIDADE_MODO" value="desligado"/>
+        <env name="COMPUTADOR_AUTORIZADO_MODO" value="ativo"/>
         <!-- A suite valida a CSP que bloqueia, qualquer que seja o CSP_MODO do .env (o local copia
              a producao, que pode estar em `relatorio`). -->
         <env name="CSP_MODO" value="ativo"/>

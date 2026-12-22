@@ -94,6 +94,20 @@ return [
     ],
 
     /*
+     | Computador autorizado (ADR-0035): a rede liga o item nas Configuracoes; aqui ficam so a
+     | chave de emergencia e os limites. `modo`: ativo|desligado — so `desligado` (normalizado)
+     | desliga a barreira de TODAS as redes (defeito, provedor de e-mail fora do ar); valor
+     | desconhecido vale `ativo`. `teto_emails_por_hora`: e-mails de pedido aos Admins por rede (no
+     | dia em que o item e ligado, a equipe pede junto); acima, retidos — o sino continua mostrando.
+     | `max_pendentes`: pedidos esperando por pessoa (o seguinte encerra o mais antigo).
+     */
+    'computador_autorizado' => [
+        'modo' => env('COMPUTADOR_AUTORIZADO_MODO', 'ativo'),
+        'teto_emails_por_hora' => 20,
+        'max_pendentes' => 3,
+    ],
+
+    /*
      | Limites do GuardaBot (`guarda-bot.volume`) por balde: "suave,duro,janela_segundos", por
      | usuario. Acima do suave pede "confirme que e voce"; acima do duro recusa (e a politica do
      | app age). Lidos por routes/web.php ao registrar as rotas: com `route:cache`, mudar a

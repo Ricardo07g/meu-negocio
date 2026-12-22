@@ -1,0 +1,488 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Seguranca\Services;
+
+use App\Exceptions\NegocioException;
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Seguranca\Enums\{FormaDeAprovacao, MotivoDoEncerramento, SituacaoDaAutorizacao};
+use App\Modules\Seguranca\Models\AutorizacaoDeComputador;
+use App\Modules\Seguranca\Support\RotuloDoNavegador;
+use App\Modules\Tenant\Models\Rede;
+use App\Modules\Usuario\Models\Usuario;
+use Carbon\{CarbonImmutable, CarbonInterface};
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Cookie, DB};
+use Illuminate\Support\Str;
+
+/**
+ * Computador autorizado (ADR-0035, spec 2026-12-22, 8.1 a 8.3). O navegador leva um "cracha" — o
+ * cookie `mn_computador`, um token aleatorio que sozinho nao libera nada; no banco fica so o
+ * SHA-256 dele. A autorizacao e de uma PESSOA naquele navegador: duas pessoas no mesmo computador
+ * sao duas autorizacoes. Toda regra mora aqui; telas, item do catalogo, e-mails e o comando de
+ * suporte so chamam este service.
+ *
+ * As consultas usam `withoutGlobalScopes` com `rede_id` explicito: o service tambem roda sem
+ * usuario logado (o link do e-mail, o comando de suporte), quando o escopo da rede nao filtra.
+ */
+class ComputadorAutorizado
+{
+    public const COOKIE = 'mn_computador';
+
+    /** 400 dias: o teto que os navegadores aceitam. O prazo de verdade e o da autorizacao, no banco. */
+    public const VALIDADE_DO_COOKIE_MINUTOS = 400 * 24 * 60;
+
+    public const MSG_JA_DECIDIDO = 'Este pedido já foi decidido. Atualize a página.';
+
+    public const MSG_PEDIDO_DE_ADMIN = 'O Admin autoriza o próprio computador pelo link do e-mail.';
+
+    public const MSG_PESSOA_FORA = 'Esta pessoa não está mais na equipe.';
+
+    public const MSG_NAO_VALE = 'Esta autorização já não está valendo. Atualize a página.';
+
+    public const MSG_PROPRIO_NAVEGADOR = 'Você não pode revogar o computador que está usando agora.';
+
+    // ── Exigencia e cracha ──────────────────────────────────────────────────────
+
+    /** A rede da pessoa ligou o item e o ambiente nao desligou a barreira. Vale para todos, inclusive o Admin. */
+    public function exigido(Usuario $usuario): bool
+    {
+        return ! $this->desligadoNoAmbiente() && (bool) $usuario->rede?->computador_autorizado;
+    }
+
+    /** Chave de emergencia: so `desligado` (sem diferenciar maiuscula, espacos ignorados) desliga. */
+    public function desligadoNoAmbiente(): bool
+    {
+        return strtolower(trim((string) config('seguranca.computador_autorizado.modo'))) === 'desligado';
+    }
+
+    /** O token do cracha, ou null quando nao ha cookie ou ele nao tem o formato (40 letras e numeros). */
+    public function token(Request $request): ?string
+    {
+        $valor = $request->cookie(self::COOKIE);
+
+        return is_string($valor) && preg_match('/^[A-Za-z0-9]{40}$/', $valor) === 1 ? $valor : null;
+    }
+
+    /** Le o cracha ou cria um (cookie na resposta e ja visivel no resto desta requisicao). */
+    public function garantirToken(Request $request): string
+    {
+        $token = $this->token($request);
+
+        if ($token !== null) {
+            return $token;
+        }
+
+        $token = Str::random(40);
+
+        Cookie::queue(Cookie::make(
+            self::COOKIE,
+            $token,
+            self::VALIDADE_DO_COOKIE_MINUTOS,
+            '/',
+            null,
+            $request->isSecure(),
+            true,
+            false,
+            'lax',
+        ));
+        $request->cookies->set(self::COOKIE, $token);
+
+        return $token;
+    }
+
+    public function hash(string $token): string
+    {
+        return hash('sha256', $token);
+    }
+
+    // ── Consultas ───────────────────────────────────────────────────────────────
+
+    /** A autorizacao aprovada e no prazo da pessoa neste navegador — e isto que a barreira confere. */
+    public function autorizacaoValida(Usuario $usuario, Request $request): ?AutorizacaoDeComputador
+    {
+        $token = $this->token($request);
+
+        if ($token === null) {
+            return null;
+        }
+
+        return $this->doNavegador($usuario, $this->hash($token))
+            ->where('situacao', SituacaoDaAutorizacao::Aprovada->value)
+            ->where('expira_em', '>', now())
+            ->latest('id')
+            ->first();
+    }
+
+    /** O pedido mais recente da pessoa neste navegador, em qualquer situacao (a tela de pedido escolhe o estado por ele). */
+    public function ultima(Usuario $usuario, Request $request): ?AutorizacaoDeComputador
+    {
+        $token = $this->token($request);
+
+        return $token === null ? null : $this->doNavegador($usuario, $this->hash($token))->latest('id')->first();
+    }
+
+    /** Quantas autorizacoes estao valendo na rede agora (o aviso da tela e da janela de mudar o prazo). */
+    public function validasDaRede(Rede $rede): int
+    {
+        return $this->daRede((int) $rede->getKey())
+            ->where('situacao', SituacaoDaAutorizacao::Aprovada->value)
+            ->where('expira_em', '>', now())
+            ->count();
+    }
+
+    /**
+     * 00:00 (fuso da auditoria) do dia SEGUINTE a "aprovacao + N meses": vale o ultimo dia inteiro
+     * e cai na virada — ninguem e barrado no meio do atendimento. Devolvido em UTC.
+     */
+    public function vencimento(CarbonInterface $aprovadaEm, int $meses): CarbonImmutable
+    {
+        return CarbonImmutable::instance($aprovadaEm)
+            ->setTimezone((string) config('auditoria.fuso'))
+            ->addMonthsNoOverflow($meses)
+            ->startOfDay()
+            ->addDay()
+            ->utc();
+    }
+
+    // ── Pedido ──────────────────────────────────────────────────────────────────
+
+    /**
+     * A pessoa pede autorizacao para este navegador (cria o cracha se faltar). Idempotente: um
+     * pedido esperando e reaproveitado (so o nome muda) e uma autorizacao valida volta como esta.
+     * A vencida e encerrada e da lugar a um pedido novo. Passado o teto de pedidos esperando por
+     * pessoa, o mais antigo e encerrado. Nao envia e-mail: quem chama decide (pelo
+     * `wasRecentlyCreated`).
+     */
+    public function pedir(Usuario $usuario, Request $request, ?string $nome): AutorizacaoDeComputador
+    {
+        $hash = $this->hash($this->garantirToken($request));
+        $nome = $this->limparNome($nome);
+        $navegador = RotuloDoNavegador::de($request->userAgent());
+
+        return DB::transaction(function () use ($usuario, $hash, $nome, $navegador): AutorizacaoDeComputador {
+            $this->travar($usuario);
+
+            $atual = $this->doNavegador($usuario, $hash)->vivas()->latest('id')->first();
+
+            if ($atual?->estaValida()) {
+                return $atual;
+            }
+
+            if ($atual?->situacao === SituacaoDaAutorizacao::Pendente) {
+                $atual->forceFill(['nome' => $nome ?? $atual->nome, 'navegador' => $navegador])->save();
+
+                return $atual;
+            }
+
+            if ($atual?->estaVencida()) {
+                $this->encerrar($atual, MotivoDoEncerramento::Vencida);
+            }
+
+            $this->abrirEspacoParaUmPedido($usuario);
+
+            $pedido = $this->novaLinha($usuario, $hash, $nome, $navegador);
+            $pedido->forceFill(['situacao' => SituacaoDaAutorizacao::Pendente])->save();
+
+            activity('acessos')
+                ->performedOn($usuario)
+                ->causedBy($usuario)
+                ->withProperties(['nome' => $nome, 'navegador' => $navegador])
+                ->log(DescricaoAtividade::PediuAutorizacaoDeComputador->value);
+
+            return $pedido;
+        });
+    }
+
+    // ── Decisoes do Admin ───────────────────────────────────────────────────────
+
+    /** Um Admin da rede aprova o pedido de uma pessoa da equipe (nunca o de outro Admin: esse e pelo e-mail). */
+    public function aprovar(AutorizacaoDeComputador $autorizacao, Usuario $admin): void
+    {
+        $this->exigirAlcada($admin, $autorizacao);
+
+        DB::transaction(function () use ($autorizacao, $admin): void {
+            $linha = $this->travarLinha($autorizacao);
+            $dono = $this->donoDoPedido($linha);
+
+            $this->aprovarLinha($linha, FormaDeAprovacao::Admin, $admin);
+
+            $this->registrar(DescricaoAtividade::AutorizouComputador, $linha, $dono, $admin, [
+                'forma' => FormaDeAprovacao::Admin->value,
+                'vale_ate' => $this->ultimoDia($linha),
+            ]);
+        });
+    }
+
+    /** O proprio Admin aprova pelo link de uso unico do e-mail (sem login: pode ser no celular). */
+    public function aprovarPorEmail(AutorizacaoDeComputador $autorizacao): void
+    {
+        DB::transaction(function () use ($autorizacao): void {
+            $linha = $this->travarLinha($autorizacao);
+            $dono = $this->usuarioDa($linha);
+
+            if ($dono === null || ! $dono->ehAdminDoSistema()) {
+                throw new NegocioException(self::MSG_JA_DECIDIDO);
+            }
+
+            if ($linha->situacao !== SituacaoDaAutorizacao::Pendente) {
+                throw new NegocioException(self::MSG_JA_DECIDIDO);
+            }
+
+            $this->aprovarLinha($linha, FormaDeAprovacao::Email, null);
+            $linha->forceFill(['link_hash' => null, 'link_expira_em' => null])->save();
+
+            $this->registrar(DescricaoAtividade::AutorizouComputador, $linha, $dono, $dono, [
+                'forma' => FormaDeAprovacao::Email->value,
+                'vale_ate' => $this->ultimoDia($linha),
+            ]);
+        });
+    }
+
+    public function recusar(AutorizacaoDeComputador $autorizacao, Usuario $admin): void
+    {
+        $this->exigirAlcada($admin, $autorizacao);
+
+        DB::transaction(function () use ($autorizacao, $admin): void {
+            $linha = $this->travarLinha($autorizacao);
+            $dono = $this->donoDoPedido($linha);
+
+            $linha->forceFill([
+                'situacao' => SituacaoDaAutorizacao::Recusada,
+                'decidida_em' => now(),
+                'decidida_por_id' => $admin->getKey(),
+                'link_hash' => null,
+                'link_expira_em' => null,
+            ])->save();
+
+            $this->registrar(DescricaoAtividade::RecusouComputador, $linha, $dono, $admin);
+        });
+    }
+
+    /**
+     * Tira uma autorizacao valida. Um Admin pode revogar a de outro Admin (ele volta pelo e-mail),
+     * mas nao a do navegador que ele mesmo esta usando — ele se trancaria do lado de fora.
+     */
+    public function revogar(AutorizacaoDeComputador $autorizacao, Usuario $admin, Request $request): void
+    {
+        $this->exigirAlcada($admin, $autorizacao);
+
+        DB::transaction(function () use ($autorizacao, $admin, $request): void {
+            $linha = $this->travarLinha($autorizacao);
+
+            if (! $linha->estaValida()) {
+                throw new NegocioException(self::MSG_NAO_VALE);
+            }
+
+            if ($this->ehONavegadorEmUso($linha, $admin, $request)) {
+                throw new NegocioException(self::MSG_PROPRIO_NAVEGADOR);
+            }
+
+            $this->encerrar($linha, MotivoDoEncerramento::Revogada, $admin);
+
+            $dono = $this->usuarioDa($linha);
+            if ($dono !== null) {
+                $this->registrar(DescricaoAtividade::RevogouComputador, $linha, $dono, $admin);
+            }
+        });
+    }
+
+    /** A autorizacao e a do navegador desta requisicao, do proprio Admin (a tela desabilita o Revogar). */
+    public function ehONavegadorEmUso(AutorizacaoDeComputador $autorizacao, Usuario $usuario, Request $request): bool
+    {
+        $token = $this->token($request);
+
+        return $token !== null
+            && $autorizacao->usuario_id === $usuario->getKey()
+            && hash_equals($autorizacao->computador_hash, $this->hash($token));
+    }
+
+    // ── Configuracoes (ligar o item, mudar o prazo) ─────────────────────────────
+
+    /**
+     * O Admin que liga o item ou muda o prazo acabou de digitar o codigo do app: o navegador dele
+     * fica autorizado na hora, com o prazo vigente da rede — ninguem se tranca no proprio clique.
+     */
+    public function autorizarNavegadorDoAdmin(Usuario $admin, Request $request): AutorizacaoDeComputador
+    {
+        $hash = $this->hash($this->garantirToken($request));
+        $navegador = RotuloDoNavegador::de($request->userAgent());
+
+        return DB::transaction(function () use ($admin, $hash, $navegador): AutorizacaoDeComputador {
+            $this->travar($admin);
+
+            $this->doNavegador($admin, $hash)->vivas()->get()
+                ->each(fn (AutorizacaoDeComputador $viva) => $this->encerrar($viva, MotivoDoEncerramento::Substituida));
+
+            $nome = $this->doNavegador($admin, $hash)->whereNotNull('nome')->latest('id')->value('nome');
+            $autorizacao = $this->novaLinha($admin, $hash, is_string($nome) ? $nome : null, $navegador);
+            $this->aprovarLinha($autorizacao, FormaDeAprovacao::AoConfigurar, $admin);
+
+            return $autorizacao;
+        });
+    }
+
+    /** Mudar o prazo cancela todas as autorizacoes valendo na rede, numa atualizacao so. Devolve quantas. */
+    public function encerrarTodasPorPrazo(Rede $rede): int
+    {
+        return $this->daRede((int) $rede->getKey())
+            ->where('situacao', SituacaoDaAutorizacao::Aprovada->value)
+            ->where('expira_em', '>', now())
+            ->update([
+                'situacao' => SituacaoDaAutorizacao::Encerrada->value,
+                'motivo_encerramento' => MotivoDoEncerramento::PrazoAlterado->value,
+                'encerrada_em' => now(),
+                'updated_at' => now(),
+            ]);
+    }
+
+    // ── Internos ────────────────────────────────────────────────────────────────
+
+    /** @return Builder<AutorizacaoDeComputador> */
+    private function daRede(int $redeId)
+    {
+        return AutorizacaoDeComputador::withoutGlobalScopes()->where('rede_id', $redeId);
+    }
+
+    /** @return Builder<AutorizacaoDeComputador> */
+    private function doNavegador(Usuario $usuario, string $hash)
+    {
+        return $this->daRede((int) $usuario->rede_id)
+            ->where('usuario_id', $usuario->getKey())
+            ->where('computador_hash', $hash);
+    }
+
+    /** Serializa os pedidos da mesma pessoa (duplo clique, duas abas): uma linha viva por navegador. */
+    private function travar(Usuario $usuario): void
+    {
+        Usuario::withoutGlobalScopes()->whereKey($usuario->getKey())->lockForUpdate()->first();
+    }
+
+    private function travarLinha(AutorizacaoDeComputador $autorizacao): AutorizacaoDeComputador
+    {
+        return AutorizacaoDeComputador::withoutGlobalScopes()->whereKey($autorizacao->getKey())->lockForUpdate()->firstOrFail();
+    }
+
+    /** Pendente, de uma pessoa comum ainda na equipe. */
+    private function donoDoPedido(AutorizacaoDeComputador $linha): Usuario
+    {
+        if ($linha->situacao !== SituacaoDaAutorizacao::Pendente) {
+            throw new NegocioException(self::MSG_JA_DECIDIDO);
+        }
+
+        $dono = $this->usuarioDa($linha);
+
+        if ($dono === null) {
+            throw new NegocioException(self::MSG_PESSOA_FORA);
+        }
+
+        if ($dono->ehAdminDoSistema()) {
+            throw new NegocioException(self::MSG_PEDIDO_DE_ADMIN);
+        }
+
+        return $dono;
+    }
+
+    private function usuarioDa(AutorizacaoDeComputador $linha): ?Usuario
+    {
+        return Usuario::withoutGlobalScopes()
+            ->where('rede_id', $linha->rede_id)
+            ->whereNull('deleted_at')
+            ->find($linha->usuario_id);
+    }
+
+    private function exigirAlcada(Usuario $admin, AutorizacaoDeComputador $autorizacao): void
+    {
+        if (! $admin->ehAdminDoSistema() || (int) $admin->rede_id !== (int) $autorizacao->rede_id) {
+            throw new AuthorizationException('Esta ação não é permitida.');
+        }
+    }
+
+    private function abrirEspacoParaUmPedido(Usuario $usuario): void
+    {
+        $maximo = max(1, (int) config('seguranca.computador_autorizado.max_pendentes', 3));
+
+        $pendentes = $this->daRede((int) $usuario->rede_id)
+            ->where('usuario_id', $usuario->getKey())
+            ->where('situacao', SituacaoDaAutorizacao::Pendente->value)
+            ->orderBy('pedida_em')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($pendentes->take(max(0, $pendentes->count() - $maximo + 1)) as $antigo) {
+            $this->encerrar($antigo, MotivoDoEncerramento::Substituida);
+        }
+    }
+
+    private function novaLinha(Usuario $usuario, string $hash, ?string $nome, string $navegador): AutorizacaoDeComputador
+    {
+        $linha = new AutorizacaoDeComputador;
+        $linha->forceFill([
+            'rede_id' => $usuario->rede_id,
+            'usuario_id' => $usuario->getKey(),
+            'computador_hash' => $hash,
+            'nome' => $nome,
+            'navegador' => $navegador,
+            'pedida_em' => now(),
+        ]);
+
+        return $linha;
+    }
+
+    private function aprovarLinha(AutorizacaoDeComputador $linha, FormaDeAprovacao $forma, ?Usuario $por): void
+    {
+        $meses = (int) (Rede::query()->whereKey($linha->rede_id)->value('computador_autorizado_meses') ?? 3);
+
+        $linha->forceFill([
+            'situacao' => SituacaoDaAutorizacao::Aprovada,
+            'decidida_em' => now(),
+            'decidida_por_id' => $por?->getKey(),
+            'forma' => $forma,
+            'expira_em' => $this->vencimento(now(), $meses),
+        ])->save();
+    }
+
+    private function encerrar(AutorizacaoDeComputador $linha, MotivoDoEncerramento $motivo, ?Usuario $por = null): void
+    {
+        $linha->forceFill([
+            'situacao' => SituacaoDaAutorizacao::Encerrada,
+            'motivo_encerramento' => $motivo,
+            'encerrada_em' => now(),
+            'encerrada_por_id' => $por?->getKey(),
+            'link_hash' => null,
+            'link_expira_em' => null,
+        ])->save();
+    }
+
+    /** O ultimo dia inteiro da autorizacao, no fuso da auditoria (o `expira_em` e a virada seguinte). */
+    private function ultimoDia(AutorizacaoDeComputador $linha): ?string
+    {
+        return $linha->expira_em
+            ? CarbonImmutable::instance($linha->expira_em)->setTimezone((string) config('auditoria.fuso'))->subDay()->format('Y-m-d')
+            : null;
+    }
+
+    private function limparNome(?string $nome): ?string
+    {
+        $nome = Str::squish((string) $nome);
+
+        return $nome === '' ? null : Str::limit($nome, 40, '');
+    }
+
+    /**
+     * Trilha so com o nome digitado e o rotulo do navegador — nunca o token nem o hash.
+     *
+     * @param  array<string, mixed>  $extras
+     */
+    private function registrar(DescricaoAtividade $descricao, AutorizacaoDeComputador $linha, Usuario $dono, Usuario $autor, array $extras = []): void
+    {
+        activity('acessos')
+            ->performedOn($dono)
+            ->causedBy($autor)
+            ->withProperties(['nome' => $linha->nome, 'navegador' => $linha->navegador] + $extras)
+            ->log($descricao->value);
+    }
+}
