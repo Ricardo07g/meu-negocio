@@ -9,6 +9,7 @@ use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Caixa\Models\{BaixaDespesa, BaixaPagamento, Caixa};
 use App\Modules\Cliente\Models\Cliente;
 use App\Modules\Conta\Models\Conta;
+use App\Modules\Dashboard\Support\BlocosDoPainel;
 use App\Modules\Pagamento\Models\ParcelaPagamento;
 use App\Modules\Servico\Models\Servico;
 use Illuminate\Database\Eloquent\{Builder, Collection};
@@ -17,39 +18,68 @@ use Illuminate\Support\Facades\DB;
 class DashboardService
 {
     /**
-     * Retorna os indicadores usados nos cards do dashboard.
+     * Indicadores do painel, so dos blocos que a pessoa pode ver (`BlocosDoPainel`). O bloco fora
+     * do perfil nem e consultado: alem de poupar as agregacoes, o numero nao chega a view.
      */
-    public function indicadores(): array
+    public function indicadores(BlocosDoPainel $blocos): array
     {
-        return [
-            'agendamentosHoje' => $this->agendamentosHoje(),
-            'totalClientes' => $this->totalClientes(),
-            'receitaMes' => $this->receitaMes(),
-            'receitaMesAnterior' => $this->receitaMesAnterior(),
-            'despesaMes' => $this->despesaMes(),
-            'despesaMesAnterior' => $this->despesaMesAnterior(),
-            'servicosAtivos' => $this->servicosAtivos(),
-            'contasReceber' => $this->contasReceberQuantidade(),
-            'totalContasReceber' => $this->contasReceberTotal(),
-            'caixaAberto' => $this->caixaAberto(),
-            'saldoPorConta' => $this->saldoPorConta(),
-            'proximosAgendamentos' => $this->proximosAgendamentos(),
-            'parcelasVencendo' => $this->parcelasVencendo(),
-            'fluxoUltimos6Meses' => $this->fluxoUltimos6Meses(),
-            'agendamentosPorStatusMes' => $this->agendamentosPorStatusMes(),
-        ];
+        $dados = ['blocos' => $blocos];
+
+        if ($blocos->agenda) {
+            $dados['agendamentosHoje'] = $this->agendamentosHoje();
+            $dados['proximosAgendamentos'] = $this->proximosAgendamentos();
+            $dados['agendamentosPorStatusMes'] = $this->agendamentosPorStatusMes();
+        }
+
+        if ($blocos->clientes) {
+            $dados['totalClientes'] = $this->totalClientes();
+        }
+
+        if ($blocos->servicos) {
+            $dados['servicosAtivos'] = $this->servicosAtivos();
+        }
+
+        if ($blocos->resultado) {
+            $dados['receitaMes'] = $this->receitaMes();
+            $dados['receitaMesAnterior'] = $this->receitaMesAnterior();
+            $dados['despesaMes'] = $this->despesaMes();
+            $dados['despesaMesAnterior'] = $this->despesaMesAnterior();
+            $dados['fluxoUltimos6Meses'] = $this->fluxoUltimos6Meses();
+        }
+
+        if ($blocos->caixa) {
+            $dados['caixasAbertos'] = $this->caixasAbertosHoje();
+        }
+
+        if ($blocos->aReceber) {
+            $dados['contasReceber'] = $this->contasReceberQuantidade();
+            $dados['totalContasReceber'] = $this->contasReceberTotal();
+            $dados['parcelasVencendo'] = $this->parcelasVencendo();
+        }
+
+        if ($blocos->contas) {
+            $dados['saldoPorConta'] = $this->saldoPorConta();
+        }
+
+        return $dados;
     }
 
     /**
      * Contas ativas da empresa (gaveta primeiro). So a gaveta (Caixa) tem saldo
      * controlado; banco/carteira sao rotulos de origem (ADR-0011) — a view mostra
-     * o saldo so da gaveta.
+     * o saldo so da gaveta. Com varias unidades no filtro, a view mostra de qual
+     * unidade e cada conta (senao seriam tres "Caixa" iguais).
      *
      * @return Collection<int, Conta>
      */
     public function saldoPorConta(): Collection
     {
-        return Conta::ativas()->orderByDesc('eh_caixa_padrao')->orderBy('nome')->get();
+        return Conta::ativas()
+            ->with('empresa:id,nome')
+            ->orderBy('empresa_id')
+            ->orderByDesc('eh_caixa_padrao')
+            ->orderBy('nome')
+            ->get();
     }
 
     public function agendamentosHoje(): int
@@ -149,13 +179,20 @@ class DashboardService
             ->value('total') ?? 0;
     }
 
-    public function caixaAberto(): ?Caixa
+    /**
+     * Caixas abertos HOJE nas empresas em contexto (EmpresaTrait) — evita exibir um caixa de dia
+     * anterior deixado em aberto. Um por empresa; com "Todas as empresas" no filtro podem ser
+     * varios, e o card soma o que ha nas gavetas.
+     *
+     * @return Collection<int, Caixa>
+     */
+    public function caixasAbertosHoje(): Collection
     {
-        // Caixa aberto de HOJE (na empresa em contexto, via EmpresaTrait) —
-        // evita exibir um caixa de dia anterior deixado em aberto.
-        return Caixa::where('status', StatusCaixa::Aberto)
+        return Caixa::with('empresa:id,nome')
+            ->where('status', StatusCaixa::Aberto)
             ->whereDate('data', today()->toDateString())
-            ->first();
+            ->orderBy('empresa_id')
+            ->get();
     }
 
     /**
