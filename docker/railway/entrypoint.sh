@@ -65,8 +65,19 @@ fi
 echo "==> Seed essencial (planos + permissoes) — idempotente (updateOrCreate/firstOrCreate)..."
 php artisan db:seed --force || echo "!! seed falhou (veja o log acima)"
 
-echo "==> Criando link de storage..."
-php artisan storage:link || true
+# O link public/storage ja vem na imagem (Dockerfile): o processo roda sem root e o codigo,
+# public/ inclusive, e so de leitura para ele.
+
+# Configuracao, rotas, eventos e views em cache (ADR-0033): cada requisicao deixa de reler
+# dezenas de arquivos de config e de montar as rotas do zero. Depois do migrate/seed, com as
+# variaveis da plataforma ja no ambiente. Se falhar, segue sem cache, como antes.
+echo "==> Cache de configuracao, rotas, eventos e views (php artisan optimize)..."
+if ! php artisan optimize; then
+    echo "!! optimize falhou (veja o log acima) — seguindo sem cache"
+    php artisan config:clear || true
+    php artisan route:clear || true
+    php artisan event:clear || true
+fi
 
 echo "==> Servindo em 0.0.0.0:${PORT} (FrankenPHP)"
 # O Caddyfile le a porta de ${PORT} e serve /app/public com cache nos estaticos.

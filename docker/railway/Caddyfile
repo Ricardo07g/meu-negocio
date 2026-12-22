@@ -1,4 +1,6 @@
-# Configuracao do FrankenPHP (Caddy) para o papel `web` em producao.
+# Configuracao do FrankenPHP (Caddy) do papel `web` — a MESMA em producao e no ambiente
+# local (ADR-0032/ADR-0033): o compose de dev monta o codigo em outro caminho e informa
+# APP_ROOT; em producao vale o padrao /app.
 #
 # Substitui o `php artisan serve`, que era o servidor embutido do PHP: ele atende
 # UM request por vez e serve arquivos estaticos sem passar pelo Laravel — logo,
@@ -11,17 +13,45 @@
 	admin off
 	skip_install_trust
 
-	frankenphp
+	frankenphp {
+		# So o PHP da web (o `php` de linha de comando, usado pelo artisan no deploy, nao le
+		# este arquivo): nenhuma funcao que abre processo ou shell. O app nao usa nenhuma;
+		# as tarefas agendadas por HTTP rodam no proprio processo (Artisan::call).
+		php_ini disable_functions exec,shell_exec,system,passthru,proc_open,popen,pcntl_exec
+	}
+
+	servers {
+		timeouts {
+			# Cabecalho da requisicao tem 10 s para chegar (o padrao e 1 min): cliente que
+			# segura a conexao aberta mandando o cabecalho aos pedacos nao prende o servidor.
+			read_header 10s
+		}
+	}
 }
 
 # Railway injeta PORT; 8080 e o mesmo default do entrypoint anterior.
 :{$PORT:8080} {
-	root /app/public
+	root {$APP_ROOT:/app}/public
 	encode zstd br gzip
 
+	# Corpo da requisicao: o maior envio legitimo e um anexo de 8 MB (config/arquivos.php).
+	# O mesmo teto do post_max_size do php.ini; acima disso, 413 antes de chegar ao PHP.
+	request_body {
+		max_size 12MiB
+	}
+
+	# So o front controller executa PHP. Qualquer outro caminho com extensao de script
+	# (.php, .php5, .phtml, .phar...), em qualquer pasta e com ou sem sufixo depois, responde
+	# 404 — mesmo que um arquivo desses exista em public/. Equivale ao `location ~
+	# ^/index\.php(/|$)` da configuracao de servidor recomendada pelo Laravel.
+	@scripts {
+		path_regexp (?i)\.(php[0-9]*|phtml|phar)(/|$)
+		not path /index.php /index.php/*
+	}
+	respond @scripts 404
+
 	# Dotfiles (.htaccess, .env, .git, .user.ini...) nunca sao servidos — mesmo
-	# que um dia caiam em public/. Espelha o `location ~ /\.(?!well-known)` do
-	# nginx de dev. O RE2 do Caddy nao tem lookahead, dai o `not path`.
+	# que um dia caiam em public/. O RE2 do Caddy nao tem lookahead, dai o `not path`.
 	@ocultos {
 		path_regexp /\.
 		not path /.well-known/*
@@ -60,5 +90,9 @@
 	@dinamico not path /build/* /assets/* /css/* /js/* /favicon.svg /favicon.ico /robots.txt
 	header @dinamico ?Cache-Control "no-store, private"
 
-	php_server
+	# Arquivo que existe e servido como estatico; todo o resto vai para o index.php. Sem o
+	# `{path}/index.php` do padrao, uma pasta nunca executa um index.php proprio.
+	php_server {
+		try_files {path} index.php
+	}
 }

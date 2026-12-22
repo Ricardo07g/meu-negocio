@@ -1,12 +1,17 @@
 services:
   app:
     build:
-      context: ./docker/php
+      context: .
+      target: dev
       args:
         UID: ${UID:-1000}
         GID: ${GID:-1000}
     container_name: meu-negocio-app
     restart: unless-stopped
+    # FrankenPHP (Caddy + PHP), o mesmo servidor da producao, com o mesmo Caddyfile e
+    # php.ini (estagio `dev` do Dockerfile da raiz; ADR-0033). Sem nginx nem php-fpm.
+    ports:
+      - "8080:8080"
     volumes:
       - .:/var/www/html
     networks:
@@ -22,7 +27,8 @@ services:
   queue:
     profiles: ["processos"]
     build:
-      context: ./docker/php
+      context: .
+      target: dev
       args:
         UID: ${UID:-1000}
         GID: ${GID:-1000}
@@ -30,6 +36,9 @@ services:
     restart: unless-stopped
     # Worker da fila (driver database): processa jobs como a exportacao de extrato (ADR-0012).
     command: php artisan queue:work database --tries=3 --sleep=3 --max-time=3600
+    # Sem servidor web neste container: a conferencia do /up da imagem nao se aplica.
+    healthcheck:
+      disable: true
     working_dir: /var/www/html
     volumes:
       - .:/var/www/html
@@ -42,7 +51,8 @@ services:
   scheduler:
     profiles: ["processos"]
     build:
-      context: ./docker/php
+      context: .
+      target: dev
       args:
         UID: ${UID:-1000}
         GID: ${GID:-1000}
@@ -51,6 +61,9 @@ services:
     # Roda o scheduler do Laravel (dispara os Schedule::command de routes/console.php,
     # ex.: exportacoes:limpar de hora em hora e arquivos:limpar-rascunhos diario).
     command: php artisan schedule:work
+    # Sem servidor web neste container: a conferencia do /up da imagem nao se aplica.
+    healthcheck:
+      disable: true
     working_dir: /var/www/html
     volumes:
       - .:/var/www/html
@@ -60,19 +73,6 @@ services:
       pgsql:
         condition: service_healthy
 
-  nginx:
-    image: nginx:alpine
-    container_name: meu-negocio-nginx
-    restart: unless-stopped
-    ports:
-      - "8080:80"
-    volumes:
-      - .:/var/www/html
-      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
-    networks:
-      - meu-negocio
-    depends_on:
-      - app
 
   # Legado (ADR-0032): producao nao tem MySQL nem Redis. Ficam no perfil `legado`, fora do
   # `docker compose up`, com os volumes intactos: docker compose --profile legado up -d mysql
