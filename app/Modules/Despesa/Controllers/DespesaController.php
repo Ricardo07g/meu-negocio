@@ -151,6 +151,10 @@ class DespesaController extends Controller
     public function baixaParcelaForm(ParcelaDespesa $parcela): View|RedirectResponse
     {
         try {
+            // A tela so serve para dar baixa: exige a mesma permissao do POST
+            // (SalvarBaixaParcelaRequest, rota parcelas-despesa.*).
+            $this->authorize('despesa.editar');
+
             $parcela->load(['despesa.categoria']);
             if ($parcela->saldoRestante() <= 0) {
                 return redirect()->route('despesas.index')->with('erro', 'Esta parcela já está quitada.');

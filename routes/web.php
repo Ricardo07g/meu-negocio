@@ -21,6 +21,7 @@ use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
 use App\Modules\Usuario\Controllers\{DoisFatoresController, PerfilController, UsuarioController};
 use App\Modules\Venda\Controllers\VendaController;
+use App\Support\IdDeRota;
 use Illuminate\Support\Facades\Route;
 
 // Pagina inicial: landing publica (usuario logado vai direto para o dashboard)
@@ -181,8 +182,11 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         Route::patch('vendas/unico/{agendamento}/cancelar', [VendaController::class, 'cancelarUnico'])->name('vendas.cancelar-unico');
         Route::patch('vendas/etapas/{etapas}/cancelar', [VendaController::class, 'cancelarEtapas'])->name('vendas.cancelar-etapas');
         Route::patch('vendas/produto/{vendaProduto}/cancelar', [VendaController::class, 'cancelarProduto'])->name('vendas.cancelar-produto');
-        Route::get('vendas/recibo/{tipo}/{id}', [VendaController::class, 'recibo'])->name('vendas.recibo')->whereIn('tipo', ['unico', 'etapas', 'produto']);
-        Route::get('vendas/detalhes/{tipo}/{id}', [VendaController::class, 'show'])->name('vendas.show')->whereIn('tipo', ['unico', 'etapas', 'produto']);
+        // `{id}` cru (sem binding): o padrao barra texto antes do controller (`int $id`) e do banco.
+        Route::get('vendas/recibo/{tipo}/{id}', [VendaController::class, 'recibo'])->name('vendas.recibo')
+            ->whereIn('tipo', ['unico', 'etapas', 'produto'])->where('id', IdDeRota::PADRAO);
+        Route::get('vendas/detalhes/{tipo}/{id}', [VendaController::class, 'show'])->name('vendas.show')
+            ->whereIn('tipo', ['unico', 'etapas', 'produto'])->where('id', IdDeRota::PADRAO);
         Route::delete('vendas/unico/{agendamento}', [VendaController::class, 'excluirUnico'])->name('vendas.excluir-unico');
         Route::delete('vendas/etapas/{etapas}', [VendaController::class, 'excluirEtapas'])->name('vendas.excluir-etapas');
         Route::delete('vendas/produto/{vendaProduto}', [VendaController::class, 'excluirProduto'])->name('vendas.excluir-produto');

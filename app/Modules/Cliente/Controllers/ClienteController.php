@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\Cliente\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Cliente\DTOs\ClienteData;
 use App\Modules\Cliente\Models\Cliente;
 use App\Modules\Cliente\Requests\SalvarClienteRequest;
 use App\Modules\Cliente\Services\ClienteService;
-use App\Support\Busca;
+use App\Modules\Pagamento\Models\Pagamento;
+use App\Support\{Busca, PlanoVigente};
 use App\Traits\{SincronizaImagemUnica, TratamentoErros};
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
 use Illuminate\View\View;
@@ -24,10 +26,19 @@ class ClienteController extends Controller
     {
         try {
             $this->authorize('viewAny', Cliente::class);
-            $filtros = $request->only(['q', 'situacao_financeira', 'atividade', 'aniversariantes', 'com_whatsapp']);
+
+            // "Situacao financeira" diz quem deve: mesma regra da aba Pagamentos da ficha
+            // (`pagamento.ver` + financeiro no plano). Sem ela, o filtro nao aparece nem se aplica.
+            $podeFiltrarFinanceiro = $request->user()->can('pagamento.ver')
+                && (bool) PlanoVigente::resolver()?->tem_financeiro;
+            $campos = ['q', 'atividade', 'aniversariantes', 'com_whatsapp'];
+            if ($podeFiltrarFinanceiro) {
+                $campos[] = 'situacao_financeira';
+            }
+            $filtros = $request->only($campos);
             $clientes = $this->service->listar($filtros);
 
-            return view('cliente::index', compact('clientes', 'filtros'));
+            return view('cliente::index', compact('clientes', 'filtros', 'podeFiltrarFinanceiro'));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao listar clientes');
         }
@@ -56,20 +67,29 @@ class ClienteController extends Controller
         }
     }
 
-    public function show(Cliente $cliente): View|RedirectResponse
+    public function show(Request $request, Cliente $cliente): View|RedirectResponse
     {
         try {
             $this->authorize('view', $cliente);
 
-            $cliente->load([
-                'vendasEtapas.servico',
-                'vendasEtapas.atendente',
-                'agendamentos.servico',
-                'agendamentos.atendente',
-                'pagamentos.agendamento.servico',
-            ]);
+            // O historico do cliente segue a permissao de cada area, nao a do cadastro:
+            // vendas em etapas e agendamentos com `agendamento.ver` (as Policies de venda e
+            // agenda usam a mesma); pagamentos com `pagamento.ver` e o financeiro no plano.
+            $usuario = $request->user();
+            $verAgendamentos = (bool) $usuario?->can('viewAny', Agendamento::class);
+            $verPagamentos = (bool) $usuario?->can('viewAny', Pagamento::class)
+                && (bool) PlanoVigente::resolver()?->tem_financeiro;
 
-            return view('cliente::show', compact('cliente'));
+            $relacoes = [];
+            if ($verAgendamentos) {
+                array_push($relacoes, 'vendasEtapas.servico', 'vendasEtapas.atendente', 'agendamentos.servico', 'agendamentos.atendente');
+            }
+            if ($verPagamentos) {
+                $relacoes[] = 'pagamentos.agendamento.servico';
+            }
+            $cliente->load($relacoes);
+
+            return view('cliente::show', compact('cliente', 'verAgendamentos', 'verPagamentos'));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao exibir cliente');
         }
@@ -113,6 +133,12 @@ class ClienteController extends Controller
 
     public function buscar(Request $request): JsonResponse
     {
+        // A busca serve o cadastro, a venda e a agenda (ver ClientePolicy::buscar). A ficha
+        // completa (CPF, nascimento, endereco) so vai a quem ve clientes; quem so agenda
+        // recebe o necessario para escolher.
+        $this->authorize('buscar', Cliente::class);
+        $fichaCompleta = (bool) $request->user()?->can('viewAny', Cliente::class);
+
         $q = $request->query('q', '');
 
         if (strlen($q) < 2) {
@@ -121,10 +147,10 @@ class ClienteController extends Controller
 
         $clientes = Cliente::whereLike('nome', Busca::termo($q))
             ->orWhereLike('telefone', Busca::termo($q))
-            ->with('arquivoPrincipal')
+            ->when($fichaCompleta, fn ($query) => $query->with('arquivoPrincipal'))
             ->limit(10)
             ->get()
-            ->map(fn (Cliente $c) => $c->dadosParaCard());
+            ->map(fn (Cliente $c) => $fichaCompleta ? $c->dadosParaCard() : $c->dadosParaEscolha());
 
         return response()->json($clientes);
     }

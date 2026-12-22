@@ -12,12 +12,14 @@ use App\Modules\Seguranca\Console\DesligarComputadorAutorizado;
 use App\Modules\Tenant\Console\ExpirarTrial;
 use App\Support\Banco\Console\ImportarSqlite;
 use App\Support\CamposSecretos;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\{Exceptions, Middleware};
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Spatie\Permission\Middleware\{PermissionMiddleware, RoleMiddleware};
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -83,6 +85,14 @@ return Application::configure(basePath: dirname(__DIR__))
         // Segredos nunca voltam no withInput() da validacao: a sessao fica no banco e o campo nem usa
         // old(). Lista unica com o `TratamentoErros` (o padrao do Laravel e somado, sem repetir).
         $exceptions->dontFlash(CamposSecretos::CAMPOS);
+
+        // Registro nao encontrado em pedido JSON: o Laravel ecoaria "No query results for model
+        // [App\...] 123". Responde so "Pagina nao encontrada", como a pagina HTML.
+        $exceptions->renderable(function (NotFoundHttpException $e, Request $request) {
+            if ($request->expectsJson() && $e->getPrevious() instanceof ModelNotFoundException) {
+                return response()->json(['message' => __('Not Found')], 404);
+            }
+        });
 
         $exceptions->renderable(function (PlanoLimiteException $e) {
             return redirect()->route('dashboard')

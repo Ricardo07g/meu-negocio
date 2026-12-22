@@ -101,7 +101,7 @@
                             <td>{{ $exportacao->periodo_inicio->format('d/m/Y') }} – {{ $exportacao->periodo_fim->format('d/m/Y') }}</td>
                             <td>{{ $exportacao->formato->label() }}</td>
                             <td><span class="badge bg-{{ $exportacao->status->cor() }}">{{ $exportacao->status->label() }}</span></td>
-                            <td class="text-muted fs-12">{{ $exportacao->expiraEm()->format('d/m/Y H:i') }}</td>
+                            <td class="text-muted fs-12">{{ \App\Support\Relogio::local($exportacao->expiraEm())?->format('d/m/Y H:i') }}</td>
                             <td class="text-end">
                                 <div class="d-inline-flex gap-2 justify-content-end">
                                     @if($exportacao->estaPronta())
@@ -113,7 +113,9 @@
                                     @else
                                         <span class="text-muted fs-12 align-self-center">Processando…</span>
                                     @endif
-                                    @if($exportacao->podeExcluir())
+                                    {{-- Excluir: o status permite e a pessoa gerou o arquivo ou edita a conta.
+                                         As linhas do polling seguem o mesmo `podeExcluir` do JSON de status. --}}
+                                    @if($exportacao->podeExcluir() && auth()->user()?->can('excluirExportacao', [$conta, $exportacao]))
                                         <form method="POST" action="{{ route('contas.exportacoes.excluir', ['conta' => $conta, 'exportacao' => $exportacao]) }}" data-confirm="Remover esta exportação?" class="d-inline">
                                             @csrf @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-light text-danger" title="Excluir">
@@ -233,7 +235,7 @@
                     <tbody>
                         @forelse($recebimentos as $baixa)
                         <tr class="{{ $baixa->estornado_em ? 'text-muted' : '' }}">
-                            <td>{{ $baixa->data->format('d/m/Y H:i') }}</td>
+                            <td>{{ \App\Support\Relogio::local($baixa->data)?->format('d/m/Y H:i') }}</td>
                             <td>
                                 {{ $baixa->forma_pagamento_nome ?? '—' }}
                                 @if($baixa->estornado_em)<span class="badge bg-soft-secondary text-secondary ms-1">Estornado</span>@endif

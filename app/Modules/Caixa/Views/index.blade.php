@@ -58,7 +58,7 @@
                 </div>
                 <h5 class="mb-2 fw-semibold">Selecione uma empresa para operar o caixa</h5>
                 <p class="text-muted mb-4 mx-auto" style="max-width: 460px;">
-                    O caixa e isolado por empresa. Voce tem acesso a {{ count($empresasAtuais) }} empresas — escolha qual delas voce quer operar agora.
+                    Cada empresa tem o seu caixa. Você tem acesso a {{ count($empresasAtuais) }} empresas — escolha qual delas quer operar agora.
                 </p>
                 <div class="d-flex justify-content-center">
                     <div class="empty-state-picker">
@@ -116,8 +116,10 @@
          para o dia com movimento mais proximo — caixa OU baixa, porque venda no
          cartao nao exige caixa (ADR-0011). Null = nao ha para onde ir. --}}
     @php
-        $ehHoje = $dataSelecionada->isToday();
-        $ehFuturo = $dataSelecionada->isFuture();
+        // "Hoje" e o dia local (o app roda em UTC: as 22h de Brasilia ja seria amanha).
+        $hojeLocal = \App\Support\Relogio::hoje();
+        $ehHoje = $dataSelecionada->toDateString() === $hojeLocal;
+        $ehFuturo = $dataSelecionada->toDateString() > $hojeLocal;
     @endphp
 
     {{-- Botao Abrir Caixa (quando nao existe caixa nesse dia) --}}
@@ -160,14 +162,16 @@
                          e abrir caixa retroativo pede chegar num dia vazio. --}}
                     <form method="GET" action="{{ route('caixas.index') }}" class="m-0" data-sem-loading>
                         <input type="date" name="data" class="form-control form-control-sm" aria-label="Ir para a data"
-                               value="{{ $dataSelecionada->toDateString() }}" max="{{ today()->toDateString() }}"
+                               value="{{ $dataSelecionada->toDateString() }}" max="{{ $hojeLocal }}"
                                data-submeter-ao-mudar>
                     </form>
                     @if($ehHoje)
                         <span class="badge bg-primary">Hoje</span>
                     @endif
                     @if(!$ehHoje)
-                        <a href="{{ route('caixas.index') }}" class="btn btn-outline-primary btn-sm">Hoje</a>
+                        <a href="{{ route('caixas.index') }}" class="btn btn-outline-primary mn-btn-acao">
+                            <i class="feather-calendar"></i>Voltar para hoje
+                        </a>
                     @endif
                 </div>
 
@@ -241,9 +245,12 @@
                                 data-bs-target="#mov-forma" type="button" role="tab">Por forma</button>
                     </li>
                 </ul>
-                <a href="{{ route('caixas.recebimentos') }}" class="btn btn-sm btn-light">
-                    <i class="feather-calendar me-1"></i>Ver por período
+                {{-- O relatorio por periodo exige `financeiro.ver`: sem ela o botao nao aparece. --}}
+                @can('financeiro.ver')
+                <a href="{{ route('caixas.recebimentos') }}" class="btn btn-light mn-btn-acao">
+                    <i class="feather-calendar"></i>Ver por período
                 </a>
+                @endcan
             </div>
         </div>
         <div class="card-body p-0">
@@ -272,10 +279,13 @@
                     </span>
                     @if($caixa->conta_id)
                         {{-- O razao da gaveta mora aqui, nao mais nesta tela (era a mesma
-                             tabela duas vezes no sistema). --}}
+                             tabela duas vezes no sistema). O extrato segue a ContaPolicy
+                             (`conta.ver`), que e outra permissao alem do caixa. --}}
+                        @can('conta.ver')
                         <a href="{{ route('contas.extrato', $caixa->conta_id) }}" class="btn btn-sm btn-light">
                             <i class="feather-list me-1"></i>Extrato da conta Caixa
                         </a>
+                        @endcan
                     @endif
                 </div>
             </div>
@@ -301,25 +311,38 @@
             </div>
         </div>
 
-        {{-- Action buttons (caixa aberto) --}}
+        {{-- Action buttons (caixa aberto). Cada botao aparece so para quem a rota aceita:
+             sangria/reforco pedem `financeiro.criar` (request) E editar este caixa (policy);
+             fechar pede editar este caixa (`financeiro.editar`). --}}
         @if($caixa->status->value === 'aberto')
+        @php
+            $podeMovimentarCaixa = auth()->user()->can('financeiro.criar') && auth()->user()->can('update', $caixa);
+            $podeFecharCaixa = auth()->user()->can('update', $caixa);
+        @endphp
+        @if($podeMovimentarCaixa || $podeFecharCaixa)
         <div class="row mb-4">
             <div class="col-12">
                 <div class="hstack gap-2">
+                    @if($podeMovimentarCaixa)
                     <button type="button" class="btn btn-warning" id="btn-sangria">
                         <i class="feather-minus-circle me-2"></i>Sangria
                     </button>
                     <button type="button" class="btn btn-info" id="btn-reforco">
                         <i class="feather-plus-circle me-2"></i>Reforço
                     </button>
+                    @endif
+                    @if($podeFecharCaixa)
                     <button type="button" class="btn btn-danger ms-auto" id="btn-fechar">
                         <i class="feather-lock me-2"></i>Fechar Caixa
                     </button>
+                    @endif
                 </div>
             </div>
         </div>
+        @endif
 
         {{-- Hidden forms --}}
+        @if($podeMovimentarCaixa)
         <form id="form-sangria" action="{{ route('caixas.sangria', $caixa) }}" method="POST" style="display:none;">
             @csrf
             <input type="hidden" name="valor" id="sangria-valor">
@@ -331,7 +354,9 @@
             <input type="hidden" name="valor" id="reforco-valor">
             <input type="hidden" name="descricao" id="reforco-descricao">
         </form>
+        @endif
 
+        @if($podeFecharCaixa)
         <form id="form-fechar" action="{{ route('caixas.fechar', $caixa) }}" method="POST" style="display:none;">
             @csrf
             @method('PATCH')
@@ -339,10 +364,12 @@
             <input type="hidden" name="observacao" id="fechar-observacao">
         </form>
         @endif
+        @endif
 
         {{-- Info fechamento (caixa fechado) --}}
         @if($caixa->status->value === 'fechado')
-        @can('financeiro.editar')
+        {{-- Reabrir pede `financeiro.editar` (request) e editar este caixa (policy). --}}
+        @can('update', $caixa)
         <div class="row mb-4">
             <div class="col-12">
                 <div class="hstack gap-2">
@@ -383,7 +410,7 @@
                     </div>
                     <div class="col-md-3 mb-3">
                         <strong>Fechado em:</strong><br>
-                        {{ $caixa->fechado_em ? \Carbon\Carbon::parse($caixa->fechado_em)->format('d/m/Y H:i') : '-' }}
+                        {{ $caixa->fechado_em ? \App\Support\Relogio::local(\Carbon\Carbon::parse($caixa->fechado_em))?->format('d/m/Y H:i') : '-' }}
                     </div>
                     @if($caixa->observacao)
                     <div class="col-12">
@@ -471,8 +498,10 @@ document.addEventListener('DOMContentLoaded', function() {
     @endif
 
     @if($caixa && $caixa->status->value === 'aberto')
+    // Os botoes so existem para quem pode usa-los (ver as permissoes na marcacao): liga cada um se estiver na tela.
     // SANGRIA
-    document.getElementById('btn-sangria').addEventListener('click', function() {
+    var btnSangria = document.getElementById('btn-sangria');
+    if (btnSangria) btnSangria.addEventListener('click', function() {
         Swal.fire({
             title: 'Registrar Sangria',
             iconHtml: '<i class="feather-minus-circle" style="font-size:28px;color:#ffc107;"></i>',
@@ -520,7 +549,8 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // REFORÇO
-    document.getElementById('btn-reforco').addEventListener('click', function() {
+    var btnReforco = document.getElementById('btn-reforco');
+    if (btnReforco) btnReforco.addEventListener('click', function() {
         Swal.fire({
             title: 'Registrar Reforço',
             iconHtml: '<i class="feather-plus-circle" style="font-size:28px;color:#0dcaf0;"></i>',
@@ -573,7 +603,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const totalSaidas = {{ number_format($totalSaidas, 2, '.', '') }};
     const saldoAbertura = {{ number_format($caixa->saldo_abertura ?? 0, 2, '.', '') }};
 
-    document.getElementById('btn-fechar').addEventListener('click', function() {
+    var btnFechar = document.getElementById('btn-fechar');
+    if (btnFechar) btnFechar.addEventListener('click', function() {
         Swal.fire({
             title: 'Fechar Caixa',
             iconHtml: '<i class="feather-lock" style="font-size:28px;color:#dc3545;"></i>',
@@ -639,7 +670,7 @@ document.addEventListener('DOMContentLoaded', function() {
     @endif
 
     @if($caixa && $caixa->status->value === 'fechado')
-    @can('financeiro.editar')
+    @can('update', $caixa)
     // REABRIR
     var btnReabrir = document.getElementById('btn-reabrir');
     if (btnReabrir) {

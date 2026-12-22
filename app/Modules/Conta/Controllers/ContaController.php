@@ -11,7 +11,7 @@ use App\Modules\Conta\DTOs\ContaData;
 use App\Modules\Conta\Models\{Conta, Exportacao};
 use App\Modules\Conta\Requests\{SalvarContaRequest, SalvarExportacaoRequest};
 use App\Modules\Conta\Services\{ContaService, ExportacaoService};
-use App\Support\ContextoEmpresa;
+use App\Support\{ContextoEmpresa, Relogio};
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
 use Illuminate\Support\Carbon;
@@ -80,11 +80,12 @@ class ContaController extends Controller
         try {
             $this->authorize('view', $conta);
 
-            // Tela mostra UM mes (?mes=YYYY-MM; default mes atual). Periodos maiores saem por exportacao.
+            // Tela mostra UM mes (?mes=YYYY-MM; default mes atual, do calendario local).
+            // Periodos maiores saem por exportacao.
             $mesParam = (string) $request->query('mes', '');
             $mes = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $mesParam)
                 ? Carbon::createFromFormat('Y-m-d', $mesParam.'-01')->startOfMonth()
-                : now()->startOfMonth();
+                : Carbon::parse(Relogio::hoje())->startOfMonth();
 
             $inicio = $mes->copy()->startOfMonth();
             $fim = $mes->copy()->endOfMonth();
@@ -104,10 +105,15 @@ class ContaController extends Controller
             // Recebimentos que caíram NESTA conta no mês (fluxo, sem saldo — ADR-0011).
             // Só faz sentido em conta banco/carteira: a gaveta (Caixa) já mostra tudo como
             // Lançamento acima. É a casa coesa onde o cartão/pix aparecem atrelados à conta.
+            // `baixas.data` e instante em UTC: o mes local vira [1o dia 00h, 1o do mes seguinte 00h)
+            // de Brasilia em UTC — a baixa das 22h do dia 31 e do mes que acabou.
+            [$inicioUtc] = Relogio::diaEmUtc($inicio->toDateString());
+            [, $fimUtc] = Relogio::diaEmUtc($fim->toDateString());
             $recebimentos = $conta->ehProtegida()
                 ? collect()
                 : BaixaPagamento::where('conta_id', $conta->id)
-                    ->whereBetween('data', [$inicio->copy()->startOfDay(), $fim->copy()->endOfDay()])
+                    ->where('data', '>=', $inicioUtc)
+                    ->where('data', '<', $fimUtc)
                     ->comOrigem()
                     ->orderByDesc('data')->orderByDesc('id')
                     ->get();
@@ -126,7 +132,7 @@ class ContaController extends Controller
                 'mesSelecionado' => $mes,
                 'mesAnterior' => $mes->copy()->subMonth()->format('Y-m'),
                 'mesProximo' => $mes->copy()->addMonth()->format('Y-m'),
-                'ehMesAtual' => $mes->isSameMonth(now()),
+                'ehMesAtual' => $mes->format('Y-m') === Relogio::agora()->format('Y-m'),
                 'entradas' => $entradas,
                 'saidas' => $saidas,
                 'saldoMes' => round($entradas - $saidas, 2),
@@ -188,8 +194,10 @@ class ContaController extends Controller
     public function excluirExportacao(Conta $conta, Exportacao $exportacao): RedirectResponse
     {
         // Fora do try: authorize (403) e o guard de posse (404) devem propagar como status HTTP.
+        // O 404 vem antes: exportacao de outra conta nao existe para esta rota.
         $this->authorize('view', $conta);
         abort_unless($exportacao->conta_id === $conta->id, 404);
+        $this->authorize('excluirExportacao', [$conta, $exportacao]);
 
         try {
             if ($exportacao->disco && $exportacao->caminho) {
@@ -213,6 +221,7 @@ class ContaController extends Controller
 
         $registros = Exportacao::where('conta_id', $conta->id)
             ->orderByDesc('id')->limit(8)->get();
+        $usuario = auth()->user();
 
         return response()->json([
             'processando' => $registros->contains(fn (Exportacao $e) => $e->status === StatusExportacao::Processando),
@@ -223,9 +232,10 @@ class ContaController extends Controller
                 'status' => $e->status->value,
                 'statusLabel' => $e->status->label(),
                 'cor' => $e->status->cor(),
-                'expiraEm' => $e->expiraEm()->format('d/m/Y H:i'),
+                'expiraEm' => Relogio::local($e->expiraEm())?->format('d/m/Y H:i'),
                 'pronta' => $e->estaPronta(),
-                'podeExcluir' => $e->podeExcluir(),
+                // O botao Excluir so aparece se o status permite E a pessoa pode (ContaPolicy).
+                'podeExcluir' => $e->podeExcluir() && (bool) $usuario?->can('excluirExportacao', [$conta, $e]),
                 'urlDownload' => $e->estaPronta()
                     ? route('contas.exportacoes.baixar', ['conta' => $conta, 'exportacao' => $e])
                     : null,

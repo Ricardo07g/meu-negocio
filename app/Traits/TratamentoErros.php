@@ -7,6 +7,7 @@ namespace App\Traits;
 use App\Exceptions\NegocioException;
 use App\Support\CamposSecretos;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\{JsonResponse, RedirectResponse};
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -27,7 +28,9 @@ trait TratamentoErros
 
     protected function tratarErro(\Throwable $e, string $contexto): RedirectResponse|JsonResponse
     {
-        if ($e instanceof ValidationException || $e instanceof AuthorizationException) {
+        // Registro inexistente (ou de outra rede/unidade: o escopo nao o acha) e "pagina nao
+        // encontrada" (404), nao "erro inesperado" com log de erro — igual ao id da rota.
+        if ($e instanceof ValidationException || $e instanceof AuthorizationException || $e instanceof ModelNotFoundException) {
             throw $e;
         }
 

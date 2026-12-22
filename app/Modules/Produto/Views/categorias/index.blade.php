@@ -47,12 +47,14 @@
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover tabela-empilha mb-0">
+                    {{-- Toda acao da linha depende de permissao: sem nenhuma, a coluna "Ações" some. --}}
+                    @php $podeAgir = auth()->user()->canAny(['produto.editar', 'produto.excluir']); @endphp
                     <thead>
                         <tr>
                             <th>Descrição</th>
                             <th class="text-center">Produtos</th>
                             <th>Status</th>
-                            <th class="text-end">Ações</th>
+                            @if($podeAgir)<th class="text-end">Ações</th>@endif
                         </tr>
                     </thead>
                     <tbody>
@@ -73,6 +75,7 @@
                                     <span class="badge bg-soft-danger text-danger">Inativa</span>
                                 @endif
                             </td>
+                            @if($podeAgir)
                             <td>
                                 <x-acoes-linha :editar="route('categorias-produto.edit', $categoria)"
                                                permissaoEditar="produto.editar"
@@ -80,9 +83,10 @@
                                                permissaoExcluir="produto.excluir"
                                                confirmacao="Excluir esta categoria?" />
                             </td>
+                            @endif
                         </tr>
                         @empty
-                        <tr class="sem-registros"><td colspan="4" class="text-center text-muted py-4">Nenhuma categoria cadastrada.</td></tr>
+                        <tr class="sem-registros"><td colspan="{{ $podeAgir ? 4 : 3 }}" class="text-center text-muted py-4">Nenhuma categoria cadastrada.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

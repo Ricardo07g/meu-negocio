@@ -136,7 +136,7 @@
                         <div class="row mb-4">
                             <div class="col-md-4">
                                 <label class="form-label">Data <span class="text-danger">*</span></label>
-                                <input type="date" name="data" id="dataUnico" class="form-control @error('data') is-invalid @enderror" value="{{ old('data', now()->format('Y-m-d')) }}" disabled>
+                                <input type="date" name="data" id="dataUnico" class="form-control @error('data') is-invalid @enderror" value="{{ old('data', \App\Support\Relogio::hoje()) }}" disabled>
                                 @error('data') <div class="invalid-feedback">{{ $message }}</div> @enderror
                             </div>
                             <div class="col-md-4">
@@ -156,7 +156,7 @@
                             <div class="row g-3">
                                 <div class="col-12 col-md-4">
                                     <label class="form-label fs-12 text-muted mb-1">Data de início <span class="text-danger">*</span></label>
-                                    <input type="date" id="dataInicio" class="form-control" value="{{ old('data_inicio', now()->format('Y-m-d')) }}" disabled>
+                                    <input type="date" id="dataInicio" class="form-control" value="{{ old('data_inicio', \App\Support\Relogio::hoje()) }}" disabled>
                                 </div>
                                 <div class="col-6 col-md-4">
                                     <label class="form-label fs-12 text-muted mb-1">Horário <span class="text-danger">*</span></label>
@@ -199,7 +199,7 @@
                     <div class="row mb-4">
                         <div class="col-md-4">
                             <label class="form-label">Data da Venda</label>
-                            <input type="date" name="data" id="dataVendaProduto" class="form-control" value="{{ old('data', now()->format('Y-m-d')) }}" max="{{ now()->format('Y-m-d') }}" disabled>
+                            <input type="date" name="data" id="dataVendaProduto" class="form-control" value="{{ old('data', \App\Support\Relogio::hoje()) }}" max="{{ \App\Support\Relogio::hoje() }}" disabled>
                         </div>
                         <div class="col-md-8">
                             <label class="form-label">Observação</label>
@@ -363,7 +363,7 @@
                             <label class="form-label fs-12 text-muted mb-1" for="mesReferencia">Competência <span class="text-danger">*</span></label>
                             <input type="month" name="mes_referencia" id="mesReferencia"
                                    class="form-control @error('mes_referencia') is-invalid @enderror"
-                                   value="{{ old('mes_referencia', now()->format('Y-m')) }}" required>
+                                   value="{{ old('mes_referencia', \App\Support\Relogio::agora()->format('Y-m')) }}" required>
                             @error('mes_referencia') <div class="invalid-feedback">{{ $message }}</div> @enderror
                         </div>
                         <div class="col-4 col-md-3">
@@ -441,8 +441,8 @@
                         <label class="form-label" for="primeiroVencimento">Primeiro Vencimento <span class="text-danger">*</span></label>
                         <input type="date" name="primeiro_vencimento" id="primeiroVencimento"
                                class="form-control @error('primeiro_vencimento') is-invalid @enderror"
-                               value="{{ old('primeiro_vencimento', now()->addDays(30)->format('Y-m-d')) }}"
-                               min="{{ now()->format('Y-m-d') }}">
+                               value="{{ old('primeiro_vencimento', \App\Support\Relogio::agora()->addDays(30)->format('Y-m-d')) }}"
+                               min="{{ \App\Support\Relogio::hoje() }}">
                         @error('primeiro_vencimento') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
 
@@ -560,8 +560,8 @@ window.vendaCreateConfig = {
     empresaId: @json($empresaId),
     recebimentosOld: @json(array_values(old('recebimentos', []))),
     pagamentoDefaults: {
-        primeiroVencimento: @json(now()->addDays(30)->format('Y-m-d')),
-        mesReferencia: @json(now()->format('Y-m')),
+        primeiroVencimento: @json(\App\Support\Relogio::agora()->addDays(30)->format('Y-m-d')),
+        mesReferencia: @json(\App\Support\Relogio::agora()->format('Y-m')),
     },
     urls: {
         servicos: '{{ route('servicos.buscar') }}',

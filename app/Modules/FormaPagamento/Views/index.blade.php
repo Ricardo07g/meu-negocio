@@ -42,6 +42,8 @@
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover tabela-empilha mb-0">
+                    {{-- Toda acao da linha depende de permissao: sem nenhuma, a coluna "Ações" some. --}}
+                    @php $podeAgir = auth()->user()->canAny(['forma_pagamento.editar', 'forma_pagamento.excluir']); @endphp
                     <thead>
                         <tr>
                             <th>Nome</th>
@@ -51,7 +53,7 @@
                             <th class="text-center">Liquidação</th>
                             <th class="text-end">Taxa</th>
                             <th>Status</th>
-                            <th class="text-end">Ações</th>
+                            @if($podeAgir)<th class="text-end">Ações</th>@endif
                         </tr>
                     </thead>
                     <tbody>
@@ -88,6 +90,7 @@
                                     <span class="badge bg-soft-danger text-danger">Inativa</span>
                                 @endif
                             </td>
+                            @if($podeAgir)
                             <td>
                                 <x-acoes-linha :editar="route('formas-pagamento.edit', $forma)"
                                                permissaoEditar="forma_pagamento.editar"
@@ -95,9 +98,10 @@
                                                permissaoExcluir="forma_pagamento.excluir"
                                                confirmacao="Excluir esta forma de pagamento?" />
                             </td>
+                            @endif
                         </tr>
                         @empty
-                        <tr class="sem-registros"><td colspan="{{ $multiEmpresa ? 8 : 7 }}" class="text-center text-muted py-4">Nenhuma forma de pagamento cadastrada.</td></tr>
+                        <tr class="sem-registros"><td colspan="{{ ($multiEmpresa ? 8 : 7) - ($podeAgir ? 0 : 1) }}" class="text-center text-muted py-4">Nenhuma forma de pagamento cadastrada.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

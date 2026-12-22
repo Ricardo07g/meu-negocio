@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('titulo', 'Cliente - Meu Negocio')
+@section('titulo', 'Cliente - Meu Negócio')
 @section('titulo-pagina', $cliente->nome)
 @section('breadcrumb')
     <li class="breadcrumb-item"><a href="{{ route('clientes.index') }}">Clientes</a></li>
@@ -126,13 +126,21 @@
 
         </div>
 
-        {{-- Coluna direita: Abas --}}
+        {{-- Coluna direita: Abas. Cada aba segue a permissao da sua area (o controller so carrega
+             o que a pessoa pode ver); a primeira aba visivel abre ativa. Sem nenhuma, a coluna sai. --}}
+        @php
+            $verAgendamentos = $verAgendamentos ?? false;
+            $verPagamentos = $verPagamentos ?? false;
+            $abaAtiva = $verAgendamentos ? 'etapas' : ($verPagamentos ? 'pagamentos' : null);
+        @endphp
+        @if($abaAtiva)
         <div class="col-xxl-8 col-xl-7">
             <div class="card border-top-0">
                 <div class="card-header p-0">
                     <ul class="nav nav-tabs flex-wrap w-100 text-center customers-nav-tabs" id="clienteTabs" role="tablist">
+                        @if($verAgendamentos)
                         <li class="nav-item flex-fill border-top" role="presentation">
-                            <a href="javascript:void(0);" class="nav-link active" data-bs-toggle="tab" data-bs-target="#etapasTab" role="tab">
+                            <a href="javascript:void(0);" class="nav-link {{ $abaAtiva === 'etapas' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#etapasTab" role="tab">
                                 <i class="feather-layers me-2"></i>Serviços em Etapas
                             </a>
                         </li>
@@ -141,21 +149,25 @@
                                 <i class="feather-calendar me-2"></i>Agendamentos
                             </a>
                         </li>
+                        @endif
+                        @if($verPagamentos)
                         <li class="nav-item flex-fill border-top" role="presentation">
-                            <a href="javascript:void(0);" class="nav-link" data-bs-toggle="tab" data-bs-target="#pagamentosTab" role="tab">
+                            <a href="javascript:void(0);" class="nav-link {{ $abaAtiva === 'pagamentos' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#pagamentosTab" role="tab">
                                 <i class="feather-dollar-sign me-2"></i>Pagamentos
                             </a>
                         </li>
+                        @endif
                     </ul>
                 </div>
                 <div class="tab-content">
+                    @if($verAgendamentos)
                     {{-- Aba Servicos em Etapas --}}
-                    <div class="tab-pane fade show active p-0" id="etapasTab" role="tabpanel">
+                    <div class="tab-pane fade {{ $abaAtiva === 'etapas' ? 'show active' : '' }} p-0" id="etapasTab" role="tabpanel">
                         <div class="table-responsive">
                             <table class="table table-hover mb-0">
                                 <thead>
                                     <tr>
-                                        <th>Servico</th>
+                                        <th>Serviço</th>
                                         <th>Atendente</th>
                                         <th>Valor Total</th>
                                         <th>Etapas</th>
@@ -177,7 +189,7 @@
                                                 @case('cancelado') <span class="badge bg-danger">Cancelado</span> @break
                                             @endswitch
                                         </td>
-                                        <td>{{ $venda->created_at->format('d/m/Y') }}</td>
+                                        <td>{{ \App\Support\Relogio::local($venda->created_at)?->format('d/m/Y') }}</td>
                                     </tr>
                                     @empty
                                     <tr><td colspan="6" class="text-center text-muted py-4">Nenhum serviço em etapas contratado.</td></tr>
@@ -193,10 +205,10 @@
                             <table class="table table-hover mb-0">
                                 <thead>
                                     <tr>
-                                        <th>Servico</th>
+                                        <th>Serviço</th>
                                         <th>Atendente</th>
                                         <th>Data</th>
-                                        <th>Horario</th>
+                                        <th>Horário</th>
                                         <th>Status</th>
                                     </tr>
                                 </thead>
@@ -223,9 +235,11 @@
                             </table>
                         </div>
                     </div>
+                    @endif
 
+                    @if($verPagamentos)
                     {{-- Aba Pagamentos --}}
-                    <div class="tab-pane fade p-0" id="pagamentosTab" role="tabpanel">
+                    <div class="tab-pane fade {{ $abaAtiva === 'pagamentos' ? 'show active' : '' }} p-0" id="pagamentosTab" role="tabpanel">
                         <div class="table-responsive">
                             <table class="table table-hover mb-0">
                                 <thead>
@@ -246,7 +260,7 @@
                                         <td>
                                             <span class="badge bg-soft-{{ $pagamento->status->cor() }} text-{{ $pagamento->status->cor() }}">{{ $pagamento->status->label() }}</span>
                                         </td>
-                                        <td>{{ $pagamento->created_at->format('d/m/Y') }}</td>
+                                        <td>{{ \App\Support\Relogio::local($pagamento->created_at)?->format('d/m/Y') }}</td>
                                     </tr>
                                     @empty
                                     <tr><td colspan="5" class="text-center text-muted py-4">Nenhum pagamento encontrado.</td></tr>
@@ -255,8 +269,10 @@
                             </table>
                         </div>
                     </div>
+                    @endif
                 </div>
             </div>
         </div>
+        @endif
     </div>
 @endsection

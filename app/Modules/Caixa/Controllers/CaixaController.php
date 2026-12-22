@@ -10,6 +10,7 @@ use App\Modules\Caixa\DTOs\{AbrirCaixaData, FecharCaixaData, MovimentoCaixaData,
 use App\Modules\Caixa\Models\Caixa;
 use App\Modules\Caixa\Requests\{AbrirCaixaRequest, FecharCaixaRequest, MovimentoCaixaRequest, ReabrirCaixaRequest};
 use App\Modules\Caixa\Services\{CaixaService, MovimentacaoDiaService, NavegacaoCaixaService, ResumoDiaService};
+use App\Support\Relogio;
 use App\Traits\TratamentoErros;
 use Carbon\Carbon;
 use Illuminate\Http\{RedirectResponse, Request};
@@ -29,8 +30,16 @@ class CaixaController extends Controller
     public function index(Request $request): View|RedirectResponse
     {
         try {
-            $data = $request->query('data', today()->toDateString());
-            $dataSelecionada = Carbon::parse($data);
+            $this->authorize('viewAny', Caixa::class);
+
+            // Normaliza para `Y-m-d` (o servico do dia local exige o formato estrito; a URL digitada
+            // a mao pode vir como 2026-12-1). Data que nao se le cai em hoje.
+            try {
+                $dataSelecionada = Carbon::parse((string) $request->query('data', Relogio::hoje()));
+            } catch (\Throwable) {
+                $dataSelecionada = Carbon::parse(Relogio::hoje());
+            }
+            $data = $dataSelecionada->toDateString();
 
             $totalEntradas = 0;
             $totalSaidas = 0;
@@ -91,8 +100,10 @@ class CaixaController extends Controller
     public function recebimentos(Request $request): View|RedirectResponse
     {
         try {
-            $de = Carbon::parse($request->query('de', today()->startOfMonth()->toDateString()))->startOfDay();
-            $ate = Carbon::parse($request->query('ate', today()->toDateString()))->endOfDay();
+            $this->authorize('viewAny', Caixa::class);
+
+            $de = Carbon::parse($request->query('de', Relogio::agora()->startOfMonth()->toDateString()))->startOfDay();
+            $ate = Carbon::parse($request->query('ate', Relogio::hoje()))->endOfDay();
             if ($de->gt($ate)) {
                 [$de, $ate] = [$ate->copy()->startOfDay(), $de->copy()->endOfDay()];
             }
@@ -147,6 +158,8 @@ class CaixaController extends Controller
     public function fechar(FecharCaixaRequest $request, Caixa $caixa): RedirectResponse
     {
         try {
+            // Mesma regra do botao na tela e de reabrir/sangria/reforco.
+            $this->authorize('update', $caixa);
             $dados = FecharCaixaData::from($request->validated());
             $this->service->fechar($caixa, $dados->saldo_fechamento, $dados->observacao);
             $data = $caixa->data instanceof Carbon ? $caixa->data->toDateString() : $caixa->data;

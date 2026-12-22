@@ -56,7 +56,7 @@
 
 <table class="meta">
     <tr>
-        <td class="label">Data de emissão:</td><td>{{ now()->format('d/m/Y H:i') }}</td>
+        <td class="label">Data de emissão:</td><td>{{ \App\Support\Relogio::agora()->format('d/m/Y H:i') }}</td>
         <td class="label">Data da venda:</td><td>{{ $dataVenda->format('d/m/Y') }}</td>
     </tr>
     <tr>
@@ -65,8 +65,12 @@
     </tr>
 </table>
 
+{{-- CPF, e-mail e endereco sao da ficha do cliente: so para quem ve clientes (`cliente.ver`).
+     Quem so vende imprime o recibo com nome e telefone, como na busca da venda. --}}
+@php $fichaCompleta = (bool) auth()->user()?->can('cliente.ver'); @endphp
 <div class="section-title">Cliente</div>
 <table class="dados">
+    @if($fichaCompleta)
     <tr>
         <td class="label">Nome:</td><td>{{ $cliente->nome ?? '—' }}</td>
         <td class="label">CPF:</td><td>{{ $cliente->cpf ?? '—' }}</td>
@@ -75,7 +79,13 @@
         <td class="label">Telefone:</td><td>{{ $cliente->telefone ?? '—' }}</td>
         <td class="label">E-mail:</td><td>{{ $cliente->email ?? '—' }}</td>
     </tr>
-    @if($cliente && ($cliente->logradouro || $cliente->cidade))
+    @else
+    <tr>
+        <td class="label">Nome:</td><td>{{ $cliente->nome ?? '—' }}</td>
+        <td class="label">Telefone:</td><td>{{ $cliente->telefone ?? '—' }}</td>
+    </tr>
+    @endif
+    @if($fichaCompleta && $cliente && ($cliente->logradouro || $cliente->cidade))
         <tr>
             <td class="label">Endereço:</td>
             <td colspan="3">
@@ -217,7 +227,7 @@
                 <tbody>
                     @foreach($baixasRec as $baixa)
                         <tr>
-                            <td>{{ \Carbon\Carbon::parse($baixa->data)->format('d/m/Y H:i') }}</td>
+                            <td>{{ \App\Support\Relogio::local($baixa->data)?->format('d/m/Y H:i') }}</td>
                             <td>{{ $baixa->forma_pagamento_nome ?? '—' }}{{ $baixa->estornado_em ? ' (estornado)' : '' }}</td>
                             <td class="text-end">R$ {{ number_format((float) $baixa->valorTotal(), 2, ',', '.') }}</td>
                         </tr>
@@ -234,7 +244,7 @@
 </div>
 
 <div class="footer">
-    Recibo gerado em {{ now()->format('d/m/Y H:i') }}
+    Recibo gerado em {{ \App\Support\Relogio::agora()->format('d/m/Y H:i') }}
 </div>
 
 </body>

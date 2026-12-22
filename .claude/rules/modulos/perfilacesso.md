@@ -25,6 +25,7 @@ CRUD de perfis de acesso (papeis) e suas permissoes, sobre o `spatie/laravel-per
   migration funde os homonimos (GROUP BY no banco, seguindo a collation) antes de recriar o unique
   `(name, guard_name)`.
 - Permissoes nomeadas `modulo.acao` (ex.: `cliente.criar`, `usuario.editar`). Catalogo completo em `database/seeders/PermissaoSeeder.php`.
+- **Toda permissao do catalogo tem efeito** (ADR-0035): `CatalogoDePermissoesTest` falha se uma permissao do seeder nao e citada em `app/`, `resources/` ou `routes/`. Remover permissao exige **migration** (o deploy roda `migrate` -> `db:seed`, e o seeder so acrescenta) — modelo: `Migrations/2026_12_22_100001_remove_permissoes_sem_efeito.php` (`down()` recria).
 - **Slug do proprio modulo e `papel.*`** (`papel.ver/criar/editar/excluir`) — mantido por compat com codigo legado, apesar do modulo se chamar PerfilAcesso.
 - Perfil `Admin` e o unico de sistema (`rede_id` nulo), seedado com TODAS as permissoes (`$admin->syncPermissions($permissoes)`). Demais perfis sao criados pelo Admin da rede via `/perfis-acesso`. O nome "Admin" e reservado em qualquer grafia (caixa, acento, espacos, invisiveis): `PerfilAcesso::nomeReservado`.
 
@@ -35,7 +36,7 @@ ou alterado no usuario. Ao criar fluxo novo de perfil, registre pelo mesmo camin
 
 ## Camadas-chave
 - `PerfilAcessoController` — `index/create/store/show/edit/update/destroy`. Tem `show`. Type-hint `PerfilAcesso $perfilAcesso` (route-model binding, ja recortado pela rede).
-- `PerfilAcessoService` — `listar` (PerfilAcesso::with('permissions')), `permissoesAgrupadas` (agrupa por prefixo `modulo.` + metadados de UI: icone Feather, rotulo), `criar`, `atualizar`, `excluir`.
+- `PerfilAcessoService` — `listar` (PerfilAcesso::with('permissions')), `permissoesAgrupadas()` (= `agrupar(Permissao::all())`), `agrupar(iterable)` (agrupa por prefixo `modulo.`, na ordem de `GRUPOS`, cada grupo com `label`/`icone`/`descricao` e permissoes com `rotulo`; usado tambem pelo `show` com as permissoes do perfil), `criar`, `atualizar`, `excluir`.
 - `PerfilAcessoPolicy` — registrada como `PerfilAcesso::class => PerfilAcessoPolicy::class` no `AppServiceProvider`. Metodos por permissao `papel.*`; `update`/`delete` exigem a mesma rede do perfil e bloqueiam o perfil de sistema (`Admin`).
 - `SalvarPerfilAcessoRequest` (unico, `isMethod('post')`). Valida `name` (unico na rede, ignore no edit; "Admin" reservado), `permissoes[]` (`exists:permissions,name`).
 
@@ -44,7 +45,7 @@ ou alterado no usuario. Ao criar fluxo novo de perfil, registre pelo mesmo camin
   Policy (`$perfil->name !== 'Admin'`) E Service (`atualizar`/`excluir` lançam `NegocioException`).
 - **Adicionar novas permissoes e via seed** (`PermissaoSeeder`), nao pela UI. O Admin recebe-as automaticamente no `syncPermissions`.
 - `excluir`: bloqueia se houver usuarios vinculados (`$perfil->users()->count() > 0`) -> `NegocioException`.
-- `permissoesAgrupadas()` deriva o grupo do prefixo antes do primeiro `.` no nome da permissao; consts `ICONES`/`ROTULOS_MODULO`/`ROTULOS_ACAO` no Service controlam a UI. Ao criar nova permissao com prefixo novo, considere adicionar entradas la (fallback: `feather-circle` + `ucfirst`).
+- `agrupar()` deriva o grupo do prefixo antes do primeiro `.`; as consts **`GRUPOS`** (prefixo => rotulo, icone, descricao — na ordem do menu) e **`ACOES`** (rotulo e ordem das acoes: Visualizar, Criar, Editar, Cancelar, Excluir, ...) controlam a UI. Prefixo novo entra em `GRUPOS` (o teste do catalogo confere rotulos e ordem).
 - Rota: `Route::resource('perfis-acesso', PerfilAcessoController::class)->parameters(['perfis-acesso' => 'perfil_acesso'])` — parametro de rota e `perfil_acesso` (usado em `$this->route('perfil_acesso')` no Request). Nao ha `PapelEnum` no projeto (lista de 7 papeis do doc antigo era stale).
 - Views em `perfilacesso::` (`index/create/edit/show/_form`).
 

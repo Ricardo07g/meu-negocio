@@ -20,17 +20,24 @@
       - permissaoEditar / permissaoExcluir:   slugs de gate. Omita para nao checar.
 
     O $slot entra antes do divisor, para acoes especificas da tela.
+
+    Sem nenhuma acao para a pessoa (so le, nao edita nem exclui), o componente nao desenha nada:
+    um menu que abre vazio parece defeito. A tela que so tem acoes por permissao tambem esconde a
+    coluna "Acoes" (ver `$podeAgir` nas listagens).
 --}}
 @php
     $usuario = auth()->user();
     $mostraEditar = $editar && (! $permissaoEditar || $usuario?->can($permissaoEditar));
     $mostraExcluir = $excluir && (! $permissaoExcluir || $usuario?->can($permissaoExcluir));
+    $temExtra = trim((string) $slot) !== '';
+    $temAntesDoExcluir = $ver || $mostraEditar || $temExtra;
 @endphp
 
+@if($temAntesDoExcluir || $mostraExcluir)
 <div class="hstack gap-2 justify-content-end">
     <div class="dropdown">
-        <a href="javascript:void(0)" class="avatar-text avatar-md" data-bs-toggle="dropdown" data-bs-offset="0,21" aria-label="Ações">
-            <i class="feather-more-horizontal"></i>
+        <a href="#" role="button" class="avatar-text avatar-md" data-bs-toggle="dropdown" data-bs-offset="0,21" aria-label="Ações" aria-expanded="false">
+            <i class="feather-more-horizontal" aria-hidden="true"></i>
         </a>
         <ul class="dropdown-menu dropdown-menu-end">
             @if($ver)
@@ -54,7 +61,9 @@
             {{ $slot }}
 
             @if($mostraExcluir)
+            @if($temAntesDoExcluir)
             <li class="dropdown-divider"></li>
+            @endif
             <li>
                 <form action="{{ $excluir }}" method="POST" data-confirm="{{ $confirmacao }}">
                     @csrf @method('DELETE')
@@ -68,3 +77,4 @@
         </ul>
     </div>
 </div>
+@endif

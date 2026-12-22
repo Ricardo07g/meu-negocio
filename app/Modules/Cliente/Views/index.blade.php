@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('titulo', 'Clientes - Meu Negocio')
+@section('titulo', 'Clientes - Meu Negócio')
 @section('titulo-pagina', 'Clientes')
 @section('breadcrumb')
     <li class="breadcrumb-item active">Clientes</li>
@@ -17,6 +17,7 @@
             <input type="text" name="q" class="form-control" placeholder="Nome, telefone, email, CPF ou cidade..." value="{{ request('q') }}">
         </div>
 
+        @if($podeFiltrarFinanceiro)
         <div class="col-12 col-sm-6 col-md-4">
             <label class="form-label">
                 Situação financeira
@@ -29,6 +30,7 @@
                 <option value="vencido" @selected(request('situacao_financeira') === 'vencido')>Vencido</option>
             </select>
         </div>
+        @endif
         <div class="col-12 col-sm-6 col-md-4">
             <label class="form-label">
                 Atividade
@@ -75,7 +77,7 @@
                             <th>Telefone</th>
                             <th>Email</th>
                             <th>Cidade</th>
-                            <th class="text-end">Acoes</th>
+                            <th class="text-end">Ações</th>
                         </tr>
                     </thead>
                     <tbody>

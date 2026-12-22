@@ -57,6 +57,9 @@
                 </div>
                 <div class="collapse show" id="{{ $collapseId }}">
                     <div class="card-body py-3">
+                        @if ($info['descricao'])
+                            <p class="text-muted fs-12 mb-2">{{ $info['descricao'] }}</p>
+                        @endif
                         <div class="row g-2">
                             @foreach ($info['permissoes'] as $perm)
                                 <div class="col-md-3 col-sm-6 col-12">

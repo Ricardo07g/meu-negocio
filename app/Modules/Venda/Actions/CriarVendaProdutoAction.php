@@ -12,6 +12,7 @@ use App\Modules\Pagamento\DTOs\CriarPagamentoData;
 use App\Modules\Pagamento\Models\Pagamento;
 use App\Modules\Produto\Models\Produto;
 use App\Modules\Venda\Models\{VendaProduto, VendaProdutoItem};
+use App\Support\Relogio;
 use App\Support\Venda\TotalVenda;
 use Carbon\Carbon;
 
@@ -56,7 +57,7 @@ class CriarVendaProdutoAction
         $venda = VendaProduto::create([
             'cliente_id' => $cliente_id ?: null,
             'usuario_id' => auth()->id(),
-            'data' => $data ?? now()->toDateString(),
+            'data' => $data ?? Relogio::hoje(),
             'subtotal' => $subtotal,
             'valor_total' => $subtotal,
             'status' => StatusVendaProduto::Ativa,
@@ -91,7 +92,7 @@ class CriarVendaProdutoAction
             cliente_id: $cliente_id,
             venda_produto_id: $venda->id,
             numero_parcelas: $numeroParcelas,
-            primeiro_vencimento: $primeiroVencimento ?? now(),
+            primeiro_vencimento: $primeiroVencimento ?? Carbon::parse(Relogio::hoje()),
             forma_pagamento_avista: $formaAvista,
             forma_recebimento_prazo: $formaRecebimentoPrazo,
             parcelas_personalizadas: $parcelasPersonalizadas,

@@ -29,6 +29,18 @@ document.addEventListener('DOMContentLoaded', function () {
     const horaFinal = parseInt(calendarEl.dataset.horaFinal, 10);
     const podeForcarHorario = calendarEl.dataset.podeForcarHorario === '1';
 
+    // O que esta pessoa pode fazer na agenda, calculado no servidor pelas mesmas regras das
+    // rotas (AgendaController@index): `criar`, `editar` (confirmar, finalizar, reagendar),
+    // `cancelar` e `cobrar` (finalizar e cobrar). A tela so oferece a acao que a rota aceita;
+    // a rota continua decidindo. Ausente ou ilegivel = nada liberado.
+    let permissoes = {};
+    try {
+        permissoes = JSON.parse(calendarEl.dataset.permissoes || '{}') || {};
+    } catch (e) {
+        console.error('Permissões da agenda inválidas:', e);
+    }
+    const pode = (acao) => permissoes[acao] === true;
+
     let atendenteCalendars = [];
     let eventosCache = [];
     let janelaAtual = {
@@ -46,6 +58,9 @@ document.addEventListener('DOMContentLoaded', function () {
         isReadOnly: false,
         useFormPopup: false,
         useDetailPopup: false,
+        // Selecionar um horario vazio abre o "Novo agendamento": sem `criar`, a grade nao
+        // seleciona. O arrasto dos eventos ja vem travado do servidor (`isReadOnly` no JSON).
+        gridSelection: pode('criar'),
         // Ligado por padrao, o Toast UI manda um ping de estatistica ao Google
         // Analytics (um <img> externo) — vazamento de uso que a CSP bloquearia (img-src).
         usageStatistics: false,
@@ -253,7 +268,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <label class="form-check-label d-flex align-items-center flex-grow-1" for="filtro-at-${c.id}">
                     <span class="d-inline-block rounded-circle me-2"
                           style="width:12px;height:12px;background:${c.backgroundColor};"></span>
-                    ${c.name}
+                    ${escapeHtml(c.name)}
                 </label>
             </div>
         `).join('');
@@ -306,9 +321,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ——— Criar evento ao selecionar no calendário ———
     calendar.on('selectDateTime', (info) => {
+        calendar.clearGridSelections();
+        if (!pode('criar')) return;
         const inicio = info.start instanceof Date ? info.start : new Date(info.start);
         abrirModalCriar(inicio);
-        calendar.clearGridSelections();
     });
 
     /*
@@ -379,6 +395,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const { event, changes } = info;
         if (!changes || (!changes.start && !changes.end)) return;
 
+        // Reagendar exige `editar`. O servidor ja manda os eventos travados para quem nao
+        // pode; se algum arrasto escapar, o evento volta ao lugar gravado.
+        if (!pode('editar')) {
+            carregarEventos();
+
+            return;
+        }
+
         const novoInicio = changes.start ? changes.start.toDate() : event.start.toDate();
         const novoFim = changes.end ? changes.end.toDate() : event.end.toDate();
         const url = reagendarTemplate.replace('__ID__', event.id);
@@ -441,25 +465,38 @@ document.addEventListener('DOMContentLoaded', function () {
         if (emAberto) {
             const botoes = [];
 
-            if (props.status === 'agendado') {
+            // Cada botao so aparece para quem a rota correspondente aceita (ver `permissoes`).
+            if (props.status === 'agendado' && pode('editar')) {
                 botoes.push('<button type="button" class="btn btn-primary" data-acao="confirmar"><i class="feather-check-circle me-1"></i>Confirmar</button>');
             }
 
             if (jaCobrado) {
-                botoes.push('<button type="button" class="btn btn-success" data-acao="finalizar"><i class="feather-flag me-1"></i>Finalizar</button>');
+                if (pode('editar')) {
+                    botoes.push('<button type="button" class="btn btn-success" data-acao="finalizar"><i class="feather-flag me-1"></i>Finalizar</button>');
+                }
             } else {
-                botoes.push('<button type="button" class="btn btn-success" data-acao="cobrar"><i class="feather-dollar-sign me-1"></i>Finalizar e cobrar</button>');
-                botoes.push('<button type="button" class="btn btn-outline-secondary" data-acao="finalizar-sem-cobrar"><i class="feather-gift me-1"></i>Finalizar sem cobrar</button>');
+                if (pode('cobrar')) {
+                    botoes.push('<button type="button" class="btn btn-success" data-acao="cobrar"><i class="feather-dollar-sign me-1"></i>Finalizar e cobrar</button>');
+                }
+                if (pode('editar')) {
+                    botoes.push('<button type="button" class="btn btn-outline-secondary" data-acao="finalizar-sem-cobrar"><i class="feather-gift me-1"></i>Finalizar sem cobrar</button>');
+                }
             }
 
-            botoes.push('<button type="button" class="btn btn-warning" data-acao="reagendar"><i class="feather-calendar me-1"></i>Reagendar</button>');
-            botoes.push('<button type="button" class="btn btn-outline-danger" data-acao="cancelar"><i class="feather-x-circle me-1"></i>Cancelar</button>');
+            if (pode('editar')) {
+                botoes.push('<button type="button" class="btn btn-warning" data-acao="reagendar"><i class="feather-calendar me-1"></i>Reagendar</button>');
+            }
+            if (pode('cancelar')) {
+                botoes.push('<button type="button" class="btn btn-outline-danger" data-acao="cancelar"><i class="feather-x-circle me-1"></i>Cancelar</button>');
+            }
 
             actionsHtml = botoes.join('');
         }
 
         Swal.fire({
-            title: ev.title,
+            // titleText (e nao title): o titulo e nome do cliente + servico, texto do cadastro; a
+            // 9.7.1 trata `title` como HTML.
+            titleText: ev.title,
             customClass: { popup: 'swal-agenda' },
             width: 520,
             showConfirmButton: false,
@@ -467,7 +504,7 @@ document.addEventListener('DOMContentLoaded', function () {
             html: `
                 <div class="swal-status mb-3">
                     <span class="swal-status-pill bg-soft-${corStatus} text-${corStatus}">
-                        <span class="dot bg-${corStatus}"></span>${props.status_label || props.status}
+                        <span class="dot bg-${corStatus}"></span>${escapeHtml(props.status_label || props.status)}
                     </span>
                     <span class="swal-status-pill bg-soft-${props.situacao_cor || 'secondary'} text-${props.situacao_cor || 'secondary'} ms-2">
                         <span class="dot bg-${props.situacao_cor || 'secondary'}"></span>${escapeHtml(props.situacao_label || '—')}
@@ -599,7 +636,9 @@ document.addEventListener('DOMContentLoaded', function () {
             confirmButtonText: 'Sim, cancelar',
             cancelButtonText: 'Voltar',
         }).then(function (result) {
-            if (result.isConfirmed) {
+            // O SweetAlert2 do tema e anterior ao `isConfirmed`: resolve com
+            // `{value: true}`. Aceitar os dois sobrevive a uma atualizacao.
+            if (result && (result.value === true || result.isConfirmed === true)) {
                 executarAcao(props.cancelar_url, 'Agendamento cancelado.');
             }
         });

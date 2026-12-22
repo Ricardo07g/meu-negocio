@@ -7,6 +7,7 @@ namespace App\Modules\Caixa\Services;
 use App\Enums\{CondicaoPagamento, TipoMovimentacaoDia};
 use App\Modules\Caixa\Models\{BaixaDespesa, BaixaPagamento};
 use App\Modules\Conta\Models\Lancamento;
+use App\Support\Relogio;
 use Illuminate\Support\{Carbon, Collection};
 
 /**
@@ -128,7 +129,8 @@ class MovimentacaoDiaService
     private function estornos(string $dia): array
     {
         $baixas = BaixaPagamento::query()
-            ->whereBetween('estornado_em', [$dia.' 00:00:00', $dia.' 23:59:59'])
+            ->where('estornado_em', '>=', Relogio::diaEmUtc($dia)[0])
+            ->where('estornado_em', '<', Relogio::diaEmUtc($dia)[1])
             ->with($this->relacoesDoRecebimento())
             ->get();
 
@@ -162,7 +164,8 @@ class MovimentacaoDiaService
         // withTrashed na espinha: mesma razao do recebimento — Despesa e ParcelaDespesa
         // usam SoftDeletes, e sem isso uma despesa excluida deixaria a linha sem rotulo.
         $baixas = BaixaDespesa::query()
-            ->whereBetween('data', [$dia.' 00:00:00', $dia.' 23:59:59'])
+            ->where('data', '>=', Relogio::diaEmUtc($dia)[0])
+            ->where('data', '<', Relogio::diaEmUtc($dia)[1])
             ->with([
                 'parcela' => fn ($q) => $q->withTrashed(),
                 'parcela.despesa' => fn ($q) => $q->withTrashed(),
@@ -262,7 +265,8 @@ class MovimentacaoDiaService
     private function baixasDoDia(string $dia): Collection
     {
         return BaixaPagamento::query()
-            ->whereBetween('data', [$dia.' 00:00:00', $dia.' 23:59:59'])
+            ->where('data', '>=', Relogio::diaEmUtc($dia)[0])
+            ->where('data', '<', Relogio::diaEmUtc($dia)[1])
             ->with($this->relacoesDoRecebimento())
             ->get();
     }
@@ -318,9 +322,16 @@ class MovimentacaoDiaService
         return $partes->isNotEmpty() ? $partes->implode(' · ') : null;
     }
 
-    /** Link para a origem — só onde existe tela de verdade (a venda). */
+    /**
+     * Link para a origem — só onde existe tela de verdade (a venda) e só para quem abre vendas
+     * (`agendamento.ver`, a permissão das telas de venda). Sem ela a linha segue, sem link.
+     */
     private function urlDaVenda(BaixaPagamento $baixa): ?string
     {
+        if (! auth()->user()?->can('agendamento.ver')) {
+            return null;
+        }
+
         $pagamento = $baixa->parcela->pagamento;
 
         return match (true) {

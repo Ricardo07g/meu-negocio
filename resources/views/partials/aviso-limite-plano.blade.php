@@ -5,7 +5,7 @@
 
     Uso:
         @include('partials.aviso-limite-plano', [
-            'recurso'     => 'usuarios',         // label plural exibido
+            'recurso'     => 'usuários',         // label plural exibido
             'atual'       => $limite['atual'],
             'maximo'      => $limite['maximo'],
             'atingido'    => $limite['atingido'],
@@ -44,11 +44,11 @@
     <i class="{{ $iconClass }} me-2"></i>
     <div class="flex-grow-1">
         @if ($atingido)
-            <strong>Limite da licenca atingido.</strong>
-            Voce ja cadastrou {{ $atual }} de {{ $maximo }} {{ $recurso }} permitidos nesta unidade.
-            Para cadastrar mais, fale com o suporte para ampliar a licenca.
+            <strong>Limite da licença atingido.</strong>
+            Você já cadastrou {{ $atual }} de {{ $maximo }} {{ $recurso }} permitidos nesta unidade.
+            Para cadastrar mais, fale com o suporte para ampliar a licença.
         @else
-            Em uso: <strong>{{ $atual }}</strong> de <strong>{{ $maximo }}</strong> {{ $recurso }} disponiveis na licenca desta unidade.
+            Em uso: <strong>{{ $atual }}</strong> de <strong>{{ $maximo }}</strong> {{ $recurso }} disponíveis na licença desta unidade.
         @endif
     </div>
     <span class="badge {{ $badgeClass }}">{{ $badgeTexto }}</span>

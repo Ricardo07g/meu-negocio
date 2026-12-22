@@ -302,7 +302,7 @@ class ComputadoresTest extends TestCase
         $this->get(route('identidade.confirmar'))
             ->assertOk()
             ->assertDontSee('data-sino-computadores', false)
-            ->assertDontSee('data-contador-computadores', false)
+            ->assertDontSee('data-contador-menu', false)
             ->assertDontSee('Ana Souza');
 
         // Com o cracha autorizado, o contador do menu volta; o sino, nunca nas telas de
@@ -310,7 +310,7 @@ class ComputadoresTest extends TestCase
         $this->comoAdmin()->get(route('identidade.confirmar'))
             ->assertOk()
             ->assertDontSee('data-sino-computadores', false)
-            ->assertSee('data-contador-computadores', false);
+            ->assertSee('data-contador-menu', false);
         $this->comoAdmin()->get(route('dashboard'))->assertOk()->assertSee('data-sino-computadores', false);
     }
 

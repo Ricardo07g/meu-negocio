@@ -35,7 +35,7 @@
                 <strong>Cada autorização vale por {{ $rotuloDoPrazo }}.</strong>
                 Para mudar o prazo, vá em Configurações (isso cancela todas as autorizações).
             </div>
-            <a href="{{ route('seguranca.configuracoes') }}" class="btn btn-sm btn-light"><i class="feather-settings me-1" aria-hidden="true"></i>Configurações</a>
+            <a href="{{ route('seguranca.configuracoes') }}" class="btn btn-light mn-btn-acao"><i class="feather-settings me-1" aria-hidden="true"></i>Configurações</a>
         </div>
     @else
         <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2" role="status">
@@ -44,7 +44,7 @@
                 <strong>A exigência de computador autorizado está desligada:</strong> a equipe entra de qualquer computador.
                 As autorizações abaixo voltam a valer se você ligar de novo.
             </div>
-            <a href="{{ route('seguranca.configuracoes') }}" class="btn btn-sm btn-light"><i class="feather-settings me-1" aria-hidden="true"></i>Configurações</a>
+            <a href="{{ route('seguranca.configuracoes') }}" class="btn btn-light mn-btn-acao"><i class="feather-settings me-1" aria-hidden="true"></i>Configurações</a>
         </div>
     @endif
 
@@ -82,12 +82,12 @@
                                 <td class="text-end text-nowrap">
                                     <form action="{{ route('seguranca.computadores.aprovar', $a) }}" method="POST" class="d-inline">
                                         @csrf
-                                        <button type="submit" class="btn btn-sm btn-success" data-texto-carregando="Aprovando..."><i class="feather-check me-1" aria-hidden="true"></i>Aprovar</button>
+                                        <button type="submit" class="btn btn-success mn-btn-acao" data-texto-carregando="Aprovando..."><i class="feather-check me-1" aria-hidden="true"></i>Aprovar</button>
                                     </form>
                                     <form action="{{ route('seguranca.computadores.recusar', $a) }}" method="POST" class="d-inline"
                                           data-confirm="Recusar o pedido de {{ $pessoa($a) }}? Este computador continua sem acesso para essa pessoa.">
                                         @csrf
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">Recusar</button>
+                                        <button type="submit" class="btn btn-outline-danger mn-btn-acao"><i class="feather-x me-1" aria-hidden="true"></i>Recusar</button>
                                     </form>
                                 </td>
                             </tr>
@@ -132,7 +132,7 @@
                                     <form action="{{ route('seguranca.computadores.revogar', $a) }}" method="POST" class="d-inline"
                                           data-confirm="Revogar o computador de {{ $pessoa($a) }}? Na próxima ação, ele pede autorização de novo.">
                                         @csrf
-                                        <button type="submit" class="btn btn-sm btn-light" @if($noUso) disabled title="Você está usando este computador agora" @endif>Revogar</button>
+                                        <button type="submit" class="btn btn-light mn-btn-acao" @if($noUso) disabled title="Você está usando este computador agora" @endif><i class="feather-slash me-1" aria-hidden="true"></i>Revogar</button>
                                     </form>
                                 </td>
                             </tr>

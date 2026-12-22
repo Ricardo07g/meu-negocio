@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('titulo', 'Carteira de clientes - Meu Negocio')
+@section('titulo', 'Carteira de clientes - Meu Negócio')
 @section('titulo-pagina', 'Carteira de clientes')
 @section('breadcrumb')
     <li class="breadcrumb-item"><a href="{{ route('clientes.index') }}">Clientes</a></li>
@@ -114,7 +114,8 @@
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
             <h5 class="card-title mb-0"><i class="feather-zap me-2"></i>Leitura da carteira</h5>
 
-            @if ($iaDisponivel)
+            {{-- Gerar analise nova exige `ia.analisar`; quem so le (`ia.ver`) nao ve o botao. --}}
+            @if ($iaDisponivel && $podeAnalisarIa)
                 <div class="d-flex align-items-center gap-3">
                     {{-- O consumo fica ao lado do botao de proposito: e nesse instante que o numero importa. --}}
                     <span class="text-muted fs-12" id="ia-consumo-rotulo">
@@ -138,6 +139,8 @@
                     </div>
                 </div>
             @else
+                {{-- Franquia e avisos de "pode analisar?" so interessam a quem gera a analise. --}}
+                @if ($podeAnalisarIa)
                 @if ($iaLimite > 0)
                     <div class="progress mb-3" style="height: 6px;" role="progressbar"
                          aria-valuenow="{{ $percentualCota }}" aria-valuemin="0" aria-valuemax="100">
@@ -160,13 +163,19 @@
                         <div>Ainda não há vendas no período para analisar. São necessários pelo menos {{ $minimoClientes }} clientes com compras.</div>
                     </div>
                 @endif
+                @elseif (! $ultimaAnalise)
+                    <div class="alert alert-light border d-flex align-items-center" role="alert">
+                        <i class="feather-info me-2"></i>
+                        <div>Ainda não há uma leitura da carteira desta unidade. Ela aparece aqui quando for gerada por quem tem permissão para pedir análises.</div>
+                    </div>
+                @endif
 
                 <div id="ia-erro" class="alert alert-warning d-none" role="alert"></div>
 
                 <div id="ia-resultado" class="{{ $ultimaAnalise ? '' : 'd-none' }}">
                     <p class="text-muted fs-12 mb-2" id="ia-meta">
                         @if ($ultimaAnalise)
-                            Gerada em {{ $ultimaAnalise->created_at?->format('d/m/Y H:i') }}
+                            Gerada em {{ \App\Support\Relogio::local($ultimaAnalise->created_at)?->format('d/m/Y H:i') }}
                         @endif
                     </p>
 
@@ -174,7 +183,11 @@
                         <div class="alert alert-info d-flex align-items-center py-2" role="alert" id="ia-desatualizada">
                             <i class="feather-refresh-cw me-2"></i>
                             <div class="fs-12">
-                                A carteira mudou desde esta leitura. Clique em <strong>Analisar com IA</strong> para atualizá-la.
+                                @if ($podeAnalisarIa)
+                                    A carteira mudou desde esta leitura. Clique em <strong>Analisar com IA</strong> para atualizá-la.
+                                @else
+                                    A carteira mudou desde esta leitura. Ela é atualizada quando uma nova análise for gerada.
+                                @endif
                             </div>
                         </div>
                     @endif
@@ -307,7 +320,7 @@
     @endif
 @endsection
 
-@if ($podeVerIa && $iaDisponivel)
+@if ($podeAnalisarIa && $iaDisponivel)
 @push('js')
 <script @nonce>
 document.addEventListener('DOMContentLoaded', function () {

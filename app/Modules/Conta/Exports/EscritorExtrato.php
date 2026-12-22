@@ -7,6 +7,7 @@ namespace App\Modules\Conta\Exports;
 use App\Enums\{FormatoExportacao, TipoLancamento};
 use App\Modules\Caixa\Models\BaixaPagamento;
 use App\Modules\Conta\Models\Lancamento;
+use App\Support\Relogio;
 use Illuminate\Database\Eloquent\Builder;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\CSV\{Options as CsvOptions, Writer as CsvWriter};
@@ -131,7 +132,7 @@ class EscritorExtrato
         $valor = $baixa->valorTotal();
 
         return [
-            $baixa->data->format('d/m/Y H:i'),
+            Relogio::local($baixa->data)?->format('d/m/Y H:i') ?? '',
             $baixa->forma_pagamento_nome ?? '—',
             // `??` tem semântica de isset: a cadeia sobrevive a cliente nulo
             // (venda de balcão) sem nullsafe — mesmo idioma de VendaService:290.

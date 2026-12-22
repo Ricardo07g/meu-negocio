@@ -12,6 +12,7 @@ use App\Modules\Ia\Exceptions\IaIndisponivelException;
 use App\Modules\Ia\Models\AnaliseIa;
 use App\Modules\Tenant\Models\Empresa;
 use App\Support\PlanoVigente;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -136,7 +137,8 @@ class AnaliseService
 
         $linhas = AnaliseIa::query()
             ->where('empresa_id', $empresaId)
-            ->where('created_at', '>=', now()->startOfMonth())
+            // Mes do fuso da franquia (`ia.fuso`), nao o mes UTC: a virada nao pode cair as 21h.
+            ->where('created_at', '>=', CarbonImmutable::now((string) config('ia.fuso'))->startOfMonth()->utc())
             ->get(['tokens_entrada', 'tokens_saida', 'custo_estimado', 'reaproveitacoes']);
 
         $chamadas = $linhas->count();

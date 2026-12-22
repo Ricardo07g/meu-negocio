@@ -20,7 +20,7 @@
                     $cor = $linha['tipo']->cor();
                 @endphp
                 <tr>
-                    <td class="text-muted">{{ $linha['momento']->format('H:i') }}</td>
+                    <td class="text-muted">{{ \App\Support\Relogio::local($linha['momento'])?->format('H:i') }}</td>
                     <td>
                         <span class="badge bg-soft-{{ $cor }} text-{{ $cor }}">
                             <i class="{{ $linha['tipo']->icone() }} me-1"></i>{{ $linha['tipo']->label() }}
@@ -41,11 +41,14 @@
                     </td>
                     <td class="fs-12">{{ $linha['forma'] ?? '—' }}</td>
                     <td class="fs-12 text-nowrap">
-                        {{ $linha['conta'] ?? '—' }}
+                        {{-- Antes era o nome (ou um traco) com um icone solto, que ninguem sabia ler.
+                             Agora a marca que reconcilia com o fechamento diz o que e, por escrito:
+                             so as linhas "Gaveta" mexem no saldo da gaveta. --}}
+                        {{ $linha['conta'] ?? ($linha['tocaGaveta'] ? 'Caixa' : '—') }}
                         @if($linha['tocaGaveta'])
-                            {{-- A marca que reconcilia com o bloco de fechamento: so estas linhas
-                                 mexem no saldo da gaveta. --}}
-                            <i class="feather-archive text-primary ms-1" title="Mexe no saldo da gaveta"></i>
+                            <span class="badge bg-soft-primary text-primary ms-1">
+                                <i class="feather-archive me-1" aria-hidden="true"></i>Gaveta
+                            </span>
                         @endif
                     </td>
                     <td class="text-end text-nowrap text-{{ $entrada ? 'success' : 'danger' }} {{ $linha['estornada'] ? 'text-decoration-line-through' : 'fw-semibold' }}">
@@ -61,8 +64,8 @@
 
 @if(count($movimentacoes['linhas']) > 0)
 <p class="text-muted fs-11 mb-0 px-3 py-2 border-top">
-    <i class="feather-archive text-primary me-1"></i>Linhas com este ícone são em dinheiro e mexem no
-    saldo da gaveta. Cartão, pix e boleto vão direto para a conta da maquineta/banco.
+    <span class="badge bg-soft-primary text-primary me-1"><i class="feather-archive me-1" aria-hidden="true"></i>Gaveta</span>
+    = dinheiro: mexe no saldo da gaveta. Cartão, pix e boleto vão direto para a conta da maquineta ou do banco.
     <span class="mx-1">·</span>Sangria e reforço não entram no resultado do dia: é dinheiro trocando de lugar.
 </p>
 @endif

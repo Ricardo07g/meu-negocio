@@ -81,7 +81,7 @@
 {{-- Endereco --}}
 <div class="card stretch stretch-full">
     <div class="card-header">
-        <h5 class="card-title">Endereco</h5>
+        <h5 class="card-title">Endereço</h5>
     </div>
     <div class="card-body">
         <div class="row mb-4">
@@ -101,7 +101,7 @@
                 @error('logradouro') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
             <div class="col-md-3">
-                <label class="form-label">Numero</label>
+                <label class="form-label">Número</label>
                 <input type="text" name="numero" class="form-control @error('numero') is-invalid @enderror" value="{{ old('numero', $entidade?->numero) }}">
                 @error('numero') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
@@ -139,11 +139,11 @@
 {{-- Observacoes --}}
 <div class="card stretch stretch-full">
     <div class="card-header">
-        <h5 class="card-title">Observacoes</h5>
+        <h5 class="card-title">Observações</h5>
     </div>
     <div class="card-body">
         <div class="mb-0">
-            <label class="form-label">Observacoes</label>
+            <label class="form-label">Observações</label>
             <textarea name="observacoes" class="form-control @error('observacoes') is-invalid @enderror" rows="3">{{ old('observacoes', $entidade?->observacoes) }}</textarea>
             @error('observacoes') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>

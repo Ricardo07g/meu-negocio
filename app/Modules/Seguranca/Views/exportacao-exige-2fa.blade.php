@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('titulo', 'Exportação bloqueada - Meu Negocio')
+@section('titulo', 'Exportação bloqueada - Meu Negócio')
 @section('titulo-pagina', 'Exportação bloqueada')
 @section('breadcrumb')
     <li class="breadcrumb-item active">Exportação bloqueada</li>

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('titulo', 'Meu Perfil - Meu Negocio')
+@section('titulo', 'Meu Perfil - Meu Negócio')
 @section('titulo-pagina', 'Meu Perfil')
 @section('breadcrumb')
     <li class="breadcrumb-item active">Meu Perfil</li>
@@ -74,7 +74,7 @@
                             <span class="text-muted fw-medium hstack gap-3">
                                 <i class="feather-calendar"></i>Cadastrado em
                             </span>
-                            <span>{{ $usuario->created_at?->format('d/m/Y') ?? '-' }}</span>
+                            <span>{{ \App\Support\Relogio::local($usuario->created_at)?->format('d/m/Y') ?? '-' }}</span>
                         </li>
                     </ul>
                 </div>

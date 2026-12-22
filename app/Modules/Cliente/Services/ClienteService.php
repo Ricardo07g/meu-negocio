@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Modules\Cliente\Services;
 
+use App\Enums\StatusParcela;
 use App\Modules\Cliente\Actions\{AtualizarClienteAction, CriarClienteAction};
 use App\Modules\Cliente\DTOs\ClienteData;
 use App\Modules\Cliente\Models\Cliente;
-use App\Support\Busca;
+use App\Support\{Busca, Relogio};
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class ClienteService
@@ -37,7 +38,7 @@ class ClienteService
 
         if (! empty($filtros['aniversariantes'])) {
             $query->whereNotNull('data_nascimento')
-                ->whereMonth('data_nascimento', now()->month);
+                ->whereMonth('data_nascimento', Relogio::agora()->month);
         }
 
         if (! empty($filtros['com_whatsapp'])) {
@@ -47,17 +48,23 @@ class ClienteService
         return $query->paginate($perPage)->withQueryString();
     }
 
+    /**
+     * O vencimento mora na PARCELA, nao no titulo (`pagamentos` nao tem `data_vencimento`):
+     * "em aberto" = parcela Pendente (ou Vencido gravado); "vencida" = em aberto com vencimento
+     * no passado. Parcela cancelada (estorno) ou renegociada nao conta.
+     */
     private function aplicarSituacaoFinanceira($query, ?string $situacao): void
     {
-        $hoje = now()->toDateString();
+        // Dia do calendario local: a parcela que vence hoje nao vira "vencida" as 21h.
+        $hoje = Relogio::hoje();
+        $emAberto = fn ($q) => $q->whereIn('status', [StatusParcela::Pendente, StatusParcela::Vencido]);
+        $vencida = fn ($q) => $emAberto($q)->whereDate('data_vencimento', '<', $hoje);
 
         match ($situacao) {
-            'em_dia' => $query->whereDoesntHave('pagamentos', fn ($q) => $q->where('status', 'pendente')),
-            'pendente' => $query->whereHas('pagamentos', fn ($q) => $q->where('status', 'pendente')
-                ->where(fn ($sub) => $sub->whereNull('data_vencimento')->orWhereDate('data_vencimento', '>=', $hoje))
-            ),
-            'vencido' => $query->whereHas('pagamentos', fn ($q) => $q->where('status', 'pendente')->whereDate('data_vencimento', '<', $hoje)
-            ),
+            'em_dia' => $query->whereDoesntHave('pagamentos.parcelas', $vencida),
+            'pendente' => $query->whereHas('pagamentos.parcelas', $emAberto)
+                ->whereDoesntHave('pagamentos.parcelas', $vencida),
+            'vencido' => $query->whereHas('pagamentos.parcelas', $vencida),
             default => null,
         };
     }
@@ -74,10 +81,13 @@ class ClienteService
             return;
         }
 
+        // `agendamentos.inicio` e relogio de parede (gravado como digitado, sem fuso): a borda
+        // dele sai do relogio local; `created_at` e instante em UTC e fica com o `now()`.
         if ($atividade === 'ativo') {
             $desde = now()->subDays(30);
+            $desdeParede = Relogio::agora()->subDays(30)->format('Y-m-d H:i:s');
             $query->where(fn ($q) => $q
-                ->whereHas('agendamentos', fn ($sq) => $sq->where('inicio', '>=', $desde))
+                ->whereHas('agendamentos', fn ($sq) => $sq->where('inicio', '>=', $desdeParede))
                 ->orWhereHas('vendasEtapas', fn ($sq) => $sq->where('created_at', '>=', $desde))
                 ->orWhereHas('vendasProduto', fn ($sq) => $sq->where('created_at', '>=', $desde))
             );
@@ -92,7 +102,8 @@ class ClienteService
                 return;
             }
             $desde = now()->subDays($dias);
-            $query->whereDoesntHave('agendamentos', fn ($q) => $q->where('inicio', '>=', $desde))
+            $desdeParede = Relogio::agora()->subDays($dias)->format('Y-m-d H:i:s');
+            $query->whereDoesntHave('agendamentos', fn ($q) => $q->where('inicio', '>=', $desdeParede))
                 ->whereDoesntHave('vendasEtapas', fn ($q) => $q->where('created_at', '>=', $desde))
                 ->whereDoesntHave('vendasProduto', fn ($q) => $q->where('created_at', '>=', $desde));
         }

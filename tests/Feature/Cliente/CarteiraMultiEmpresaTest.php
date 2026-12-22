@@ -155,14 +155,16 @@ class CarteiraMultiEmpresaTest extends TestCase
 
         $this->postJson(route('clientes.carteira.analisar'))->assertOk();
 
-        // Perfil que enxerga clientes mas nao tem `ia.ver`: le a segmentacao, que e SQL,
-        // e nao o texto do modelo (ADR-0021 separa consultar de mandar rodar).
-        $this->garantirRole('Recepcao', $this->contexto['rede'])->syncPermissions([
+        // Perfil que enxerga clientes e o financeiro (a carteira e o valor de cada cliente) mas
+        // nao tem `ia.ver`: le a segmentacao, que e SQL, e nao o texto do modelo (ADR-0021
+        // separa consultar de mandar rodar).
+        $this->garantirRole('Financeiro', $this->contexto['rede'])->syncPermissions([
             Permissao::firstOrCreate(['name' => 'cliente.ver', 'guard_name' => 'web']),
+            Permissao::firstOrCreate(['name' => 'pagamento.ver', 'guard_name' => 'web']),
         ]);
 
-        $recepcao = $this->criarUsuarioComum($this->contexto['rede'], $this->contexto['empresa'], 'Recepcao');
-        $this->actingAs($recepcao);
+        $financeiro = $this->criarUsuarioComum($this->contexto['rede'], $this->contexto['empresa'], 'Financeiro');
+        $this->actingAs($financeiro);
         session(['empresa_contexto_atual' => $this->contexto['empresa']->id]);
 
         $this->get(route('clientes.carteira'))

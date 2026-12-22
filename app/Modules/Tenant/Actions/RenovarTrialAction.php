@@ -6,6 +6,8 @@ namespace App\Modules\Tenant\Actions;
 
 use App\Exceptions\NegocioException;
 use App\Modules\Tenant\Models\{Empresa, Plano};
+use App\Support\Relogio;
+use Illuminate\Support\Carbon;
 
 /**
  * Reabre o teste gratuito de UMA unidade por mais `Empresa::DIAS_DE_TRIAL` dias.
@@ -26,7 +28,8 @@ class RenovarTrialAction
 
         $empresa->update([
             'plano_id' => Plano::where('slug', Plano::PRO)->firstOrFail()->id,
-            'trial_expira_em' => now()->addDays(Empresa::DIAS_DE_TRIAL),
+            // Dia LOCAL + 15: `trial_expira_em` e data do calendario (ver `Empresa::emTrial`).
+            'trial_expira_em' => Carbon::parse(Relogio::hoje())->addDays(Empresa::DIAS_DE_TRIAL),
         ]);
 
         return $empresa;

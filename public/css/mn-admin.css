@@ -23,6 +23,36 @@
     --cor-destaque: #3454d1;
 }
 
+/* ── Azul do sistema tambem nos componentes do Bootstrap ───────────────── */
+/* O tema pinta botoes e menus com #3454d1, mas o Bootstrap embarcado continua com o azul padrao  */
+/* (#0d6efd) nas variaveis: paginacao, links, abas e botoes "outline" saiam num azul diferente.   */
+:root {
+    --bs-primary: #3454d1;
+    --bs-primary-rgb: 52, 84, 209;
+    --bs-link-color: #3454d1;
+    --bs-link-color-rgb: 52, 84, 209;
+    --bs-link-hover-color: #2a43a7;
+    --bs-link-hover-color-rgb: 42, 67, 167;
+}
+.pagination {
+    --bs-pagination-color: #3454d1;
+    --bs-pagination-hover-color: #2a43a7;
+    --bs-pagination-focus-color: #2a43a7;
+    --bs-pagination-active-bg: #3454d1;
+    --bs-pagination-active-border-color: #3454d1;
+}
+.nav-pills { --bs-nav-pills-link-active-bg: #3454d1; }
+.btn-outline-primary {
+    --bs-btn-color: #3454d1;
+    --bs-btn-border-color: #3454d1;
+    --bs-btn-hover-bg: #3454d1;
+    --bs-btn-hover-border-color: #3454d1;
+    --bs-btn-active-bg: #2a43a7;
+    --bs-btn-active-border-color: #2a43a7;
+    --bs-btn-disabled-color: #3454d1;
+    --bs-btn-disabled-border-color: #3454d1;
+}
+
 .nxl-container .nxl-content .main-content { overflow-x: visible; }
 .modal-backdrop ~ .nxl-container,
 body.modal-open .nxl-container { filter: none !important; -webkit-filter: none !important; }
@@ -54,6 +84,91 @@ html.minimenu .nxl-navigation:hover .navbar-wrapper { width: 280px !important; }
 .btn.w-100,
 .btn.flex-fill,
 .d-flex.gap-2 > .btn { min-height: calc(3rem + 2px); }
+
+/* ── Botao de abrir o menu no celular: alvo de toque de 44px ─────────────── */
+/* O icone do tema tem 20px de area clicavel; o dedo (e o publico mais velho) erra. */
+/* Ate 1024px, a mesma faixa em que o tema mostra o botao (e o JS dele trata como celular). */
+@media (max-width: 1024px) {
+    .nxl-header .nxl-head-mobile-toggler {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+        margin-left: -12px;
+    }
+}
+
+/* ── Tipografia legivel ─────────────────────────────────────────────────── */
+/* Mora em public/css/mn-tipografia.css, carregado pelos dois layouts (admin e telas de entrada). */
+
+/* ── Cartao de titulo (Contas a receber / a pagar) no celular ───────────── */
+/* No desktop: nome | valores | situacao, lado a lado. A 390px as tres colunas espremiam o nome   */
+/* em reticencias e quebravam a data no meio ("19/12/20 26"). No celular: nome em cima (ate 2     */
+/* linhas), valores embaixo; situacao e menu seguem a direita. Inline `flex` pede !important.     */
+/* O cabecalho e um <button class="btn">: sem isto o nome herdaria os 13px do botao. */
+.btn.mn-titulo-cabecalho { font-size: inherit; font-weight: inherit; }
+@media (max-width: 575.98px) {
+    .mn-titulo-cabecalho {
+        flex-direction: column;
+        align-items: stretch !important;
+        justify-content: center;
+    }
+    .mn-titulo-cabecalho > .mn-titulo-nome,
+    .mn-titulo-cabecalho > .mn-titulo-valores { flex: none !important; width: 100%; }
+    .mn-titulo-nome { padding-bottom: 0 !important; }
+    .mn-titulo-nome .text-truncate-1-line { -webkit-line-clamp: 2; }
+    .mn-titulo-valores { padding-top: .15rem !important; }
+    .mn-titulo-situacao { flex: none !important; }
+}
+
+/* ── Titulo da pagina sem breadcrumb ────────────────────────────────────── */
+/* O layout omite o breadcrumb que so repetia o titulo; sem ele, a barra a direita do titulo     */
+/* (borda do `.page-header h5` do tema) ficava apontando para o nada.                            */
+.page-header h5.mn-titulo-sem-trilha { border-right: 0; padding-right: 0; margin-right: 0; }
+
+/* ── Botao de acao do tamanho do texto ──────────────────────────────────── */
+/* O .btn do tema e `display:flex` (dentro de uma celula estica ate a largura dela) e usa caixa  */
+/* alta de 10px — dificil de ler, sobretudo para o publico mais velho. Para acoes em linha de    */
+/* tabela e no cabecalho de cards: botao do tamanho do rotulo, em caixa normal, com icone.       */
+/* Altura ~34px (alvo de toque acima dos 24px do WCAG 2.2 AA). `-lg`: atalhos do painel (~44px). */
+.btn.mn-btn-acao {
+    display: inline-flex;
+    width: auto;
+    align-items: center;
+    gap: .4rem;
+    padding: .45rem .8rem;
+    font-size: .8125rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.2;
+    text-transform: none;
+    white-space: nowrap;
+}
+.btn.mn-btn-acao i { font-size: 15px; }
+/* A regra de altura dos botoes em `.d-flex.gap-2` (alinha com os campos de 50px) nao vale aqui. */
+.d-flex > .btn.mn-btn-acao:not(.mn-btn-acao-lg) { min-height: 0; }
+.btn.mn-btn-acao.mn-btn-acao-lg { padding: .7rem 1.1rem; font-size: .875rem; min-height: 44px; }
+
+/* ── Ultima linha de tabela: devolve a borda dos botoes ─────────────────── */
+/* O theme.min.css tira a borda de baixo de TUDO dentro da ultima linha                          */
+/* (`.table-responsive .table tbody tr:last-child *`), nao so das celulas: o botao da ultima     */
+/* linha ficava sem a borda inferior, com cara de cortado. A cor vem da propria variante.        */
+.table-responsive .table tbody tr:last-child .btn {
+    border-bottom-style: solid;
+    border-bottom-width: var(--bs-btn-border-width, 1px);
+    border-bottom-color: var(--bs-btn-border-color);
+}
+.table-responsive .table tbody tr:last-child :is(.btn-light, .btn-light-brand) { border-bottom-color: #dcdee4; }
+/* O circulo de "mais acoes" (<x-acoes-linha>, menus de parcela) tem borda propria no tema. */
+.table-responsive .table tbody tr:last-child .avatar-text {
+    border-bottom: 1px solid #dcdee4;
+}
+.table-responsive .table tbody tr:last-child :is(.form-control, .form-select) {
+    border-bottom-style: solid;
+    border-bottom-width: var(--bs-border-width, 1px);
+    border-bottom-color: var(--bs-border-color, #dee2e6);
+}
 
 /* ── Tabelas densas: coluna de referencia fixa ao rolar (mobile) ────────── */
 /* Aplique .table-sticky-col na <table> dentro de .table-responsive;         */
@@ -179,7 +294,9 @@ html.minimenu .nxl-navigation:hover .navbar-wrapper { width: 280px !important; }
     .barra-acoes-form { justify-content: space-between; }
     .barra-acoes-form.barra-acoes-form--unico { justify-content: flex-start; }
     .barra-acoes-form.barra-acoes-form--direita { justify-content: flex-end; }
-    .btn-acao-form { min-width: 300px; }
+    /* 300px cada, mas nunca mais que metade da barra: entre 576 e 620px os dois lado a lado
+       passavam da largura do cartao e a pagina rolava para o lado. */
+    .btn-acao-form { min-width: min(300px, calc(50% - .375rem)); }
 }
 
 @media (max-width: 575.98px) {

@@ -13,8 +13,9 @@ use App\Modules\Ia\Enums\{StatusAnalise, TipoAnalise};
 use App\Modules\Ia\Exceptions\{DadosInsuficientesException, IaIndisponivelException};
 use App\Modules\Ia\Models\AnaliseIa;
 use App\Modules\Ia\Services\AnaliseService;
+use App\Modules\Pagamento\Models\Pagamento;
 use App\Modules\Tenant\Models\Empresa;
-use App\Support\ContextoEmpresa;
+use App\Support\{ContextoEmpresa, Relogio};
 use App\Traits\TratamentoErros;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
@@ -40,7 +41,7 @@ class CarteiraController extends Controller
     public function index(): View|RedirectResponse
     {
         try {
-            $this->authorize('viewAny', Cliente::class);
+            $this->autorizarCarteira();
 
             $empresaId = ContextoEmpresa::resolver();
 
@@ -49,12 +50,13 @@ class CarteiraController extends Controller
             // so. Em vez de escolher no lugar do usuario, a tela pede a escolha — mesmo
             // empty state do Caixa Diario, que ja opera por unidade unica (ME-010 v3).
             if ($empresaId === null) {
-                // `podeVerIa`/`iaDisponivel` vao mesmo sem uso no empty state: o push de JS da
-                // tela mora FORA do `@section`, entao nao e alcancado pelo ramo do `@else`.
+                // `podeVerIa`/`podeAnalisarIa`/`iaDisponivel` vao mesmo sem uso no empty state: o
+                // push de JS da tela mora FORA do `@section`, entao nao e alcancado pelo ramo do `@else`.
                 return view('cliente::carteira', [
                     'precisaEscolherUnidade' => true,
                     'unidades' => $this->unidadesParaEscolha(),
                     'podeVerIa' => false,
+                    'podeAnalisarIa' => false,
                     'iaDisponivel' => false,
                 ]);
             }
@@ -62,6 +64,9 @@ class CarteiraController extends Controller
             // Ler a analise guardada nao e o mesmo que mandar rodar outra (ADR-0021): quem
             // nao tem `ia.ver` enxerga a segmentacao, que e SQL, mas nao o texto do modelo.
             $podeVerIa = auth()->user()?->can('viewAny', AnaliseIa::class) ?? false;
+            // Gerar uma analise nova e outra permissao (`ia.analisar`, a mesma da rota de
+            // analisar): sem ela a tela mostra a leitura guardada, mas nao o botao.
+            $podeAnalisarIa = $podeVerIa && auth()->user()->can('create', AnaliseIa::class);
 
             $carteira = $this->rfm->segmentar($empresaId);
             $ultima = $podeVerIa ? $this->ultimaAnalise($empresaId) : null;
@@ -70,6 +75,7 @@ class CarteiraController extends Controller
                 'precisaEscolherUnidade' => false,
                 'carteira' => $carteira,
                 'podeVerIa' => $podeVerIa,
+                'podeAnalisarIa' => $podeAnalisarIa,
                 'iaDisponivel' => $this->analises->disponivel($empresaId),
                 'iaAnalisesHoje' => $this->analises->analisesDoDia($empresaId),
                 'iaLimite' => $this->analises->limiteDoDia($empresaId),
@@ -83,6 +89,19 @@ class CarteiraController extends Controller
     }
 
     /**
+     * A carteira e o valor de cada cliente (receita, ticket medio, total gasto) — os segmentos
+     * e o texto da IA tambem saem dele. Por isso pede ver clientes E ver o financeiro
+     * (`pagamento.ver`): quem so cadastra cliente nao ve quanto cada um gasta. O item do menu segue
+     * a mesma regra (`MenuLateral`). Nao depende do plano com financeiro: a segmentacao sai das
+     * vendas, e o plano Gratis ve a carteira (com o convite para a analise por IA do Pro).
+     */
+    private function autorizarCarteira(): void
+    {
+        $this->authorize('viewAny', Cliente::class);
+        $this->authorize('viewAny', Pagamento::class);
+    }
+
+    /**
      * Endpoint AJAX da analise.
      *
      * Devolve sempre JSON — inclusive no erro — com um `motivo` estavel, para a tela poder
@@ -92,6 +111,10 @@ class CarteiraController extends Controller
     public function analisar(AnalisarCarteiraAction $analisar): JsonResponse
     {
         try {
+            // Pedir a analise devolve o texto dela: exige tambem poder ler analises (`ia.ver`),
+            // a mesma regra do botao na tela (`podeAnalisarIa`).
+            $this->autorizarCarteira();
+            $this->authorize('viewAny', AnaliseIa::class);
             $this->authorize('create', AnaliseIa::class);
 
             // Nao usa o fallback de `PlanoVigente` (empresa default do usuario) de proposito:
@@ -110,7 +133,7 @@ class CarteiraController extends Controller
                 'ok' => true,
                 'resultado' => $analise->resultado,
                 'reaproveitada' => $analise->reaproveitacoes > 0,
-                'geradaEm' => $analise->created_at?->format('d/m/Y H:i'),
+                'geradaEm' => Relogio::local($analise->created_at)?->format('d/m/Y H:i'),
                 'analisesHoje' => $this->analises->analisesDoDia($empresaId),
                 'limite' => $this->analises->limiteDoDia($empresaId),
             ]);

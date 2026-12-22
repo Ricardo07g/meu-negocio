@@ -48,6 +48,25 @@ ContextoEmpresa::resolver() ?? usuario->empresa_id
 
 Não há caso "nenhuma empresa": o middleware `verificar.empresa` roda antes.
 
+**"Todas as empresas" (revisão de 2026-12-22).** Com várias unidades selecionadas e nenhuma em
+contexto, a cadeia acima caía na unidade padrão do usuário. O resultado dependia do acaso: quem
+tinha a matriz no Gratis e pagava o Pro na filial perdia o financeiro inteiro na visão padrão do
+Admin, e o contrário liberava o Pro pela unidade padrão. Agora:
+
+- **Menu e painel** valem pelo plano mais completo entre as unidades selecionadas
+  (`PlanoVigente::resolver()`): o recurso aparece se alguma unidade o tem.
+- **Ao abrir a tela do recurso** com planos misturados, o `VerificarPlano` passa a operar na unidade
+  licenciada (a padrão do usuário, se for uma delas) e avisa ("Mostrando Filial: o financeiro não faz
+  parte do plano de Matriz"), como o Caixa Diário já fazia ao escolher uma unidade. Listagem,
+  criação e Caixa nunca caem na unidade sem o recurso. Com todas licenciadas, nada muda.
+- **Cada unidade que o pedido alcança** precisa do recurso: a do registro da rota, inclusive em
+  leitura (recibo e extrato de unidade sem licença não abrem por link direto), e, em escrita, a
+  escolhida no formulário (`empresa_id`, que também precisa estar entre as do usuário).
+- Uma primeira versão valia o melhor plano também para gravar e deixava brechas (criar conta caía
+  na unidade padrão do Gratis; o Caixa abria nela); a revisão independente pegou antes do merge.
+- `PlanoVigente::empresa()`/`empresaId()` (assentos, assinatura, IA) continuam resolvendo uma
+  unidade, com a unidade padrão como último recurso.
+
 ### Dois planos, o gratuito subconjunto estrito do pago
 
 | | Grátis | Pro |

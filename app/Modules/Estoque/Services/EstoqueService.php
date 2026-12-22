@@ -8,7 +8,8 @@ use App\Enums\TipoMovimentoEstoque;
 use App\Modules\Estoque\DTOs\RegistrarMovimentoData;
 use App\Modules\Estoque\Models\MovimentoEstoque;
 use App\Modules\Produto\Models\Produto;
-use App\Support\Busca;
+use App\Support\{Busca, Relogio};
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -55,29 +56,51 @@ class EstoqueService
             });
         }
 
+        // `created_at` e instante em UTC; o periodo sao dias do calendario local. As bordas
+        // viram meia-noite local em UTC (intervalo semiaberto) — `whereDate` cortaria o dia
+        // as 21h de Brasilia.
         [$dataInicio, $dataFim] = $this->resolverPeriodo($filtros);
 
-        if ($dataInicio) {
-            $query->whereDate('created_at', '>=', $dataInicio);
+        if ($inicio = $this->bordaEmUtc($dataInicio, 0)) {
+            $query->where('created_at', '>=', $inicio);
         }
 
-        if ($dataFim) {
-            $query->whereDate('created_at', '<=', $dataFim);
+        if ($fim = $this->bordaEmUtc($dataFim, 1)) {
+            $query->where('created_at', '<', $fim);
         }
 
         return $query->paginate($perPage)->withQueryString();
     }
 
+    /** @return array{0: ?string, 1: ?string} dias `Y-m-d` do calendario local */
     private function resolverPeriodo(array $filtros): array
     {
-        $preset = $filtros['periodo_preset'] ?? null;
+        $hoje = Relogio::agora();
 
-        return match ($preset) {
-            'hoje' => [now()->toDateString(), now()->toDateString()],
-            '7dias' => [now()->subDays(6)->toDateString(), now()->toDateString()],
-            '30dias' => [now()->subDays(29)->toDateString(), now()->toDateString()],
-            'mes_atual' => [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()],
+        return match ($filtros['periodo_preset'] ?? null) {
+            'hoje' => [$hoje->toDateString(), $hoje->toDateString()],
+            '7dias' => [$hoje->subDays(6)->toDateString(), $hoje->toDateString()],
+            '30dias' => [$hoje->subDays(29)->toDateString(), $hoje->toDateString()],
+            'mes_atual' => [$hoje->startOfMonth()->toDateString(), $hoje->endOfMonth()->toDateString()],
             default => [$filtros['data_inicio'] ?? null, $filtros['data_fim'] ?? null],
         };
+    }
+
+    /**
+     * Inicio (0) ou fim exclusivo (1) do dia local em UTC. Data vazia ou invalida nao filtra.
+     *
+     * @param  0|1  $borda
+     */
+    private function bordaEmUtc(mixed $dia, int $borda): ?CarbonImmutable
+    {
+        if (! is_string($dia) || $dia === '') {
+            return null;
+        }
+
+        try {
+            return Relogio::diaEmUtc($dia)[$borda];
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
     }
 }
