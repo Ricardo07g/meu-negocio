@@ -280,9 +280,11 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   imagem** (`Dockerfile`, `docker/`, `composer.*`, `package*.json`, CSS/JS do Vite): monta a imagem de
   producao com cache e roda `bin/conferir-imagem.sh` (sobe contra Postgres descartavel e confere o
   servidor). E o que valida os PRs do Dependabot antes do merge. Local: `bash bin/conferir-imagem.sh`.
-- `.github/workflows/code-review.yml` em `pull_request`: revisao automatica que **comenta** no PR
-  (nunca reprova), priorizando tenancy, JS de tela e a regua de testes. E o unico revisor do fluxo
-  que nao escreveu o codigo — todo o resto e auto-review. Sem o secret `ANTHROPIC_API_KEY`, pula.
+- **Revisao independente: local.** Antes do PR, um subagente com contexto limpo revisa o diff
+  (tenancy, JS de tela, regua de testes, bug concreto, padroes) e o resultado vai na descricao do PR
+  (skill `checklist-pre-pr`, secao 3). E o unico revisor do fluxo que nao escreveu o codigo. O job de
+  nuvem que fazia isso (`.github/workflows/code-review.yml`, comenta no PR) esta **desativado no GitHub**
+  desde 2026-12-22 — cobrava credito da API; religar: `gh workflow enable code-review.yml`.
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
