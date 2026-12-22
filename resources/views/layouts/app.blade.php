@@ -441,6 +441,19 @@
                 @endunless
                 @endcan
 
+                {{-- Troca de senha (spec 2026-12-21): a faixa avisa 7 dias antes de a senha vencer e quando
+                     o Admin agendou a troca da equipe. So avisa — o sistema segue funcionando. --}}
+                @auth
+                @php $avisoDeTrocaDeSenha = app(\App\Modules\Seguranca\Services\TrocaDeSenha::class)->aviso(auth()->user()); @endphp
+                @if($avisoDeTrocaDeSenha !== null)
+                <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2" role="status">
+                    <i class="feather-clock me-1" aria-hidden="true"></i>
+                    <div class="flex-grow-1">{{ $avisoDeTrocaDeSenha }}</div>
+                    <a href="{{ route('senha.trocar') }}" class="btn btn-sm btn-warning">Trocar agora</a>
+                </div>
+                @endif
+                @endauth
+
                 {{-- Flash messages --}}
                 @if(session('sucesso'))
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
