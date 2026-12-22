@@ -47,7 +47,7 @@ class ModoDaExportacaoTest extends TestCase
         $this->ativarDoisFatores($contexto['usuario']);
 
         if ($ligado) {
-            $contexto['rede']->forceFill(['exigir_2fa_exportar' => true])->save();
+            $contexto['rede']->forceFill(['confirmacao_ligada' => true])->save();
         }
 
         return $contexto;
@@ -76,7 +76,7 @@ class ModoDaExportacaoTest extends TestCase
 
     private function assertModoIntacto(Rede $rede): void
     {
-        $this->assertSame(ModoExportacao::Janela, $rede->refresh()->exigir_2fa_exportar_modo);
+        $this->assertSame(ModoExportacao::Janela, $rede->refresh()->confirmacao_exportacao_modo);
         $this->assertSame(0, Activity::query()->where('description', DescricaoAtividade::ModoDaExportacaoAlterado->value)->count());
     }
 
@@ -86,7 +86,7 @@ class ModoDaExportacaoTest extends TestCase
     {
         $contexto = $this->criarRede();
 
-        $this->assertSame(ModoExportacao::Janela, $contexto['rede']->refresh()->exigir_2fa_exportar_modo);
+        $this->assertSame(ModoExportacao::Janela, $contexto['rede']->refresh()->confirmacao_exportacao_modo);
         $this->assertSame('Uma vez a cada 15 minutos', ModoExportacao::Janela->rotulo());
         $this->assertSame('A cada download', ModoExportacao::CadaDownload->rotulo());
     }
@@ -97,21 +97,21 @@ class ModoDaExportacaoTest extends TestCase
         $item = app(DoisFatoresParaExportar::class);
         $nova = new Rede(['nome' => 'Rede nova']);
 
-        $this->assertSame(ModoExportacao::Janela, $nova->exigir_2fa_exportar_modo);
+        $this->assertSame(ModoExportacao::Janela, $nova->confirmacao_exportacao_modo);
         $this->assertSame('janela', $item->modo($nova));
         $this->assertCount(2, $item->oQueMudaAoLigar($nova));
 
         $criada = RedeFactory::new()->create();
-        $this->assertSame(ModoExportacao::Janela, $criada->exigir_2fa_exportar_modo);
-        $this->assertSame(ModoExportacao::Janela, $criada->refresh()->exigir_2fa_exportar_modo);
+        $this->assertSame(ModoExportacao::Janela, $criada->confirmacao_exportacao_modo);
+        $this->assertSame(ModoExportacao::Janela, $criada->refresh()->confirmacao_exportacao_modo);
     }
 
     public function test_politica_nao_entra_por_mass_assignment(): void
     {
         $rede = $this->criarRede()['rede'];
-        $rede->fill(['exigir_2fa_exportar_modo' => 'cada_download'])->save();
+        $rede->fill(['confirmacao_exportacao_modo' => 'cada_download'])->save();
 
-        $this->assertSame(ModoExportacao::Janela, $rede->refresh()->exigir_2fa_exportar_modo);
+        $this->assertSame(ModoExportacao::Janela, $rede->refresh()->confirmacao_exportacao_modo);
     }
 
     public function test_admin_troca_o_modo_com_codigo_valido(): void
@@ -120,7 +120,7 @@ class ModoDaExportacaoTest extends TestCase
         $contexto = $this->criarRede('a');
         $outroAdmin = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], PerfilAcesso::ADMIN);
         $admin = $contexto['usuario'];
-        $contexto['rede']->forceFill(['exigir_2fa_exportar' => true])->save();
+        $contexto['rede']->forceFill(['confirmacao_ligada' => true])->save();
         $this->actingAs($admin);
         $this->ativarDoisFatores($admin);
 
@@ -128,7 +128,7 @@ class ModoDaExportacaoTest extends TestCase
             ->assertOk()
             ->assertSessionHas('sucesso');
 
-        $this->assertSame(ModoExportacao::CadaDownload, $contexto['rede']->refresh()->exigir_2fa_exportar_modo);
+        $this->assertSame(ModoExportacao::CadaDownload, $contexto['rede']->refresh()->confirmacao_exportacao_modo);
         $registro = Activity::query()->where('description', DescricaoAtividade::ModoDaExportacaoAlterado->value)->sole();
         $this->assertSame($admin->id, (int) $registro->causer_id);
         $this->assertSame($contexto['rede']->id, (int) $registro->subject_id);
@@ -155,7 +155,7 @@ class ModoDaExportacaoTest extends TestCase
     public function test_recusa_sem_2fa_na_conta(): void
     {
         $contexto = $this->criarRedeAutenticada();
-        $contexto['rede']->forceFill(['exigir_2fa_exportar' => true])->save();
+        $contexto['rede']->forceFill(['confirmacao_ligada' => true])->save();
 
         $this->mudar('cada_download', '123456')
             ->assertUnprocessable()
@@ -188,7 +188,7 @@ class ModoDaExportacaoTest extends TestCase
             ->assertJsonValidationErrors(['codigo' => self::MSG_JA_USADO])
             ->assertJsonPath('restantes', null);
 
-        $this->assertSame(ModoExportacao::CadaDownload, $contexto['rede']->refresh()->exigir_2fa_exportar_modo);
+        $this->assertSame(ModoExportacao::CadaDownload, $contexto['rede']->refresh()->confirmacao_exportacao_modo);
         // Nao e erro de quem digita: o contador do bloqueio nao anda nem a trilha ganha a recusa.
         $this->assertSame(5, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($contexto['usuario']));
         $this->assertSame(0, Activity::query()->where('description', DescricaoAtividade::IdentidadeRecusada->value)->count());
@@ -198,7 +198,7 @@ class ModoDaExportacaoTest extends TestCase
     {
         $contexto = $this->criarRedeAutenticada();
         $recuperacao = $this->ativarDoisFatores($contexto['usuario']);
-        $contexto['rede']->forceFill(['exigir_2fa_exportar' => true])->save();
+        $contexto['rede']->forceFill(['confirmacao_ligada' => true])->save();
 
         foreach ([$recuperacao[0], str_replace('-', '', $recuperacao[1])] as $codigo) {
             $this->mudar('cada_download', $codigo)
@@ -276,7 +276,7 @@ class ModoDaExportacaoTest extends TestCase
 
         $this->mudar('cada_download', substr($codigo, 0, 3).' '.substr($codigo, 3))->assertOk();
 
-        $this->assertSame(ModoExportacao::CadaDownload, $contexto['rede']->refresh()->exigir_2fa_exportar_modo);
+        $this->assertSame(ModoExportacao::CadaDownload, $contexto['rede']->refresh()->confirmacao_exportacao_modo);
     }
 
     // ── Alcada e isolamento ───────────────────────────────────────────────
@@ -284,7 +284,7 @@ class ModoDaExportacaoTest extends TestCase
     public function test_quem_nao_e_admin_recebe_403(): void
     {
         $contexto = $this->criarRede();
-        $contexto['rede']->forceFill(['exigir_2fa_exportar' => true])->save();
+        $contexto['rede']->forceFill(['confirmacao_ligada' => true])->save();
         $gerente = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], 'Gerente');
         $this->ativarDoisFatores($gerente);
         $this->actingAs($gerente);
@@ -297,16 +297,16 @@ class ModoDaExportacaoTest extends TestCase
     public function test_admin_de_outra_rede_nao_altera(): void
     {
         $b = $this->criarRede('b');
-        $b['rede']->forceFill(['exigir_2fa_exportar' => true])->save();
+        $b['rede']->forceFill(['confirmacao_ligada' => true])->save();
         $a = $this->criarRede('a');
-        $a['rede']->forceFill(['exigir_2fa_exportar' => true])->save();
+        $a['rede']->forceFill(['confirmacao_ligada' => true])->save();
         $this->actingAs($a['usuario']);
         $this->ativarDoisFatores($a['usuario']);
 
         $this->mudar('cada_download', $this->codigoAtual($a['usuario']))->assertOk();
 
-        $this->assertSame(ModoExportacao::CadaDownload, $a['rede']->refresh()->exigir_2fa_exportar_modo);
-        $this->assertSame(ModoExportacao::Janela, $b['rede']->refresh()->exigir_2fa_exportar_modo);
+        $this->assertSame(ModoExportacao::CadaDownload, $a['rede']->refresh()->confirmacao_exportacao_modo);
+        $this->assertSame(ModoExportacao::Janela, $b['rede']->refresh()->confirmacao_exportacao_modo);
     }
 
     // ── Tela ──────────────────────────────────────────────────────────────
@@ -351,7 +351,7 @@ class ModoDaExportacaoTest extends TestCase
             'Dá para mudar em “Como pedir o código”.',
         ], $this->janelaDeLigar());
 
-        $contexto['rede']->forceFill(['exigir_2fa_exportar_modo' => ModoExportacao::CadaDownload])->save();
+        $contexto['rede']->forceFill(['confirmacao_exportacao_modo' => ModoExportacao::CadaDownload])->save();
         $contexto['usuario']->unsetRelation('rede');
 
         $janela = $this->janelaDeLigar();
@@ -369,7 +369,7 @@ class ModoDaExportacaoTest extends TestCase
     public function test_modo_marcado_na_tela_e_o_da_rede(): void
     {
         $contexto = $this->adminComItemLigado();
-        $contexto['rede']->forceFill(['exigir_2fa_exportar_modo' => ModoExportacao::CadaDownload])->save();
+        $contexto['rede']->forceFill(['confirmacao_exportacao_modo' => ModoExportacao::CadaDownload])->save();
 
         $html = (string) $this->get(route('seguranca.configuracoes'))->assertOk()->getContent();
 

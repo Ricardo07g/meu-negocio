@@ -57,6 +57,7 @@ class ConfirmacaoDeIdentidade
         private DoisFatoresService $doisFatores,
         private BloqueioDeConta $bloqueio,
         private PasseDeDownload $passe,
+        private PoliticaDeConfirmacao $politica,
     ) {}
 
     /**
@@ -78,7 +79,7 @@ class ConfirmacaoDeIdentidade
 
         $em = $session->get(self::CHAVE_CONFIRMADA_EM);
 
-        return is_int($em) && now()->timestamp - $em <= $this->minutos() * 60;
+        return is_int($em) && now()->timestamp - $em <= $this->minutosDaJanela($request) * 60;
     }
 
     /**
@@ -376,8 +377,18 @@ class ConfirmacaoDeIdentidade
         return ResultadoConfirmacao::Estourada;
     }
 
-    private function minutos(): int
+    /**
+     * Quanto a janela aberta vale: com a senha, 5 minutos; com o codigo do app ou de recuperacao, a
+     * validade escolhida pela rede de quem confirmou (15 com o item desligado). ADR-0038.
+     */
+    public function minutosDaJanela(Request $request): int
     {
-        return (int) config('seguranca.confirmacao_identidade.minutos', 15);
+        if ($request->session()->get(self::CHAVE_CONFIRMADA_POR) === 'senha') {
+            return PoliticaDeConfirmacao::MINUTOS_DA_SENHA;
+        }
+
+        $usuario = $request->user();
+
+        return $this->politica->minutosDoCodigo($usuario instanceof Usuario ? $usuario->rede : null);
     }
 }

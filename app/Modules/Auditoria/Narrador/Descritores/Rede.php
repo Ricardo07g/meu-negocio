@@ -30,6 +30,7 @@ final class Rede extends Descritor
             'nome' => 'o nome',
             'status' => 'a situação',
             'exigir_2fa' => 'a exigência de verificação em duas etapas',
+            // Linhas antigas (antes do ADR-0038): o item "Confirmacao de identidade" tem linhas proprias.
             'exigir_2fa_exportar' => 'a exigência de verificação em duas etapas para exportar',
             'troca_senha_periodica' => 'a troca de senha periódica',
             'troca_senha_dias' => 'o período da troca de senha',

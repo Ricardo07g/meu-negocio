@@ -18,7 +18,7 @@ use Tests\TestCase;
 
 /**
  * Verificacao em duas etapas para exportar (configuracoes de seguranca, spec 8.5): com
- * `redes.exigir_2fa_exportar` ligado, as quatro exportacoes barram quem nao tem 2FA e pedem a
+ * `redes.confirmacao_ligada` ligado, as quatro exportacoes barram quem nao tem 2FA e pedem a
  * confirmacao aberta por segundo fator (codigo do app ou de recuperacao, nunca a senha) de quem
  * tem — mesmo com `CONFIRMACAO_IDENTIDADE_MODO=desligado`, que e como a suite roda.
  */
@@ -55,7 +55,7 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
 
     private function exigirNaRede(Rede $rede, bool $exigir = true): void
     {
-        $rede->forceFill(['exigir_2fa_exportar' => $exigir])->save();
+        $rede->forceFill(['confirmacao_ligada' => $exigir])->save();
 
         // O usuario logado e a mesma instancia em todas as requisicoes do teste: sem isso ele
         // continuaria lendo a rede que carregou antes da mudanca.
@@ -178,7 +178,7 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
         $perfil = $this->garantirRole('Financeiro', $this->rede);
         $perfil->givePermissionTo('conta.ver');
         $comum = $this->criarUsuarioComum($this->rede, $this->empresa, 'Financeiro');
-        $this->rede->forceFill(['exigir_2fa_exportar' => true])->save();
+        $this->rede->forceFill(['confirmacao_ligada' => true])->save();
         $this->actingAs($comum);
 
         $this->exportarExtrato()->assertRedirect(route('seguranca.exportacao-exige-2fa'));
@@ -309,12 +309,12 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
     public function test_exigencia_de_outra_rede_nao_afeta(): void
     {
         $outra = $this->criarRede('B');
-        $outra['rede']->forceFill(['exigir_2fa_exportar' => true])->save();
+        $outra['rede']->forceFill(['confirmacao_ligada' => true])->save();
 
         $this->exportarExtrato()->assertRedirect(route('contas.extrato', ['conta' => $this->conta]));
 
         $this->assertSame(1, Exportacao::count());
-        $this->assertFalse($this->rede->refresh()->exigir_2fa_exportar);
+        $this->assertFalse($this->rede->refresh()->confirmacao_ligada);
     }
 
     // ── Tela de bloqueio ────────────────────────────────────────────────

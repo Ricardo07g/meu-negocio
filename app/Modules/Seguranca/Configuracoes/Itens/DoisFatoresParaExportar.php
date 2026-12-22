@@ -11,7 +11,7 @@ use App\Modules\Seguranca\Services\AvisosDeSeguranca;
 use App\Modules\Tenant\Models\Rede;
 use LogicException;
 
-/** `redes.exigir_2fa_exportar`: a barreira nas exportacoes le esta coluna (exportar.exige.2fa). */
+/** `redes.confirmacao_ligada` (ADR-0038): a barreira nas exportacoes le esta coluna (exportar.exige.2fa). */
 final class DoisFatoresParaExportar implements ItemComModos, ItemDeSeguranca
 {
     public function __construct(private readonly AvisosDeSeguranca $avisos) {}
@@ -86,7 +86,7 @@ final class DoisFatoresParaExportar implements ItemComModos, ItemDeSeguranca
 
     public function ativo(Rede $rede): bool
     {
-        return (bool) $rede->exigir_2fa_exportar;
+        return (bool) $rede->confirmacao_ligada;
     }
 
     public function definir(Rede $rede, bool $ativo): void
@@ -95,12 +95,12 @@ final class DoisFatoresParaExportar implements ItemComModos, ItemDeSeguranca
             throw new LogicException('Item sempre ativo não pode ser alterado.');
         }
 
-        if ((bool) $rede->exigir_2fa_exportar === $ativo) {
+        if ((bool) $rede->confirmacao_ligada === $ativo) {
             return;
         }
 
         // Fora do $fillable da Rede de proposito: politica de seguranca nao entra por mass-assignment.
-        $rede->forceFill(['exigir_2fa_exportar' => $ativo])->save();
+        $rede->forceFill(['confirmacao_ligada' => $ativo])->save();
 
         activity('acessos')
             ->performedOn($rede)
@@ -126,20 +126,20 @@ final class DoisFatoresParaExportar implements ItemComModos, ItemDeSeguranca
 
     public function modo(Rede $rede): string
     {
-        return $rede->exigir_2fa_exportar_modo->value;
+        return $rede->confirmacao_exportacao_modo->value;
     }
 
     public function definirModo(Rede $rede, string $modo): void
     {
         $novo = ModoExportacao::from($modo);
-        $atual = $rede->exigir_2fa_exportar_modo;
+        $atual = $rede->confirmacao_exportacao_modo;
 
         if ($atual === $novo) {
             return;
         }
 
         // Fora do $fillable da Rede de proposito, como a propria exigencia.
-        $rede->forceFill(['exigir_2fa_exportar_modo' => $novo])->save();
+        $rede->forceFill(['confirmacao_exportacao_modo' => $novo])->save();
 
         activity('acessos')
             ->performedOn($rede)

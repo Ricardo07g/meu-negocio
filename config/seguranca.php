@@ -82,13 +82,13 @@ return [
     ],
 
     /*
-     | Confirmacao de identidade nas rotas criticas ("confirme que e voce"): codigo do 2FA ou
-     | senha, valida por `minutos` na sessao, com `tentativas` erros por `decaimento_segundos`.
-     | modo: ativo|desligado.
+     | Confirmacao de identidade ("confirme que e voce"): codigo do 2FA ou senha, com `tentativas`
+     | erros por `decaimento_segundos`. Onde se pede, o metodo e a validade do codigo sao escolha da
+     | rede (Seguranca > Configuracoes, ADR-0038); a senha vale 5 minutos. modo: ativo|desligado —
+     | `desligado` solta so as excecoes por rota (trocar o e-mail e aprovar computador).
      */
     'confirmacao_identidade' => [
         'modo' => env('CONFIRMACAO_IDENTIDADE_MODO', 'ativo'),
-        'minutos' => (int) env('CONFIRMACAO_IDENTIDADE_MINUTOS', 15),
         'tentativas' => 5,
         'decaimento_segundos' => 600,
     ],

@@ -12,9 +12,9 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Verificacao em duas etapas para exportar (`redes.exigir_2fa_exportar`): com a exigencia
+ * Verificacao em duas etapas para exportar (`redes.confirmacao_ligada`, ADR-0038): com a exigencia
  * ligada, quem nao tem o 2FA nao exporta (tela que leva a configurar; JSON: 403) e quem tem
- * passa conforme o modo da rede (`redes.exigir_2fa_exportar_modo`). Fica antes do
+ * passa conforme o modo da rede (`redes.confirmacao_exportacao_modo`). Fica antes do
  * `confirmar.identidade` nas quatro exportacoes.
  *
  * - **Uma vez a cada 15 minutos** (`Janela`, padrao): exige a janela de confirmacao aberta por
@@ -41,7 +41,7 @@ class ExigirDoisFatoresParaExportar
         $usuario = $request->user();
         $rede = $usuario?->rede;
 
-        if ($usuario === null || ! $rede?->exigir_2fa_exportar) {
+        if ($usuario === null || ! $rede?->confirmacao_ligada) {
             return $next($request);
         }
 
@@ -51,7 +51,7 @@ class ExigirDoisFatoresParaExportar
                 : redirect()->route('seguranca.exportacao-exige-2fa');
         }
 
-        if ($rede->exigir_2fa_exportar_modo === ModoExportacao::CadaDownload) {
+        if ($rede->confirmacao_exportacao_modo === ModoExportacao::CadaDownload) {
             return $this->aCadaDownload($request, $next);
         }
 

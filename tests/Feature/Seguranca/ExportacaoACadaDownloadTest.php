@@ -66,7 +66,7 @@ class ExportacaoACadaDownloadTest extends TestCase
 
     private function definirModo(ModoExportacao $modo): void
     {
-        $this->rede->forceFill(['exigir_2fa_exportar' => true, 'exigir_2fa_exportar_modo' => $modo])->save();
+        $this->rede->forceFill(['confirmacao_ligada' => true, 'confirmacao_exportacao_modo' => $modo])->save();
 
         // O usuario logado e a mesma instancia em todas as requisicoes do teste.
         $this->usuario->unsetRelation('rede');
