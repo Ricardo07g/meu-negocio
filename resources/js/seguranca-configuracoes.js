@@ -367,11 +367,16 @@ async function enviar(Swal, janela, opcoes) {
     }
 
     // Helper global, que ja navega: 423 leva a confirmar a identidade e o 403 com X-Troca-Senha a
-    // trocar a senha. A janela so diz para onde — a mensagem de identidade e so do 423. Na troca o
-    // helper sempre navega ou recarrega, entao a janela fica travada ate a pagina sair.
+    // trocar a senha. A janela so diz para onde — a mensagem de identidade e so do 423 (que pode
+    // ficar na pagina, sem destino valido: por isso destrava). Na troca o helper sempre navega ou
+    // recarrega, entao a janela fica travada ate a pagina sair; se o Voltar a trouxer do cache do
+    // navegador ainda travada, recarrega e o servidor decide (a troca, se continuar pendente).
     if (window.MN?.pedirConfirmacaoSeNecessario?.(resposta)) {
         if (resposta.status === 423) return recusar(painel, MENSAGENS.confirmarIdentidade);
         painel.informar(MENSAGENS.trocarSenha);
+        window.addEventListener('pageshow', (evento) => {
+            if (evento.persisted) window.location.reload();
+        }, { once: true });
 
         return esperar();
     }
