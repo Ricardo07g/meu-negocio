@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Exceptions\{ConflitoAgendamentoException, EmpresaNaoEncontradaException, NegocioException, PlanoLimiteException, TenantNaoEncontradoException};
-use App\Http\Middleware\{AgruparAtividadesDaRequisicao, AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ConfirmarIdentidade, ExigirDoisFatores, ExigirDoisFatoresParaExportar, IdentificarRequisicao, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede, VerificarSituacaoDaConta};
+use App\Http\Middleware\{AgruparAtividadesDaRequisicao, AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ConfirmarIdentidade, ExigirDoisFatores, ExigirDoisFatoresParaExportar, ExigirTrocaDeSenha, IdentificarRequisicao, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede, VerificarSituacaoDaConta};
 use App\Modules\Arquivo\Console\LimparRascunhosArquivo;
 use App\Modules\Auth\Console\RedefinirDoisFatores;
 use App\Modules\Conta\Console\LimparExportacoes;
@@ -54,7 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // nao aparam a senha (`password` e afins ja ficam de fora), entao o campo da tela tambem
         // nao. O middleware e global e roda antes do roteamento: o caminho identifica a rota.
         $middleware->trimStrings(except: [
-            fn (Request $request): bool => $request->isMethod('POST') && $request->is('confirmar-identidade'),
+            fn (Request $request): bool => $request->isMethod('POST') && $request->is('confirmar-identidade', 'senha/trocar'),
         ]);
 
         // Uma operacao = um lote na trilha de auditoria (so requests de escrita).
@@ -65,6 +65,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'verificar.conta' => VerificarSituacaoDaConta::class,
             'verificar.rede' => VerificarRede::class,
             'exigir.2fa' => ExigirDoisFatores::class,
+            'exigir.troca.senha' => ExigirTrocaDeSenha::class,
             'confirmar.identidade' => ConfirmarIdentidade::class,
             'exportar.exige.2fa' => ExigirDoisFatoresParaExportar::class,
             'verificar.empresa' => VerificarEmpresa::class,

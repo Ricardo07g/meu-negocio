@@ -15,7 +15,7 @@ use App\Modules\FormaPagamento\Controllers\FormaPagamentoController;
 use App\Modules\Pagamento\Controllers\PagamentoController;
 use App\Modules\PerfilAcesso\Controllers\PerfilAcessoController;
 use App\Modules\Produto\Controllers\{CategoriaProdutoController, ProdutoArquivoController, ProdutoController};
-use App\Modules\Seguranca\Controllers\{ConfiguracoesDeSegurancaController, ConfirmacaoDeIdentidadeController, ExportacaoExigeDoisFatoresController, SuspensaoController};
+use App\Modules\Seguranca\Controllers\{ConfiguracoesDeSegurancaController, ConfirmacaoDeIdentidadeController, ExportacaoExigeDoisFatoresController, SuspensaoController, TrocaDeSenhaController};
 use App\Modules\Seguranca\Support\LimitesDeVolume;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
@@ -71,7 +71,8 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta'])->group(function (
 // Rotas autenticadas com verificacao de rede (e de e-mail confirmado)
 // `auth.session`: sessao cai quando o hash da senha muda — e o que faz o logoutOtherDevices
 // derrubar os outros aparelhos ao ligar o 2FA (e qualquer troca/redefinicao de senha).
-Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede', 'exigir.2fa'])->group(function () {
+// `exigir.troca.senha` antes do `exigir.2fa`: quem precisa trocar a senha troca primeiro (sem laco).
+Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede', 'exigir.troca.senha', 'exigir.2fa'])->group(function () {
 
     // Meu Perfil — self-service (fora do verificar.empresa, perfil nao depende de empresa selecionada)
     // Trocar o e-mail (`:email` = so quando ele muda) e a senha pede "confirme que e voce".
@@ -104,6 +105,12 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
     Route::post('confirmar-identidade', [ConfirmacaoDeIdentidadeController::class, 'confirmar'])
         ->middleware('throttle:10,1,confirmar-identidade')
         ->name('identidade.confirmar.enviar');
+    // Troca de senha obrigatoria (pedido do Admin ou prazo vencido) ou antecipada pela faixa de aviso.
+    // Fora do verificar.empresa; a senha atual errada soma no contador da conta (5 = bloqueio).
+    Route::get('senha/trocar', [TrocaDeSenhaController::class, 'mostrar'])->name('senha.trocar');
+    Route::post('senha/trocar', [TrocaDeSenhaController::class, 'salvar'])
+        ->middleware('throttle:5,1,trocar-senha')
+        ->name('senha.trocar.salvar');
     // Para onde o `exportar.exige.2fa` manda quem nao tem o 2FA (qualquer perfil, sem empresa).
     Route::get('seguranca/exportacao-exige-2fa', [ExportacaoExigeDoisFatoresController::class, 'mostrar'])
         ->name('seguranca.exportacao-exige-2fa');

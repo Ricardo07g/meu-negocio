@@ -14,6 +14,7 @@ enum OrigemDoBloqueio: string
     case Login = 'login';
     case Confirmacao = 'confirmacao';
     case Configuracoes = 'configuracoes';
+    case TrocaDeSenha = 'troca_de_senha';
 
     public function rotulo(): string
     {
@@ -21,6 +22,7 @@ enum OrigemDoBloqueio: string
             self::Login => 'Login',
             self::Confirmacao => 'Confirmação de identidade',
             self::Configuracoes => 'Configurações de segurança',
+            self::TrocaDeSenha => 'Troca de senha obrigatória',
         };
     }
 }
