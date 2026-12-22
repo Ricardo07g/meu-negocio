@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Tenant\Models;
 
+use App\Traits\ResolveIdNumericoNaRota;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -22,6 +23,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Plano extends Model
 {
+    use ResolveIdNumericoNaRota;
+
     /** Slug do plano gratuito — limitado a uma empresa por rede. */
     public const GRATIS = 'gratis';
 

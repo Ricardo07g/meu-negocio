@@ -163,10 +163,8 @@ class ReciboPermissaoTest extends TestCase
         $agendamento = $this->criarVendaUnica($contexto, $outraEmpresa);
         $this->entrarComPermissoes($contexto, ['agendamento.ver']);
 
-        // O escopo de empresa nao acha a venda (findOrFail); o tratarErro do controller devolve
-        // a pessoa com a mensagem de erro, sem PDF.
+        // O escopo de empresa nao acha a venda (findOrFail): pagina nao encontrada, sem PDF.
         $this->get(route('vendas.recibo', ['tipo' => 'unico', 'id' => $agendamento->id]))
-            ->assertRedirect()
-            ->assertSessionHas('erro');
+            ->assertNotFound();
     }
 }
