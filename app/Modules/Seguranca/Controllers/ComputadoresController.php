@@ -61,8 +61,8 @@ class ComputadoresController extends Controller
             'itens' => $itens,
             'totalPedidos' => $consultas['pedidos']()->count(),
             'totalAutorizados' => $consultas['autorizados']()->count(),
-            'itemLigado' => (bool) $usuario->rede?->computador_autorizado,
-            'meses' => (int) ($usuario->rede?->computador_autorizado_meses ?? 3),
+            'itemLigado' => (bool) $usuario->rede->computador_autorizado,
+            'meses' => (int) ($usuario->rede->computador_autorizado_meses ?? 3),
             'fuso' => (string) config('auditoria.fuso'),
             'hoje' => CarbonImmutable::now((string) config('auditoria.fuso'))->startOfDay(),
             'emUso' => fn (AutorizacaoDeComputador $a): bool => $this->computador->ehONavegadorEmUso($a, $usuario, $request),
@@ -126,6 +126,6 @@ class ComputadoresController extends Controller
 
     private function nomeDe(AutorizacaoDeComputador $autorizacao): string
     {
-        return (string) (Usuario::withTrashed()->find($autorizacao->usuario_id)?->nome ?? 'pessoa excluída');
+        return (string) (Usuario::withTrashed()->find($autorizacao->usuario_id)->nome ?? 'pessoa excluída');
     }
 }

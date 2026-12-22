@@ -265,7 +265,7 @@ final class ComputadorAutorizado implements ItemComAlertaDosModos, ItemComConfir
         return $cancela.' Toda a equipe vai ver a tela de pedido no próximo acesso e precisa de uma nova aprovação. Faça isso fora do horário de atendimento.';
     }
 
-    public function botaoDoModo(string $modo): ?string
+    public function botaoDoModo(string $modo): string
     {
         return 'Mudar e cancelar autorizações';
     }
