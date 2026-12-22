@@ -130,6 +130,17 @@ class TrocaDeSenhaPeriodicaTest extends TestCase
         $this->assertSame(0, RateLimiter::attempts(ConfirmacaoDeIdentidade::chaveDasTentativas($admin)));
     }
 
+    public function test_periodo_vazio_pede_um_periodo_da_lista(): void
+    {
+        ['rede' => $rede, 'usuario' => $admin] = $this->adminComDoisFatores();
+        $rede->forceFill(['troca_senha_periodica' => true, 'troca_senha_desde' => now()])->save();
+
+        // A mensagem e a do item (antes falava "como o codigo e pedido", da exportacao).
+        $this->mudarPeriodo('', $this->codigoAtual($admin))
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.modo.0', 'Escolha um dos períodos da lista.');
+    }
+
     public function test_periodo_com_item_desligado_e_recusado(): void
     {
         ['rede' => $rede, 'usuario' => $admin] = $this->adminComDoisFatores();

@@ -10,6 +10,7 @@ use App\Modules\Conta\Console\LimparExportacoes;
 use App\Modules\Ia\Console\TestarIa;
 use App\Modules\Tenant\Console\ExpirarTrial;
 use App\Support\Banco\Console\ImportarSqlite;
+use App\Support\CamposSecretos;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\{Exceptions, Middleware};
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -77,10 +78,8 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Segredos nunca voltam no withInput() da validacao: a sessao fica no banco e o campo nem usa
-        // old(). O padrao do Laravel so cobre `password`/`password_confirmation`/`current_password`;
-        // estes sao os nossos (mesma lista de `TratamentoErros::camposQueNaoVoltam`). `valor` e
-        // `codigo` ficam de fora de proposito: sao o dinheiro dos pagamentos e o SKU do produto.
-        $exceptions->dontFlash(['senha_atual', 'senha_2fa', 'codigo_recuperacao']);
+        // old(). Lista unica com o `TratamentoErros` (o padrao do Laravel e somado, sem repetir).
+        $exceptions->dontFlash(CamposSecretos::CAMPOS);
 
         $exceptions->renderable(function (PlanoLimiteException $e) {
             return redirect()->route('dashboard')

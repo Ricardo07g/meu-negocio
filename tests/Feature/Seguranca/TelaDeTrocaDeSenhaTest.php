@@ -13,7 +13,9 @@ use App\Modules\Usuario\Models\Usuario;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Hash, Mail, RateLimiter};
+use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
+use Monolog\Handler\TestHandler;
 use Spatie\Activitylog\Models\Activity;
 use Tests\Concerns\DoisFatores;
 use Tests\TestCase;
@@ -94,6 +96,17 @@ class TelaDeTrocaDeSenhaTest extends TestCase
             ->assertJsonPath('troca_senha', true);
 
         $this->assertNull(session('url.intended'));
+    }
+
+    public function test_json_traz_o_endereco_da_troca_e_o_cabecalho(): void
+    {
+        $this->comPedidoDoAdmin();
+
+        // As telas com AJAX (agenda, carteira, extrato...) leem o cabecalho e levam a pessoa a troca.
+        $this->getJson(route('dashboard'))
+            ->assertForbidden()
+            ->assertHeader('X-Troca-Senha', '1')
+            ->assertJsonPath('trocar_url', route('senha.trocar'));
     }
 
     public function test_sem_motivo_passa(): void
@@ -188,6 +201,14 @@ class TelaDeTrocaDeSenhaTest extends TestCase
         $this->assertTrue(Hash::check(self::NOVA, auth()->user()->fresh()->password));
     }
 
+    public function test_tela_ensina_o_caminho_de_quem_nao_lembra_a_senha_atual(): void
+    {
+        $this->comPedidoDoAdmin();
+
+        $this->get(route('senha.trocar'))->assertOk()
+            ->assertSee('Não lembra a senha atual? Saia do sistema e use “Esqueci minha senha” na tela de entrada.');
+    }
+
     // ── Salvar ────────────────────────────────────────────────────────────
 
     public function test_troca_grava_senha_trilha_com_motivo_e_email(): void
@@ -274,6 +295,42 @@ class TelaDeTrocaDeSenhaTest extends TestCase
 
         $this->assertTrue($comum->refresh()->estaBloqueado());
         $this->assertFalse($comum->estaSuspenso());
+    }
+
+    public function test_login_durante_o_bloqueio_da_troca_fala_da_senha_mesmo_com_2fa(): void
+    {
+        ['comum' => $comum] = $this->comPedidoDoAdmin();
+        $this->ativarDoisFatores($comum);
+        $this->actingAs($comum->refresh());
+        for ($i = 0; $i < 4; $i++) {
+            RateLimiter::hit(ConfirmacaoDeIdentidade::chaveDasTentativas($comum), 600);
+        }
+        $this->salvar(['senha_atual' => 'errada12345'])->assertRedirect(route('login'));
+
+        // Dentro dos 10 minutos, com a senha certa: o login explica o bloqueio pela senha (o que
+        // a pessoa errou), nao pelo codigo do app (o metodo dela).
+        $this->post(route('login'), ['email' => $comum->email, 'password' => 'password'])
+            ->assertSessionHasErrors(['email' => app(BloqueioDeConta::class)->mensagem($comum->refresh(), OrigemDoBloqueio::TrocaDeSenha)]);
+        $this->assertStringContainsString('a senha errada', app(BloqueioDeConta::class)->mensagem($comum));
+    }
+
+    public function test_log_do_estouro_traz_a_origem(): void
+    {
+        config(['logging.channels.seguranca' => ['driver' => 'monolog', 'handler' => TestHandler::class]]);
+        Log::forgetChannel('seguranca');
+        $log = Log::channel('seguranca')->getLogger()->getHandlers()[0];
+        $this->assertInstanceOf(TestHandler::class, $log);
+        ['comum' => $comum] = $this->comPedidoDoAdmin();
+        for ($i = 0; $i < 4; $i++) {
+            RateLimiter::hit(ConfirmacaoDeIdentidade::chaveDasTentativas($comum), 600);
+        }
+
+        $this->salvar(['senha_atual' => 'errada12345'])->assertRedirect(route('login'));
+
+        // Um alerta que conte os estouros separa a troca de senha (esquecimento) dos demais.
+        $estouros = array_values(array_filter($log->getRecords(), fn ($r) => ($r->context['evento'] ?? null) === 'seguranca.identidade_estourada'));
+        $this->assertCount(1, $estouros);
+        $this->assertSame(OrigemDoBloqueio::TrocaDeSenha->value, $estouros[0]->context['origem'] ?? null);
     }
 
     public function test_senha_fraca_e_recusada(): void

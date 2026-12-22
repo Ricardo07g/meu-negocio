@@ -128,7 +128,9 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
 - **Barreira `exigir.troca.senha`** (`App\Http\Middleware\ExigirTrocaDeSenha`) depois do `verificar.rede`
   e ANTES do `exigir.2fa`, que libera `senha.trocar*`. Ela libera `identidade.*` (a confirmacao exigida
   por risco vem antes; sem isso as duas telas se mandam uma para a outra). Pagina: `setIntendedUrl` +
-  redirect; JSON: 403 `troca_senha: true`.
+  redirect, mantendo o flash `sucesso` (o Admin que pede "Agora" ve a confirmacao na tela de troca);
+  JSON: 403 `troca_senha: true` + `trocar_url` + cabecalho `X-Troca-Senha: 1`, que o
+  `MN.pedirConfirmacaoSeNecessario` (`public/js/mn-admin.js`) le para levar as telas AJAX a troca.
 - **Tela `senha.trocar`** (`TrocaDeSenhaController`, `layouts.auth` com `@section('sem-voltar-ao-site')`):
   senha atual (nao aparada — `bootstrap/app.php`), nova e repeticao. Senha atual errada =
   `registrarErroDeCodigo(..., OrigemDoBloqueio::TrocaDeSenha)`; 5o = encerra e bloqueia 10 min, **sem**
@@ -137,9 +139,16 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   `AlterouAPropriaSenha` com `motivo`, e-mail `SenhaAlterada`, `redirect()->intended`. Sem motivo nem
   aviso, volta ao inicio (troca voluntaria e no Meu Perfil). Troca antecipada (`opcional`, vinda da
   faixa) ganha o botao "Voltar ao sistema".
-- **Segredos fora do `withInput()` da validacao**: `bootstrap/app.php` poe `senha_atual`, `senha_2fa` e
-  `codigo_recuperacao` no `dontFlash` (a sessao fica no banco). **Nunca** acrescente `valor` nem
-  `codigo` ali: sao o dinheiro dos pagamentos e o SKU do produto.
+- **Segredos fora do `withInput()`**: lista unica em `App\Support\CamposSecretos::CAMPOS`, usada pelo
+  `dontFlash` da validacao (`bootstrap/app.php`) e pelo `TratamentoErros` (a sessao fica no banco).
+  **Nunca** acrescente `valor` nem `codigo` ali: sao o dinheiro dos pagamentos e o SKU do produto.
+- **Origem do bloqueio no cache** (`bloqueio-origem:{id}`, ate o `bloqueado_ate`): o
+  `BloqueioDeConta::mensagem` sem origem a le, entao o login e as sessoes abertas falam da senha quando o
+  bloqueio veio da troca. Sem o cache, cai na regra do metodo (so texto). O log
+  `seguranca.identidade_estourada` traz a `origem`.
+- O `ConfiguracoesDeSeguranca` confere a alcada de novo (`exigirAlcada`, `RedePolicy::configurarSeguranca`)
+  em `alterar`/`alterarModo`/`pedirTrocaDeSenha`: comando ou job que chame o service direto e recusado.
+  A recusa de modo vazio vem do item (`ItemComModos::recusaDoModoInvalido`) no `AlterarModoRequest`.
 - As datas `troca_senha_desde/pedida_em/vale_a_partir` ficam fora da trilha de alteracoes da Rede
   (`$atividadeIgnorar`); cada acao tem linha propria (`RedePassouAExigirTrocaDeSenhaPeriodica`,
   `RedeDeixouDe...`, `PeriodoDaTrocaDeSenhaAlterado`, `PediuTrocaDeSenhaDaEquipe`).

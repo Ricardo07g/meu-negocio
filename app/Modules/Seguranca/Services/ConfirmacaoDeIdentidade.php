@@ -354,6 +354,8 @@ class ConfirmacaoDeIdentidade
         Log::channel(config('seguranca.log_canal'))->warning('Confirmação de identidade: tentativas esgotadas', [
             'evento' => 'seguranca.identidade_estourada',
             'usuario_id' => $usuario->getKey(),
+            // Separa a troca de senha (esquecimento) dos estouros que podem ser automacao.
+            'origem' => $origem->value,
         ]);
 
         // Na troca de senha obrigatoria so se digita a senha antiga, e num pedido por incidente a
