@@ -1,0 +1,12 @@
+# Atualizacoes das imagens do Dockerfile (ADR-0033). A imagem de execucao (FrankenPHP + PHP) vai
+# fixa por versao e digest; e por estes PRs que as correcoes de seguranca do PHP chegam. Revise e
+# mergeie como qualquer PR: mergear publica em producao.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(infra)

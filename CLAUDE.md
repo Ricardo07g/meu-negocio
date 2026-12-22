@@ -32,7 +32,9 @@ Projeto de portfolio, preparado para open source.
   ate 24 MB e corpo ate 32 MiB no Caddy (acima do anexo de 8 MB do app, para a validacao responder —
   `LimitesDoServidorTest` vigia), dotfiles bloqueados,
   `nosniff`, `expose_php`/`display_errors` desligados (ADR-0023). O entrypoint de producao roda
-  `php artisan optimize --except=laravel-data` (nunca chame `env()` fora de `config/`). No dev, o servidor
+  `php artisan optimize --except=laravel-data` (nunca chame `env()` fora de `config/`). A imagem de producao
+  nao carrega composer/git/unzip (estagio `vendor`), e a do FrankenPHP e fixa por versao + digest:
+  atualizacao (inclusive de seguranca do PHP) chega por PR do Dependabot (`.github/dependabot.yml`). No dev, o servidor
   le Caddyfile e `.ini` do projeto montado (editou: `docker compose restart app`); o PHP tem 128M tambem
   no CLI, entao PHPStan so com `--memory-limit=512M` (ou `composer phpstan`). **Producao exige
   `APP_ENV=production` e `APP_DEBUG=false`**; com `production`, `GuardaDeDebug` desliga o debug de

@@ -1,15 +1,21 @@
 # Imagem do Meu Negocio — PRODUCAO (Railway) e ambiente LOCAL saem deste mesmo arquivo
 # (ADR-0017, ADR-0032 e ADR-0033): mesmo FrankenPHP, mesmas extensoes, mesmo php.ini e mesmo
 # Caddyfile. Estagios:
-#   assets -> Node builda os assets do Vite (so producao; no dev o `npm run build` e no host)
-#   base   -> runtime comum (FrankenPHP + extensoes + php.ini + Caddyfile + usuario sem root)
-#   dev    -> o `app` do docker-compose: codigo montado do host, OPcache revalidando
-#   app    -> producao. E o ULTIMO estagio: o Railway builda o alvo padrao, que e este.
+#   assets  -> Node builda os assets do Vite (so producao; no dev o `npm run build` e no host)
+#   base    -> runtime comum (FrankenPHP + extensoes + php.ini + Caddyfile + usuario sem root)
+#   dev     -> o `app` do docker-compose: codigo montado do host, OPcache revalidando
+#   vendor  -> composer install + autoloader da producao (com composer, git e unzip)
+#   app     -> producao: so o runtime e o resultado do `vendor`, sem ferramenta de build.
+#              E o ULTIMO estagio: o Railway builda o alvo padrao, que e este.
+#
+# Versoes fixas: a imagem de execucao vai por versao e digest (o que roda e sempre o que foi
+# testado); as de build, pela versao maior. O Dependabot (.github/dependabot.yml) abre um PR
+# quando sai versao nova — e assim que as correcoes de seguranca do PHP chegam aqui.
 
 # ---------------------------------------------------------------------------
 # assets — Vite / Tailwind
 # ---------------------------------------------------------------------------
-FROM node:20-alpine AS assets
+FROM node:24-alpine AS assets
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -22,7 +28,7 @@ RUN npm run build
 # FrankenPHP no lugar do `php artisan serve`: o servidor embutido do PHP atende um
 # request por vez e entrega estaticos sem passar pelo Laravel — sem Cache-Control
 # possivel. Aqui o Caddy serve os estaticos com cache e ETag, e atende em paralelo.
-FROM dunglas/frankenphp:php8.3 AS base
+FROM dunglas/frankenphp:1.14.2-php8.3@sha256:5f8d5ae528ef306f7627412821677e1f2c018027bdfa9db997b3a1075f815d55 AS base
 
 # A imagem ja traz mbstring, xml, pdo_sqlite e opcache. Faltam estas. O
 # install-php-extensions compila o gd com webp, exigido pela normalizacao de imagens
@@ -35,11 +41,7 @@ RUN install-php-extensions \
         gd \
         intl \
         pcntl \
-        redis \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends git unzip \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+        redis
 
 # php.ini principal = o de producao do proprio PHP; por cima, o deste sistema (`zz-` para
 # carregar por ultimo e vencer qualquer ini das extensoes).
@@ -54,8 +56,6 @@ COPY docker/railway/Caddyfile /etc/frankenphp/Caddyfile
 # volume do Railway. Tirar daqui evita misturar estado de servidor com dado da aplicacao.
 ENV XDG_DATA_HOME=/var/lib/frankenphp \
     XDG_CONFIG_HOME=/var/lib/frankenphp
-
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
 # Processo sem root. A porta 8080 dispensa a capacidade de abrir porta baixa. UID/GID sao
 # argumentos de build, 1000 por padrao. No Linux, se o seu usuario tiver outro id, builde com
@@ -75,6 +75,12 @@ EXPOSE 8080
 # dev — o servico `app` do docker-compose.yml
 # ---------------------------------------------------------------------------
 FROM base AS dev
+# Ferramentas de dependencia, so no dev e no build (a imagem de producao nao as carrega).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git unzip \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 # O compose monta o projeto aqui (os hooks do Claude Code contam com este caminho). O servidor
 # le o Caddyfile e os .ini DIRETO do projeto montado, nao das copias da imagem: editou, basta
 # `docker compose restart app` — o que roda e sempre o que esta no repositorio. Ordem dos .ini:
@@ -91,9 +97,14 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 CMD ["frankenphp", "run", "--config", "/var/www/html/docker/railway/Caddyfile"]
 
 # ---------------------------------------------------------------------------
-# app — PRODUCAO (Railway). Mantenha como ultimo estagio.
+# vendor — dependencias e autoloader da producao (estagio de build, nao vai para o ar)
 # ---------------------------------------------------------------------------
-FROM base AS app
+FROM base AS vendor
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git unzip \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 WORKDIR /app
 
 # Dependencias PHP (camada cacheavel) — sem scripts/autoloader ainda (codigo nao copiado).
@@ -102,15 +113,23 @@ COPY composer.json composer.lock ./
 COPY packages/ ./packages/
 RUN composer install --no-dev --no-interaction --no-scripts --no-autoloader --prefer-dist
 
-# Codigo + assets ja buildados.
+# Codigo + assets ja buildados. Autoloader otimizado (dispara package:discover via
+# post-autoload-dump).
 COPY . .
 COPY --from=assets /app/public/build ./public/build
+RUN composer dump-autoload --optimize --no-dev --no-interaction
 
-# Autoloader otimizado (dispara package:discover via post-autoload-dump). O codigo fica do
-# root e so de leitura para o processo; ele escreve apenas em storage/ e bootstrap/cache/.
-# O link public/storage nasce aqui (antes o entrypoint o criava a cada subida).
-RUN composer dump-autoload --optimize --no-dev --no-interaction \
-    && ln -sfn ../storage/app/public public/storage \
+# ---------------------------------------------------------------------------
+# app — PRODUCAO (Railway). Mantenha como ultimo estagio.
+# ---------------------------------------------------------------------------
+FROM base AS app
+WORKDIR /app
+
+# So o resultado do build: sem composer, git nem unzip. O codigo fica do root e so de leitura
+# para o processo; ele escreve apenas em storage/ e bootstrap/cache/. O link public/storage
+# nasce aqui (antes o entrypoint o criava a cada subida).
+COPY --from=vendor /app /app
+RUN ln -sfn ../storage/app/public public/storage \
     && chown -R app:app storage bootstrap/cache \
     && chmod -R u+rwX,g+rwX storage bootstrap/cache \
     && chmod +x docker/railway/entrypoint.sh

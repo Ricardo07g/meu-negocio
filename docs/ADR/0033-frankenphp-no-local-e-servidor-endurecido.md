@@ -25,7 +25,9 @@ do Laravel e do OWASP para PHP, e de testar essa configuração no local antes d
 - `dev`: o serviço `app` do compose. O código vem montado do computador, o servidor lê o Caddyfile e
   os `.ini` direto do projeto montado (editou, `docker compose restart app`) e o OPcache revalida os
   arquivos (`docker/frankenphp/dev.ini`);
-- `app`: a produção. É o último estágio, o alvo padrão do build da plataforma.
+- `vendor`: o build da produção (`composer install` e autoloader), com `composer`, `git` e `unzip`;
+- `app`: a produção, só com o runtime e o resultado do `vendor`, sem ferramenta de build. É o último
+  estágio, o alvo padrão do build da plataforma.
 
 O compose sobe `app` (porta 8080) e `pgsql`. Saem o nginx, `docker/nginx/` e `docker/php/`. O worker e o
 agendador do perfil `processos` usam a mesma imagem. O local só difere em três pontos: o código
@@ -78,6 +80,15 @@ hooks do Claude Code dependem).
    antes. Nenhum `env()` fora de `config/` impede o cache da configuração. O passo do
    spatie/laravel-data fica de fora (`--except=laravel-data`): ele grava as estruturas dos DTOs na
    tabela `cache`, sem validade, e faria o boot depender do banco.
+
+8. **As imagens têm versão fixa, e as atualizações chegam por PR.**
+   - A imagem de execução vai fixa por versão e digest (`dunglas/frankenphp:1.14.2-php8.3@sha256:…`):
+     o que vai para o ar é sempre o que foi testado.
+   - As imagens de build vão pela versão maior: `node:24-alpine`, a LTS (a 20 já saiu de suporte), e
+     `composer:2`.
+   - O Dependabot (`.github/dependabot.yml`, só para Docker, semanal) abre um PR quando sai versão
+     nova. É por ele que as correções de segurança do PHP chegam. Antes chegavam sozinhas a cada
+     deploy, mas sem revisão.
 
 ## Alternativas consideradas
 
