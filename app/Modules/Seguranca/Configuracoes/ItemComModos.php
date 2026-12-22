@@ -13,7 +13,12 @@ use App\Modules\Tenant\Models\Rede;
  */
 interface ItemComModos
 {
-    /** @return array<string, string> valor => rotulo */
+    /**
+     * Valor => rotulo. Valor numerico ("30") vira chave inteira no array do PHP: quem le compara
+     * como texto (`(string) $valor`), e o modo gravado (`modo()`) e sempre texto.
+     *
+     * @return array<int|string, string>
+     */
     public function modos(): array;
 
     public function modo(Rede $rede): string;
