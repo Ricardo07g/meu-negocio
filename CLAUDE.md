@@ -278,7 +278,9 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   (`bin/sync-devkit.sh --check`).
 - `.github/workflows/code-review.yml` em `pull_request`: revisao automatica que **comenta** no PR
   (nunca reprova), priorizando tenancy, JS de tela e a regua de testes. E o unico revisor do fluxo
-  que nao escreveu o codigo — todo o resto e auto-review. Sem o secret `ANTHROPIC_API_KEY`, pula.
+  que nao escreveu o codigo — todo o resto e auto-review. Sem o secret `ANTHROPIC_API_KEY`, pula; erro
+  da API (sem credito, chave invalida) vira aviso no log, nunca comentario. Custo de cada revisao no log
+  e no resumo do job; teto de 50 passos (`--max-turns`).
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao

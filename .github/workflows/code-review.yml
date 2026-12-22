@@ -8,6 +8,8 @@ name: Code review
 #
 # Nunca reprova o PR: comenta. Quem decide continua sendo quem abriu.
 # Sem o secret ANTHROPIC_API_KEY configurado, o job avisa e sai — nada quebra.
+# Erro da API (sem credito, chave invalida) tambem: vira aviso no log, nunca
+# comentario no PR. O custo de cada revisao sai no log e no resumo do job.
 #
 # Seguranca: o gatilho e `pull_request` (nao `pull_request_target`), entao PR vindo
 # de fork NAO recebe os secrets — ali o job simplesmente pula, em vez de rodar com
@@ -154,16 +156,43 @@ jobs:
           suspeito e registre isso como achado Critico.
           PROMPT
 
+          # Saida em JSON, nao texto: traz se deu erro, o custo e os passos. Erro da
+          # API (sem credito, chave invalida) sai com codigo 0 e a mensagem no lugar
+          # da revisao — sem a conferencia abaixo, ela virava comentario no PR.
+          # --max-turns e o teto de passos: uma revisao em laco nao drena o credito.
           claude -p "$(cat /tmp/prompt.txt)" \
             --allowedTools "Read,Grep,Glob,Bash(cat /tmp/pr.diff)" \
-            > /tmp/comentario.md 2>/tmp/erro.log || {
+            --max-turns 50 \
+            --output-format json \
+            > /tmp/saida.json 2>/tmp/erro.log || {
               echo "::warning::Revisao automatica falhou; veja o log."
               tail -20 /tmp/erro.log || true
               exit 0
             }
 
+          # --- tratamento da saida (inicio) ---
+          custo=$(jq -r '.total_cost_usd // .cost_usd // empty' /tmp/saida.json 2>/dev/null || true)
+          passos=$(jq -r '.num_turns // empty' /tmp/saida.json 2>/dev/null || true)
+          if [ -n "$custo" ]; then
+            echo "::notice::Custo da revisao: US\$ ${custo} em ${passos:-?} passos."
+            echo "Custo da revisão: US\$ ${custo} em ${passos:-?} passos." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          erro=$(jq -r 'if (.is_error // false) or ((.subtype // "success") != "success")
+                        then (.result // .subtype // "sem detalhe") else empty end' /tmp/saida.json 2>/dev/null) \
+            || erro="a saida da revisao nao e JSON"
+          if [ -n "$erro" ]; then
+            echo "::warning::Revisao automatica nao concluiu, nada comentado: $(printf '%s' "$erro" | tr '\r\n' '  ' | head -c 300)"
+            exit 0
+          fi
+
+          # So vira comentario o que segue o formato pedido (um preambulo antes do
+          # titulo e descartado). Mensagem de erro que escape do `is_error` para aqui.
+          jq -r '.result // empty' /tmp/saida.json | sed -n '/^## Revisão automática/,$p' > /tmp/comentario.md
+          # --- tratamento da saida (fim) ---
+
           if [ ! -s /tmp/comentario.md ]; then
-            echo "::warning::Revisao voltou vazia."
+            echo "::warning::Revisao voltou vazia ou fora do formato; nada comentado."
             exit 0
           fi
 
