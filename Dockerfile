@@ -15,7 +15,7 @@
 # ---------------------------------------------------------------------------
 # assets — Vite / Tailwind
 # ---------------------------------------------------------------------------
-FROM node:24-alpine AS assets
+FROM node:26-alpine AS assets
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
