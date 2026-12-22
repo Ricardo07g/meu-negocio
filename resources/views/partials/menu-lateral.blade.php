@@ -20,7 +20,8 @@
             <ul class="nxl-submenu" @if($aberto) style="display:block;" @endif>
                 @foreach($item->filhos as $filho)
                 <li class="nxl-item{{ $filho->ativo() ? ' active' : '' }}">
-                    <a class="nxl-link" href="{{ $filho->url() }}" @if($filho->ativo()) aria-current="page" @endif>{{ $filho->rotulo }}</a>
+                    <a class="nxl-link" href="{{ $filho->url() }}" @if($filho->ativo()) aria-current="page" @endif>{{ $filho->rotulo }}@if($filho->contador > 0)
+                        <span class="badge bg-danger rounded-pill ms-1" data-contador-menu>{{ $filho->contador }}<span class="visually-hidden"> {{ $filho->descricaoDoContador }}</span></span>@endif</a>
                 </li>
                 @endforeach
             </ul>

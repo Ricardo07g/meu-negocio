@@ -138,9 +138,10 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         // O que falta: do maior peso para o menor.
         $resposta->assertSeeInOrder(['O que falta', 'verificação em duas etapas obrigatória', '+50', 'verificação em duas etapas para exportar', '+20', 'troca de senha periódica', '+10']);
 
-        // Ganchos do JS (Task 5): tres chaves (a senha forte e cadeado), habilitadas, com o estado.
+        // Ganchos do JS (Task 5): quatro chaves (a senha forte e cadeado; a quarta e o computador
+        // autorizado, opcional), habilitadas, com o estado.
         $chaves = $this->chaves($resposta);
-        $this->assertCount(3, $chaves);
+        $this->assertCount(4, $chaves);
         foreach ($chaves as $tag) {
             $this->assertStringContainsString('role="switch"', $tag);
             $this->assertStringContainsString('aria-checked="false"', $tag);
@@ -164,8 +165,10 @@ class ConfiguracoesDeSegurancaTest extends TestCase
             ->assertSee('4 de 4 ativas')
             ->assertSee('Tudo ativo. Sua rede está no nível máximo.');
 
+        // "Tudo ativo" fala da nota: o item opcional (ADR-0037) pode estar desligado.
         foreach ($this->chaves($resposta) as $tag) {
-            $this->assertStringContainsString('aria-checked="true"', $tag);
+            $esperado = str_contains($tag, 'data-chave="computador_autorizado"') ? 'aria-checked="false"' : 'aria-checked="true"';
+            $this->assertStringContainsString($esperado, $tag);
         }
     }
 
@@ -178,8 +181,9 @@ class ConfiguracoesDeSegurancaTest extends TestCase
             ->assertSee(route('perfil.index', ['aba' => 'seguranca']), false)
             ->assertSee('20 de 100 pontos');
 
+        // As tres que contam na nota e a do computador autorizado (opcional).
         $chaves = $this->chaves($resposta);
-        $this->assertCount(3, $chaves);
+        $this->assertCount(4, $chaves);
         foreach ($chaves as $tag) {
             $this->assertMatchesRegularExpression('/\sdisabled\b/', $tag);
         }

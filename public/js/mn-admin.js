@@ -40,6 +40,10 @@
  *   - 403 com o cabecalho `X-Troca-Senha`: a senha precisa ser trocada (ADR-0034;
  *     pedido do Admin ou prazo vencido). Leva a tela de troca (`trocar_url`, so
  *     da propria origem); sem endereco legivel, recarrega e a barreira leva.
+ *   - 403 com o cabecalho `X-Computador-Autorizado`: este navegador nao esta
+ *     autorizado para a pessoa (ADR-0037; revogado, prazo mudado ou vencido). Leva
+ *     a tela de pedido (`computador_url`, so da propria origem); sem endereco
+ *     legivel, recarrega e a barreira leva.
  *
  * ── Download automatico ────────────────────────────────────────────────────
  *
@@ -237,10 +241,16 @@
             return true;
         }
 
-        // Troca de senha obrigatoria: o cabecalho separa este 403 de uma permissao negada.
-        if (resposta.status === 403 && resposta.headers && resposta.headers.get('X-Troca-Senha') === '1') {
+        // Computador nao autorizado (ADR-0037) e troca de senha obrigatoria: o cabecalho separa
+        // cada 403 de uma permissao negada; o corpo traz para onde levar a pessoa.
+        const barreira = resposta.status === 403 && resposta.headers
+            ? (resposta.headers.get('X-Computador-Autorizado') === '1' ? 'computador_url'
+                : (resposta.headers.get('X-Troca-Senha') === '1' ? 'trocar_url' : null))
+            : null;
+
+        if (barreira !== null) {
             resposta.clone().json().then((dados) => {
-                const destino = dados && dados.trocar_url;
+                const destino = dados && dados[barreira];
 
                 if (typeof destino === 'string' && destino !== '' && daMesmaOrigem(destino)) {
                     window.location.assign(destino);
@@ -270,6 +280,80 @@
 
         return true;
     }
+
+    // ── Sino de pedidos de computador (ADR-0037) ──────────────────────────────
+
+    // So existe para o Admin (partials/sino-computadores). A cada 60 s, com a aba visivel, consulta
+    // o total; o contador muda e, se ha pedidos novos desde que a pagina abriu, o menu oferece
+    // "Ha pedidos novos — atualizar" (a lista e do servidor: recarregar a mostra certa).
+    //
+    // Consulta de fundo: (1) so com alguem mexendo na pagina nos ultimos 15 min — senao a propria
+    // consulta manteria a sessao viva para sempre num computador sem ninguem, furando a expiracao
+    // por inatividade; (2) nunca tira a pessoa da pagina: qualquer resposta que nao seja 200
+    // (sessao encerrada, computador barrado, confirmacao exigida) so para o sino.
+    (function sinoDeComputadores() {
+        const sino = document.querySelector('[data-sino-computadores]');
+
+        if (!sino || typeof window.fetch !== 'function') {
+            return;
+        }
+
+        const url = sino.dataset.url || '';
+        const inicial = parseInt(sino.dataset.total || '0', 10);
+        const contador = sino.querySelector('[data-sino-contador]');
+        const resumo = sino.querySelector('[data-sino-resumo]');
+        const novos = sino.querySelector('[data-sino-novos]');
+        const botao = sino.querySelector('[data-bs-toggle="dropdown"]');
+        const OCIOSO_MS = 15 * 60 * 1000;
+        let ultimaInteracao = Date.now();
+        let temporizador = null;
+
+        ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach((tipo) => {
+            document.addEventListener(tipo, () => { ultimaInteracao = Date.now(); }, { capture: true, passive: true });
+        });
+
+        function mostrar(total) {
+            if (contador) {
+                contador.textContent = String(total);
+                contador.hidden = total === 0;
+            }
+            if (resumo) {
+                resumo.textContent = total + ' esperando';
+            }
+            if (botao) {
+                botao.setAttribute('aria-label', 'Pedidos de acesso: ' + total);
+            }
+            if (novos) {
+                novos.hidden = total <= inicial;
+            }
+        }
+
+        function consultar() {
+            if (document.visibilityState !== 'visible' || url === '' || Date.now() - ultimaInteracao > OCIOSO_MS) {
+                return;
+            }
+
+            fetch(url, { headers: cabecalhosAjax({ Accept: 'application/json' }), credentials: 'same-origin' })
+                .then((resposta) => {
+                    if (!resposta.ok) {
+                        window.clearInterval(temporizador);
+                        return null;
+                    }
+
+                    return resposta.json();
+                })
+                .then((dados) => {
+                    if (dados && typeof dados.total === 'number') {
+                        mostrar(dados.total);
+                    }
+                })
+                .catch(() => {
+                    // Sem conexao por um instante: tenta na proxima volta.
+                });
+        }
+
+        temporizador = window.setInterval(consultar, 60000);
+    })();
 
     // ── Download automatico ───────────────────────────────────────────────────
 

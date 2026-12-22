@@ -10,7 +10,7 @@ use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloA
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Conta\Models\Conta;
-use App\Modules\Seguranca\Enums\{ModoExportacao, MotivoTrocaDeSenha, OrigemDoBloqueio, QuandoTrocarSenha};
+use App\Modules\Seguranca\Enums\{FormaDeAprovacao, ModoExportacao, MotivoTrocaDeSenha, OrigemDoBloqueio, QuandoTrocarSenha};
 use App\Modules\Seguranca\Support\RotulosDeSeguranca;
 use App\Modules\Tenant\Models\Empresa;
 use App\Modules\Usuario\Models\Usuario;
@@ -93,6 +93,38 @@ final class FrasesManuais
             DescricaoAtividade::PediuTrocaDeSenhaDaEquipe => [
                 "{$quem} pediu a troca de senha de toda a equipe",
                 $this->so('Quando', $this->quandoDaTroca($p)),
+            ],
+            DescricaoAtividade::PediuAutorizacaoDeComputador => [
+                "{$quem} pediu autorização para usar um computador novo",
+                $this->computador($p),
+            ],
+            DescricaoAtividade::AutorizouComputador => [
+                ($p['forma'] ?? null) === FormaDeAprovacao::Email->value
+                    ? "{$quem} autorizou o próprio computador pelo link do e-mail"
+                    : "{$quem} autorizou um computador {$this->de($alvo)}",
+                array_merge(
+                    $this->computador($p),
+                    $this->so('Aprovado', FormaDeAprovacao::tryFrom((string) ($p['forma'] ?? ''))?->rotulo()),
+                    $this->so('Vale até', $this->diaLocal($p['vale_ate'] ?? null)),
+                ),
+            ],
+            DescricaoAtividade::RecusouComputador => ["{$quem} recusou um computador {$this->de($alvo)}", $this->computador($p)],
+            DescricaoAtividade::RevogouComputador => ["{$quem} revogou um computador {$this->de($alvo)}", $this->computador($p)],
+            DescricaoAtividade::RedePassouAExigirComputadorAutorizado => [
+                "{$quem} ligou a exigência de computador autorizado",
+                $this->so('Prazo', $this->meses($p['meses'] ?? null)),
+            ],
+            DescricaoAtividade::RedeDeixouDeExigirComputadorAutorizado => [
+                "{$quem} desligou a exigência de computador autorizado",
+                $this->so('Motivo', $p['motivo'] ?? null),
+            ],
+            DescricaoAtividade::PrazoDoComputadorAutorizadoAlterado => [
+                "{$quem} mudou o prazo do computador autorizado",
+                array_merge(
+                    $this->so('De', $this->meses($p['de'] ?? null)),
+                    $this->so('Para', $this->meses($p['para'] ?? null)),
+                    $this->so('Autorizações canceladas', $p['canceladas'] ?? null),
+                ),
             ],
             DescricaoAtividade::CaixaReaberto => [
                 trim("{$quem} reabriu o caixa ".(($data = $registro->texto('data')) !== null ? "de {$data}" : '')),
@@ -361,6 +393,41 @@ final class FrasesManuais
     private function dias(mixed $valor): ?string
     {
         return is_numeric($valor) ? ((int) $valor).' dias' : null;
+    }
+
+    /**
+     * O computador de um pedido: o nome digitado e o rotulo do navegador (nunca o token).
+     *
+     * @param  array<string, mixed>  $p
+     * @return list<Mudanca>
+     */
+    private function computador(array $p): array
+    {
+        return array_merge($this->so('Computador', $p['nome'] ?? null), $this->so('Navegador', $p['navegador'] ?? null));
+    }
+
+    /** O prazo do computador autorizado: 1 mes, N meses ou 1 ano. */
+    private function meses(mixed $valor): ?string
+    {
+        if (! is_numeric($valor)) {
+            return null;
+        }
+
+        return match ((int) $valor) {
+            1 => '1 mês',
+            12 => '1 ano',
+            default => ((int) $valor).' meses',
+        };
+    }
+
+    /** `Y-m-d` (dia local ja calculado por quem gravou) -> `d/m/Y`. */
+    private function diaLocal(mixed $valor): ?string
+    {
+        if (! is_string($valor) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $valor) !== 1) {
+            return null;
+        }
+
+        return CarbonImmutable::createFromFormat('Y-m-d', $valor)?->format('d/m/Y');
     }
 
     /** @return list<Mudanca> uma linha so, quando o valor existe */

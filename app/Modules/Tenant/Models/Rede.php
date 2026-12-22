@@ -27,6 +27,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $troca_senha_desde
  * @property Carbon|null $troca_senha_pedida_em
  * @property Carbon|null $troca_senha_vale_a_partir
+ * @property bool $computador_autorizado
+ * @property int $computador_autorizado_meses
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -52,7 +54,11 @@ class Rede extends Model
      *
      * @var list<string>
      */
-    protected array $atividadeIgnorar = ['troca_senha_desde', 'troca_senha_pedida_em', 'troca_senha_vale_a_partir'];
+    // Cada acao destes itens ja tem linha propria na trilha (RedePassouAExigir..., PeriodoDa...).
+    protected array $atividadeIgnorar = [
+        'troca_senha_desde', 'troca_senha_pedida_em', 'troca_senha_vale_a_partir',
+        'computador_autorizado', 'computador_autorizado_meses',
+    ];
 
     /**
      * O padrao da coluna tambem na instancia nova (antes de reler o banco): sem ele o modo da
@@ -62,6 +68,8 @@ class Rede extends Model
         'exigir_2fa_exportar_modo' => ModoExportacao::Janela->value,
         'troca_senha_periodica' => false,
         'troca_senha_dias' => 45,
+        'computador_autorizado' => false,
+        'computador_autorizado_meses' => 3,
     ];
 
     protected function casts(): array
@@ -76,6 +84,8 @@ class Rede extends Model
             'troca_senha_desde' => 'datetime',
             'troca_senha_pedida_em' => 'datetime',
             'troca_senha_vale_a_partir' => 'datetime',
+            'computador_autorizado' => 'boolean',
+            'computador_autorizado_meses' => 'integer',
         ];
     }
 

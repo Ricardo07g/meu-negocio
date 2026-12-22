@@ -15,7 +15,7 @@ use App\Modules\FormaPagamento\Controllers\FormaPagamentoController;
 use App\Modules\Pagamento\Controllers\PagamentoController;
 use App\Modules\PerfilAcesso\Controllers\PerfilAcessoController;
 use App\Modules\Produto\Controllers\{CategoriaProdutoController, ProdutoArquivoController, ProdutoController};
-use App\Modules\Seguranca\Controllers\{ConfiguracoesDeSegurancaController, ConfirmacaoDeIdentidadeController, ExportacaoExigeDoisFatoresController, SuspensaoController, TrocaDeSenhaController};
+use App\Modules\Seguranca\Controllers\{AutorizacaoDoComputadorController, ComputadoresController, ConfiguracoesDeSegurancaController, ConfirmacaoDeIdentidadeController, ConfirmacaoDoComputadorPorEmailController, ExportacaoExigeDoisFatoresController, SuspensaoController, TrocaDeSenhaController};
 use App\Modules\Seguranca\Support\LimitesDeVolume;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
@@ -69,11 +69,44 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta'])->group(function (
         ->name('verificacao.reenviar');
 });
 
+// Computador autorizado (ADR-0037): a tela de pedido fica FORA do `exigir.computador.autorizado`
+// (e da troca de senha e do 2FA, que vem depois dele) — e para onde a barreira manda.
+Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede'])->group(function () {
+    Route::get('computador/autorizacao', [AutorizacaoDoComputadorController::class, 'mostrar'])->name('computador.autorizacao');
+    Route::post('computador/autorizacao', [AutorizacaoDoComputadorController::class, 'pedir'])
+        ->middleware('throttle:5,1,computador-pedir')
+        ->name('computador.autorizacao.pedir');
+    // A tela consulta a cada 5 s: 30 por minuto deixam folga para duas abas.
+    Route::get('computador/autorizacao/situacao', [AutorizacaoDoComputadorController::class, 'situacao'])
+        ->middleware('throttle:30,1,computador-situacao')
+        ->name('computador.autorizacao.situacao');
+    // Limites (1 por minuto, 5 links por hora) no controller/service, com aviso na tela.
+    Route::post('computador/autorizacao/reenviar', [AutorizacaoDoComputadorController::class, 'reenviar'])
+        ->middleware('throttle:10,1,computador-reenviar')
+        ->name('computador.autorizacao.reenviar');
+});
+
+// Link do e-mail do Admin (ADR-0037): publico (o Admin pode abri-lo no celular, sem login),
+// assinado e temporario (30 min), com token de uso unico. O GET so mostra a pagina com o botao —
+// antivirus e pre-visualizacao de e-mail abrem links sozinhos; quem aprova e o POST. A assinatura
+// e conferida no controller (link vencido ou adulterado recebe uma pagina clara, nao o 403 cru).
+Route::middleware('throttle:10,1,computador-email')->group(function () {
+    Route::get('computador/email/{autorizacao}', [ConfirmacaoDoComputadorPorEmailController::class, 'mostrar'])
+        ->whereNumber('autorizacao')
+        ->name('computador.email.mostrar');
+    Route::post('computador/email/{autorizacao}', [ConfirmacaoDoComputadorPorEmailController::class, 'confirmar'])
+        ->whereNumber('autorizacao')
+        ->middleware('guarda-bot')
+        ->name('computador.email.confirmar');
+});
+
 // Rotas autenticadas com verificacao de rede (e de e-mail confirmado)
 // `auth.session`: sessao cai quando o hash da senha muda — e o que faz o logoutOtherDevices
 // derrubar os outros aparelhos ao ligar o 2FA (e qualquer troca/redefinicao de senha).
-// `exigir.troca.senha` antes do `exigir.2fa`: quem precisa trocar a senha troca primeiro (sem laco).
-Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede', 'exigir.troca.senha', 'exigir.2fa'])->group(function () {
+// `exigir.computador.autorizado` primeiro: num computador nao aprovado nao se troca senha nem se
+// configura 2FA. `exigir.troca.senha` antes do `exigir.2fa`: quem precisa trocar a senha troca
+// primeiro (sem laco).
+Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede', 'exigir.computador.autorizado', 'exigir.troca.senha', 'exigir.2fa'])->group(function () {
 
     // Meu Perfil — self-service (fora do verificar.empresa, perfil nao depende de empresa selecionada)
     // Trocar o e-mail (`:email` = so quando ele muda) e a senha pede "confirme que e voce".
@@ -281,6 +314,23 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             ->where('chave', '[a-z0-9_]+')
             ->middleware('throttle:5,1,configuracoes-seguranca')
             ->name('seguranca.configuracoes.modo');
+        // Seguranca > Computadores (ADR-0037): pedidos, autorizados e encerrados — so o Admin da rede.
+        Route::get('seguranca/computadores', [ComputadoresController::class, 'index'])->name('seguranca.computadores');
+        // O total do sino (a cada 60 s).
+        Route::get('seguranca/computadores/pendentes', [ComputadoresController::class, 'pendentes'])
+            ->middleware('throttle:10,1,computadores-pendentes')
+            ->name('seguranca.computadores.pendentes');
+        // Aprovar e dar acesso (como criar usuario): "confirme que e voce". Recusar e revogar tiram acesso.
+        Route::post('seguranca/computadores/{autorizacao}/aprovar', [ComputadoresController::class, 'aprovar'])
+            ->whereNumber('autorizacao')
+            ->middleware('confirmar.identidade')
+            ->name('seguranca.computadores.aprovar');
+        Route::post('seguranca/computadores/{autorizacao}/recusar', [ComputadoresController::class, 'recusar'])
+            ->whereNumber('autorizacao')
+            ->name('seguranca.computadores.recusar');
+        Route::post('seguranca/computadores/{autorizacao}/revogar', [ComputadoresController::class, 'revogar'])
+            ->whereNumber('autorizacao')
+            ->name('seguranca.computadores.revogar');
         // O Admin pede a troca de senha a toda a equipe (agora ou amanha): o mesmo codigo e o mesmo balde.
         Route::post('seguranca/configuracoes/troca-de-senha', [ConfiguracoesDeSegurancaController::class, 'pedirTrocaDeSenha'])
             ->middleware('throttle:5,1,configuracoes-seguranca')

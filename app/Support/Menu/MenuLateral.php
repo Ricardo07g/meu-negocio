@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Support\Menu;
 
 use App\Modules\Auditoria\Models\Atividade;
+use App\Modules\Seguranca\Models\AutorizacaoDeComputador;
+use App\Modules\Seguranca\Services\ComputadorAutorizado;
 use App\Modules\Tenant\Models\{Fatura, Plano};
 use App\Modules\Usuario\Models\Usuario;
 
@@ -95,7 +97,7 @@ final class MenuLateral
     }
 
     /**
-     * Seguranca: configuracoes (so o Admin da rede), auditoria (so o Admin: traz IP e navegador de
+     * Seguranca: configuracoes (so o Admin da rede), computadores (so o Admin do sistema), auditoria (so o Admin: traz IP e navegador de
      * toda a equipe) e perfis de acesso. Configuracoes marca o menu pelo nome EXATO da rota: a tela
      * de exportacao bloqueada (`seguranca.exportacao-exige-2fa`) serve a qualquer perfil e nao pode
      * abrir o menu do Admin.
@@ -105,6 +107,11 @@ final class MenuLateral
         $filhos = self::visiveis([
             $usuario->can('configurarSeguranca', $usuario->rede)
                 ? new ItemDoMenu('Configurações', '', 'seguranca.configuracoes', ['seguranca.configuracoes']) : null,
+            // Pedidos de computador (ADR-0037): o selo conta os que esperam, so num navegador liberado.
+            $usuario->can('viewAny', AutorizacaoDeComputador::class)
+                ? new ItemDoMenu('Computadores', '', 'seguranca.computadores', ['seguranca.computadores'],
+                    contador: app(ComputadorAutorizado::class)->contadorDoMenu($usuario, request()),
+                    descricaoDoContador: 'pedidos esperando') : null,
             $usuario->can('viewAny', Atividade::class)
                 ? new ItemDoMenu('Auditoria', '', 'auditoria.index', ['auditoria.*']) : null,
             $usuario->can('papel.ver')

@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Seguranca\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemComModos, ItemDeSeguranca, NivelDeSeguranca};
+use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemComAlertaDosModos, ItemComConfirmacaoPropria, ItemComModos, ItemDeSeguranca, ItemOpcional, NivelDeSeguranca};
 use App\Modules\Seguranca\Enums\QuandoTrocarSenha;
 use App\Modules\Seguranca\Exceptions\{CodigoRecusadoNasConfiguracoes, ContaBloqueadaNasConfiguracoes};
 use App\Modules\Seguranca\Requests\{AlterarConfiguracaoRequest, AlterarModoRequest, PedirTrocaDeSenhaRequest};
 use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade, TrocaDeSenha};
+use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Models\Usuario;
 use App\Traits\TratamentoErros;
 use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
@@ -50,6 +51,8 @@ class ConfiguracoesDeSegurancaController extends Controller
                     'descricao' => $item->descricao(),
                     'icone' => $item->icone(),
                     'peso' => $item->peso(),
+                    // Fora da nota (ADR-0037): "Opcional: nao muda a nota" no lugar de "+N pts".
+                    'opcional' => $item instanceof ItemOpcional,
                     'sempreAtivo' => $item->sempreAtivo(),
                     'ativo' => $item->ativo($rede),
                     'oQueMuda' => $item->oQueMuda(),
@@ -57,7 +60,8 @@ class ConfiguracoesDeSegurancaController extends Controller
                     'oQueMudaAoLigar' => $item instanceof ItemComModos ? $item->oQueMudaAoLigar($rede) : $item->oQueMuda(),
                     'semIsso' => $item->semIsso(),
                     'comoFunciona' => $item->comoFunciona(),
-                    'modos' => $item instanceof ItemComModos ? $this->opcoes($item) : null,
+                    'modos' => $item instanceof ItemComModos ? $this->opcoes($item, $rede) : null,
+                    'avisoDosModos' => $item instanceof ItemComAlertaDosModos ? $item->avisoDosModos($rede) : null,
                     'modo' => $item instanceof ItemComModos ? $item->modo($rede) : null,
                     'legendaDosModos' => $item instanceof ItemComModos ? $item->legendaDosModos() : null,
                     'avisoDosModosDesligados' => $item instanceof ItemComModos ? $item->avisoDosModosDesligados() : null,
@@ -94,9 +98,13 @@ class ConfiguracoesDeSegurancaController extends Controller
             ['item' => $item, 'mudou' => $mudou] = $this->configuracoes->alterar($usuario, $chave, $ativa, $request->string('codigo')->toString());
 
             $estado = $ativa ? 'ativada' : 'desativada';
-            $mensagem = $mudou
-                ? sprintf('%s %s. Registrado na auditoria.', $item->nome(), $estado)
-                : sprintf('%s já estava %s.', $item->nome(), $estado);
+            if ($item instanceof ItemComConfirmacaoPropria) {
+                $mensagem = $item->confirmacaoAoDefinir($ativa, $mudou).($mudou ? ' Registrado na auditoria.' : '');
+            } else {
+                $mensagem = $mudou
+                    ? sprintf('%s %s. Registrado na auditoria.', $item->nome(), $estado)
+                    : sprintf('%s já estava %s.', $item->nome(), $estado);
+            }
             session()->flash('sucesso', $mensagem);
 
             return response()->json(['mensagem' => $mensagem]);
@@ -150,10 +158,13 @@ class ConfiguracoesDeSegurancaController extends Controller
     /**
      * As opcoes de um item com modos, com os textos que a tela e a janela mostram.
      *
-     * @return array<string, array{rotulo: string, explicacao: string, efeito: string, pergunta: string}>
+     * `alerta` (vermelho, antes do efeito) e `botao` so num item com alerta dos modos.
+     *
+     * @return array<string, array{rotulo: string, explicacao: string, efeito: string, pergunta: string, alerta: ?string, botao: ?string}>
      */
-    private function opcoes(ItemComModos $item): array
+    private function opcoes(ItemComModos $item, Rede $rede): array
     {
+        $comAlerta = $item instanceof ItemComAlertaDosModos ? $item : null;
         $opcoes = [];
         foreach ($item->modos() as $valor => $rotulo) {
             $opcoes[(string) $valor] = [
@@ -161,6 +172,8 @@ class ConfiguracoesDeSegurancaController extends Controller
                 'explicacao' => $item->explicacaoDoModo((string) $valor),
                 'efeito' => $item->efeitoDoModo((string) $valor),
                 'pergunta' => $item->perguntaDoModo((string) $valor),
+                'alerta' => $comAlerta?->alertaDoModo($rede, (string) $valor),
+                'botao' => $comAlerta?->botaoDoModo((string) $valor),
             ];
         }
 

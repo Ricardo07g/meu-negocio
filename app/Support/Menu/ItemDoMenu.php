@@ -10,6 +10,9 @@ namespace App\Support\Menu;
  * `rotasAtivas` sao nomes de rota (aceitam `*`, como `routeIs`) em que o item fica marcado. O tema
  * so marca o link cuja URL e identica a da pagina; aqui o item continua aceso nas telas internas
  * (editar, detalhes, novo), que e onde a pessoa mais precisa saber onde esta.
+ *
+ * `contador` (> 0) vira um selo vermelho ao lado do rotulo, com `descricaoDoContador` para o leitor
+ * de tela (ex.: os pedidos de computador esperando o Admin, ADR-0037).
  */
 final readonly class ItemDoMenu
 {
@@ -23,6 +26,8 @@ final readonly class ItemDoMenu
         public ?string $rota = null,
         public array $rotasAtivas = [],
         public array $filhos = [],
+        public int $contador = 0,
+        public string $descricaoDoContador = '',
     ) {}
 
     public function url(): string

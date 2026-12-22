@@ -28,16 +28,21 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
 - Middlewares: `verificar.conta` (derruba suspenso/desativado a cada requisicao) e
   `confirmar.identidade` (tela `identidade.confirmar`, fora do proprio middleware).
 - `Services/BloqueioDeConta` (ADR-0031), `Support/PasseDeDownload`, enums `OrigemDoBloqueio` e `ModoExportacao`.
-- Colunas: `usuarios.suspenso_em`, `usuarios.motivo_suspensao`, `usuarios.bloqueado_ate`, `usuarios.senha_alterada_em`, `redes.exigir_2fa_exportar_modo`, `redes.troca_senha_*` (ADR-0034). Limites e modos em `config/seguranca.php`.
+- Colunas: `usuarios.suspenso_em`, `usuarios.motivo_suspensao`, `usuarios.bloqueado_ate`, `usuarios.senha_alterada_em`, `redes.exigir_2fa_exportar_modo`, `redes.troca_senha_*` (ADR-0034), `redes.computador_autorizado*` (ADR-0037). Limites e modos em `config/seguranca.php`.
 
 ## Configuracoes da rede (ADR-0030)
 - Tela `seguranca.configuracoes` + `PATCH seguranca.configuracoes.alterar` (so Admin da rede). Catalogo
   em `Configuracoes/`: interface `ItemDeSeguranca` (chave estavel, peso, textos, `ativo`/`definir`),
   `CatalogoDeSeguranca` (nota = `round(100 x pesos ativos / pesos totais)`), `NivelDeSeguranca`
   (Basica < 40 <= Boa < 70 <= Forte < 100 = Excelente) e `Itens/` (`SenhaForte` 20, sempre ativo e sem
-  chave; `DoisFatoresObrigatorio` 50; `DoisFatoresParaExportar` 20; `TrocaDeSenhaPeriodica` 10). **Os pesos devem somar 100**: a nota
+  chave; `DoisFatoresObrigatorio` 50; `DoisFatoresParaExportar` 20; `TrocaDeSenhaPeriodica` 10;
+  `ComputadorAutorizado` 0, opcional). **Os pesos devem somar 100**: a nota
   e normalizada, mas a tela mostra o peso cru ("+N pts"); ao adicionar item, rebalanceie
-  (`test_pesos_do_catalogo_somam_100` barra).
+  (`test_pesos_do_catalogo_somam_100` barra) — ou marque-o `ItemOpcional` (peso 0, fora da nota e do
+  "O que falta", "Opcional: nao muda a nota" na tela, fora do contador "X de N ativas"; ADR-0037).
+- Interfaces opcionais do catalogo: `ItemComAlertaDosModos` (aviso fixo sob as opcoes + alerta vermelho
+  na janela ANTES do efeito + texto do botao; `data-alerta`/`data-botao` nos radios) e
+  `ItemComConfirmacaoPropria` (a frase de ligar/desligar, quando "<nome> ativada" nao concorda).
 - **Item novo:** classe em `Itens/` implementando `ItemDeSeguranca` + uma linha no
   `singleton(CatalogoDeSeguranca)` do `AppServiceProvider` (+ coluna em `redes`, se o estado for
   novo) + teste de nota e de mudanca. Chave publicada nunca muda.
@@ -152,6 +157,43 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
 - As datas `troca_senha_desde/pedida_em/vale_a_partir` ficam fora da trilha de alteracoes da Rede
   (`$atividadeIgnorar`); cada acao tem linha propria (`RedePassouAExigirTrocaDeSenhaPeriodica`,
   `RedeDeixouDe...`, `PeriodoDaTrocaDeSenhaAlterado`, `PediuTrocaDeSenhaDaEquipe`).
+
+## Computador autorizado (ADR-0037)
+- **Regra em `Services/ComputadorAutorizado`**; tabela `autorizacoes_computador` (model
+  `AutorizacaoDeComputador`, BaseModel; enums `SituacaoDaAutorizacao` Pendente/Aprovada/Recusada/Encerrada,
+  `FormaDeAprovacao` Admin/Email/AoConfigurar, `MotivoDoEncerramento` Revogada/PrazoAlterado/Substituida/Vencida/ItemDesligado).
+  Colunas `redes.computador_autorizado` e `redes.computador_autorizado_meses` (1/3/6/12, padrao 3), fora
+  do `$fillable`.
+- **Cracha**: cookie `mn_computador` (`ComputadorAutorizado::COOKIE`), token `^[A-Za-z0-9]{40}$`, 400 dias
+  (reemitido 1x por dia de uso autorizado: `renovarCracha`, marca na sessao),
+  HttpOnly/Lax, criptografado. **So o hash SHA-256 vai ao banco**; token e hash nunca em log, trilha, tela
+  ou e-mail. Uma autorizacao por pessoa por navegador.
+- **Barreira `exigir.computador.autorizado`** (`ExigirComputadorAutorizado`) depois do `verificar.rede` e
+  antes do `exigir.troca.senha`; libera `identidade.*`. Pagina: `setIntendedUrl` + tela
+  `computador.autorizacao`; JSON: 403 `computador_autorizado: true` + `computador_url` + cabecalho
+  `X-Computador-Autorizado: 1` (lido pelo `MN.pedirConfirmacaoSeNecessario`). `COMPUTADOR_AUTORIZADO_MODO`:
+  so `desligado` (normalizado) desliga no ambiente.
+- **Pedido** (`AutorizacaoDoComputadorController`): no maximo 3 pendentes por pessoa (`max_pendentes`); a
+  tela consulta `computador.autorizacao.situacao` a cada 5 s (`resources/js/computador-autorizacao.js`).
+  E-mail do pedido aos Admins com teto proprio por rede (`teto_emails_por_hora`); o botao so leva ao sistema.
+- **Admin barrado** recebe o link do e-mail (`ConfirmacaoDoComputadorPorEmailController`): rota publica,
+  assinada (conferida no controller, 410 claro), 30 min, token de uso unico (`link_hash`); GET so mostra,
+  POST aprova (com `guarda-bot`). Links dos e-mails montados no `app.url` (assinatura `absolute: false`).
+  O GET da tela so abre pedido se couber sem substituir (`temEspacoParaPedido`) e so reenvia o link quando
+  o anterior nao vale (`linkValido`); sem link valendo, estado `admin-sem-link` (sem consulta automatica).
+  Limites do link: 1/min no reenviar (aviso na tela) e 5/h por Admin (`LINKS_POR_HORA`). Ligar o item e
+  mudar o prazo autorizam o navegador de quem mudou (`autorizarNavegadorDoAdmin`, forma AoConfigurar).
+- **Gestao** em `seguranca.computadores` (`ComputadoresController` + `AutorizacaoDeComputadorPolicy`: Admin
+  do sistema da mesma rede). Aprovar passa por `confirmar.identidade`; o Admin nao revoga o navegador que
+  esta usando. Sino no layout (`partials/sino-computadores`), total a cada 60 s pelo `public/js/mn-admin.js`
+  so com interacao nos ultimos 15 min, sem nunca navegar (nao-200 para o sino) e fora de `identidade.*`.
+  Pedido de pessoa desativada/suspensa/excluida e de Admin ficam fora da lista (`pedidosPendentes`).
+- **Mudar o prazo** = `encerrarTodasPorPrazo` (um UPDATE nas aprovadas valendo) + prazo novo + reautoriza
+  quem mudou; pendentes ficam. **Desligar** (tela ou comando) encerra os pendentes
+  (`encerrarPedidosAoDesligar`, motivo ItemDesligado) e mantem as aprovadas. Download barrado guarda a
+  pagina anterior como destino. Vencimento: 00:00 (`auditoria.fuso`) do dia seguinte a aprovacao + N meses.
+- Saida de emergencia do suporte: `php artisan seguranca:desligar-computador-autorizado {rede} --motivo=`
+  (trilha sem causador, narrada como "O suporte..."; aviso a todos os Admins).
 
 ## Armadilhas
 - **Admin nunca e suspenso** (Admin de SISTEMA: `ehAdminDoSistema`; perfil de rede homonimo nao escapa).

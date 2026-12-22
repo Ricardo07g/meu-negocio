@@ -30,6 +30,7 @@ const MENSAGENS = {
     muitasTentativas: 'Muitas tentativas. Espere um minuto e tente de novo.',
     confirmarIdentidade: 'Confirme que é você para continuar.',
     trocarSenha: 'Sua senha precisa ser trocada. Abrindo a tela de troca…',
+    computadorNaoLiberado: 'Este computador precisa de autorização. Abrindo a tela de pedido…',
     semConexao: 'Sem conexão com o servidor. Confira a internet e tente de novo.',
     falha: 'Não foi possível mudar a configuração. Recarregue a página e tente de novo.',
 };
@@ -121,6 +122,12 @@ function ligarModos(raiz) {
         }
 
         const conteudo = elemento('div', 'seg-janela-corpo');
+        // Efeito colateral que precisa de destaque (mudar o prazo do computador autorizado cancela
+        // todas as autorizacoes): bloco vermelho ANTES do efeito, e o botao vira acao de perigo.
+        const alerta = radio.dataset.alerta || '';
+        if (alerta !== '') {
+            conteudo.append(elemento('div', 'seg-janela-alerta', alerta));
+        }
         const efeito = elemento('div', 'seg-janela-efeito');
         efeito.append(elemento('p', 'mb-0', radio.dataset.efeito || ''));
         const raizCodigo = criarCodigo({ name: 'codigo', rotulo: 'Código do aplicativo autenticador', id: 'seg-janela-codigo' });
@@ -137,9 +144,9 @@ function ligarModos(raiz) {
             foco: radio,
             // O texto e do item (`ItemComModos::perguntaDoModo`): exportacao, periodo da troca de senha...
             titulo: radio.dataset.pergunta || 'Confirmar a mudança?',
-            confirmar: 'Confirmar',
-            cor: '#3454d1',
-            perigo: false,
+            confirmar: radio.dataset.botao || 'Confirmar',
+            cor: alerta !== '' ? '#d33' : '#3454d1',
+            perigo: alerta !== '',
             url: `${urlBase}/${encodeURIComponent(grupo.dataset.chave || '')}/modo`,
             corpo: (codigo) => ({ modo: radio.value, codigo }),
             aoCancelar: voltar,
@@ -301,11 +308,11 @@ function montarConteudo(chave, ativar) {
     } else {
         const semIsso = lerJson(chave.dataset.semIsso);
         const paragrafo = elemento('p', 'mb-0');
-        paragrafo.append(
-            elemento('strong', '', `A nota da sua rede cai ${chave.dataset.peso || ''} pontos.`),
-            ' ',
-            typeof semIsso === 'string' ? semIsso : '',
-        );
+        // Item opcional (fora da nota, ADR-0037): a nota nao cai; fica so o "sem isso".
+        if (!('opcional' in chave.dataset)) {
+            paragrafo.append(elemento('strong', '', `A nota da sua rede cai ${chave.dataset.peso || ''} pontos.`), ' ');
+        }
+        paragrafo.append(typeof semIsso === 'string' ? semIsso : '');
         efeito.append(paragrafo);
     }
 
@@ -366,14 +373,15 @@ async function enviar(Swal, janela, opcoes) {
         return mensagem ? encerrar(Swal, janela, mensagem) : recarregar();
     }
 
-    // Helper global, que ja navega: 423 leva a confirmar a identidade e o 403 com X-Troca-Senha a
-    // trocar a senha. A janela so diz para onde — a mensagem de identidade e so do 423 (que pode
+    // Helper global, que ja navega: 423 leva a confirmar a identidade, o 403 com X-Troca-Senha a
+    // trocar a senha e o 403 com X-Computador-Autorizado ao pedido de autorizacao do computador. A janela so diz para onde — a mensagem de identidade e so do 423 (que pode
     // ficar na pagina, sem destino valido: por isso destrava). Na troca o helper sempre navega ou
     // recarrega, entao a janela fica travada ate a pagina sair; se o Voltar a trouxer do cache do
     // navegador ainda travada, recarrega e o servidor decide (a troca, se continuar pendente).
     if (window.MN?.pedirConfirmacaoSeNecessario?.(resposta)) {
         if (resposta.status === 423) return recusar(painel, MENSAGENS.confirmarIdentidade);
-        painel.informar(MENSAGENS.trocarSenha);
+        // 403 desviado: o computador perdeu a autorizacao (X-Computador-Autorizado) ou a senha vence.
+        painel.informar(resposta.headers.get('X-Computador-Autorizado') === '1' ? MENSAGENS.computadorNaoLiberado : MENSAGENS.trocarSenha);
         window.addEventListener('pageshow', (evento) => {
             if (evento.persisted) window.location.reload();
         }, { once: true });

@@ -44,6 +44,7 @@ ADRs são imutáveis após aceitos. Mudanças de rumo viram um novo ADR que **su
 | [0034](0034-troca-de-senha-periodica-e-pedida.md) | Troca de senha periódica e troca pedida pelo Admin | Aceito |
 | [0035](0035-painel-menu-e-telas-pelo-perfil.md) | Painel, menu e telas pelo perfil de acesso (catálogo de permissões só com o que tem efeito) | Aceito |
 | [0036](0036-relogio-do-negocio-no-fuso-local.md) | Relógio do negócio no fuso local (app em UTC; "hoje" e "agora" por `Relogio`) | Aceito |
+| [0037](0037-computador-autorizado.md) | Acesso só por computador autorizado: crachá do navegador, pedido, aprovação pelo Admin e prazo | Aceito |
 
 ## Como ler
 

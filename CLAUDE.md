@@ -116,7 +116,8 @@ Pagamento, Despesa, Estoque, Produto, Venda (VendaEtapas + VendaProduto), FormaP
 Auditoria (trilha por rede e relatorio diario so do Admin, com exportacao — ADR-0026),
 Seguranca (suspensao de conta, confirmacao de identidade e avisos por e-mail sobre o GuardaBot — ADR-0028;
 tela **Configuracoes** com itens ativos/inativos e nota 0-100 da rede — ADR-0030; troca de senha
-periodica e pedida pelo Admin — ADR-0034),
+periodica e pedida pelo Admin — ADR-0034; acesso so por computador autorizado, com pedido, sino e
+tela **Computadores** — ADR-0037),
 Assinatura (licenca por empresa + trial de 15 dias renovavel, so Admin ve — ADR-0013),
 **Ia** (analise por IA com driver trocavel, cache por hash e cota diaria por empresa — ADR-0021;
 primeira consumidora: carteira RFM em `clientes/carteira`), Arquivo (uploads genericos —
@@ -124,12 +125,13 @@ imagens/PDFs via trait `TemArquivos`, storage R2 — ADR-0008; imagens normaliza
 -> dominio de cada modulo em `.claude/rules/modulos/{modulo}.md` (lazy).
 
 ## Banco de Dados — tabelas
-planos, redes (com `exigir_2fa`/`exigir_2fa_exportar`/`exigir_2fa_exportar_modo`/`troca_senha_*`), empresas (com `plano_id` = licenca), usuarios (com `suspenso_em`/`motivo_suspensao`/`bloqueado_ate`/`senha_alterada_em`), clientes, servicos, agendamentos, vendas_etapas, vendas_produto,
+planos, redes (com `exigir_2fa`/`exigir_2fa_exportar`/`exigir_2fa_exportar_modo`/`troca_senha_*`/`computador_autorizado*`), empresas (com `plano_id` = licenca), usuarios (com `suspenso_em`/`motivo_suspensao`/`bloqueado_ate`/`senha_alterada_em`), clientes, servicos, agendamentos, vendas_etapas, vendas_produto,
 venda_produto_itens, **pagamentos, parcelas_pagamento, baixas_pagamento**, **despesas,
 parcelas_despesa, baixas_despesa, categorias_despesa**, produtos, categorias_produto,
 movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **recebiveis**,
 **contas**, **lancamentos**, **exportacoes**, **faturas**, **horarios_atendimento**,
-**arquivos** (polimorfica), **activity_log** (auditoria; com `rede_id`/`empresa_id`), **analises_ia** (polimorfica; cache + historico + razao de consumo de IA).
+**arquivos** (polimorfica), **activity_log** (auditoria; com `rede_id`/`empresa_id`), **analises_ia** (polimorfica; cache + historico + razao de consumo de IA),
+**autorizacoes_computador** (pessoa x navegador: so o hash do cracha; ADR-0037).
 -> convencoes de migration em `.claude/rules/banco-de-dados.md` e skill `criar-migration`.
 
 ## Traits
@@ -221,6 +223,16 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   tela `senha.trocar` (senha atual + nova; o erro da atual conta no bloqueio de 5, sem suspender);
   faixa no layout 7 dias antes. `usuarios.senha_alterada_em` e gravada pelo model; refazer o hash da
   mesma senha nao conta (`ProvedorDeUsuarios`, driver `usuarios`). Pesos do catalogo: 20/50/20/10.
+- **Computador autorizado** (ADR-0037): item **opcional, fora da nota** (peso 0, `ItemOpcional`) nas
+  Configuracoes, com o prazo 1/3/6/12 meses. Cada navegador ganha um cracha (cookie `mn_computador`, so o
+  hash no banco) e a autorizacao e de uma **pessoa naquele navegador**. A barreira
+  `exigir.computador.autorizado` (antes do `exigir.troca.senha`) leva quem nao esta autorizado a tela de
+  pedido, que abre o sistema sozinha quando o Admin aprova (e-mail + **sino** no cabecalho + tela
+  **Seguranca > Computadores**). O Admin aprova o proprio computador por **link no e-mail** (publico,
+  assinado, 30 min, uso unico; o GET so mostra). **Mudar o prazo cancela todas as autorizacoes** (aviso
+  fixo + alerta vermelho na janela); ligar e mudar autorizam o navegador de quem mudou. Saidas de
+  emergencia: `COMPUTADOR_AUTORIZADO_MODO=desligado` e
+  `php artisan seguranca:desligar-computador-autorizado {rede} --motivo=`.
 - **Turnstile** (Cloudflare) e o desafio do GuardaBot em login/registro/recuperacao: middleware
   `guarda-bot.turnstile` + `<x-guarda-bot::protecao />` (armadilha + widget) na view. **Desligado sem
   chave** (`TURNSTILE_SITE_KEY`/`SECRET_KEY` vazias): widget nao renderiza e o middleware passa
@@ -262,7 +274,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **2576 testes** (10330 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **2737 testes** (10962 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -302,7 +314,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (36 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (37 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/GUIA_DE_INTERFACE.md` (principios de UI com fontes, componentes e recomendacoes),
   `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 

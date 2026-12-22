@@ -463,6 +463,8 @@ final class Narrador
 
         return match (true) {
             $manual === DescricaoAtividade::DoisFatoresRedefinidoPeloSuporte => [null, 'Suporte', 'O suporte', TipoAtor::Suporte],
+            // Sem causador, so o comando do suporte desliga (pela tela, sempre ha um Admin).
+            $manual === DescricaoAtividade::RedeDeixouDeExigirComputadorAutorizado => [null, 'Suporte', 'O suporte', TipoAtor::Suporte],
             $manual?->ehTentativaDeEntrada() === true => [null, 'Não identificado', 'Alguém não identificado', TipoAtor::NaoIdentificado],
             default => [null, 'Sistema', 'O sistema', TipoAtor::Sistema],
         };

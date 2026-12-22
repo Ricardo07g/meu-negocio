@@ -46,10 +46,13 @@ final class CatalogoDeSeguranca
         return (int) round(100 * $ativos / $total);
     }
 
-    /** @return list<ItemDeSeguranca> inativos, maior peso primeiro */
+    /** @return list<ItemDeSeguranca> inativos, maior peso primeiro; item opcional nao "falta" (ADR-0037) */
     public function faltam(Rede $rede): array
     {
-        $inativos = array_values(array_filter($this->itens, fn (ItemDeSeguranca $i): bool => ! $i->ativo($rede)));
+        $inativos = array_values(array_filter(
+            $this->itens,
+            fn (ItemDeSeguranca $i): bool => ! $i instanceof ItemOpcional && ! $i->ativo($rede),
+        ));
 
         usort($inativos, fn (ItemDeSeguranca $a, ItemDeSeguranca $b): int => $b->peso() <=> $a->peso());
 

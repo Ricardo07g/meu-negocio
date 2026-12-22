@@ -21,12 +21,16 @@
     `data-limite-tentativas` (o contador da conta, para a janela abrir dizendo quanto resta); cada (i)
     `button[data-detalhe-seguranca][aria-expanded][aria-controls]`, painel com `hidden`. A janela
     do codigo e o SweetAlert do tema, montado pelo JS (estilo `.seg-janela*` abaixo). Item com modos:
-    `fieldset[data-modos-seguranca][data-chave][data-modo-atual]` com radios `input[type=radio][data-rotulo][data-efeito][data-pergunta]`
+    `fieldset[data-modos-seguranca][data-chave][data-modo-atual]` com radios `input[type=radio][data-rotulo][data-efeito][data-pergunta]` (e, num item com alerta dos modos,
+    `[data-alerta]` — bloco vermelho antes do efeito — e `[data-botao]`, o texto do confirmar)
     (os textos vem do item: `ItemComModos`).
     CSP com nonce (ADR-0023): nenhum script inline aqui.
 --}}
 @php
-    $ativas = count(array_filter($itens, fn (array $item): bool => $item['ativo']));
+    // O contador fala da nota: item opcional (fora dela, ADR-0037) nao entra — senao a rede com 100
+    // pontos leria "4 de 5 ativas", como se faltasse algo.
+    $daNota = array_filter($itens, fn (array $item): bool => ! $item['opcional']);
+    $ativas = count(array_filter($daNota, fn (array $item): bool => $item['ativo']));
 @endphp
 
 @push('css')
@@ -104,6 +108,8 @@
     /* Janela do codigo (SweetAlert do tema, montada pelo JS da tela). */
     .seg-janela .seg-janela-corpo { text-align: left; font-size: 14px; }
     .seg-janela .seg-janela-efeito { margin: 0 0 1rem; padding: .625rem .75rem; border-radius: 8px; background: var(--cor-fundo-escuro); color: var(--cor-texto); font-size: 13.5px; line-height: 1.55; }
+    .seg-janela .seg-janela-alerta { margin: 0 0 .75rem; padding: .625rem .75rem; border-radius: 8px; background: #fdecea; border: 1px solid #f9c5c0; color: #b42318; font-size: 13.5px; font-weight: 600; line-height: 1.55; }
+    html.app-skin-dark .seg-janela .seg-janela-alerta { background: rgba(240, 68, 56, .15); border-color: rgba(240, 68, 56, .35); color: #f97066; }
     .seg-janela .seg-janela-rotulo { display: block; margin-bottom: .375rem; font-size: 13px; font-weight: 600; color: var(--cor-texto); }
     .seg-janela .seg-janela-ajuda { margin: .375rem 0 0; font-size: 12px; line-height: 1.45; color: var(--cor-texto-muted); }
     .seg-janela .swal2-validation-message { justify-content: flex-start; background: #fdecea; color: #b42318; font-size: 13px; font-weight: 400; text-align: left; }
@@ -175,7 +181,7 @@
                 <div class="card mb-0">
                     <div class="card-header d-flex align-items-center justify-content-between gap-2">
                         <h5 class="card-title mb-0">Configurações da rede</h5>
-                        <span class="seg-peso">{{ $ativas }} de {{ count($itens) }} ativas</span>
+                        <span class="seg-peso">{{ $ativas }} de {{ count($daNota) }} ativas</span>
                     </div>
                     <ul class="list-unstyled mb-0">
                         @foreach($itens as $item)
@@ -204,7 +210,11 @@
                                     </div>
 
                                     <div class="seg-lado">
-                                        <span class="seg-peso">+{{ $item['peso'] }} pts</span>
+                                        @if($item['opcional'])
+                                            <span class="seg-peso">Opcional: não muda a nota</span>
+                                        @else
+                                            <span class="seg-peso">+{{ $item['peso'] }} pts</span>
+                                        @endif
                                         @if($item['sempreAtivo'])
                                             <span class="seg-trava"><i class="feather-lock" aria-hidden="true"></i> padrão</span>
                                         @else
@@ -214,6 +224,7 @@
                                                     data-chave="{{ $item['chave'] }}"
                                                     data-nome="{{ $item['nome'] }}"
                                                     data-peso="{{ $item['peso'] }}"
+                                                    @if($item['opcional']) data-opcional @endif
                                                     data-o-que-muda='@json($item['oQueMudaAoLigar'])'
                                                     data-sem-isso='@json($item['semIsso'])'
                                                     @unless($podeAlterar) disabled aria-describedby="seg-so-leitura" title="Ative a verificação em duas etapas na sua conta para mudar" @endunless></button>
@@ -235,6 +246,8 @@
                                                 <label class="seg-modo">
                                                     <input type="radio" name="modo-{{ $item['chave'] }}" value="{{ $valor }}"
                                                            data-rotulo="{{ $opcao['rotulo'] }}" data-efeito="{{ $opcao['efeito'] }}" data-pergunta="{{ $opcao['pergunta'] }}"
+                                                           @if($opcao['alerta']) data-alerta="{{ $opcao['alerta'] }}" @endif
+                                                           @if($opcao['botao']) data-botao="{{ $opcao['botao'] }}" @endif
                                                            @checked($item['modo'] === (string) $valor) @disabled(! $modosLiberados)>
                                                     <span>{{ $opcao['rotulo'] }} @if($opcao['explicacao'] !== '')<small>{{ $opcao['explicacao'] }}</small>@endif</span>
                                                 </label>
@@ -243,6 +256,13 @@
                                         @unless($item['ativo'])
                                             <p class="seg-modos-aviso" id="seg-modos-aviso-{{ $item['chave'] }}">{{ $item['avisoDosModosDesligados'] }}</p>
                                         @endunless
+                                        @if($item['ativo'] && $item['avisoDosModos'])
+                                            <div class="seg-pedido mt-2" role="note">
+                                                <i class="feather-alert-triangle me-1" aria-hidden="true"></i>
+                                                <strong>Mudar o prazo cancela todas as autorizações.</strong>
+                                                {{ $item['avisoDosModos'] }}
+                                            </div>
+                                        @endif
                                     </fieldset>
                                 @endif
 
