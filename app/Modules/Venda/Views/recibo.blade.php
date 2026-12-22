@@ -56,7 +56,7 @@
 
 <table class="meta">
     <tr>
-        <td class="label">Data de emissão:</td><td>{{ now()->format('d/m/Y H:i') }}</td>
+        <td class="label">Data de emissão:</td><td>{{ \App\Support\Relogio::agora()->format('d/m/Y H:i') }}</td>
         <td class="label">Data da venda:</td><td>{{ $dataVenda->format('d/m/Y') }}</td>
     </tr>
     <tr>
@@ -227,7 +227,7 @@
                 <tbody>
                     @foreach($baixasRec as $baixa)
                         <tr>
-                            <td>{{ \Carbon\Carbon::parse($baixa->data)->format('d/m/Y H:i') }}</td>
+                            <td>{{ \App\Support\Relogio::local($baixa->data)?->format('d/m/Y H:i') }}</td>
                             <td>{{ $baixa->forma_pagamento_nome ?? '—' }}{{ $baixa->estornado_em ? ' (estornado)' : '' }}</td>
                             <td class="text-end">R$ {{ number_format((float) $baixa->valorTotal(), 2, ',', '.') }}</td>
                         </tr>
@@ -244,7 +244,7 @@
 </div>
 
 <div class="footer">
-    Recibo gerado em {{ now()->format('d/m/Y H:i') }}
+    Recibo gerado em {{ \App\Support\Relogio::agora()->format('d/m/Y H:i') }}
 </div>
 
 </body>

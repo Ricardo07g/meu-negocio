@@ -7,6 +7,7 @@ namespace App\Http\Middleware;
 use App\Exceptions\EmpresaNaoEncontradaException;
 use App\Modules\Tenant\Actions\EncerrarTrialAction;
 use App\Modules\Tenant\Models\Empresa;
+use App\Support\Relogio;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Context;
@@ -63,7 +64,8 @@ class VerificarEmpresa
      */
     private function encerrarTrialsVencidos(): void
     {
-        $hoje = now()->toDateString();
+        // Dia LOCAL: e quando o teste vence (ver `Empresa::emTrial`).
+        $hoje = Relogio::hoje();
 
         if (session('trial_verificado_em') === $hoje) {
             return;

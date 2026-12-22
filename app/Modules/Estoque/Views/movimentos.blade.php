@@ -94,7 +94,7 @@
                                 @endswitch
                             </td>
                             <td data-label="Quantidade">{{ $movimento->quantidade }}</td>
-                            <td data-label="Data">{{ $movimento->created_at->format('d/m/Y H:i') }}</td>
+                            <td data-label="Data">{{ \App\Support\Relogio::local($movimento->created_at)?->format('d/m/Y H:i') }}</td>
                         </tr>
                         @empty
                         <tr class="sem-registros"><td colspan="4" class="text-center text-muted py-4">Nenhum movimento registrado.</td></tr>

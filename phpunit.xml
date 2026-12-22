@@ -33,6 +33,10 @@
         <ini name="memory_limit" value="1G"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <!-- Fuso local da suite = UTC: os testes montam datas com today()/now(), e o "hoje" local
+             nao pode depender da hora em que a suite roda. Teste de fuso liga o de Sao Paulo
+             (config app.fuso_local) explicitamente. -->
+        <env name="APP_FUSO_LOCAL" value="UTC"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>

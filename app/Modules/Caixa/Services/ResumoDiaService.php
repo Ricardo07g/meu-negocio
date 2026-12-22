@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Caixa\Services;
 
 use App\Modules\Caixa\Models\BaixaPagamento;
+use App\Support\Relogio;
 use Illuminate\Support\Collection;
 
 /**
@@ -83,7 +84,8 @@ class ResumoDiaService
     public function recebimentos(string $de, string $ate): Collection
     {
         return BaixaPagamento::query()
-            ->whereBetween('data', [$de.' 00:00:00', $ate.' 23:59:59'])
+            ->where('data', '>=', Relogio::diaEmUtc($de)[0])
+            ->where('data', '<', Relogio::diaEmUtc($ate)[1])
             ->with('parcela.pagamento.cliente')
             ->orderByDesc('data')
             ->orderByDesc('id')
@@ -99,7 +101,8 @@ class ResumoDiaService
     private function recebimentosPorForma(string $de, string $ate): Collection
     {
         return BaixaPagamento::query()
-            ->whereBetween('data', [$de.' 00:00:00', $ate.' 23:59:59'])
+            ->where('data', '>=', Relogio::diaEmUtc($de)[0])
+            ->where('data', '<', Relogio::diaEmUtc($ate)[1])
             ->selectRaw('forma_pagamento_nome as forma')
             ->selectRaw('SUM(valor + multa + juros - desconto) as total')
             ->selectRaw('COUNT(*) as qtd')
@@ -119,7 +122,8 @@ class ResumoDiaService
     private function estornosPorForma(string $de, string $ate): Collection
     {
         return BaixaPagamento::query()
-            ->whereBetween('estornado_em', [$de.' 00:00:00', $ate.' 23:59:59'])
+            ->where('estornado_em', '>=', Relogio::diaEmUtc($de)[0])
+            ->where('estornado_em', '<', Relogio::diaEmUtc($ate)[1])
             ->selectRaw('forma_pagamento_nome as forma')
             ->selectRaw('SUM(valor + multa + juros - desconto) as total')
             ->groupBy('forma_pagamento_nome')

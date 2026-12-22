@@ -340,7 +340,7 @@
                                     <tr>
                                         <td class="fw-semibold">{{ $licenca->nome }}</td>
                                         <td>{{ $licenca->plano->nome }}</td>
-                                        <td>{{ $licenca->created_at?->format('d/m/Y') ?? '-' }}</td>
+                                        <td>{{ \App\Support\Relogio::local($licenca->created_at)?->format('d/m/Y') ?? '-' }}</td>
                                         <td>
                                             @if ($licenca->emTrial())
                                                 <span class="badge bg-info">Teste · {{ $licenca->diasRestantesTrial() }}d</span>
@@ -403,7 +403,7 @@
                             $valorAtual = (float) ($faturaAtual?->valor ?? $valorMensal);
                             $referenciaAtualLabel = $faturaAtual
                                 ? ucfirst(\Carbon\Carbon::createFromFormat('Y-m', $faturaAtual->referencia)->locale('pt_BR')->isoFormat('MMMM/YYYY'))
-                                : ucfirst(now()->locale('pt_BR')->isoFormat('MMMM/YYYY'));
+                                : ucfirst(\App\Support\Relogio::agora()->locale('pt_BR')->isoFormat('MMMM/YYYY'));
                             $vencimentoAtual = $faturaAtual?->vencimento;
                         @endphp
                         <div class="row g-3 align-items-center">
@@ -423,7 +423,7 @@
                                 @if ($faturaAtual?->pago_em)
                                     <div class="fatura-info-row">
                                         <span class="label">Pago em</span>
-                                        <span class="value">{{ $faturaAtual->pago_em->format('d/m/Y') }}</span>
+                                        <span class="value">{{ \App\Support\Relogio::local($faturaAtual->pago_em)?->format('d/m/Y') }}</span>
                                     </div>
                                 @endif
                                 <div class="fatura-info-row">
@@ -484,7 +484,7 @@
                                 <td>{{ ucfirst(\Carbon\Carbon::createFromFormat('Y-m', $f->referencia)->locale('pt_BR')->isoFormat('MMMM/YYYY')) }}</td>
                                 <td>{{ $f->vencimento->format('d/m/Y') }}</td>
                                 <td class="text-end">R$ {{ number_format($f->valor, 2, ',', '.') }}</td>
-                                <td>{{ $f->pago_em ? $f->pago_em->format('d/m/Y') : '-' }}</td>
+                                <td>{{ \App\Support\Relogio::local($f->pago_em)?->format('d/m/Y') ?? '-' }}</td>
                                 <td><span class="badge bg-{{ $b['cor'] }}">{{ $b['rotulo'] }}</span></td>
                             </tr>
                         @empty

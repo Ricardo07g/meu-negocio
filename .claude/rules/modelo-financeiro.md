@@ -14,6 +14,15 @@ a **forma** mora na parcela/baixa (via `forma_pagamento_id` FK + snapshot `forma
 NUNCA no titulo. Fiado = `condicao_pagamento = a_prazo`. A forma e um CATALOGO por rede
 (`formas_pagamento`), nao mais um enum fixo — ver `.claude/rules/modulos/forma-pagamento.md` e ADR-0009.
 
+## Data e hora: o dia e o de Brasilia (ADR-0036)
+O app roda em UTC; o dia do negocio vem de `App\Support\Relogio` (`config('app.fuso_local')`), nunca
+de `today()`. Coluna `date` (`data_vencimento`, `caixas.data`, `lancamentos.data`, `vendas_*.data`):
+grave e compare com `Relogio::hoje()`. Instante (`baixas_*.data`, `estornado_em`, `fechado_em`): grave
+`now()` (UTC) e filtre o dia/mes local com `Relogio::diaEmUtc()`/`mesEmUtc()`; exiba com
+`Relogio::local()`. Horario do agendamento e relogio de parede: compare com `Relogio::parede()`. Teste
+de fuso: `config(['app.fuso_local' => 'America/Sao_Paulo'])` + relogio congelado as 01:00 UTC (22h em
+SP) — a suite roda com `APP_FUSO_LOCAL=UTC`.
+
 ## Tres entidades
 - **Titulo** = `Pagamento` (a receber) ou `Despesa` (a pagar). Tem `condicao_pagamento`,
   `forma_recebimento_prazo`, valor bruto/liquido e referencia ao originador (venda, despesa avulsa).

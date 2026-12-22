@@ -8,6 +8,7 @@ use App\Enums\StatusExportacao;
 use App\Modules\Caixa\Models\BaixaPagamento;
 use App\Modules\Conta\Exports\EscritorExtrato;
 use App\Modules\Conta\Models\{Conta, Exportacao, Lancamento};
+use App\Support\Relogio;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
@@ -109,23 +110,25 @@ class GerarExportacaoExtrato implements ShouldQueue
     }
 
     /**
-     * Recebimentos que cairam na conta. `baixas_pagamento.data` e DATETIME —
-     * por isso o intervalo fecha no fim do dia, senao o ultimo dia do periodo
-     * sairia de fora.
+     * Recebimentos que cairam na conta. `baixas_pagamento.data` e instante em UTC e o
+     * periodo pedido sao dias do calendario local: o intervalo vai da meia-noite local do
+     * primeiro dia (em UTC) ate a meia-noite local seguinte ao ultimo, aberto no fim —
+     * senao a baixa das 22h de Brasilia do ultimo dia ficaria de fora.
      *
      * @return Builder<BaixaPagamento>
      */
     private function recebimentosDoPeriodo(Exportacao $exportacao): Builder
     {
+        [$inicio] = Relogio::diaEmUtc($exportacao->periodo_inicio->toDateString());
+        [, $fim] = Relogio::diaEmUtc($exportacao->periodo_fim->toDateString());
+
         return BaixaPagamento::query()
             ->withoutGlobalScopes()
             ->where('rede_id', $exportacao->rede_id)
             ->where('empresa_id', $exportacao->empresa_id)
             ->where('conta_id', $exportacao->conta_id)
-            ->whereBetween('data', [
-                $exportacao->periodo_inicio->copy()->startOfDay(),
-                $exportacao->periodo_fim->copy()->endOfDay(),
-            ])
+            ->where('data', '>=', $inicio)
+            ->where('data', '<', $fim)
             ->comOrigem();
     }
 

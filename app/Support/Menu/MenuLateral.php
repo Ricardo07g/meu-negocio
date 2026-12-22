@@ -44,7 +44,8 @@ final class MenuLateral
             new SecaoDoMenu('cadastros', 'Cadastros', self::visiveis([
                 $usuario->can('cliente.ver')
                     ? new ItemDoMenu('Clientes', 'feather-users', 'clientes.index', ['clientes.index', 'clientes.create', 'clientes.show', 'clientes.edit']) : null,
-                $usuario->can('cliente.ver')
+                // A carteira e o valor de cada cliente: pede tambem o financeiro (CarteiraController).
+                $usuario->can('cliente.ver') && $usuario->can('pagamento.ver')
                     ? new ItemDoMenu('Carteira de clientes', 'feather-pie-chart', 'clientes.carteira', ['clientes.carteira']) : null,
                 $usuario->can('produto.ver')
                     ? new ItemDoMenu('Produtos', 'feather-package', 'produtos.index', ['produtos.*']) : null,

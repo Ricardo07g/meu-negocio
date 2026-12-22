@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Caixa\Services;
 
 use App\Modules\Caixa\Models\{BaixaDespesa, BaixaPagamento, Caixa};
+use App\Support\Relogio;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
@@ -30,7 +31,12 @@ class NavegacaoCaixaService
     /** Dia com movimento mais recente antes de `$dia`, ou null se não houver. */
     public function anterior(string $dia): ?string
     {
-        $datas = $this->extremos(fn (Builder $q, string $col) => $q->whereDate($col, '<', $dia)->max($col));
+        [$inicioDoDia] = Relogio::diaEmUtc($dia);
+
+        $datas = $this->extremos(
+            fn (Builder $q, string $col) => $q->whereDate($col, '<', $dia)->max($col),
+            fn (Builder $q, string $col) => $q->where($col, '<', $inicioDoDia)->max($col),
+        );
 
         return $datas ? max($datas) : null;
     }
@@ -42,42 +48,53 @@ class NavegacaoCaixaService
      */
     public function proximo(string $dia): ?string
     {
-        $hoje = today()->toDateString();
+        $hoje = Relogio::hoje();
 
         if ($dia >= $hoje) {
             return null;
         }
 
-        $datas = $this->extremos(fn (Builder $q, string $col) => $q
-            ->whereDate($col, '>', $dia)
-            ->whereDate($col, '<=', $hoje)
-            ->min($col));
+        [, $fimDoDia] = Relogio::diaEmUtc($dia);
+        [, $fimDeHoje] = Relogio::diaEmUtc($hoje);
+
+        $datas = $this->extremos(
+            fn (Builder $q, string $col) => $q->whereDate($col, '>', $dia)->whereDate($col, '<=', $hoje)->min($col),
+            fn (Builder $q, string $col) => $q->where($col, '>=', $fimDoDia)->where($col, '<', $fimDeHoje)->min($col),
+        );
 
         return $datas ? min($datas) : $hoje;
     }
 
     /**
-     * Aplica a busca a cada fonte de movimento e devolve os dias achados
-     * (`Y-m-d`). `max()`/`min()` devolvem a coluna crua — date ou datetime,
-     * conforme o driver —, por isso a normalização.
+     * Aplica a busca a cada fonte de movimento e devolve os dias achados (`Y-m-d`, no
+     * calendario local). Duas familias de coluna: `caixas.data` e uma DATA do calendario
+     * (compara direto); a data da baixa e o estorno sao INSTANTES em UTC (compara pelas
+     * bordas do dia local em UTC e converte o achado para o dia local) — senao a venda
+     * das 22h de Brasilia cairia no dia seguinte.
      *
-     * @param  \Closure(Builder<Caixa>|Builder<BaixaPagamento>|Builder<BaixaDespesa>, string): mixed  $busca
+     * @param  \Closure(Builder<Caixa>, string): mixed  $buscaPorData
+     * @param  \Closure(Builder<BaixaPagamento>|Builder<BaixaDespesa>, string): mixed  $buscaPorInstante
      * @return list<string>
      */
-    private function extremos(\Closure $busca): array
+    private function extremos(\Closure $buscaPorData, \Closure $buscaPorInstante): array
     {
-        $fontes = [
-            [Caixa::query(), 'data'],
+        $dias = [];
+
+        $data = $buscaPorData(Caixa::query(), 'data');
+        if ($data !== null) {
+            $dias[] = Carbon::parse((string) $data)->toDateString();
+        }
+
+        $instantes = [
             [BaixaPagamento::query(), 'data'],
             [BaixaPagamento::query()->whereNotNull('estornado_em'), 'estornado_em'],
             [BaixaDespesa::query(), 'data'],
         ];
 
-        $dias = [];
-        foreach ($fontes as [$query, $coluna]) {
-            $valor = $busca($query, $coluna);
+        foreach ($instantes as [$query, $coluna]) {
+            $valor = $buscaPorInstante($query, $coluna);
             if ($valor !== null) {
-                $dias[] = Carbon::parse((string) $valor)->toDateString();
+                $dias[] = (string) Relogio::local(Carbon::parse((string) $valor, 'UTC'))?->toDateString();
             }
         }
 

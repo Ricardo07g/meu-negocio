@@ -9,7 +9,7 @@ use App\Exceptions\NegocioException;
 use App\Modules\Despesa\Actions\CriarDespesaComParcelasAction;
 use App\Modules\Despesa\DTOs\CriarDespesaData;
 use App\Modules\Despesa\Models\{Despesa, ParcelaDespesa};
-use App\Support\Busca;
+use App\Support\{Busca, Relogio};
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +28,7 @@ class DespesaService
         $status = $filtros['status'] ?? 'todas';
         if ($status !== 'todas' && $status !== '') {
             if ($status === 'vencidas') {
-                $hoje = now()->toDateString();
+                $hoje = Relogio::hoje();
                 $query->whereIn('status', ['pendente', 'parcial'])
                     ->whereHas('parcelas', fn ($p) => $p->where('status', StatusParcela::Pendente->value)
                         ->whereDate('data_vencimento', '<', $hoje));
@@ -52,7 +52,7 @@ class DespesaService
         }
 
         if (! empty($filtros['situacao'])) {
-            $hoje = now()->toDateString();
+            $hoje = Relogio::hoje();
             match ($filtros['situacao']) {
                 'em_dia' => $query->whereIn('status', ['pendente', 'parcial'])
                     ->whereHas('parcelas', fn ($p) => $p->where('status', StatusParcela::Pendente->value)
@@ -104,7 +104,7 @@ class DespesaService
                 throw new NegocioException('Despesa já está cancelada.');
             }
 
-            $sufixo = sprintf('[Cancelada com a despesa em %s] %s', now()->format('d/m/Y H:i'), $motivo ?? '');
+            $sufixo = sprintf('[Cancelada com a despesa em %s] %s', Relogio::agora()->format('d/m/Y H:i'), $motivo ?? '');
 
             foreach ($despesa->parcelas as $parcela) {
                 if (in_array($parcela->status, [StatusParcela::Pendente, StatusParcela::Renegociado], true)) {
@@ -129,7 +129,7 @@ class DespesaService
             }
 
             $observacao = $parcela->observacao ? $parcela->observacao."\n" : '';
-            $observacao .= sprintf('[Cancelada em %s] %s', now()->format('d/m/Y H:i'), $motivo ?? '');
+            $observacao .= sprintf('[Cancelada em %s] %s', Relogio::agora()->format('d/m/Y H:i'), $motivo ?? '');
 
             $parcela->update([
                 'status' => StatusParcela::Cancelado,

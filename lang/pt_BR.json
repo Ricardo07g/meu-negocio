@@ -2,5 +2,15 @@
     "Showing": "Mostrando",
     "to": "a",
     "of": "de",
-    "results": "registros"
+    "results": "registros",
+    "Unauthorized": "Você precisa entrar no sistema para ver esta página.",
+    "Payment Required": "Esta página exige um plano pago.",
+    "Forbidden": "Você não tem permissão para ver esta página.",
+    "This action is unauthorized.": "Você não tem permissão para fazer isso.",
+    "Not Found": "Página não encontrada.",
+    "Page Expired": "A página ficou muito tempo aberta. Volte e tente de novo.",
+    "Too Many Requests": "Muitas tentativas seguidas. Aguarde um minuto e tente de novo.",
+    "Server Error": "Algo deu errado do nosso lado. Tente de novo em instantes.",
+    "Service Unavailable": "O sistema está em manutenção. Tente de novo em instantes.",
+    "Request could not be completed": "Não foi possível concluir este pedido. Volte e tente de novo."
 }

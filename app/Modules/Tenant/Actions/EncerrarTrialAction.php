@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Tenant\Actions;
 
 use App\Modules\Tenant\Models\{Empresa, Plano};
+use App\Support\Relogio;
 
 /**
  * Encerra o teste gratuito das unidades vencidas, rebaixando-as para o Gratis.
@@ -34,11 +35,11 @@ class EncerrarTrialAction
             return 0;
         }
 
-        // `trial_expira_em` vale ate o fim do dia (espelha `Empresa::emTrial()`),
-        // entao so vence quando a data ja ficou para tras.
+        // `trial_expira_em` vale ate o fim do dia LOCAL (espelha `Empresa::emTrial()`),
+        // entao so vence quando a data ja ficou para tras no calendario de quem usa.
         $query = Empresa::query()
             ->whereNotNull('trial_expira_em')
-            ->whereDate('trial_expira_em', '<', now()->toDateString())
+            ->whereDate('trial_expira_em', '<', Relogio::hoje())
             ->where('plano_id', '!=', $planoGratis->id);
 
         if ($empresa !== null) {

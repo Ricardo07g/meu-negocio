@@ -65,8 +65,12 @@ return [
         // Exportacoes de extrato expiradas (arquivo + registro) — de hora em hora.
         'exportacoes:limpar' => '0 * * * *',
 
-        // Testes gratuitos vencidos: a unidade cai do Pro para o Gratis — diario.
-        'assinaturas:expirar-trial' => '0 0 * * *',
+        // Testes gratuitos vencidos: a unidade cai do Pro para o Gratis — diario, 03:00 UTC =
+        // meia-noite em Brasilia. O teste vale ate o fim do dia LOCAL (ADR-0036): a meia-noite UTC
+        // (21h no Brasil) o dia local ainda nao virou. 03:00 casa com um dos disparos do Cron
+        // Trigger da Cloudflare (`cloudflare/agendador/wrangler.toml`, 03:00 e 15:00 UTC); um
+        // horario fora deles so rodaria no disparo seguinte, doze horas depois.
+        'assinaturas:expirar-trial' => '0 3 * * *',
 
         // Poda da trilha de auditoria alem da retencao (config/auditoria.php) — diario, 03:30 UTC
         // (madrugada no Brasil, baixo movimento). Delete em massa, sem usuario logado: a poda

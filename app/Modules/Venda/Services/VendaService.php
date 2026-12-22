@@ -19,8 +19,8 @@ use App\Modules\Servico\Models\Servico;
 use App\Modules\Venda\Actions\{CriarVendaProdutoAction, VenderEtapasAction};
 use App\Modules\Venda\DTOs\{RecebimentoData, VenderEtapasData};
 use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
-use App\Support\Busca;
-use Carbon\Carbon;
+use App\Support\{Busca, Relogio};
+use Carbon\{Carbon, CarbonImmutable};
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -91,48 +91,68 @@ class VendaService
         );
     }
 
+    /**
+     * O periodo do filtro como intervalo semiaberto [inicio, fim) em UTC.
+     *
+     * Os dias sao do calendario LOCAL ("hoje" e o dia de quem vende), mas a listagem
+     * filtra por `created_at`, que e instante gravado em UTC: as bordas viram meia-noite
+     * local convertida. Sem isso, a venda das 22h de Brasilia caia no "hoje" de amanha.
+     * Data digitada invalida e ignorada (o filtro some, a tela nao quebra).
+     *
+     * @return array{0: CarbonImmutable|null, 1: CarbonImmutable|null}
+     */
     private function resolverPeriodo(array $filtros): array
     {
-        $preset = $filtros['periodo_preset'] ?? null;
-        $hoje = now()->startOfDay();
+        $hoje = Relogio::agora();
 
-        $inicio = null;
-        $fim = null;
-
-        match ($preset) {
-            'hoje' => [$inicio, $fim] = [$hoje, now()->endOfDay()],
-            'ontem' => [$inicio, $fim] = [$hoje->copy()->subDay(), $hoje->copy()->subDay()->endOfDay()],
-            'esta_semana' => [$inicio, $fim] = [now()->startOfWeek(), now()->endOfWeek()],
-            'este_mes' => [$inicio, $fim] = [now()->startOfMonth(), now()->endOfMonth()],
-            'mes_passado' => [$inicio, $fim] = [now()->subMonth()->startOfMonth(), now()->subMonth()->endOfMonth()],
-            'ultimos_30_dias' => [$inicio, $fim] = [$hoje->copy()->subDays(30), now()->endOfDay()],
-            'ultimos_90_dias' => [$inicio, $fim] = [$hoje->copy()->subDays(90), now()->endOfDay()],
-            default => null,
+        [$de, $ate] = match ($filtros['periodo_preset'] ?? null) {
+            'hoje' => [$hoje, $hoje],
+            'ontem' => [$hoje->subDay(), $hoje->subDay()],
+            'esta_semana' => [$hoje->startOfWeek(), $hoje->endOfWeek()],
+            'este_mes' => [$hoje->startOfMonth(), $hoje->endOfMonth()],
+            'mes_passado' => [$hoje->subMonthNoOverflow()->startOfMonth(), $hoje->subMonthNoOverflow()->endOfMonth()],
+            'ultimos_30_dias' => [$hoje->subDays(30), $hoje],
+            'ultimos_90_dias' => [$hoje->subDays(90), $hoje],
+            default => [null, null],
         };
 
         if (! empty($filtros['data_inicio'])) {
-            $inicio = Carbon::parse($filtros['data_inicio'])->startOfDay();
+            $de = (string) $filtros['data_inicio'];
         }
         if (! empty($filtros['data_fim'])) {
-            $fim = Carbon::parse($filtros['data_fim'])->endOfDay();
+            $ate = (string) $filtros['data_fim'];
         }
 
-        return [$inicio, $fim];
+        $inicio = $de === null ? [] : $this->diaLocalEmUtc($de);
+        $fim = $ate === null ? [] : $this->diaLocalEmUtc($ate);
+
+        return [$inicio[0] ?? null, $fim[1] ?? null];
     }
 
-    private function aplicarFiltrosComuns($query, array $filtros, $dataInicio, $dataFim, string $origem): void
+    /**
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}|array{}
+     */
+    private function diaLocalEmUtc(CarbonImmutable|string $dia): array
     {
-        if ($dataInicio && $dataFim) {
-            $query->whereBetween('created_at', [$dataInicio, $dataFim]);
-        } elseif ($dataInicio) {
+        try {
+            return Relogio::diaEmUtc($dia);
+        } catch (\InvalidArgumentException) {
+            return [];
+        }
+    }
+
+    private function aplicarFiltrosComuns($query, array $filtros, ?CarbonImmutable $dataInicio, ?CarbonImmutable $dataFim, string $origem): void
+    {
+        if ($dataInicio) {
             $query->where('created_at', '>=', $dataInicio);
-        } elseif ($dataFim) {
-            $query->where('created_at', '<=', $dataFim);
+        }
+        if ($dataFim) {
+            $query->where('created_at', '<', $dataFim);
         }
 
         if (! empty($filtros['situacao_pagamento'])) {
             $situacao = $filtros['situacao_pagamento'];
-            $hoje = now()->toDateString();
+            $hoje = Relogio::hoje();
             $query->whereHas('pagamento', function ($q) use ($situacao, $hoje) {
                 match ($situacao) {
                     'pago' => $q->where('status', 'pago'),
@@ -268,7 +288,8 @@ class VendaService
             'status' => $p->status->value,
             'status_label' => $p->status->label(),
             'cor' => $p->status->cor(),
-            'data' => $p->created_at,
+            // `created_at` e instante em UTC: a "data da venda" e o dia de quem vendeu.
+            'data' => Relogio::local($p->created_at),
             'model' => $p,
         ];
     }
@@ -285,7 +306,7 @@ class VendaService
             'status' => $a->status->value,
             'status_label' => $a->status->label(),
             'cor' => $a->status->cor(),
-            'data' => $a->created_at,
+            'data' => Relogio::local($a->created_at),
             'model' => $a,
         ];
     }
@@ -302,7 +323,7 @@ class VendaService
             'status' => $vp->status->value,
             'status_label' => $vp->status->label(),
             'cor' => $vp->status->cor(),
-            'data' => $vp->data ?? $vp->created_at,
+            'data' => $vp->data ?? Relogio::local($vp->created_at),
             'model' => $vp,
         ];
     }
@@ -428,7 +449,7 @@ class VendaService
             cliente_id: $agendamento->cliente_id,
             agendamento_id: $agendamento->id,
             numero_parcelas: $numeroParcelas,
-            primeiro_vencimento: $primeiroVencimento ?? now(),
+            primeiro_vencimento: $primeiroVencimento ?? Carbon::parse(Relogio::hoje()),
             forma_pagamento_avista: $recebimentos[0]->forma,
             forma_recebimento_prazo: $formaRecebimentoPrazo,
             parcelas_personalizadas: $parcelasPersonalizadas,
@@ -459,7 +480,7 @@ class VendaService
                 cliente_id: $data->cliente_id,
                 venda_etapas_id: $etapas->id,
                 numero_parcelas: $numeroParcelas,
-                primeiro_vencimento: $primeiroVencimento ?? now(),
+                primeiro_vencimento: $primeiroVencimento ?? Carbon::parse(Relogio::hoje()),
                 forma_pagamento_avista: $recebimentos[0]->forma,
                 forma_recebimento_prazo: $formaRecebimentoPrazo,
                 parcelas_personalizadas: $parcelasPersonalizadas,

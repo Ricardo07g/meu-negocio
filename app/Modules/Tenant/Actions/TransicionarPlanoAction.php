@@ -6,6 +6,7 @@ namespace App\Modules\Tenant\Actions;
 
 use App\Exceptions\NegocioException;
 use App\Modules\Tenant\Models\{Empresa, Fatura, Plano};
+use App\Support\Relogio;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -77,7 +78,9 @@ class TransicionarPlanoAction
      */
     private function ajustarFaturaDoMes(Empresa $empresa, Plano $atual, Plano $destino): Fatura
     {
-        $hoje = Carbon::now();
+        // Mes e dia do calendario local: na virada do mes as 21h de Brasilia a troca ja cairia
+        // na fatura do mes seguinte.
+        $hoje = Carbon::parse(Relogio::hoje());
         $referencia = $hoje->format('Y-m');
         $diasNoMes = $hoje->daysInMonth;
         $diasUsados = $hoje->day - 1;                  // decorridos no plano antigo

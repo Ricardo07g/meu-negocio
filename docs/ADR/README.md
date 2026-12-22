@@ -43,6 +43,7 @@ ADRs são imutáveis após aceitos. Mudanças de rumo viram um novo ADR que **su
 | [0033](0033-frankenphp-no-local-e-servidor-endurecido.md) | FrankenPHP também no local, com o servidor endurecido (só o `index.php` executa, sem root, limites) | Aceito |
 | [0034](0034-troca-de-senha-periodica-e-pedida.md) | Troca de senha periódica e troca pedida pelo Admin | Aceito |
 | [0035](0035-painel-menu-e-telas-pelo-perfil.md) | Painel, menu e telas pelo perfil de acesso (catálogo de permissões só com o que tem efeito) | Aceito |
+| [0036](0036-relogio-do-negocio-no-fuso-local.md) | Relógio do negócio no fuso local (app em UTC; "hoje" e "agora" por `Relogio`) | Aceito |
 
 ## Como ler
 

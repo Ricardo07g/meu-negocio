@@ -8,6 +8,7 @@ use App\Exceptions\NegocioException;
 use App\Modules\PerfilAcesso\Scopes\PerfilDaRedeScope;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Models\Usuario;
+use App\Traits\ResolveIdNumericoNaRota;
 use Illuminate\Database\Eloquent\{Builder, Collection};
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -41,6 +42,8 @@ use Spatie\Permission\Models\Role;
  */
 class PerfilAcesso extends Role
 {
+    use ResolveIdNumericoNaRota;
+
     /** Nome do perfil de sistema (rede_id nulo), dono de todas as permissoes. */
     public const ADMIN = 'Admin';
 

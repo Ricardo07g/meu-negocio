@@ -7,6 +7,7 @@ namespace App\Modules\Cliente\Services;
 use App\Enums\{SegmentoRfm, StatusVendaEtapas, StatusVendaProduto};
 use App\Modules\Cliente\Models\Cliente;
 use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
+use App\Support\Relogio;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -66,7 +67,9 @@ class SegmentacaoRfmService
      */
     public function segmentar(?int $empresaId = null, int $meses = 12): array
     {
-        $desde = CarbonImmutable::now()->subMonths($meses)->startOfDay();
+        // `vendas.data` e data do calendario: a janela parte do dia LOCAL (as 21h de Brasilia
+        // o `now()` em UTC ja e amanha).
+        $desde = CarbonImmutable::parse(Relogio::hoje())->subMonths($meses);
 
         $compras = $this->agregarCompras($desde, $empresaId);
         $totalClientes = Cliente::query()->count();
@@ -162,7 +165,7 @@ class SegmentacaoRfmService
             ->whereIn('id', $compras->pluck('cliente_id')->all())
             ->pluck('nome', 'id');
 
-        $hoje = CarbonImmutable::now()->startOfDay();
+        $hoje = CarbonImmutable::parse(Relogio::hoje());
 
         return $compras
             ->map(function (array $linha) use ($nomes, $mediaPorCliente, $hoje): array {

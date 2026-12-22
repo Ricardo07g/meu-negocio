@@ -18,7 +18,7 @@ use App\Modules\Venda\DTOs\{RecebimentoData, VenderEtapasData};
 use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
 use App\Modules\Venda\Requests\CriarVendaRequest;
 use App\Modules\Venda\Services\VendaService;
-use App\Support\ContextoEmpresa;
+use App\Support\{ContextoEmpresa, Relogio};
 use App\Traits\{DefineEmpresaDeCriacao, TratamentoErros};
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -179,7 +179,8 @@ class VendaController extends Controller
             : null;
 
         $numeroParcelas = null;
-        $primeiroVencimento = now();
+        // A vista vence hoje, no calendario local (as 22h de Brasilia o now() ja e amanha).
+        $primeiroVencimento = Carbon::parse(Relogio::hoje());
         if ($condicao->geraParcelas()) {
             $numeroParcelas = (int) $request->numero_parcelas;
             // Crediário respeita o teto de parcelas do cliente configurado na forma.
@@ -202,7 +203,7 @@ class VendaController extends Controller
         // cartão e PIX que caem em banco/carteira não dependem de caixa.
         $exigeCaixa = $condicao === CondicaoPagamento::AVista
             && collect($recebimentos)->contains(fn (RecebimentoData $r) => $this->caixaService->exigeCaixaAberto($r->forma, $empresaId));
-        if ($exigeCaixa && ! $this->caixaService->caixaAbertoDaEmpresa($empresaId, now()->toDateString())) {
+        if ($exigeCaixa && ! $this->caixaService->caixaAbertoDaEmpresa($empresaId, Relogio::hoje())) {
             return redirect()->back()->withInput()
                 ->with('erro', 'É necessário abrir o caixa de hoje desta empresa para registrar vendas à vista.');
         }
@@ -466,7 +467,8 @@ class VendaController extends Controller
             'numero' => $agendamento->id,
             'tipoLabel' => 'Serviço Único',
             'statusLabel' => $agendamento->status->label(),
-            'dataVenda' => $agendamento->created_at,
+            // `created_at` e instante em UTC: a data da venda e a do relogio de quem vendeu.
+            'dataVenda' => Relogio::local($agendamento->created_at),
             'cliente' => $agendamento->cliente,
             'atendente' => $agendamento->atendente,
             'atendenteLabel' => 'Atendente',
@@ -496,7 +498,7 @@ class VendaController extends Controller
             'numero' => $etapas->id,
             'tipoLabel' => 'Serviço em Etapas',
             'statusLabel' => $etapas->status->label(),
-            'dataVenda' => $etapas->created_at,
+            'dataVenda' => Relogio::local($etapas->created_at),
             'cliente' => $etapas->cliente,
             'atendente' => $etapas->atendente,
             'atendenteLabel' => 'Atendente',
@@ -525,7 +527,7 @@ class VendaController extends Controller
             'numero' => $venda->id,
             'tipoLabel' => 'Venda de produtos',
             'statusLabel' => $venda->status->label(),
-            'dataVenda' => $venda->data ?? $venda->created_at,
+            'dataVenda' => $venda->data ?? Relogio::local($venda->created_at),
             'cliente' => $venda->cliente,
             'atendente' => $venda->usuario,
             'atendenteLabel' => 'Vendedor',

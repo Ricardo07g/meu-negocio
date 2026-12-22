@@ -387,8 +387,8 @@ class AssinaturaTest extends TestCase
 
         $resp = $this->post(route('assinatura.renovar-teste'), ['empresa_id' => $alvo->id]);
 
-        $resp->assertRedirect();
-        $resp->assertSessionHas('erro');
+        // O escopo de rede nao acha a unidade (findOrFail): pagina nao encontrada.
+        $resp->assertNotFound();
         $this->assertFalse($alvo->fresh()->emTrial());
     }
 

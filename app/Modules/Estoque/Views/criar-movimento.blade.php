@@ -15,6 +15,14 @@
                 <h5 class="card-title">Registrar Movimento de Estoque</h5>
             </div>
             <div class="card-body">
+                {{-- A unidade do movimento: com "Todas as empresas" o envio nao sabia onde gravar. --}}
+                <div class="row">
+                    @include('partials.sub-seletor-empresa', [
+                        'valorAtual' => \App\Support\ContextoEmpresa::resolver(),
+                        'colunaCss' => 'col-md-4',
+                        'rotulo' => 'Unidade',
+                    ])
+                </div>
                 <div class="row mb-4">
                     <div class="col-md-4">
                         <label class="form-label">Produto <span class="text-danger">*</span></label>

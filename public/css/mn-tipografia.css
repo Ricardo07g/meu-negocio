@@ -1,0 +1,59 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   mn-tipografia.css — escala de texto do Meu Negocio (publico mais velho).
+
+   Carregado DEPOIS do theme.min.css pelos dois layouts: o admin (layouts/app) e o das telas de
+   entrada (layouts/auth: login, cadastro, codigo, troca de senha obrigatoria).
+
+   O tema escreve o texto em ~13px e botoes, cabecalhos de tabela e titulos de secao em 10px e
+   caixa alta. Para quem le de oculos isso cansa: o guia de letramento em saude do governo dos EUA
+   pede 16px como minimo (mais para idosos), e caixa alta tira o desenho das palavras. Escala:
+   texto 15px; rotulos, menu e itens de menu 14px; botoes 13px em caixa normal; cabecalho de tabela
+   e titulo de secao do menu 12px (rotulos curtos, mantem a caixa alta). Campo de formulario vai a
+   16px no celular — abaixo disso o iPhone da zoom ao tocar. Nenhum texto de leitura abaixo de 12px.
+
+   Os seletores copiam a especificidade dos do tema de proposito: um seletor mais curto perde para
+   o do tema mesmo vindo depois (ex.: `.table-responsive .table thead th` ganharia de
+   `.table thead th`). Detalhe e fontes: docs/GUIA_DE_INTERFACE.md.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+body { font-size: 15px; }
+
+.form-control,
+.form-select { font-size: 15px; }
+.form-label { font-size: 14px !important; }
+
+.btn {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+}
+.btn-sm { font-size: 12.5px; }
+.btn-sm i,
+.btn.btn-sm i,
+button.btn-sm i { font-size: 13px; }
+
+.table thead th,
+.table-responsive .table thead th,
+.table-responsive .table tfoot th { font-size: 12px; }
+
+.badge { font-size: 12px; }
+
+.dropdown-item,
+.dropdown-menu .dropdown-item,
+.dropdown .dropdown-menu .dropdown-item { font-size: 14px; }
+
+.nxl-navigation .navbar-content .nxl-link,
+.nxl-navigation .navbar-content .nxl-submenu .nxl-link { font-size: 14px; }
+.nxl-caption,
+.nxl-navigation .navbar-content .nxl-caption,
+.nxl-navigation .navbar-content .nxl-caption span:not(.badge) { font-size: 12px; }
+
+.fs-10,
+.fs-11 { font-size: 12px; }
+.fs-12 { font-size: 13px; }
+
+@media (max-width: 767.98px) {
+    .form-control,
+    .form-select { font-size: 16px; }
+}

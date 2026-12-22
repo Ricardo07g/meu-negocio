@@ -103,7 +103,7 @@
                     <tbody>
                         @forelse($recebimentos as $baixa)
                         <tr class="{{ $baixa->estornado_em ? 'text-muted' : '' }}">
-                            <td>{{ \Carbon\Carbon::parse($baixa->data)->format('d/m/Y H:i') }}</td>
+                            <td>{{ \App\Support\Relogio::local(\Carbon\Carbon::parse($baixa->data))?->format('d/m/Y H:i') }}</td>
                             <td>
                                 {{ $baixa->rotuloForma() }}
                                 @if($baixa->estornado_em)<span class="badge bg-soft-secondary text-secondary ms-1">Estornado</span>@endif

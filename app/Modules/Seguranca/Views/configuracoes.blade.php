@@ -44,10 +44,10 @@
     .seg-arco-fundo { stroke: var(--cor-borda); }
     .seg-arco-nota { stroke: var(--seg-cor); }
     .seg-nivel { margin: -.5rem 0 0; font-size: 1.375rem; font-weight: 800; color: var(--seg-cor); }
-    .seg-escala { display: flex; justify-content: space-between; margin: .5rem .75rem 0; font-size: 11px; color: var(--cor-texto-muted); }
+    .seg-escala { display: flex; justify-content: space-between; margin: .5rem .75rem 0; font-size: 12px; color: var(--cor-texto-muted); }
     .seg-falta { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--cor-borda); font-size: 13px; }
     .seg-falta li + li { margin-top: .375rem; }
-    .seg-rotulo { margin-bottom: .375rem; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--cor-texto-muted); }
+    .seg-rotulo { margin-bottom: .375rem; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--cor-texto-muted); }
     .seg-peso { font-size: 12px; color: var(--cor-texto-muted); white-space: nowrap; }
 
     .seg-item { padding: 1rem 1.25rem; border-bottom: 1px solid var(--cor-borda); }

@@ -70,6 +70,13 @@ return [
     'timezone' => 'UTC',
 
     /*
+     * Fuso de quem usa o sistema: o "hoje" e o "agora" do negocio (caixa do dia, agenda, painel,
+     * vencimentos). O app continua em UTC — `created_at`, a baixa e o estorno sao instantes em
+     * UTC — e quem precisa do dia local passa por `App\Support\Relogio`, nunca por `today()`.
+     */
+    'fuso_local' => env('APP_FUSO_LOCAL', 'America/Sao_Paulo'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------

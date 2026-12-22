@@ -9,9 +9,8 @@ use App\Modules\Ia\Services\AnaliseService;
 use App\Modules\Tenant\Actions\{RenovarTrialAction, TransicionarPlanoAction};
 use App\Modules\Tenant\Models\{Empresa, Fatura, Plano};
 use App\Modules\Tenant\Requests\{RenovarTrialRequest, TransicionarPlanoRequest};
-use App\Support\PlanoVigente;
+use App\Support\{PlanoVigente, Relogio};
 use App\Traits\TratamentoErros;
-use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -42,7 +41,7 @@ class AssinaturaController extends Controller
         $cobraveis = $licencas->reject(fn (Empresa $e) => $e->emTrial());
         $valorMensal = (float) $cobraveis->sum(fn (Empresa $e) => (float) $e->plano->preco_por_licenca);
 
-        $referenciaAtual = Carbon::now()->format('Y-m');
+        $referenciaAtual = Relogio::agora()->format('Y-m');
         $faturaAtual = Fatura::with('plano:id,nome')
             ->where('referencia', $referenciaAtual)
             ->first();
@@ -54,7 +53,7 @@ class AssinaturaController extends Controller
             ->values()
             ->toArray();
 
-        $anoSelecionado = (int) request('ano', $anosDisponiveis[0] ?? Carbon::now()->year);
+        $anoSelecionado = (int) request('ano', $anosDisponiveis[0] ?? Relogio::agora()->year);
 
         $faturas = Fatura::with('plano:id,nome')
             ->whereYear('vencimento', $anoSelecionado)
@@ -65,10 +64,13 @@ class AssinaturaController extends Controller
 
         // Uso de IA da unidade em contexto: o acumulado do mes mora aqui; a franquia do
         // dia aparece ao lado do proprio botao, que e onde ela muda uma decisao.
+        // Franquia e consumo da MESMA unidade: sem argumento, `limiteDoDia()` usaria o plano mais
+        // completo da selecao ("Todas as empresas") contra o consumo da unidade padrao.
         $analises = app(AnaliseService::class);
-        $iaLimite = $analises->limiteDoDia();
-        $iaAnalisesHoje = $iaLimite > 0 ? $analises->analisesDoDia() : 0;
-        $iaMes = $iaLimite > 0 ? $analises->estatisticasDoMes() : null;
+        $unidadeDaIa = PlanoVigente::empresaId();
+        $iaLimite = $analises->limiteDoDia($unidadeDaIa);
+        $iaAnalisesHoje = $iaLimite > 0 ? $analises->analisesDoDia($unidadeDaIa) : 0;
+        $iaMes = $iaLimite > 0 ? $analises->estatisticasDoMes($unidadeDaIa) : null;
 
         $todosPlanos = Plano::orderBy('preco_por_licenca')->get();
         $podeTrocar = $usuario->can('transicionar', Fatura::class);

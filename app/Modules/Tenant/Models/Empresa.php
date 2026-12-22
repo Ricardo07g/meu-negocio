@@ -12,6 +12,7 @@ use App\Modules\Pagamento\Models\Pagamento;
 use App\Modules\Produto\Models\Produto;
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Usuario\Models\Usuario;
+use App\Support\Relogio;
 use App\Traits\RegistraAtividade;
 use Illuminate\Database\Eloquent\{Collection, SoftDeletes};
 use Illuminate\Database\Eloquent\Relations\{BelongsTo, BelongsToMany, HasMany};
@@ -137,11 +138,16 @@ class Empresa extends BaseModel
     /** Duracao do teste gratuito, em dias — vale tanto no registro quanto em cada renovacao. */
     public const DIAS_DE_TRIAL = 15;
 
-    /** Esta unidade esta em periodo de teste (no Pro, sem cobranca)? */
+    /**
+     * Esta unidade esta em periodo de teste (no Pro, sem cobranca)?
+     *
+     * `trial_expira_em` e data do calendario e o teste vale ate o fim desse dia LOCAL: com o
+     * fim do dia em UTC, o teste acabava as 21h de Brasilia do ultimo dia.
+     */
     public function emTrial(): bool
     {
         return $this->trial_expira_em !== null
-            && $this->trial_expira_em->endOfDay()->isFuture();
+            && $this->trial_expira_em->toDateString() >= Relogio::hoje();
     }
 
     /**
@@ -179,7 +185,7 @@ class Empresa extends BaseModel
             return 0;
         }
 
-        return (int) now()->startOfDay()->diffInDays($this->trial_expira_em->startOfDay(), absolute: true);
+        return (int) Carbon::parse(Relogio::hoje())->diffInDays($this->trial_expira_em->copy()->startOfDay(), absolute: true);
     }
 
     /**

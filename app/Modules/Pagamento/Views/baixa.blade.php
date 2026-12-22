@@ -105,7 +105,7 @@
                     <tbody>
                         @foreach($parcela->baixas->sortByDesc('data') as $baixa)
                         <tr>
-                            <td>{{ \Carbon\Carbon::parse($baixa->data)->format('d/m/Y H:i') }}</td>
+                            <td>{{ \App\Support\Relogio::local($baixa->data)?->format('d/m/Y H:i') }}</td>
                             <td>{{ $baixa->forma_pagamento_nome ?? '—' }}</td>
                             <td>{{ $baixa->observacao ?? '—' }}</td>
                             <td class="text-end">R$ {{ number_format($baixa->valor, 2, ',', '.') }}</td>

@@ -74,7 +74,7 @@
                             <span class="text-muted fw-medium hstack gap-3">
                                 <i class="feather-calendar"></i>Cadastrado em
                             </span>
-                            <span>{{ $usuario->created_at?->format('d/m/Y') ?? '-' }}</span>
+                            <span>{{ \App\Support\Relogio::local($usuario->created_at)?->format('d/m/Y') ?? '-' }}</span>
                         </li>
                     </ul>
                 </div>

@@ -101,7 +101,7 @@
                             <td>{{ $exportacao->periodo_inicio->format('d/m/Y') }} – {{ $exportacao->periodo_fim->format('d/m/Y') }}</td>
                             <td>{{ $exportacao->formato->label() }}</td>
                             <td><span class="badge bg-{{ $exportacao->status->cor() }}">{{ $exportacao->status->label() }}</span></td>
-                            <td class="text-muted fs-12">{{ $exportacao->expiraEm()->format('d/m/Y H:i') }}</td>
+                            <td class="text-muted fs-12">{{ \App\Support\Relogio::local($exportacao->expiraEm())?->format('d/m/Y H:i') }}</td>
                             <td class="text-end">
                                 <div class="d-inline-flex gap-2 justify-content-end">
                                     @if($exportacao->estaPronta())
@@ -235,7 +235,7 @@
                     <tbody>
                         @forelse($recebimentos as $baixa)
                         <tr class="{{ $baixa->estornado_em ? 'text-muted' : '' }}">
-                            <td>{{ $baixa->data->format('d/m/Y H:i') }}</td>
+                            <td>{{ \App\Support\Relogio::local($baixa->data)?->format('d/m/Y H:i') }}</td>
                             <td>
                                 {{ $baixa->forma_pagamento_nome ?? '—' }}
                                 @if($baixa->estornado_em)<span class="badge bg-soft-secondary text-secondary ms-1">Estornado</span>@endif

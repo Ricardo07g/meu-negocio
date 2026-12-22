@@ -99,6 +99,34 @@ html.minimenu .nxl-navigation:hover .navbar-wrapper { width: 280px !important; }
     }
 }
 
+/* ── Tipografia legivel ─────────────────────────────────────────────────── */
+/* Mora em public/css/mn-tipografia.css, carregado pelos dois layouts (admin e telas de entrada). */
+
+/* ── Cartao de titulo (Contas a receber / a pagar) no celular ───────────── */
+/* No desktop: nome | valores | situacao, lado a lado. A 390px as tres colunas espremiam o nome   */
+/* em reticencias e quebravam a data no meio ("19/12/20 26"). No celular: nome em cima (ate 2     */
+/* linhas), valores embaixo; situacao e menu seguem a direita. Inline `flex` pede !important.     */
+/* O cabecalho e um <button class="btn">: sem isto o nome herdaria os 13px do botao. */
+.btn.mn-titulo-cabecalho { font-size: inherit; font-weight: inherit; }
+@media (max-width: 575.98px) {
+    .mn-titulo-cabecalho {
+        flex-direction: column;
+        align-items: stretch !important;
+        justify-content: center;
+    }
+    .mn-titulo-cabecalho > .mn-titulo-nome,
+    .mn-titulo-cabecalho > .mn-titulo-valores { flex: none !important; width: 100%; }
+    .mn-titulo-nome { padding-bottom: 0 !important; }
+    .mn-titulo-nome .text-truncate-1-line { -webkit-line-clamp: 2; }
+    .mn-titulo-valores { padding-top: .15rem !important; }
+    .mn-titulo-situacao { flex: none !important; }
+}
+
+/* ── Titulo da pagina sem breadcrumb ────────────────────────────────────── */
+/* O layout omite o breadcrumb que so repetia o titulo; sem ele, a barra a direita do titulo     */
+/* (borda do `.page-header h5` do tema) ficava apontando para o nada.                            */
+.page-header h5.mn-titulo-sem-trilha { border-right: 0; padding-right: 0; margin-right: 0; }
+
 /* ── Botao de acao do tamanho do texto ──────────────────────────────────── */
 /* O .btn do tema e `display:flex` (dentro de uma celula estica ate a largura dela) e usa caixa  */
 /* alta de 10px — dificil de ler, sobretudo para o publico mais velho. Para acoes em linha de    */
@@ -266,7 +294,9 @@ html.minimenu .nxl-navigation:hover .navbar-wrapper { width: 280px !important; }
     .barra-acoes-form { justify-content: space-between; }
     .barra-acoes-form.barra-acoes-form--unico { justify-content: flex-start; }
     .barra-acoes-form.barra-acoes-form--direita { justify-content: flex-end; }
-    .btn-acao-form { min-width: 300px; }
+    /* 300px cada, mas nunca mais que metade da barra: entre 576 e 620px os dois lado a lado
+       passavam da largura do cartao e a pagina rolava para o lado. */
+    .btn-acao-form { min-width: min(300px, calc(50% - .375rem)); }
 }
 
 @media (max-width: 575.98px) {

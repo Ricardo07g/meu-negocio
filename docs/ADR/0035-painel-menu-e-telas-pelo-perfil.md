@@ -80,6 +80,9 @@ Na prática:
 - Preço de custo e margem do produto só para quem edita o produto (`produto.editar`), que já vê o
   custo no formulário.
 - Pedir uma análise por IA devolve o texto da análise, então exige também poder lê-las (`ia.ver`).
+- A Carteira de clientes (tela, análise e item do menu) exige `cliente.ver` **e** `pagamento.ver`.
+  Ela é o valor de cada cliente: receita, ticket médio e total gasto. Os segmentos e o texto da IA
+  também saem desse valor, então esconder só uma coluna deixaria o número vazar por eles.
 
 ### 4. Catálogo de permissões: só o que tem efeito
 

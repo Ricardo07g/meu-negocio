@@ -37,8 +37,47 @@ class PlanoVigente
         return $id === null ? null : Empresa::with('plano')->find($id);
     }
 
+    /**
+     * O plano que liga os recursos (menu, painel, rotas `verificar.plano`).
+     *
+     * Com UMA unidade em contexto, e o dela. Com "Todas as empresas" nao ha "a" unidade: vale o
+     * plano mais completo entre as selecionadas — senao quem paga o Pro numa filial perdia o
+     * financeiro so por a unidade padrao estar no Gratis (e o contrario liberava o Pro pela
+     * unidade padrao, por acaso). Ao abrir a tela do recurso com planos misturados, o
+     * `VerificarPlano` fixa o contexto na unidade licenciada, e confere a unidade de cada registro.
+     */
     public static function resolver(): ?Plano
     {
-        return self::empresa()?->plano;
+        if (ContextoEmpresa::resolver() !== null) {
+            return self::empresa()?->plano;
+        }
+
+        $selecionadas = array_map('intval', (array) session('empresas_atuais', []));
+
+        if (count($selecionadas) < 2) {
+            return self::empresa()?->plano;
+        }
+
+        return Empresa::with('plano')
+            ->whereIn('id', $selecionadas)
+            ->get()
+            ->pluck('plano')
+            ->filter()
+            ->sortByDesc(fn (Plano $plano): int => self::recursos($plano))
+            ->first() ?? self::empresa()?->plano;
+    }
+
+    /**
+     * O plano de uma unidade especifica da rede (null se ela nao existir na rede). Nao confere se o
+     * usuario alcanca a unidade: quem chama confere (`VerificarPlano` exige `empresas_atuais`).
+     */
+    public static function daEmpresa(int $empresaId): ?Plano
+    {
+        return Empresa::with('plano')->find($empresaId)?->plano;
+    }
+
+    private static function recursos(Plano $plano): int
+    {
+        return (int) $plano->tem_financeiro + (int) $plano->tem_estoque;
     }
 }

@@ -25,7 +25,7 @@
     if ($blocos->agenda) {
         $kpis[] = [
             'rotulo' => 'Agendamentos hoje', 'valor' => (string) $agendamentosHoje, 'cor' => 'primary', 'icone' => 'feather-calendar',
-            'detalhe' => ucfirst(now()->locale('pt_BR')->isoFormat('dddd')), 'detalheIcone' => 'feather-clock', 'detalheCor' => 'text-muted',
+            'detalhe' => ucfirst(\App\Support\Relogio::agora()->locale('pt_BR')->isoFormat('dddd')), 'detalheIcone' => 'feather-clock', 'detalheCor' => 'text-muted',
         ];
     }
 
@@ -133,7 +133,7 @@
     {{-- Saudacao + data --}}
     <div class="dash-saudacao mb-3">
         <span class="fw-semibold">Olá, {{ $primeiroNome ?: $usuario->nome }}!</span>
-        <span class="data ms-2">{{ ucfirst(now()->locale('pt_BR')->isoFormat('dddd, D [de] MMMM [de] YYYY')) }}</span>
+        <span class="data ms-2">{{ ucfirst(\App\Support\Relogio::agora()->locale('pt_BR')->isoFormat('dddd, D [de] MMMM [de] YYYY')) }}</span>
     </div>
 
     {{-- Atalhos: as tarefas mais frequentes do perfil, um clique a partir do inicio. --}}

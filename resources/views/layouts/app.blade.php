@@ -27,14 +27,18 @@
     {{-- Estilos proprios do admin (vars de cor, ajustes do tema e a camada mobile).
          Depois do theme.min.css para sobrescrever o Duralux. --}}
     <link rel="stylesheet" type="text/css" href="{{ asset('css/mn-admin.css') }}?v={{ filemtime(public_path('css/mn-admin.css')) }}">
+    {{-- Escala de texto legivel (a mesma das telas de entrada). --}}
+    <link rel="stylesheet" type="text/css" href="{{ asset('css/mn-tipografia.css') }}?v={{ filemtime(public_path('css/mn-tipografia.css')) }}">
 </head>
 
 <body>
 @php
     // A licenca e da empresa em contexto, nao da rede: duas unidades da mesma rede
-    // podem estar em planos diferentes, e a sidebar acompanha a troca de contexto.
+    // podem estar em planos diferentes, e a sidebar acompanha a troca de contexto. Com
+    // "Todas as empresas", vale o plano mais completo da selecao — a mesma regra das rotas
+    // (`PlanoVigente::resolver`). O aviso do teste gratis segue a unidade padrao.
     $empresaVigente = \App\Support\PlanoVigente::empresa();
-    $planoVigente = $empresaVigente?->plano;
+    $planoVigente = \App\Support\PlanoVigente::resolver();
 
     // Erros de validacao: a lista no topo do conteudo e o SweetAlert "Revise os campos
     // destacados". Uma tela com lugar proprio para eles (ex.: a auditoria, na barra) define a
@@ -151,13 +155,21 @@
     <main class="nxl-container">
         <div class="nxl-content">
             <div class="page-header">
+                @php
+                    // Breadcrumb de um item so e sem link e so a pagina atual: repetia o titulo
+                    // ("Caixa | Caixa"). Nesse caso some, e o titulo fica sem a barra divisoria.
+                    $trilha = trim(\Illuminate\Support\Facades\View::yieldContent('breadcrumb'));
+                    $temTrilha = $trilha !== '' && (substr_count($trilha, '<li') > 1 || str_contains($trilha, '<a '));
+                @endphp
                 <div class="page-header-left d-flex align-items-center">
                     <div class="page-header-title">
-                        <h5 class="m-b-10">@yield('titulo-pagina', 'Início')</h5>
+                        <h5 class="m-b-10 {{ $temTrilha ? '' : 'mn-titulo-sem-trilha' }}">@yield('titulo-pagina', 'Início')</h5>
                     </div>
+                    @if($temTrilha)
                     <ul class="breadcrumb">
-                        @yield('breadcrumb')
+                        {!! $trilha !!}
                     </ul>
+                    @endif
                 </div>
             </div>
             <div class="main-content">

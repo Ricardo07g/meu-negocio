@@ -10,6 +10,7 @@ use App\Modules\FormaPagamento\Services\FormaPagamentoService;
 use App\Modules\Tenant\DTOs\EmpresaData;
 use App\Modules\Tenant\Models\{Empresa, Plano, Rede};
 use App\Modules\Tenant\Services\ExpedienteService;
+use App\Support\Relogio;
 use Illuminate\Support\Carbon;
 
 /**
@@ -65,7 +66,9 @@ class CriarEmpresaAction
             return null;
         }
 
-        return now()->addDays(Empresa::DIAS_DE_TRIAL);
+        // Conta a partir do dia LOCAL: as 21h de Brasilia o `now()` (UTC) ja e amanha e o
+        // teste ganharia um dia.
+        return Carbon::parse(Relogio::hoje())->addDays(Empresa::DIAS_DE_TRIAL);
     }
 
     /**
