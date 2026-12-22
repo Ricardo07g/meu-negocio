@@ -12,12 +12,15 @@ services:
     networks:
       - meu-negocio
     depends_on:
-      mysql:
+      pgsql:
         condition: service_healthy
-      redis:
-        condition: service_started
 
+  # Producao nao tem worker de fila nem agendador (ADR-0032): a fila e `sync` e as tarefas
+  # agendadas sao chamadas por HTTP (`POST /cron/executar`, Cron Trigger da Cloudflare, ADR-0016).
+  # Aqui os dois ficam no perfil `processos`, fora do `docker compose up`:
+  #   docker compose --profile processos up -d scheduler
   queue:
+    profiles: ["processos"]
     build:
       context: ./docker/php
       args:
@@ -33,12 +36,11 @@ services:
     networks:
       - meu-negocio
     depends_on:
-      mysql:
+      pgsql:
         condition: service_healthy
-      redis:
-        condition: service_started
 
   scheduler:
+    profiles: ["processos"]
     build:
       context: ./docker/php
       args:
@@ -55,10 +57,8 @@ services:
     networks:
       - meu-negocio
     depends_on:
-      mysql:
+      pgsql:
         condition: service_healthy
-      redis:
-        condition: service_started
 
   nginx:
     image: nginx:alpine
@@ -74,7 +74,10 @@ services:
     depends_on:
       - app
 
+  # Legado (ADR-0032): producao nao tem MySQL nem Redis. Ficam no perfil `legado`, fora do
+  # `docker compose up`, com os volumes intactos: docker compose --profile legado up -d mysql
   mysql:
+    profiles: ["legado"]
     image: mysql:8.0
     container_name: meu-negocio-mysql
     restart: unless-stopped
@@ -96,11 +99,12 @@ services:
       timeout: 5s
       retries: 5
 
-  # Postgres 17: banco da suite e do CI e, nas proximas etapas, de producao (ADR-0027).
+  # Postgres 18, a mesma versao da producao (ADR-0027 e ADR-0032): banco local, da suite e do CI.
   # Porta 5433 no host (5432/5434 costumam estar ocupadas por outros projetos).
-  # O MySQL acima segue no ambiente de desenvolvimento ate a troca do ambiente local.
+  # A imagem 18 guarda os dados em /var/lib/postgresql/18/docker: o volume monta /var/lib/postgresql.
+  # O volume antigo do 17 (`pgsql-data`) nao e apagado pelo compose; sai so com `docker volume rm`.
   pgsql:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     container_name: meu-negocio-pgsql
     restart: unless-stopped
     environment:
@@ -110,7 +114,7 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - pgsql-data:/var/lib/postgresql/data
+      - pgsql18-data:/var/lib/postgresql
       # So roda na primeira subida de um volume vazio.
       - ./docker/pgsql/criar-banco-de-testes.sql:/docker-entrypoint-initdb.d/10-banco-de-testes.sql:ro
     networks:
@@ -122,6 +126,7 @@ services:
       retries: 5
 
   redis:
+    profiles: ["legado"]
     image: redis:alpine
     container_name: meu-negocio-redis
     restart: unless-stopped
@@ -134,7 +139,7 @@ services:
 
 volumes:
   mysql-data:
-  pgsql-data:
+  pgsql18-data:
   redis-data:
 
 networks:
