@@ -106,6 +106,19 @@ A janela do SweetAlert das Configuracoes (`seguranca-configuracoes.js`) monta co
 Download automatico apos confirmar: `public/js/mn-admin.js` le `<meta name="download-automatico">` e
 troca o botao `[data-download-automatico-botao]` pelo aviso de que o download comecou.
 
+## `fetch` interno: passe a resposta por `MN.pedirConfirmacaoSeNecessario`
+
+Todo `fetch` das telas internas entrega a resposta ao helper de `public/js/mn-admin.js` antes de ler o
+corpo. Ele devolve `true` e **ja leva a pessoa** em tres casos: 401 (sessao encerrada: recarrega), 403
+com `X-Troca-Senha: 1` (vai a troca de senha) e 423 (vai confirmar a identidade). Com `true`, pare: a
+operacao nao aconteceu. Se a tela mostrar alguma mensagem nesse instante, escolha pelo status —
+"confirme sua identidade" e **so do 423** (o `seguranca-configuracoes.js` e o `produto-imagens.js`
+mostravam esse texto tambem a quem ia trocar a senha). So o 401 e o 403 da troca **sempre** saem da
+pagina; no 423 sem destino valido (corpo ilegivel, `confirmar_url` de outra origem) a pessoa fica onde
+esta — entao nunca trave a tela no 423. Quem trava a tela ate a pagina sair (`esperar()`) tambem cuida
+do Voltar: a pagina volta do cache do navegador (`pageshow` com `persisted`) ainda travada, e o certo e
+recarregar.
+
 ## Onde cada coisa mora
 
 - **`public/js/mn-admin.js`** — comportamento global do admin (loading de submit). Fora do Vite,

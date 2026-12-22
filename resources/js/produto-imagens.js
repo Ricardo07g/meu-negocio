@@ -12,9 +12,18 @@
 const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
 
 // Helpers de AJAX do public/js/mn-admin.js (window.MN, carregado antes no layout): cabecalho
-// dos sinais do GuardaBot e 423 ("confirme que e voce" leva para a tela). Sem eles, segue.
+// dos sinais do GuardaBot e os desvios do servidor (confirmar a identidade, trocar a senha,
+// sessao encerrada). Sem eles, segue.
 const cabecalhosAjax = (cabecalhos) => (window.MN?.cabecalhosAjax ? window.MN.cabecalhosAjax(cabecalhos) : cabecalhos);
 const pediuConfirmacao = (res) => Boolean(window.MN?.pedirConfirmacaoSeNecessario?.(res));
+
+// O helper ja leva a pessoa (423: confirmar a identidade; 403 com X-Troca-Senha: trocar a senha)
+// ou recarrega a pagina (401). A mensagem so diz para onde — a de identidade e so do 423.
+const textoDoDesvio = (res) => {
+    if (res.status === 423) return 'Confirme sua identidade para continuar.';
+    if (res.status === 403) return 'Sua senha precisa ser trocada. Abrindo a tela de troca…';
+    return 'Sua sessão terminou. Recarregando a página…';
+};
 
 async function requisitar(method, url, { form, json } = {}) {
     const headers = {
@@ -29,9 +38,12 @@ async function requisitar(method, url, { form, json } = {}) {
     }
 
     const res = await fetch(url, { method, headers: cabecalhosAjax(headers), body });
-    // Indo para a tela de confirmacao: a operacao nao aconteceu (a tela mostra o erro).
+    // Desvio do helper: a operacao nao aconteceu e a tela diz para onde a pessoa vai. Marcado,
+    // para quem envia uma fila parar ali (a pagina ja esta saindo).
     if (pediuConfirmacao(res)) {
-        throw new Error('Confirme sua identidade para continuar.');
+        const desvio = new Error(textoDoDesvio(res));
+        desvio.desvio = true;
+        throw desvio;
     }
     if (!res.ok) {
         let msg = 'Não foi possível concluir a operação.';
@@ -180,6 +192,8 @@ function initGaleria(raiz) {
                 await enviarUm(arquivo);
             } catch (e) {
                 erro(e.message);
+                // Desvio (sessao, troca de senha, identidade): nao envia o resto da fila.
+                if (e.desvio) break;
             }
             // Um tile de spinner some a cada resposta — sucesso ou erro.
             enviando = Math.max(enviando - 1, 0);
