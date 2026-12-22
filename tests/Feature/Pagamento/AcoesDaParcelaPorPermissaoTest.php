@@ -73,7 +73,9 @@ class AcoesDaParcelaPorPermissaoTest extends TestCase
             ->assertDontSee(route('parcelas-pagamento.cancelar', $this->parcela))
             // Sem acao nenhuma, nem o botao do menu do titulo nem o da parcela.
             ->assertDontSee('feather-more-vertical')
-            ->assertDontSee('feather-more-horizontal');
+            ->assertDontSee('feather-more-horizontal')
+            // Nem a coluna "Ações" da tabela de parcelas, que ficaria vazia.
+            ->assertDontSee('<th class="text-center">Ações</th>', false);
     }
 
     public function test_quem_edita_pagamentos_ve_receber_renegociar_e_cancelar(): void
@@ -87,7 +89,8 @@ class AcoesDaParcelaPorPermissaoTest extends TestCase
             ->assertSee(route('parcelas-pagamento.renegociar', $this->parcela))
             ->assertSee(route('parcelas-pagamento.cancelar', $this->parcela))
             ->assertSee('feather-more-vertical')
-            ->assertSee('feather-more-horizontal');
+            ->assertSee('feather-more-horizontal')
+            ->assertSee('<th class="text-center">Ações</th>', false);
     }
 
     public function test_admin_ve_as_acoes_da_parcela(): void

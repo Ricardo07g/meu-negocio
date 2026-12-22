@@ -41,6 +41,8 @@
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover tabela-empilha mb-0">
+                    {{-- Toda acao da linha depende de permissao: sem nenhuma, a coluna "Ações" some. --}}
+                    @php $podeAgir = auth()->user()->canAny(['usuario.editar', 'usuario.excluir']); @endphp
                     <thead>
                         <tr>
                             <th style="width:56px"></th>
@@ -49,7 +51,7 @@
                             <th>Status</th>
                             <th>Perfil de Acesso</th>
                             <th>2FA</th>
-                            <th class="text-end">Ações</th>
+                            @if($podeAgir)<th class="text-end">Ações</th>@endif
                         </tr>
                     </thead>
                     <tbody>
@@ -75,6 +77,7 @@
                                     <span class="badge bg-soft-secondary text-secondary">Desligado</span>
                                 @endif
                             </td>
+                            @if($podeAgir)
                             <td>
                                 <x-acoes-linha :editar="route('usuarios.edit', $usuario)"
                                                permissaoEditar="usuario.editar"
@@ -82,9 +85,10 @@
                                                permissaoExcluir="usuario.excluir"
                                                confirmacao="Excluir este usuário?" />
                             </td>
+                            @endif
                         </tr>
                         @empty
-                        <tr class="sem-registros"><td colspan="7" class="text-center text-muted py-4">Nenhum usuário cadastrado.</td></tr>
+                        <tr class="sem-registros"><td colspan="{{ $podeAgir ? 7 : 6 }}" class="text-center text-muted py-4">Nenhum usuário cadastrado.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

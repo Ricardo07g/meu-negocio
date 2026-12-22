@@ -73,7 +73,9 @@ class AcoesDaParcelaPorPermissaoTest extends TestCase
             ->assertDontSee(route('despesas.cancelar', $this->despesa))
             ->assertDontSee(route('despesas.destroy', $this->despesa).'"', false)
             ->assertDontSee('feather-more-vertical')
-            ->assertDontSee('feather-more-horizontal');
+            ->assertDontSee('feather-more-horizontal')
+            // Nem a coluna "Ações" da tabela de parcelas, que ficaria vazia.
+            ->assertDontSee('<th class="text-center">Ações</th>', false);
     }
 
     public function test_quem_edita_despesas_ve_pagar_e_cancelar(): void
@@ -86,6 +88,7 @@ class AcoesDaParcelaPorPermissaoTest extends TestCase
             ->assertSee(route('parcelas-despesa.baixa-form', $this->parcela))
             ->assertSee(route('parcelas-despesa.cancelar', $this->parcela))
             ->assertSee(route('despesas.cancelar', $this->despesa))
+            ->assertSee('<th class="text-center">Ações</th>', false)
             // Excluir continua dependendo de `despesa.excluir`.
             ->assertDontSee(route('despesas.destroy', $this->despesa).'"', false);
     }

@@ -201,6 +201,9 @@
                 <div class="tab-pane fade p-0" id="{{ $tabParcelasId }}" role="tabpanel">
                     @if($parcelas->count())
                         <div class="table-responsive">
+                            {{-- Coluna "Ações" so quando alguma parcela tem acao para a pessoa: quem so consulta, ou
+                                 titulo ja quitado/cancelado, nao ve uma coluna vazia. --}}
+                            @php $colunaAcoesParcelas = $podeEditarParcelas && $parcelas->contains(fn ($p) => in_array($p->status, [\App\Enums\StatusParcela::Pendente, \App\Enums\StatusParcela::Renegociado])); @endphp
                             <table class="table table-hover mb-0 align-middle">
                                 <thead>
                                     <tr>
@@ -213,7 +216,7 @@
                                         <th class="text-end">Desconto</th>
                                         <th class="text-end">Multa</th>
                                         <th class="text-end">Juros</th>
-                                        <th class="text-center">Ações</th>
+                                        @if($colunaAcoesParcelas)<th class="text-center">Ações</th>@endif
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -246,6 +249,7 @@
                                             <td class="text-end {{ $jurosTotal > 0 ? 'text-warning' : 'text-muted' }}">
                                                 {{ $jurosTotal > 0 ? 'R$ ' . number_format($jurosTotal, 2, ',', '.') : '—' }}
                                             </td>
+                                            @if($colunaAcoesParcelas)
                                             <td class="text-center">
                                                 @if($podeBaixar || $podeRenegociar || $podeCancelar)
                                                     <div class="dropdown d-inline-block">
@@ -286,10 +290,11 @@
                                                     <span class="text-muted">—</span>
                                                 @endif
                                             </td>
+                                            @endif
                                         </tr>
                                         @if($parcela->observacao)
                                             <tr class="bg-light-subtle">
-                                                <td colspan="10" class="fs-12 text-muted">{{ $parcela->observacao }}</td>
+                                                <td colspan="{{ $colunaAcoesParcelas ? 10 : 9 }}" class="fs-12 text-muted">{{ $parcela->observacao }}</td>
                                             </tr>
                                         @endif
                                     @endforeach
