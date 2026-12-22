@@ -1,8 +1,8 @@
 <?php
 
-declare(strict_types=1);
-
-use App\Providers\{AppServiceProvider, ModuleServiceProvider, SegurancaServiceProvider};
+use App\Providers\AppServiceProvider;
+use App\Providers\ModuleServiceProvider;
+use App\Providers\SegurancaServiceProvider;
 
 return [
     AppServiceProvider::class,
