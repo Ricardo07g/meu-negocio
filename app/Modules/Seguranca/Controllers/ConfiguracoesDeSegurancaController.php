@@ -55,8 +55,10 @@ class ConfiguracoesDeSegurancaController extends Controller
                     'oQueMudaAoLigar' => $item instanceof ItemComModos ? $item->oQueMudaAoLigar($rede) : $item->oQueMuda(),
                     'semIsso' => $item->semIsso(),
                     'comoFunciona' => $item->comoFunciona(),
-                    'modos' => $item instanceof ItemComModos ? $item->modos() : null,
+                    'modos' => $item instanceof ItemComModos ? $this->opcoes($item) : null,
                     'modo' => $item instanceof ItemComModos ? $item->modo($rede) : null,
+                    'legendaDosModos' => $item instanceof ItemComModos ? $item->legendaDosModos() : null,
+                    'avisoDosModosDesligados' => $item instanceof ItemComModos ? $item->avisoDosModosDesligados() : null,
                 ], $this->catalogo->itens()),
                 'nota' => $nota,
                 'nivel' => NivelDeSeguranca::daNota($nota),
@@ -106,14 +108,35 @@ class ConfiguracoesDeSegurancaController extends Controller
                 $request->string('codigo')->toString(),
             );
 
-            $rotulo = $item->modos()[$item->modo($usuario->rede)] ?? '';
+            $modo = $item->modo($usuario->rede);
+            $rotulo = $item->modos()[$modo] ?? '';
             $mensagem = $mudou
-                ? sprintf('%s: agora o código é pedido assim: %s. Registrado na auditoria.', $item->nome(), mb_strtolower($rotulo))
+                ? $item->confirmacaoDoModo($modo).' Registrado na auditoria.'
                 : sprintf('%s já estava assim: %s.', $item->nome(), mb_strtolower($rotulo));
             session()->flash('sucesso', $mensagem);
 
             return response()->json(['mensagem' => $mensagem]);
         });
+    }
+
+    /**
+     * As opcoes de um item com modos, com os textos que a tela e a janela mostram.
+     *
+     * @return array<string, array{rotulo: string, explicacao: string, efeito: string, pergunta: string}>
+     */
+    private function opcoes(ItemComModos $item): array
+    {
+        $opcoes = [];
+        foreach ($item->modos() as $valor => $rotulo) {
+            $opcoes[(string) $valor] = [
+                'rotulo' => $rotulo,
+                'explicacao' => $item->explicacaoDoModo((string) $valor),
+                'efeito' => $item->efeitoDoModo((string) $valor),
+                'pergunta' => $item->perguntaDoModo((string) $valor),
+            ];
+        }
+
+        return $opcoes;
     }
 
     /** @param \Closure(Usuario): JsonResponse $acao */

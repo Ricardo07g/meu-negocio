@@ -29,10 +29,6 @@ class ConfiguracoesDeSeguranca
 
     public const MSG_SEM_DOIS_FATORES = 'Para mudar as configurações de segurança, ative a verificação em duas etapas na sua conta.';
 
-    public const MSG_MODO_INVALIDO = 'Escolha uma das opções de como o código é pedido.';
-
-    public const MSG_ITEM_DESLIGADO = 'Ligue o item antes de escolher como o código é pedido.';
-
     public const MSG_CODIGO_INVALIDO = 'Código inválido. Confira o horário do celular e tente o código atual do aplicativo.';
 
     public const MSG_CODIGO_JA_USADO = 'Esse código já foi usado. Espere o aplicativo mostrar o próximo (até 30 segundos).';
@@ -81,7 +77,8 @@ class ConfiguracoesDeSeguranca
     }
 
     /**
-     * Muda o "como" de um item ligado (ex.: como o codigo e pedido para exportar). Mesmas recusas
+     * Muda o "como" de um item ligado (como o codigo e pedido para exportar, o periodo da troca de
+     * senha). Mesmas recusas
      * e mesmo contador de erros de `alterar`; as recusas de modo e de item desligado vem antes do
      * codigo e nao contam como erro dele.
      *
@@ -104,14 +101,15 @@ class ConfiguracoesDeSeguranca
             throw ValidationException::withMessages(['configuracao' => self::MSG_SEM_DOIS_FATORES]);
         }
 
+        // Os textos das recusas sao do item: cada um fala do proprio "como".
         if (! array_key_exists($modo, $item->modos())) {
-            throw ValidationException::withMessages(['configuracao' => self::MSG_MODO_INVALIDO]);
+            throw ValidationException::withMessages(['configuracao' => $item->recusaDoModoInvalido()]);
         }
 
         $rede = $autor->rede;
 
         if (! $item->ativo($rede)) {
-            throw ValidationException::withMessages(['configuracao' => self::MSG_ITEM_DESLIGADO]);
+            throw ValidationException::withMessages(['configuracao' => $item->recusaDoItemDesligado()]);
         }
 
         $this->conferirCodigoOuRecusar($autor, $chave, $codigo);

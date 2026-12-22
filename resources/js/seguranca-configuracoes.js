@@ -133,9 +133,8 @@ function ligarModos(raiz) {
             conteudo,
             raizCodigo,
             foco: radio,
-            titulo: radio.value === 'cada_download'
-                ? 'Pedir o código a cada download?'
-                : 'Pedir o código uma vez a cada 15 minutos?',
+            // O texto e do item (`ItemComModos::perguntaDoModo`): exportacao, periodo da troca de senha...
+            titulo: radio.dataset.pergunta || 'Confirmar a mudança?',
             confirmar: 'Confirmar',
             cor: '#3454d1',
             perigo: false,

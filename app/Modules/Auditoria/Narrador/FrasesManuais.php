@@ -78,6 +78,15 @@ final class FrasesManuais
                     $this->so('Para', ModoExportacao::tryFrom((string) ($p['para'] ?? ''))?->rotulo()),
                 ),
             ],
+            DescricaoAtividade::RedePassouAExigirTrocaDeSenhaPeriodica => [
+                "{$quem} ligou a troca de senha periódica",
+                $this->so('Período', $this->dias($p['dias'] ?? null)),
+            ],
+            DescricaoAtividade::RedeDeixouDeExigirTrocaDeSenhaPeriodica => ["{$quem} desligou a troca de senha periódica", []],
+            DescricaoAtividade::PeriodoDaTrocaDeSenhaAlterado => [
+                "{$quem} mudou o período da troca de senha",
+                array_merge($this->so('De', $this->dias($p['de'] ?? null)), $this->so('Para', $this->dias($p['para'] ?? null))),
+            ],
             DescricaoAtividade::CaixaReaberto => [
                 trim("{$quem} reabriu o caixa ".(($data = $registro->texto('data')) !== null ? "de {$data}" : '')),
                 $this->so('Motivo', $p['motivo'] ?? null),
@@ -317,6 +326,12 @@ final class FrasesManuais
     private function de(string $alvo): string
     {
         return str_starts_with($alvo, '#') ? $alvo : "de {$alvo}";
+    }
+
+    /** "45 dias" a partir do numero gravado nas propriedades (ou null, se nao for um numero). */
+    private function dias(mixed $valor): ?string
+    {
+        return is_numeric($valor) ? ((int) $valor).' dias' : null;
     }
 
     /** @return list<Mudanca> uma linha so, quando o valor existe */

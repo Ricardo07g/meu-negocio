@@ -373,7 +373,7 @@ class ModoDaExportacaoTest extends TestCase
 
         $html = (string) $this->get(route('seguranca.configuracoes'))->assertOk()->getContent();
 
-        preg_match_all('/<input type="radio"[^>]*>/', $html, $radios);
+        preg_match_all('/<input type="radio" name="modo-dois_fatores_exportar"[^>]*>/', $html, $radios);
         $this->assertCount(2, $radios[0]);
         $marcado = array_values(array_filter($radios[0], fn (string $tag): bool => str_contains($tag, 'checked')));
         $this->assertCount(1, $marcado);
@@ -387,7 +387,7 @@ class ModoDaExportacaoTest extends TestCase
         $resposta = $this->get(route('seguranca.configuracoes'))->assertOk()
             ->assertSee('Ligue o item para escolher como o código é pedido.');
 
-        preg_match_all('/<input type="radio"[^>]*>/', (string) $resposta->getContent(), $radios);
+        preg_match_all('/<input type="radio" name="modo-dois_fatores_exportar"[^>]*>/', (string) $resposta->getContent(), $radios);
         $this->assertCount(2, $radios[0]);
         foreach ($radios[0] as $tag) {
             $this->assertMatchesRegularExpression('/\sdisabled\b/', $tag);
@@ -398,7 +398,7 @@ class ModoDaExportacaoTest extends TestCase
     {
         $this->adminComItemLigado();
 
-        preg_match_all('/<input type="radio"[^>]*>/', (string) $this->get(route('seguranca.configuracoes'))->getContent(), $radios);
+        preg_match_all('/<input type="radio" name="modo-dois_fatores_exportar"[^>]*>/', (string) $this->get(route('seguranca.configuracoes'))->getContent(), $radios);
         foreach ($radios[0] as $tag) {
             $this->assertDoesNotMatchRegularExpression('/\sdisabled\b/', $tag);
         }
@@ -408,9 +408,9 @@ class ModoDaExportacaoTest extends TestCase
     {
         $contexto = $this->adminComItemLigado();
 
-        $antes = (string) $this->get(route('seguranca.configuracoes'))->assertOk()->assertSee('50 de 100 pontos')->getContent();
+        $antes = (string) $this->get(route('seguranca.configuracoes'))->assertOk()->assertSee('40 de 100 pontos')->getContent();
         $this->mudar('cada_download', $this->codigoAtual($contexto['usuario']))->assertOk();
-        $this->get(route('seguranca.configuracoes'))->assertOk()->assertSee('50 de 100 pontos');
+        $this->get(route('seguranca.configuracoes'))->assertOk()->assertSee('40 de 100 pontos');
         $this->assertNotSame('', $antes);
     }
 
