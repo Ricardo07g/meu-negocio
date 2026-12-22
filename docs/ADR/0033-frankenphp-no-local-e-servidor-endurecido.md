@@ -125,7 +125,7 @@ hooks do Claude Code dependem).
   cache é refeito a cada subida.
 - O `railway.json` saiu: o Railway deixa de ler esse tipo de arquivo (Config as Code) em 2027-01-01. O
   build usa o `Dockerfile` da raiz, que o Railway detecta sozinho, e reinício e hibernação ficam nas
-  configurações do serviço. Antes de remover o arquivo, o serviço deixa de apontar para ele
-  (`railway config migrate cutover`); senão o build seguinte procuraria um arquivo que não existe.
+  configurações do serviço. Antes de remover o arquivo, o serviço deixou de ler Config as Code
+  (`railway config migrate cutover`, que se desfaz com `railway config migrate undo`).
 - A imagem de produção não herda o `HEALTHCHECK` da imagem base, que consultava o painel do Caddy (o
   painel fica desligado). A saúde é conferida pela plataforma. No local, a conferência usa o `/up`.
