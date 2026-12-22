@@ -9,10 +9,11 @@
     $primeiroNome = explode(' ', trim($usuario->nome ?? ''))[0] ?? '';
     $moeda = fn (float $valor): string => 'R$ '.number_format($valor, 2, ',', '.');
 
-    // Variacao contra o mes anterior. Sem base (mes anterior zerado), nao ha percentual honesto.
+    // Variacao contra o mes anterior. Sem base (mes anterior zerado), nao ha percentual honesto:
+    // o card diz "sem dados do mes anterior" em vez de inventar +100%.
     $variacao = function (float $atual, float $anterior): ?float {
         if ($anterior <= 0) {
-            return $atual > 0 ? 100.0 : null;
+            return null;
         }
 
         return round((($atual - $anterior) / $anterior) * 100, 1);

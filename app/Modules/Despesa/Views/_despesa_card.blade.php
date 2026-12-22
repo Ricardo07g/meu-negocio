@@ -118,7 +118,7 @@
                     @endif
                     @if ($podeExcluirDespesa)
                         <li>
-                            <form action="{{ route('despesas.destroy', $despesa) }}" method="POST" data-confirm="Excluir esta despesa? Esta acao e irreversivel.">
+                            <form action="{{ route('despesas.destroy', $despesa) }}" method="POST" data-confirm="Excluir esta despesa? Esta ação é irreversível.">
                                 @csrf @method('DELETE')
                                 <button type="submit" class="dropdown-item text-danger">
                                     <i class="feather-trash-2 me-2"></i>Excluir

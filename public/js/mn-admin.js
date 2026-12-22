@@ -159,6 +159,25 @@
         if (alvo && alvo.closest('.nxl-hasmenu > a.nxl-link[href="#"], a[href="#"][role="button"]')) {
             evento.preventDefault();
         }
+
+        // O tema abre/fecha o submenu so pela classe `nxl-trigger` do <li> (o handler dele roda
+        // antes deste, no proprio item): o `aria-expanded` acompanha, para o leitor de tela.
+        if (alvo && alvo.closest('.nxl-hasmenu > a.nxl-link')) {
+            document.querySelectorAll('.nxl-hasmenu > a.nxl-link[aria-expanded]').forEach((link) => {
+                const item = link.parentElement;
+                link.setAttribute('aria-expanded', item && item.classList.contains('nxl-trigger') ? 'true' : 'false');
+            });
+        }
+    });
+
+    // `role="button"` promete o Espaco, que um link nao atende sozinho (a pagina rolava).
+    document.addEventListener('keydown', (evento) => {
+        const alvo = evento.target instanceof Element ? evento.target : null;
+
+        if (evento.key === ' ' && alvo && alvo.matches('a[href="#"][role="button"]')) {
+            evento.preventDefault();
+            alvo.click();
+        }
     });
 
     // Voltar pelo historico devolve a pagina do cache do navegador com o botao ainda

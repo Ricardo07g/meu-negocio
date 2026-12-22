@@ -87,8 +87,8 @@ html.minimenu .nxl-navigation:hover .navbar-wrapper { width: 280px !important; }
 
 /* ── Botao de abrir o menu no celular: alvo de toque de 44px ─────────────── */
 /* O icone do tema tem 20px de area clicavel; o dedo (e o publico mais velho) erra. */
-/* So abaixo de 1024px: acima, o tema esconde o botao (o menu fica sempre a vista). */
-@media (max-width: 1023.98px) {
+/* Ate 1024px, a mesma faixa em que o tema mostra o botao (e o JS dele trata como celular). */
+@media (max-width: 1024px) {
     .nxl-header .nxl-head-mobile-toggler {
         display: inline-flex;
         align-items: center;
@@ -132,6 +132,10 @@ html.minimenu .nxl-navigation:hover .navbar-wrapper { width: 280px !important; }
     border-bottom-color: var(--bs-btn-border-color);
 }
 .table-responsive .table tbody tr:last-child :is(.btn-light, .btn-light-brand) { border-bottom-color: #dcdee4; }
+/* O circulo de "mais acoes" (<x-acoes-linha>, menus de parcela) tem borda propria no tema. */
+.table-responsive .table tbody tr:last-child .avatar-text {
+    border-bottom: 1px solid #dcdee4;
+}
 .table-responsive .table tbody tr:last-child :is(.form-control, .form-select) {
     border-bottom-style: solid;
     border-bottom-width: var(--bs-border-width, 1px);

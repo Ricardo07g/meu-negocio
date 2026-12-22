@@ -68,8 +68,8 @@
                          `empresa.editar`: o botao so aparece para quem tem as duas. --}}
                     @can('empresa.ver')
                     @can('empresa.editar')
-                        <a href="{{ route('empresas.index') }}" class="btn btn-sm btn-light mt-2">
-                            <i class="feather-edit-3 me-1"></i>Alterar expediente
+                        <a href="{{ route('empresas.index') }}" class="btn btn-light mn-btn-acao mt-2">
+                            <i class="feather-edit-3"></i>Alterar expediente
                         </a>
                     @endcan
                     @endcan

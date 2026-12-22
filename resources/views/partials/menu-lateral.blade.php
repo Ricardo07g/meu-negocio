@@ -20,7 +20,7 @@
             <ul class="nxl-submenu" @if($aberto) style="display:block;" @endif>
                 @foreach($item->filhos as $filho)
                 <li class="nxl-item{{ $filho->ativo() ? ' active' : '' }}">
-                    <a class="nxl-link" href="{{ $filho->url() }}">{{ $filho->rotulo }}</a>
+                    <a class="nxl-link" href="{{ $filho->url() }}" @if($filho->ativo()) aria-current="page" @endif>{{ $filho->rotulo }}</a>
                 </li>
                 @endforeach
             </ul>
