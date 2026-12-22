@@ -276,9 +276,11 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   install -> key:generate -> **PHPStan** (nivel 5 + baseline) -> **testes** (`--coverage --min=30`)
   -> **Pint** (`--test`) -> **pacote GuardaBot** (testes isolados, testbench) -> **sync devkit**
   (`bin/sync-devkit.sh --check`).
-- `.github/workflows/code-review.yml` em `pull_request`: revisao automatica que **comenta** no PR
-  (nunca reprova), priorizando tenancy, JS de tela e a regua de testes. E o unico revisor do fluxo
-  que nao escreveu o codigo — todo o resto e auto-review. Sem o secret `ANTHROPIC_API_KEY`, pula.
+- **Revisao independente: local.** Antes do PR, um subagente com contexto limpo revisa o diff
+  (tenancy, JS de tela, regua de testes, bug concreto, padroes) e o resultado vai na descricao do PR
+  (skill `checklist-pre-pr`, secao 3). E o unico revisor do fluxo que nao escreveu o codigo. O job de
+  nuvem que fazia isso (`.github/workflows/code-review.yml`, comenta no PR) esta **desativado no GitHub**
+  desde 2026-12-22 — cobrava credito da API; religar: `gh workflow enable code-review.yml`.
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao

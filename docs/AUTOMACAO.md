@@ -106,7 +106,13 @@ independente:
 |---|---|---|
 | skill `revisar-codigo` | durante o trabalho, sobre o diff | o proprio agente |
 | `/auditar-tenancy` (subagente `tenancy-security-reviewer`) | antes do PR, read-only | subagente com contexto isolado |
-| `.github/workflows/code-review.yml` | ao abrir/atualizar o PR | **agente que nao escreveu o codigo** |
+| revisao independente local (skill `checklist-pre-pr`, secao 3) | antes do PR | **agente que nao escreveu o codigo** (subagente com contexto limpo) |
+
+A revisao independente roda **na maquina**: um subagente sem o raciocinio de quem implementou revisa o
+diff com as prioridades do antigo job de nuvem, e o resultado vai na descricao do PR. Critico e
+Importante se corrigem antes do PR. O job de nuvem `.github/workflows/code-review.yml` esta
+**desativado no GitHub** desde 2026-12-22 (cobrava credito da API a cada PR; religar com
+`gh workflow enable code-review.yml`). O que segue descreve esse job, para quando for religado.
 
 O job do CI **comenta, nunca reprova** — quem decide continua sendo quem abriu. Prioriza tenancy, JS
 de tela e a regua de `testes-por-feature`, e diz "nada critico encontrado" quando e o caso, em vez de
