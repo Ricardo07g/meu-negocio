@@ -62,6 +62,10 @@
         <!-- A suite valida a CSP que bloqueia, qualquer que seja o CSP_MODO do .env (o local copia
              a producao, que pode estar em `relatorio`). -->
         <env name="CSP_MODO" value="ativo"/>
+        <!-- Os testes de anexo simulam o disco do R2 (Storage::fake('r2')). O .env.example usa o disco
+             `public` no ambiente local (ADR-0032), e o CI o copia: aqui o disco fica fixo, qualquer
+             que seja o .env. -->
+        <env name="ARQUIVOS_DISCO" value="r2"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
     </php>
 </phpunit>
