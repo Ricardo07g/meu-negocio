@@ -66,7 +66,9 @@ Tudo em portugues: tabelas, models, controllers, campos, permissoes, rotas.
   -> isolamento, ME-010 e camadas de auth em `.claude/rules/multi-tenant-seguranca.md`.
 - **Licenca por empresa (ADR-0013)**: o `Plano` e da **Empresa** (`empresas.plano_id`), nao da rede —
   cada unidade e um contrato. Feature flags e assentos resolvem pela empresa em contexto via
-  `App\Support\PlanoVigente`; **nunca** `$rede->plano` (nao existe). Dois planos: Gratis e Pro.
+  `App\Support\PlanoVigente`; **nunca** `$rede->plano` (nao existe). Dois planos: Gratis e Pro. Com
+  "Todas as empresas" vale o plano mais completo da selecao para navegar; gravar confere a licenca da
+  unidade do registro (`VerificarPlano`).
 - **Modelo financeiro**: Titulo (`Pagamento`/`Despesa`) + Parcela + Baixa; `forma_pagamento` mora na
   parcela/baixa. -> `.claude/rules/modelo-financeiro.md`.
 - **BaseModel**: `App\Models\BaseModel` (Model + `RedeTrait`). Excecoes (Model direto): Plano, Rede.
@@ -77,6 +79,11 @@ Tudo em portugues: tabelas, models, controllers, campos, permissoes, rotas.
   `Admin` e o unico perfil de sistema (global, somente leitura, nome reservado). Model `PerfilAcesso`
   (nunca `Spatie\...\Role` em `app/`/`database/`/`routes/`); resolva por
   `admin()`/`daRede()`/`atribuivelNaRede()`.
+- **Relogio do negocio (ADR-0036)**: o app roda em UTC, mas o "hoje"/"agora" do negocio vem de
+  `App\Support\Relogio` (fuso `app.fuso_local`, padrao Sao Paulo) — nunca `today()` para dia de
+  caixa, vencimento, painel ou filtro. Coluna `date` compara com `Relogio::hoje()`; instante UTC
+  (baixa, `created_at`) filtra por `diaEmUtc`/`mesEmUtc` e exibe por `Relogio::local()`; horario do
+  agendamento e relogio de parede (`Relogio::parede()`). A suite roda com `APP_FUSO_LOCAL=UTC`.
 - **Interface pelo perfil (ADR-0035)**: painel por blocos (`Dashboard/Support/BlocosDoPainel`: o que
   nao aparece nao e calculado), menu como dado (`App\Support\Menu\MenuLateral`: secao sem item some) e
   **botao e rota dizem a mesma coisa** (se a rota recusa, o botao nao aparece). Toda permissao do
@@ -134,6 +141,7 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
 | TratamentoErros | Error handling controllers (`tratarErro`) |
 | DefineEmpresaDeCriacao | Helper `comEmpresaDeCriacao` (contexto ME-010 em escrita) |
 | TemArquivos | Anexos polimorficos (imagens/PDFs) via tabela `arquivos` + colecoes |
+| ResolveIdNumericoNaRota | Id nao numerico na URL = 404 sem consultar o banco (BaseModel + models de rota fora dele) |
 
 ## UI — comportamentos globais
 - **Loading de submit**: `public/js/mn-admin.js` (asset() + `?v=filemtime` nos dois layouts, fora do
@@ -254,7 +262,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **2489 testes** (10054 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **2557 testes** (10273 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -294,7 +302,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (35 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (36 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/GUIA_DE_INTERFACE.md` (principios de UI com fontes, componentes e recomendacoes),
   `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 

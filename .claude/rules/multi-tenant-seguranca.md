@@ -81,8 +81,11 @@ Single DB + colunas de tenant, em dois niveis:
 5. **Plano/licenca** (quando aplicavel): `verificar.plano:{modulo}` — feature flags (`tem_estoque`,
    `tem_financeiro`) + assentos (`max_usuarios`). **A licenca e da EMPRESA, nao da rede**
    (ADR-0013): duas unidades da mesma rede podem estar em planos diferentes. Resolva sempre via
-   `App\Support\PlanoVigente` (`ContextoEmpresa::resolver() ?? $usuario->empresa_id`) — nunca
-   `$rede->plano`, que nao existe mais. Todo limite e finito: a convencao `0 = ilimitado` foi
+   `App\Support\PlanoVigente` — nunca `$rede->plano`, que nao existe mais. Flags:
+   `PlanoVigente::resolver()` (uma unidade em contexto = o plano dela; **"Todas as empresas" = o
+   mais completo da selecao**, para navegar e consultar). **Gravar** e na licenca da unidade do
+   registro: em escrita o `VerificarPlano` confere o `empresa_id` do formulario e o de cada model da
+   rota. Uma unidade so (assentos, assinatura, IA): `PlanoVigente::empresa()`/`empresaId()`. Todo limite e finito: a convencao `0 = ilimitado` foi
    removida junto com `max_empresas`.
 
 ### Permissoes (spatie/laravel-permission)
@@ -111,6 +114,15 @@ Single DB + colunas de tenant, em dois niveis:
 - Fora de uma requisicao (exportacao, comando, job) nao ha usuario logado e o escopo nao filtra: filtre
   `rede_id` **explicitamente**. So o `Admin` consulta (`AtividadePolicy`). Detalhe em
   `.claude/rules/modulos/auditoria.md`.
+
+## Id na URL
+Id que nao e numero (`/clientes/abc`, `/clientes/create`) responde **404 sem consultar o banco**:
+`BaseModel` e os models fora dele usados em rota (`Usuario`, `PerfilAcesso`, `Rede`, `Plano`) usam a
+trait `App\Traits\ResolveIdNumericoNaRota`; parametro cru `{id}` leva
+`->where('id', App\Support\IdDeRota::PADRAO)`. Registro inexistente ou de outro tenant num
+`findOrFail` dentro do `try` tambem vira 404 (o `tratarErro` repassa o `ModelNotFoundException`).
+Rota nova com parametro de texto (slug) entra em `$parametrosDeTexto` do `IdInvalidoNaRotaTest`,
+que varre todas as rotas.
 
 ## Isolamento — invioláveis
 - Global scopes filtram `rede_id`/`empresa_id` automaticamente; auto-assign no evento `creating`.

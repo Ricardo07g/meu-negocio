@@ -55,6 +55,17 @@ O tema usa Feather como **fonte CSS**: use a classe `feather-nome` (ex.: `<i cla
   esconde a coluna: `@php $podeAgir = auth()->user()->canAny([...]) @endphp` + `@if($podeAgir)` no
   `<th>Ações</th>`, no `<td>` e no `colspan` da linha vazia. Menu feito a mao: so com pelo menos um
   item garantido. Travado por `MenuDeAcoesSemItemVazioTest`.
+- **Tipografia legivel** (publico mais velho): a escala mora em `public/css/mn-admin.css` — texto
+  15 px, rotulos/menu 14 px, botoes 13 px **sem caixa alta**, cabecalho de tabela 12 px, nada abaixo
+  de 12 px, campo de formulario 16 px no celular. Nao reduza fonte por tela; se nao cabe, reorganize
+  (ex.: `.mn-titulo-cabecalho` empilha o cartao de titulo no celular).
+- **Breadcrumb**: o layout omite o que so repete o titulo (um item, sem link). Breadcrumb util tem o
+  caminho de volta (`<a>` para a lista).
+- **Paginas de erro**: `resources/views/errors/minimal.blade.php` (portugues + botao "Voltar ao
+  inicio"); texto novo de erro do framework entra em `lang/pt_BR.json`.
+- **Data e hora na tela**: instante gravado em UTC (`created_at`, data da baixa, `fechado_em`) sai por
+  `\App\Support\Relogio::local($instante)`; o "hoje" de `max`/`value` de campo de data e
+  `Relogio::hoje()` (ADR-0036).
 - **Celular (390 px)**: a pagina nao pode rolar para o lado; alvo de toque >= 24 px (44 px nos
   principais). Guia completo e fontes: `docs/GUIA_DE_INTERFACE.md`.
 - **Confirmacao destrutiva**: SweetAlert2 via `data-confirm`.

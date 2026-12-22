@@ -48,6 +48,20 @@ ContextoEmpresa::resolver() ?? usuario->empresa_id
 
 Não há caso "nenhuma empresa": o middleware `verificar.empresa` roda antes.
 
+**"Todas as empresas" (revisão de 2026-12-22).** Com várias unidades selecionadas e nenhuma em
+contexto, a cadeia acima caía na unidade padrão do usuário. O resultado dependia do acaso: quem
+tinha a matriz no Gratis e pagava o Pro na filial perdia o financeiro inteiro na visão padrão do
+Admin, e o contrário liberava o Pro pela unidade padrão. Agora:
+
+- **Para navegar e consultar** (menu, painel, rotas `verificar.plano`), vale o plano mais completo
+  entre as unidades selecionadas (`PlanoVigente::resolver()`). Com uma unidade em contexto, nada
+  muda.
+- **Para gravar**, vale a licença da unidade que recebe o registro. Em escrita, o `VerificarPlano`
+  confere a unidade escolhida no formulário (`empresa_id`) e a de cada registro da rota (parcela,
+  despesa...). Com "Todas", a filial Pro não deixa a unidade do Gratis receber despesa nem baixa.
+- `PlanoVigente::empresa()`/`empresaId()` (assentos, assinatura, IA) continuam resolvendo uma
+  unidade, com a unidade padrão como último recurso.
+
 ### Dois planos, o gratuito subconjunto estrito do pago
 
 | | Grátis | Pro |

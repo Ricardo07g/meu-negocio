@@ -103,6 +103,10 @@ O caixa diario virou a **sessao da conta-caixa** (`caixas.conta_id` aponta para 
   `financeiro`, nao `caixa`).
 
 ## Regras de negocio / gotchas
+- **O caixa e do dia de Brasilia** (ADR-0036): abrir, achar o caixa aberto da baixa, lancamento,
+  sangria/reforco e estorno usam `Relogio::hoje()`; a timeline, o resumo por forma e as setas filtram
+  a data da baixa e o estorno (instantes UTC) pelas bordas do dia local (`Relogio::diaEmUtc`). Travado
+  por `CaixaNoFusoLocalTest` (22h de Brasilia).
 - Saldo do dia = `saldo_abertura + Σ lancamentos da sessao` (creditos − debitos), agregado por
   `caixa_id` via `Caixa::saldoCalculado()` / `CaixaController::index`. Reforco entra como credito,
   sangria como debito. `saldo_abertura`/`saldo_fechamento` sao contagem fisica (nao viram lancamento).
