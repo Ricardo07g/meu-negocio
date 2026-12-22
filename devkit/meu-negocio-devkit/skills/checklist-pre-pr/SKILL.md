@@ -12,7 +12,7 @@ comando `/pre-pr`; esta skill e o roteiro completo (o que checar e por que).
 
 Rode e exija sucesso antes de seguir:
 - **Estilo**: `docker exec meu-negocio-app vendor/bin/pint --test` → zero diffs.
-- **Analise estatica**: `docker exec meu-negocio-app vendor/bin/phpstan analyse --no-progress` → sem erros no nivel configurado.
+- **Analise estatica**: `docker exec meu-negocio-app vendor/bin/phpstan analyse --no-progress --memory-limit=512M` → sem erros no nivel configurado.
 - **Testes**: `docker exec meu-negocio-app php artisan test` → todos verdes.
 
 Atalho: `/pre-pr` encadeia os tres e resume. So prossiga com tudo verde — o CI repete esses passos e

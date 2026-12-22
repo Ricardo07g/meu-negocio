@@ -22,7 +22,7 @@ rapido e direcionado ao que mudou. Acurácia vem de medir, nao de presumir.
 ## 2. Estilo e analise estatica (sempre)
 - `docker exec meu-negocio-app vendor/bin/pint --test` → zero diffs (o hook ja formata ao editar,
   mas confirme).
-- `docker exec meu-negocio-app vendor/bin/phpstan analyse --no-progress` → sem erro novo (ha baseline).
+- `docker exec meu-negocio-app vendor/bin/phpstan analyse --no-progress --memory-limit=512M` → sem erro novo (ha baseline).
 
 ## 3. Smoke da tela (se tocou View/Controller/rota)
 Valida que a tela responde 200, sem erro de console, com o elemento-chave presente. O script

@@ -28,10 +28,13 @@ Projeto de portfolio, preparado para open source.
   `docker/railway/Caddyfile` e `docker/railway/php.ini` (ADR-0017, ADR-0033). O local so difere no codigo
   montado e no OPcache que revalida (`docker/frankenphp/dev.ini`). O servidor garante: so o `index.php`
   executa PHP (qualquer outro `.php`/`.phtml`/`.phar` da 404), processo sem root com o codigo so de
-  leitura, funcoes de processo (`exec`, `proc_open`...) desligadas no PHP da web, corpo ate 12 MiB e
-  upload ate 10 MB (acima do anexo de 8 MB do app — `LimitesDoServidorTest` vigia), dotfiles bloqueados,
+  leitura, funcoes de processo (`exec`, `proc_open`...) desligadas no PHP da web, arquivo ate 20 MB, post
+  ate 24 MB e corpo ate 32 MiB no Caddy (acima do anexo de 8 MB do app, para a validacao responder —
+  `LimitesDoServidorTest` vigia), dotfiles bloqueados,
   `nosniff`, `expose_php`/`display_errors` desligados (ADR-0023). O entrypoint de producao roda
-  `php artisan optimize` (nunca chame `env()` fora de `config/`). **Producao exige
+  `php artisan optimize --except=laravel-data` (nunca chame `env()` fora de `config/`). No dev, o servidor
+  le Caddyfile e `.ini` do projeto montado (editou: `docker compose restart app`); o PHP tem 128M tambem
+  no CLI, entao PHPStan so com `--memory-limit=512M` (ou `composer phpstan`). **Producao exige
   `APP_ENV=production` e `APP_DEBUG=false`**; com `production`, `GuardaDeDebug` desliga o debug de
   qualquer jeito.
 - Vite + Tailwind CSS 4 + @toast-ui/calendar ^2.1.3 (Node so no host).

@@ -152,6 +152,10 @@ não volta junto. Para tentar a troca de novo depois de uma volta, o Postgres pr
 (`migrate:fresh` nele, ou o banco recriado): com os dados da primeira tentativa, o importador não
 faria nada, e o que foi gravado no SQLite durante a volta ficaria de fora.
 
+Desde o ADR-0033 o processo roda sem root, e o volume `/data` é montado como root: para gravar no
+SQLite de novo, a volta também exige que o processo rode como root (`RAILWAY_RUN_UID=0` no serviço)
+ou que o volume passe para o usuário `app`.
+
 ### Ensaio local (dados sintéticos)
 
 Com o `DesenvolvimentoSeeder` num SQLite e um Postgres local, na ordem do entrypoint: um deploy

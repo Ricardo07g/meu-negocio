@@ -22,7 +22,8 @@ do Laravel e do OWASP para PHP, e de testar essa configuração no local antes d
 **Uma imagem só, do `Dockerfile` da raiz, para a produção e para o local.** Estágios:
 
 - `base`: FrankenPHP, extensões, `php.ini`, Caddyfile e usuário sem root;
-- `dev`: o serviço `app` do compose. O código vem montado do computador e o OPcache revalida os
+- `dev`: o serviço `app` do compose. O código vem montado do computador, o servidor lê o Caddyfile e
+  os `.ini` direto do projeto montado (editou, `docker compose restart app`) e o OPcache revalida os
   arquivos (`docker/frankenphp/dev.ini`);
 - `app`: a produção. É o último estágio, o alvo padrão do build da plataforma.
 
@@ -49,9 +50,11 @@ hooks do Claude Code dependem).
    não usa nenhuma dessas funções, e as tarefas agendadas por HTTP rodam no próprio processo
    (`Artisan::call`, ADR-0016).
 4. **Os limites são explícitos e encadeados.**
-   - O Caddy recusa corpo acima de 12 MiB com 413, antes de chegar ao PHP.
-   - O PHP aceita upload de 10 MB e post de 12 MB, acima do anexo de 8 MB do app. Com isso, um arquivo
-     grande recebe a mensagem da validação do app, e não um descarte silencioso.
+   - O PHP aceita arquivo de até 20 MB, acima do anexo de 8 MB do app e do tamanho de uma foto de
+     celular. Com isso, um arquivo grande recebe a mensagem da validação do app ("não deve ser maior
+     que..."), e não um descarte silencioso.
+   - Acima do post de 24 MB, o Laravel responde 413 com a página dele.
+   - O Caddy limita o corpo em 32 MiB, acima do post: até ali, quem responde é o app.
    - O cabeçalho da requisição tem 10 s para chegar, contra 1 min no padrão. Os tempos de escrita
      ficam no padrão, porque as exportações saem em streaming.
    - Cada requisição tem 128 MB de memória e 30 s de execução. É o teto medido para o PDF da
@@ -72,7 +75,9 @@ hooks do Claude Code dependem).
    PHP do app e do vendor.
 7. **O Laravel sobe com cache.** O entrypoint roda `php artisan optimize` depois do migrate e do seed,
    cobrindo configuração, rotas, eventos e views. Se o comando falhar, o app segue sem cache, como
-   antes. Nenhum `env()` fora de `config/` impede o cache da configuração.
+   antes. Nenhum `env()` fora de `config/` impede o cache da configuração. O passo do
+   spatie/laravel-data fica de fora (`--except=laravel-data`): ele grava as estruturas dos DTOs na
+   tabela `cache`, sem validade, e faria o boot depender do banco.
 
 ## Alternativas consideradas
 
@@ -94,8 +99,15 @@ hooks do Claude Code dependem).
 - Um `.php` que apareça em `public/`, por qualquer caminho, não executa. O processo também não tem
   permissão para gravar no código.
 - Anexos de até 8 MB chegam ao app em qualquer ambiente.
-- O primeiro `docker compose up` builda o estágio `dev`, sem assets nem composer: o código vem
-  montado. O Node continua só no host (`npm run build`).
+- O primeiro `docker compose up` builda o estágio `dev` (imagem `meu-negocio-dev`), sem assets nem
+  composer: o código vem montado. O Node continua só no host (`npm run build`). Quem já tinha o
+  ambiente antigo sobe com `docker compose up -d --build --remove-orphans`, que também apaga o
+  container do nginx.
+- O PHP do container tem os 128 MB da produção também na linha de comando. O PHPStan roda com o
+  limite do CI (`--memory-limit=512M`, ou `composer phpstan`).
+- Com o debug ligado (só no local), a página de erro detalhada do Laravel mostra o corpo da
+  requisição: um envio perto dos 32 MiB estoura a memória e responde 500. Na produção, sem debug, o
+  mesmo envio recebe 413.
 - Dentro do container, o `php artisan` roda como o usuário `app`. No build, o UID e o GID podem seguir
   os do host (`UID`/`GID`); um GID que já exista na imagem é aceito.
 - Alterar configuração ou rota na produção exige deploy, como já acontecia com a imagem imutável. O

@@ -43,7 +43,7 @@ Rode a porta local (mesmos passos do CI):
 
 ```bash
 docker compose exec app composer test
-docker compose exec app vendor/bin/phpstan analyse --no-progress
+docker compose exec app vendor/bin/phpstan analyse --no-progress --memory-limit=512M
 docker compose exec app vendor/bin/pint --test
 ```
 

@@ -168,6 +168,8 @@ docker compose exec app bash
 docker compose exec app composer test
 
 # O padrao sobe so app (FrankenPHP) + Postgres 18, como a producao (ADR-0032/ADR-0033).
+# Vindo do ambiente antigo (nginx + php-fpm)? Uma vez: docker compose up -d --build --remove-orphans
+# Mexeu no Caddyfile ou num .ini? O container le do projeto: docker compose restart app
 # Agendador e worker de fila, quando precisar:
 docker compose --profile processos up -d scheduler
 # MySQL/Redis legados (dados preservados):
