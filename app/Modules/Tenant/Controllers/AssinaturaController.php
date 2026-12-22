@@ -64,10 +64,13 @@ class AssinaturaController extends Controller
 
         // Uso de IA da unidade em contexto: o acumulado do mes mora aqui; a franquia do
         // dia aparece ao lado do proprio botao, que e onde ela muda uma decisao.
+        // Franquia e consumo da MESMA unidade: sem argumento, `limiteDoDia()` usaria o plano mais
+        // completo da selecao ("Todas as empresas") contra o consumo da unidade padrao.
         $analises = app(AnaliseService::class);
-        $iaLimite = $analises->limiteDoDia();
-        $iaAnalisesHoje = $iaLimite > 0 ? $analises->analisesDoDia() : 0;
-        $iaMes = $iaLimite > 0 ? $analises->estatisticasDoMes() : null;
+        $unidadeDaIa = PlanoVigente::empresaId();
+        $iaLimite = $analises->limiteDoDia($unidadeDaIa);
+        $iaAnalisesHoje = $iaLimite > 0 ? $analises->analisesDoDia($unidadeDaIa) : 0;
+        $iaMes = $iaLimite > 0 ? $analises->estatisticasDoMes($unidadeDaIa) : null;
 
         $todosPlanos = Plano::orderBy('preco_por_licenca')->get();
         $podeTrocar = $usuario->can('transicionar', Fatura::class);

@@ -91,8 +91,9 @@ class CarteiraController extends Controller
     /**
      * A carteira e o valor de cada cliente (receita, ticket medio, total gasto) — os segmentos
      * e o texto da IA tambem saem dele. Por isso pede ver clientes E ver o financeiro
-     * (`pagamento.ver`): quem so cadastra cliente nao ve quanto cada um gasta. O item do menu
-     * segue a mesma regra (`MenuLateral`).
+     * (`pagamento.ver`): quem so cadastra cliente nao ve quanto cada um gasta. O item do menu segue
+     * a mesma regra (`MenuLateral`). Nao depende do plano com financeiro: a segmentacao sai das
+     * vendas, e o plano Gratis ve a carteira (com o convite para a analise por IA do Pro).
      */
     private function autorizarCarteira(): void
     {

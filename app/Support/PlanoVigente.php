@@ -43,8 +43,8 @@ class PlanoVigente
      * Com UMA unidade em contexto, e o dela. Com "Todas as empresas" nao ha "a" unidade: vale o
      * plano mais completo entre as selecionadas — senao quem paga o Pro numa filial perdia o
      * financeiro so por a unidade padrao estar no Gratis (e o contrario liberava o Pro pela
-     * unidade padrao, por acaso). Gravar e outra regra: `VerificarPlano` confere a licenca da
-     * unidade que recebe o registro.
+     * unidade padrao, por acaso). Ao abrir a tela do recurso com planos misturados, o
+     * `VerificarPlano` fixa o contexto na unidade licenciada, e confere a unidade de cada registro.
      */
     public static function resolver(): ?Plano
     {
@@ -67,7 +67,10 @@ class PlanoVigente
             ->first() ?? self::empresa()?->plano;
     }
 
-    /** O plano de uma unidade especifica (null se ela nao existir para o usuario). */
+    /**
+     * O plano de uma unidade especifica da rede (null se ela nao existir na rede). Nao confere se o
+     * usuario alcanca a unidade: quem chama confere (`VerificarPlano` exige `empresas_atuais`).
+     */
     public static function daEmpresa(int $empresaId): ?Plano
     {
         return Empresa::with('plano')->find($empresaId)?->plano;

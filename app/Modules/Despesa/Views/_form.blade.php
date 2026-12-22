@@ -12,6 +12,17 @@
         <h5 class="card-title">{{ $isCreate ? 'Cadastrar' : 'Editar' }} Despesa</h5>
     </div>
     <div class="card-body">
+        {{-- A unidade da despesa: com "Todas as empresas" o formulario nao sabia onde gravar e o
+             envio caia em "erro inesperado". Com uma unidade so, o campo aparece travado. --}}
+        @if($isCreate)
+        <div class="row g-3">
+            @include('partials.sub-seletor-empresa', [
+                'valorAtual' => \App\Support\ContextoEmpresa::resolver(),
+                'colunaCss' => 'col-md-6',
+                'rotulo' => 'Unidade',
+            ])
+        </div>
+        @endif
         <div class="row g-3 mb-3">
             <div class="col-md-6">
                 <label class="form-label">Nome / Descrição <span class="text-danger">*</span></label>
