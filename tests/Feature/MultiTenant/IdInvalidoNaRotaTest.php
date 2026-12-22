@@ -234,6 +234,16 @@ class IdInvalidoNaRotaTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_registro_nao_encontrado_em_json_nao_expoe_o_model(): void
+    {
+        $this->criarRedeAutenticada();
+
+        $resposta = $this->getJson('/clientes/987654321')->assertNotFound();
+
+        $this->assertSame(['message' => 'Página não encontrada.'], $resposta->json());
+        $this->assertStringNotContainsString('App\\', $resposta->getContent());
+    }
+
     // ─── VARREDURA: TODA ROTA COM ID NA URL ───────────────────────────────
 
     public function test_toda_rota_com_id_na_url_responde_pagina_nao_encontrada_a_texto(): void

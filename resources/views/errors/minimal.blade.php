@@ -9,7 +9,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@yield('title') · {{ config('app.name') }}</title>
+    {{-- Titulo e mensagem usam a mesma frase traduzida; na aba, sem o ponto final. --}}
+    <title>{{ rtrim(trim($__env->yieldContent('title')), '.') }} · {{ config('app.name') }}</title>
     <style>
         body { margin: 0; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; background: #f3f4f6; color: #283c50; }
         main { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; }
