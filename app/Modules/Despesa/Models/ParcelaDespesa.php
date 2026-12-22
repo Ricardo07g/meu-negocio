@@ -8,6 +8,7 @@ use App\Enums\StatusParcela;
 use App\Models\BaseModel;
 use App\Modules\Caixa\Models\BaixaDespesa;
 use App\Modules\FormaPagamento\Models\FormaPagamento;
+use App\Support\Relogio;
 use App\Traits\{EmpresaTrait, RegistraAtividade};
 use Illuminate\Database\Eloquent\{Collection, SoftDeletes};
 use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany};
@@ -119,11 +120,16 @@ class ParcelaDespesa extends BaseModel
         return (float) $total;
     }
 
+    /**
+     * Vencida = pendente com vencimento ANTES de hoje, no calendario local. A parcela que
+     * vence hoje ainda esta em dia ate a meia-noite de quem usa — mesmo corte dos filtros
+     * "vencido" das listagens (`data_vencimento < hoje`).
+     */
     public function estaVencida(): bool
     {
         return $this->status === StatusParcela::Pendente
             && $this->data_vencimento
-            && $this->data_vencimento->isPast();
+            && $this->data_vencimento->toDateString() < Relogio::hoje();
     }
 
     public function diasAtraso(): int
@@ -132,7 +138,7 @@ class ParcelaDespesa extends BaseModel
             return 0;
         }
 
-        return (int) $this->data_vencimento->copy()->startOfDay()->diffInDays(now()->startOfDay());
+        return (int) $this->data_vencimento->copy()->startOfDay()->diffInDays(Carbon::parse(Relogio::hoje()));
     }
 
     public function statusEfetivo(): StatusParcela

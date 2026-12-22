@@ -10,6 +10,7 @@ use App\Modules\Caixa\DTOs\{AbrirCaixaData, FecharCaixaData, MovimentoCaixaData,
 use App\Modules\Caixa\Models\Caixa;
 use App\Modules\Caixa\Requests\{AbrirCaixaRequest, FecharCaixaRequest, MovimentoCaixaRequest, ReabrirCaixaRequest};
 use App\Modules\Caixa\Services\{CaixaService, MovimentacaoDiaService, NavegacaoCaixaService, ResumoDiaService};
+use App\Support\Relogio;
 use App\Traits\TratamentoErros;
 use Carbon\Carbon;
 use Illuminate\Http\{RedirectResponse, Request};
@@ -31,7 +32,7 @@ class CaixaController extends Controller
         try {
             $this->authorize('viewAny', Caixa::class);
 
-            $data = $request->query('data', today()->toDateString());
+            $data = $request->query('data', Relogio::hoje());
             $dataSelecionada = Carbon::parse($data);
 
             $totalEntradas = 0;
@@ -95,8 +96,8 @@ class CaixaController extends Controller
         try {
             $this->authorize('viewAny', Caixa::class);
 
-            $de = Carbon::parse($request->query('de', today()->startOfMonth()->toDateString()))->startOfDay();
-            $ate = Carbon::parse($request->query('ate', today()->toDateString()))->endOfDay();
+            $de = Carbon::parse($request->query('de', Relogio::agora()->startOfMonth()->toDateString()))->startOfDay();
+            $ate = Carbon::parse($request->query('ate', Relogio::hoje()))->endOfDay();
             if ($de->gt($ate)) {
                 [$de, $ate] = [$ate->copy()->startOfDay(), $de->copy()->endOfDay()];
             }

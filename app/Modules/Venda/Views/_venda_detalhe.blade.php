@@ -254,7 +254,7 @@
                                 <tbody>
                                     @foreach($baixasRec as $baixa)
                                         <tr class="{{ $baixa->estornado_em ? 'text-muted' : '' }}">
-                                            <td>{{ \Carbon\Carbon::parse($baixa->data)->format('d/m/Y H:i') }}</td>
+                                            <td>{{ \App\Support\Relogio::local($baixa->data)?->format('d/m/Y H:i') }}</td>
                                             <td>
                                                 {{ $baixa->rotuloForma() }}
                                                 @if($baixa->estornado_em)

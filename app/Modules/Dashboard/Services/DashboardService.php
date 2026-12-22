@@ -12,6 +12,8 @@ use App\Modules\Conta\Models\Conta;
 use App\Modules\Dashboard\Support\BlocosDoPainel;
 use App\Modules\Pagamento\Models\ParcelaPagamento;
 use App\Modules\Servico\Models\Servico;
+use App\Support\Relogio;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\{Builder, Collection};
 use Illuminate\Support\Facades\DB;
 
@@ -84,7 +86,8 @@ class DashboardService
 
     public function agendamentosHoje(): int
     {
-        return Agendamento::whereDate('inicio', today())->count();
+        // `inicio` e relogio de parede (gravado como digitado): compara com o dia local.
+        return Agendamento::whereDate('inicio', Relogio::hoje())->count();
     }
 
     /**
@@ -107,20 +110,14 @@ class DashboardService
     public function receitaMes(): float
     {
         return $this->somaLiquida(
-            BaixaPagamento::whereNull('estornado_em')
-                ->whereMonth('data', now()->month)
-                ->whereYear('data', now()->year)
+            $this->noMes(BaixaPagamento::whereNull('estornado_em'))
         );
     }
 
     public function receitaMesAnterior(): float
     {
-        $ref = now()->copy()->subMonthNoOverflow();
-
         return $this->somaLiquida(
-            BaixaPagamento::whereNull('estornado_em')
-                ->whereMonth('data', $ref->month)
-                ->whereYear('data', $ref->year)
+            $this->noMes(BaixaPagamento::whereNull('estornado_em'), Relogio::agora()->subMonthNoOverflow())
         );
     }
 
@@ -131,19 +128,32 @@ class DashboardService
     public function despesaMes(): float
     {
         return $this->somaLiquida(
-            BaixaDespesa::whereMonth('data', now()->month)
-                ->whereYear('data', now()->year)
+            $this->noMes(BaixaDespesa::query())
         );
     }
 
     public function despesaMesAnterior(): float
     {
-        $ref = now()->copy()->subMonthNoOverflow();
-
         return $this->somaLiquida(
-            BaixaDespesa::whereMonth('data', $ref->month)
-                ->whereYear('data', $ref->year)
+            $this->noMes(BaixaDespesa::query(), Relogio::agora()->subMonthNoOverflow())
         );
+    }
+
+    /**
+     * Restringe as baixas ao mes LOCAL (o atual, ou o do instante informado). A data da baixa e
+     * um instante em UTC: `whereMonth` cortaria o mes as 21h de Brasilia do ultimo dia, e a
+     * venda da noite de 31/12 entraria em janeiro.
+     *
+     * @template TModel of BaixaPagamento|BaixaDespesa
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    private function noMes(Builder $query, ?CarbonInterface $referencia = null): Builder
+    {
+        [$inicio, $fim] = Relogio::mesEmUtc($referencia);
+
+        return $query->where('data', '>=', $inicio)->where('data', '<', $fim);
     }
 
     /**
@@ -190,7 +200,7 @@ class DashboardService
     {
         return Caixa::with('empresa:id,nome')
             ->where('status', StatusCaixa::Aberto)
-            ->whereDate('data', today()->toDateString())
+            ->whereDate('data', Relogio::hoje())
             ->orderBy('empresa_id')
             ->get();
     }
@@ -206,8 +216,9 @@ class DashboardService
     {
         return Agendamento::with(['cliente:id,nome', 'servico:id,nome'])
             ->whereIn('status', [StatusAgendamento::Agendado, StatusAgendamento::Confirmado])
-            ->where('inicio', '>=', now())
-            ->where('inicio', '<', now()->copy()->endOfDay())
+            // Relogio de parede, como o horario foi digitado: "agora" e "amanha" no fuso local.
+            ->where('inicio', '>=', Relogio::parede())
+            ->where('inicio', '<', Relogio::agora()->addDay()->startOfDay()->format('Y-m-d H:i:s'))
             ->orderBy('inicio')
             ->limit($limite)
             ->get();
@@ -227,7 +238,7 @@ class DashboardService
     {
         return ParcelaPagamento::with(['pagamento:id,cliente_id', 'pagamento.cliente:id,nome'])
             ->whereIn('status', [StatusParcela::Pendente, StatusParcela::Vencido])
-            ->whereBetween('data_vencimento', [today(), today()->copy()->addDays($dias)])
+            ->whereBetween('data_vencimento', [Relogio::hoje(), Relogio::agora()->addDays($dias)->toDateString()])
             ->orderBy('data_vencimento')
             ->limit($limite)
             ->get();
@@ -248,19 +259,13 @@ class DashboardService
         $meses = collect();
         // Primeiro o dia 1, depois volta: subMonths no dia 31 transbordaria (31/07 - 5 meses
         // = 03/03, e fevereiro sumia do grafico).
-        $cursor = now()->copy()->startOfMonth()->subMonths(5);
-        $fim = now()->copy()->startOfMonth();
+        // Meses do calendario LOCAL.
+        $cursor = Relogio::agora()->startOfMonth()->subMonths(5);
+        $fim = Relogio::agora()->startOfMonth();
 
         while ($cursor->lte($fim)) {
-            $receita = $this->somaLiquida(
-                BaixaPagamento::whereNull('estornado_em')
-                    ->whereYear('data', $cursor->year)
-                    ->whereMonth('data', $cursor->month)
-            );
-            $despesa = $this->somaLiquida(
-                BaixaDespesa::whereYear('data', $cursor->year)
-                    ->whereMonth('data', $cursor->month)
-            );
+            $receita = $this->somaLiquida($this->noMes(BaixaPagamento::whereNull('estornado_em'), $cursor));
+            $despesa = $this->somaLiquida($this->noMes(BaixaDespesa::query(), $cursor));
 
             $meses->push([
                 'label' => ucfirst($cursor->locale('pt_BR')->isoFormat('MMM/YY')),
@@ -268,7 +273,7 @@ class DashboardService
                 'despesa' => $despesa,
             ]);
 
-            $cursor->addMonth();
+            $cursor = $cursor->addMonth();
         }
 
         return $meses->values()->all();
@@ -280,8 +285,9 @@ class DashboardService
      */
     public function agendamentosPorStatusMes(): array
     {
-        $contagem = Agendamento::whereYear('inicio', now()->year)
-            ->whereMonth('inicio', now()->month)
+        $mes = Relogio::agora();
+        $contagem = Agendamento::whereYear('inicio', $mes->year)
+            ->whereMonth('inicio', $mes->month)
             ->selectRaw('status, COUNT(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status')

@@ -9,9 +9,8 @@ use App\Modules\Ia\Services\AnaliseService;
 use App\Modules\Tenant\Actions\{RenovarTrialAction, TransicionarPlanoAction};
 use App\Modules\Tenant\Models\{Empresa, Fatura, Plano};
 use App\Modules\Tenant\Requests\{RenovarTrialRequest, TransicionarPlanoRequest};
-use App\Support\PlanoVigente;
+use App\Support\{PlanoVigente, Relogio};
 use App\Traits\TratamentoErros;
-use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -42,7 +41,7 @@ class AssinaturaController extends Controller
         $cobraveis = $licencas->reject(fn (Empresa $e) => $e->emTrial());
         $valorMensal = (float) $cobraveis->sum(fn (Empresa $e) => (float) $e->plano->preco_por_licenca);
 
-        $referenciaAtual = Carbon::now()->format('Y-m');
+        $referenciaAtual = Relogio::agora()->format('Y-m');
         $faturaAtual = Fatura::with('plano:id,nome')
             ->where('referencia', $referenciaAtual)
             ->first();
@@ -54,7 +53,7 @@ class AssinaturaController extends Controller
             ->values()
             ->toArray();
 
-        $anoSelecionado = (int) request('ano', $anosDisponiveis[0] ?? Carbon::now()->year);
+        $anoSelecionado = (int) request('ano', $anosDisponiveis[0] ?? Relogio::agora()->year);
 
         $faturas = Fatura::with('plano:id,nome')
             ->whereYear('vencimento', $anoSelecionado)

@@ -175,7 +175,7 @@
                 <div id="ia-resultado" class="{{ $ultimaAnalise ? '' : 'd-none' }}">
                     <p class="text-muted fs-12 mb-2" id="ia-meta">
                         @if ($ultimaAnalise)
-                            Gerada em {{ $ultimaAnalise->created_at?->format('d/m/Y H:i') }}
+                            Gerada em {{ \App\Support\Relogio::local($ultimaAnalise->created_at)?->format('d/m/Y H:i') }}
                         @endif
                     </p>
 

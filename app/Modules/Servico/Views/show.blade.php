@@ -176,7 +176,7 @@
                                         <tr>
                                             <td>#{{ $venda->id }}</td>
                                             <td>{{ $venda->cliente->nome ?? '-' }}</td>
-                                            <td>{{ $venda->created_at->format('d/m/Y') }}</td>
+                                            <td>{{ \App\Support\Relogio::local($venda->created_at)?->format('d/m/Y') }}</td>
                                             <td>
                                                 <span class="badge bg-{{ $venda->status->cor() }}">
                                                     {{ $venda->status->label() }}

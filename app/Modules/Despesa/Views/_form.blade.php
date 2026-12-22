@@ -1,8 +1,9 @@
 @php
     $entidade = $entidade ?? null;
     $isCreate = !isset($entidade);
-    $hoje = now()->format('Y-m-d');
-    $mesAtual = now()->format('Y-m');
+    // Dia e mes do calendario local: as 21h de Brasilia o now() (UTC) ja e amanha.
+    $hoje = \App\Support\Relogio::hoje();
+    $mesAtual = \App\Support\Relogio::agora()->format('Y-m');
     $condAtual = old('condicao_pagamento', 'a_vista');
 @endphp
 

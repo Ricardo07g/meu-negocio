@@ -8,7 +8,7 @@ use App\Enums\StatusParcela;
 use App\Exceptions\NegocioException;
 use App\Modules\Pagamento\DTOs\RenegociarParcelaData;
 use App\Modules\Pagamento\Models\{Pagamento, ParcelaPagamento};
-use App\Support\Busca;
+use App\Support\{Busca, Relogio};
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +48,9 @@ class PagamentoService
         }
 
         if (! empty($filtros['situacao'])) {
-            $hoje = now()->toDateString();
+            // Dia do calendario local: as 22h de Brasilia o `now()` (UTC) ja e amanha e a
+            // parcela que vence hoje cairia em "vencido".
+            $hoje = Relogio::hoje();
             match ($filtros['situacao']) {
                 'em_dia' => $query->whereIn('status', ['pendente', 'parcial'])
                     ->whereHas('parcelas', fn ($p) => $p->where('status', StatusParcela::Pendente->value)
@@ -98,7 +100,7 @@ class PagamentoService
                 ($parcela->observacao ? $parcela->observacao."\n" : '')
                 .sprintf(
                     '[Renegociado em %s] valor R$ %s → R$ %s; vencimento %s → %s. %s',
-                    now()->format('d/m/Y H:i'),
+                    Relogio::agora()->format('d/m/Y H:i'),
                     number_format((float) $parcela->valor, 2, ',', '.'),
                     number_format($data->valor, 2, ',', '.'),
                     $parcela->data_vencimento?->format('d/m/Y') ?? '—',
@@ -131,7 +133,7 @@ class PagamentoService
             }
 
             $observacao = $parcela->observacao ? $parcela->observacao."\n" : '';
-            $observacao .= sprintf('[Cancelada em %s] %s', now()->format('d/m/Y H:i'), $motivo ?? '');
+            $observacao .= sprintf('[Cancelada em %s] %s', Relogio::agora()->format('d/m/Y H:i'), $motivo ?? '');
 
             $parcela->update([
                 'status' => StatusParcela::Cancelado,

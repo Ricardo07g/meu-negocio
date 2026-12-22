@@ -12,6 +12,7 @@ use App\Modules\Conta\Models\{Conta, Lancamento};
 use App\Modules\Despesa\Models\ParcelaDespesa;
 use App\Modules\FormaPagamento\Models\FormaPagamento;
 use App\Modules\Pagamento\Models\{Pagamento, ParcelaPagamento};
+use App\Support\Relogio;
 use Illuminate\Support\Facades\DB;
 
 class CaixaService
@@ -151,7 +152,7 @@ class CaixaService
 
         $registro = sprintf(
             '[Reaberto em %s por %s] %s',
-            now()->format('d/m/Y H:i'),
+            Relogio::agora()->format('d/m/Y H:i'),
             auth()->user()->nome ?? 'Usuário',
             $motivo,
         );
@@ -198,7 +199,7 @@ class CaixaService
             'tipo' => TipoLancamento::Debito,
             'categoria' => 'sangria',
             'valor' => $valor,
-            'data' => now()->toDateString(),
+            'data' => Relogio::hoje(),
             'descricao' => $descricao,
         ]);
     }
@@ -213,7 +214,7 @@ class CaixaService
             'tipo' => TipoLancamento::Credito,
             'categoria' => 'reforco',
             'valor' => $valor,
-            'data' => now()->toDateString(),
+            'data' => Relogio::hoje(),
             'descricao' => $descricao,
         ]);
     }
@@ -360,7 +361,8 @@ class CaixaService
             // Exige caixa aberto so quando o dinheiro entra na gaveta na hora.
             $caixa = null;
             if ($vaiPraGaveta) {
-                $caixa = $this->caixaAbertoDaEmpresa($empresaId, now()->toDateString());
+                // O caixa e do dia LOCAL: as 22h de Brasilia o today() em UTC ja e amanha.
+                $caixa = $this->caixaAbertoDaEmpresa($empresaId, Relogio::hoje());
                 if (! $caixa) {
                     throw new NegocioException($mensagemSemCaixa);
                 }
@@ -432,7 +434,7 @@ class CaixaService
                     'tipo' => $tipoLancamento,
                     'categoria' => 'movimento',
                     'valor' => $totalLiquido,
-                    'data' => now()->toDateString(),
+                    'data' => Relogio::hoje(),
                     'descricao' => $descricao,
                     'forma_pagamento_nome' => $forma->nome,
                     $movimentoFk => $baixa->id,
@@ -497,7 +499,7 @@ class CaixaService
                             'tipo' => TipoLancamento::Debito,
                             'categoria' => 'estorno',
                             'valor' => $baixa->valorTotal(),
-                            'data' => now()->toDateString(),
+                            'data' => Relogio::hoje(),
                             'descricao' => "Estorno da parcela {$parcela->numero}/{$parcela->total} do pagamento #{$pagamento->id}",
                             'forma_pagamento_nome' => $baixa->forma_pagamento_nome,
                             'baixa_pagamento_id' => $baixa->id,

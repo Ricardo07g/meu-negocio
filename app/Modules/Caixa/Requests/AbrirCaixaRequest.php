@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Caixa\Requests;
 
+use App\Support\Relogio;
 use Illuminate\Foundation\Http\FormRequest;
 
 class AbrirCaixaRequest extends FormRequest
@@ -17,7 +18,8 @@ class AbrirCaixaRequest extends FormRequest
     {
         return [
             'saldo_abertura' => ['required', 'numeric', 'min:0'],
-            'data' => ['required', 'date', 'before_or_equal:today'],
+            // "Hoje" e o dia local: em UTC, as 22h de Brasilia ja seria amanha.
+            'data' => ['required', 'date', 'before_or_equal:'.Relogio::hoje()],
             'observacao' => ['nullable', 'string'],
         ];
     }

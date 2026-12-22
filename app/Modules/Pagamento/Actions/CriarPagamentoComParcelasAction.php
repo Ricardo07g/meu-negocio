@@ -9,6 +9,8 @@ use App\Exceptions\NegocioException;
 use App\Modules\Pagamento\DTOs\CriarPagamentoData;
 use App\Modules\Pagamento\Models\{Pagamento, ParcelaPagamento};
 use App\Support\Parcelamento\CalculadoraParcelas;
+use App\Support\Relogio;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -89,7 +91,8 @@ class CriarPagamentoComParcelasAction
             ? (int) $data->numero_parcelas
             : 1;
 
-        $primeiroVencimento = $data->primeiro_vencimento ?? now();
+        // A vista (ou sem data informada) vence hoje — no calendario local, nao no UTC.
+        $primeiroVencimento = $data->primeiro_vencimento ?? Carbon::parse(Relogio::hoje());
 
         $calculadas = $this->calculadora->calcular(
             (float) $data->valor_total,

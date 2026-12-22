@@ -116,8 +116,10 @@
          para o dia com movimento mais proximo — caixa OU baixa, porque venda no
          cartao nao exige caixa (ADR-0011). Null = nao ha para onde ir. --}}
     @php
-        $ehHoje = $dataSelecionada->isToday();
-        $ehFuturo = $dataSelecionada->isFuture();
+        // "Hoje" e o dia local (o app roda em UTC: as 22h de Brasilia ja seria amanha).
+        $hojeLocal = \App\Support\Relogio::hoje();
+        $ehHoje = $dataSelecionada->toDateString() === $hojeLocal;
+        $ehFuturo = $dataSelecionada->toDateString() > $hojeLocal;
     @endphp
 
     {{-- Botao Abrir Caixa (quando nao existe caixa nesse dia) --}}
@@ -160,7 +162,7 @@
                          e abrir caixa retroativo pede chegar num dia vazio. --}}
                     <form method="GET" action="{{ route('caixas.index') }}" class="m-0" data-sem-loading>
                         <input type="date" name="data" class="form-control form-control-sm" aria-label="Ir para a data"
-                               value="{{ $dataSelecionada->toDateString() }}" max="{{ today()->toDateString() }}"
+                               value="{{ $dataSelecionada->toDateString() }}" max="{{ $hojeLocal }}"
                                data-submeter-ao-mudar>
                     </form>
                     @if($ehHoje)
@@ -408,7 +410,7 @@
                     </div>
                     <div class="col-md-3 mb-3">
                         <strong>Fechado em:</strong><br>
-                        {{ $caixa->fechado_em ? \Carbon\Carbon::parse($caixa->fechado_em)->format('d/m/Y H:i') : '-' }}
+                        {{ $caixa->fechado_em ? \App\Support\Relogio::local(\Carbon\Carbon::parse($caixa->fechado_em))?->format('d/m/Y H:i') : '-' }}
                     </div>
                     @if($caixa->observacao)
                     <div class="col-12">

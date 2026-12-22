@@ -9,7 +9,7 @@ use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\FormaPagamento\Models\FormaPagamento;
 use App\Modules\Servico\Models\Servico;
 use App\Support\Agenda\RegrasDeVinculo;
-use App\Support\ContextoEmpresa;
+use App\Support\{ContextoEmpresa, Relogio};
 use App\Support\Parcelamento\CalculadoraParcelas;
 use App\Support\Venda\TotalVenda;
 use Illuminate\Contracts\Validation\Validator;
@@ -59,7 +59,9 @@ class CriarVendaRequest extends FormRequest
             'recebimentos.*.parcelas_cartao' => ['nullable', 'integer', 'min:1', 'max:'.CalculadoraParcelas::MAX_PARCELAS],
             // Campos do carne (crediario): required condicional em withValidator().
             'numero_parcelas' => ['nullable', 'integer', 'min:2', 'max:'.CalculadoraParcelas::MAX_PARCELAS],
-            'primeiro_vencimento' => ['nullable', 'date', 'after_or_equal:today'],
+            // `today` da validacao e o do app (UTC): as 21h de Brasilia ja seria amanha e o
+            // vencimento para hoje seria recusado. O piso e o dia local.
+            'primeiro_vencimento' => ['nullable', 'date', 'after_or_equal:'.Relogio::hoje()],
             'forma_recebimento_prazo' => ['nullable', Rule::enum(FormaRecebimentoPrazo::class)],
             'parcelas' => ['nullable', 'array'],
             'parcelas.*.numero' => ['required_with:parcelas', 'integer', 'min:1'],
@@ -128,6 +130,14 @@ class CriarVendaRequest extends FormRequest
         }
 
         return array_merge($regrasEmpresa, $rules, $pagamentoRules);
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'primeiro_vencimento.after_or_equal' => 'O primeiro vencimento não pode ser antes de hoje.',
+        ];
     }
 
     /**

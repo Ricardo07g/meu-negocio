@@ -189,7 +189,7 @@
                                                 @case('cancelado') <span class="badge bg-danger">Cancelado</span> @break
                                             @endswitch
                                         </td>
-                                        <td>{{ $venda->created_at->format('d/m/Y') }}</td>
+                                        <td>{{ \App\Support\Relogio::local($venda->created_at)?->format('d/m/Y') }}</td>
                                     </tr>
                                     @empty
                                     <tr><td colspan="6" class="text-center text-muted py-4">Nenhum serviço em etapas contratado.</td></tr>
@@ -260,7 +260,7 @@
                                         <td>
                                             <span class="badge bg-soft-{{ $pagamento->status->cor() }} text-{{ $pagamento->status->cor() }}">{{ $pagamento->status->label() }}</span>
                                         </td>
-                                        <td>{{ $pagamento->created_at->format('d/m/Y') }}</td>
+                                        <td>{{ \App\Support\Relogio::local($pagamento->created_at)?->format('d/m/Y') }}</td>
                                     </tr>
                                     @empty
                                     <tr><td colspan="5" class="text-center text-muted py-4">Nenhum pagamento encontrado.</td></tr>

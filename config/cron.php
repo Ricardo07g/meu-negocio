@@ -65,8 +65,10 @@ return [
         // Exportacoes de extrato expiradas (arquivo + registro) — de hora em hora.
         'exportacoes:limpar' => '0 * * * *',
 
-        // Testes gratuitos vencidos: a unidade cai do Pro para o Gratis — diario.
-        'assinaturas:expirar-trial' => '0 0 * * *',
+        // Testes gratuitos vencidos: a unidade cai do Pro para o Gratis — diario, 03:05 UTC = 00:05
+        // em Brasilia. O teste vale ate o fim do dia LOCAL (ADR-0036); a meia-noite UTC (21h no
+        // Brasil) o dia local ainda nao virou e a varredura nao acharia nada.
+        'assinaturas:expirar-trial' => '5 3 * * *',
 
         // Poda da trilha de auditoria alem da retencao (config/auditoria.php) — diario, 03:30 UTC
         // (madrugada no Brasil, baixo movimento). Delete em massa, sem usuario logado: a poda
