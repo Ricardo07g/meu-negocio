@@ -278,7 +278,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **2737 testes** (10962 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **2834 testes** (11314 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -292,7 +292,8 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   publico protegido, robo barrado em modo ativo, navegador real passando) e os perfis de acesso
   por rede (isolamento, nome reservado, migracao reversivel e alcada sobre o perfil Admin), e a
   interface pelo perfil (painel e menu por permissao e plano, botoes e rotas alinhados, catalogo sem
-  permissao morta).
+  permissao morta), e a confirmacao de identidade escolhida pela rede (partes, metodo, validade, janela
+  sobre o formulario, modo da exportacao) com o interruptor de usuario (trava do ultimo Admin).
 - `composer test` em **Postgres 18** (banco `meu_negocio_testes` do servico `pgsql`; `docker exec
   meu-negocio-app php artisan test` ou `docker compose run --rm --no-deps app php artisan test`; o CI usa um
   servico `postgres:18`) — ADR-0027. O `phpunit.xml` fixa os modos (GuardaBot e confirmacao desligados, CSP
