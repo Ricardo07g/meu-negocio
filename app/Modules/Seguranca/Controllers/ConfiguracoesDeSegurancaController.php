@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Seguranca\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Seguranca\Configuracoes\{AjusteDoItem, CatalogoDeSeguranca, ItemComAjustes, ItemComAlertaDosModos, ItemComConfirmacaoPropria, ItemComModos, ItemDeSeguranca, ItemOpcional, NivelDeSeguranca};
+use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemComAjustes, ItemComAlertaDosModos, ItemComConfirmacaoPropria, ItemComModos, ItemDeSeguranca, ItemOpcional, NivelDeSeguranca};
 use App\Modules\Seguranca\Enums\QuandoTrocarSenha;
 use App\Modules\Seguranca\Exceptions\{CodigoRecusadoNasConfiguracoes, ContaBloqueadaNasConfiguracoes};
 use App\Modules\Seguranca\Requests\{AlterarAjusteRequest, AlterarConfiguracaoRequest, AlterarModoRequest, PedirTrocaDeSenhaRequest};
