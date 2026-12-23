@@ -93,6 +93,12 @@
                             @endif
                         </div>
                     </div>
+                    @if($pagamento->valorDoAcrescimo() > 0)
+                        <div class="col-md-3">
+                            <div class="fs-12 text-muted">Acréscimo</div>
+                            <div class="fw-semibold">R$ {{ number_format($pagamento->valorDoAcrescimo(), 2, ',', '.') }}</div>
+                        </div>
+                    @endif
                     <div class="col-md-3">
                         <div class="fs-12 text-muted">Vendido por</div>
                         <div class="fw-semibold">{{ $pagamento->vendedor->nome ?? '—' }}</div>

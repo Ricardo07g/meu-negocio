@@ -243,7 +243,7 @@ class NarradorTest extends TestCase
         $mudancas = $this->mudancas($this->ultimaLinha());
         $this->assertSame([null, 'R$ 200,00'], $mudancas['Preço de tabela']);
         $this->assertSame([null, 'Carla'], $mudancas['Quem vendeu']);
-        $this->assertSame([null, '7,50%'], $mudancas['Limite de desconto de quem vendeu']);
+        $this->assertSame([null, '7,5%'], $mudancas['Limite de desconto de quem vendeu'], 'mesmo formato do perfil e do detalhe');
         $this->assertArrayNotHasKey('Vendedor id', $mudancas);
     }
 

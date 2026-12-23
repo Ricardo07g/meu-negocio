@@ -51,7 +51,7 @@ final class Pagamento extends Descritor
         return ['valor_total', 'valor_tabela', 'desconto', 'acrescimo'];
     }
 
-    public function percentuais(): array
+    public function percentuaisCurtos(): array
     {
         return ['limite_desconto_vendedor'];
     }

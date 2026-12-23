@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Agenda;
 
-use Database\Factories\AgendamentoFactory;
+use Database\Factories\{AgendamentoFactory, PagamentoFactory, ServicoFactory};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Spatie\Permission\PermissionRegistrar;
@@ -139,5 +139,23 @@ class CalendarioJsonTest extends TestCase
         session(['empresas_atuais' => [$contexto['empresa']->id]]);
 
         $this->pedirJanela(self::SEMANA)->assertForbidden();
+    }
+
+    /** ADR-0039: atendimento vendido com desconto mostra o valor vendido, nao o preco do cadastro. */
+    public function test_valor_do_atendimento_vendido_e_o_do_titulo(): void
+    {
+        $contexto = $this->criarRedeAutenticada();
+        $servico = ServicoFactory::new()->avulso()->create(['rede_id' => $contexto['rede']->id, 'valor' => 100.00]);
+        $vendido = $this->agendar($contexto, '2026-09-22 10:00:00', ['servico_id' => $servico->id]);
+        $semVenda = $this->agendar($contexto, '2026-09-23 10:00:00', ['servico_id' => $servico->id]);
+        PagamentoFactory::new()->create([
+            'rede_id' => $contexto['rede']->id, 'empresa_id' => $contexto['empresa']->id,
+            'agendamento_id' => (int) $vendido, 'valor_total' => 90.00, 'valor_tabela' => 100.00,
+        ]);
+
+        $eventos = collect($this->pedirJanela(self::SEMANA)->assertOk()->json('events'))->keyBy('id');
+
+        $this->assertEquals(90.00, $eventos[$vendido]['raw']['valor']);
+        $this->assertEquals(100.00, $eventos[$semVenda]['raw']['valor']);
     }
 }

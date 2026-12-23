@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auditoria\Narrador;
 
-use App\Support\CamposForaDaTrilha;
+use App\Support\{CamposForaDaTrilha, Percentual};
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
@@ -59,6 +59,10 @@ final class Formatador
 
         if (in_array($campo, $descritor->percentuais(), true)) {
             return number_format((float) $valor, 2, ',', '.').'%';
+        }
+
+        if (in_array($campo, $descritor->percentuaisCurtos(), true) && is_numeric($valor)) {
+            return Percentual::texto((float) $valor);
         }
 
         if (in_array($campo, $descritor->horariosMarcados(), true)) {

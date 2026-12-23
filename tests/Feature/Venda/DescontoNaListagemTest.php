@@ -222,6 +222,60 @@ class DescontoNaListagemTest extends TestCase
             ->assertDontSee('Sem limite (administrador)');
     }
 
+    /** Cada cartao de etapas lista as sessoes com o atendente: carregado junto, nao sessao a sessao. */
+    public function test_listagem_nao_consulta_o_atendente_sessao_a_sessao(): void
+    {
+        $servico = ServicoFactory::new()->etapas(2)->create(['rede_id' => $this->ctx['rede']->id, 'valor' => 200.00]);
+        $vender = function (array $dias) use ($servico): void {
+            $this->post(route('vendas.store'), [
+                'tipo_venda' => 'servico',
+                'cliente_id' => ClienteFactory::new()->create(['rede_id' => $this->ctx['rede']->id])->id,
+                'servico_id' => $servico->id,
+                'atendente_id' => $this->ctx['usuario']->id,
+                'horario' => '10:00',
+                'datas' => array_map(fn (int $d) => now()->addDays($d)->format('Y-m-d'), $dias),
+                'valor_total' => 100.00 * count($dias),
+                'recebimentos' => [['forma_pagamento_id' => $this->pix(), 'valor' => 100.00 * count($dias)]],
+                'mes_referencia' => now()->startOfMonth()->format('Y-m-d'),
+            ])->assertSessionHas('sucesso');
+        };
+        $consultas = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->get(route('vendas.index'))->assertOk();
+            $total = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'from "usuarios"'))->count();
+            DB::disableQueryLog();
+
+            return $total;
+        };
+
+        $vender([1, 8]);
+        $antes = $consultas();
+        $vender([2, 9, 16]);
+
+        $this->assertSame($antes, $consultas());
+    }
+
+    /** Vendido acima da tabela: o detalhe nomeia o acrescimo, como o recibo. */
+    public function test_detalhe_do_unico_acima_da_tabela_mostra_o_acrescimo(): void
+    {
+        $agendamento = $this->venderServicoUnico(100.00, 120.00);
+
+        $this->get(route('vendas.show', ['unico', $agendamento->id]))
+            ->assertOk()
+            ->assertSee('Acréscimo')
+            ->assertSee('R$ 20,00');
+    }
+
+    public function test_detalhe_sem_acrescimo_nao_mostra_a_linha(): void
+    {
+        $agendamento = $this->venderServicoUnico(100.00, 90.00);
+
+        $this->get(route('vendas.show', ['unico', $agendamento->id]))
+            ->assertOk()
+            ->assertDontSee('Acréscimo');
+    }
+
     public function test_detalhe_da_venda_do_admin_diz_sem_limite(): void
     {
         $venda = $this->venderProduto(200.00, 150.00);

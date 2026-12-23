@@ -471,8 +471,8 @@ class VendaController extends Controller
         // O cobrado e o titulo; a tabela, quando gravada, mostra o desconto/acrescimo.
         $valor = (float) ($pagamento->valor_total ?? $agendamento->servico->valor ?? 0);
         $tabela = $pagamento?->valor_tabela !== null ? (float) $pagamento->valor_tabela : $valor;
-        $desconto = max(0.0, round($tabela - $valor, 2));
-        $acrescimo = max(0.0, round($valor - $tabela, 2));
+        $desconto = $pagamento?->valorDoDesconto() ?? 0.0;
+        $acrescimo = $pagamento?->valorDoAcrescimo() ?? 0.0;
 
         return [
             'empresa' => $agendamento->empresa,

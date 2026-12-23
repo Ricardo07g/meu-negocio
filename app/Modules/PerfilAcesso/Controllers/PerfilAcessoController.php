@@ -97,10 +97,12 @@ class PerfilAcessoController extends Controller
         try {
             $this->authorize('update', $perfilAcesso);
 
-            // Sem o campo (tela de quem nao e Admin), o limite fica como esta. Reenviar o mesmo
-            // valor nao e mudar; mudar e so do Admin de sistema.
-            $limite = $request->validated('limite_desconto');
-            $limite = $limite === null ? null : round((float) $limite, 2);
+            // Sem o campo (tela de quem nao e Admin), o limite fica como esta. Campo enviado vazio
+            // (apagou o numero) e zero, como na criacao. Reenviar o mesmo valor nao e mudar; mudar
+            // e so do Admin de sistema.
+            $limite = array_key_exists('limite_desconto', $request->validated())
+                ? round((float) ($request->validated('limite_desconto') ?? 0), 2)
+                : null;
 
             if ($limite !== null && $limite !== round((float) $perfilAcesso->limite_desconto, 2)) {
                 $this->authorize('alterarLimiteDeDesconto', PerfilAcesso::class);

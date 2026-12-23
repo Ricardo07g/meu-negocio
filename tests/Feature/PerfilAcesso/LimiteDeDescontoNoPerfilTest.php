@@ -92,6 +92,28 @@ class LimiteDeDescontoNoPerfilTest extends TestCase
         $this->assertSame(5.0, $this->vendedor->fresh()->limite_desconto);
     }
 
+    /** Apagar o numero e salvar e zerar o limite (o campo foi enviado vazio), nao "nao mexer". */
+    public function test_admin_apaga_o_limite_e_ele_vira_zero(): void
+    {
+        $this->vendedor->forceFill(['limite_desconto' => 10])->save();
+
+        $this->put(route('perfis-acesso.update', $this->vendedor), ['name' => 'Vendedor', 'permissoes' => [], 'limite_desconto' => ''])
+            ->assertRedirect(route('perfis-acesso.index'));
+
+        $this->assertSame(0.0, $this->vendedor->fresh()->limite_desconto);
+    }
+
+    public function test_nao_admin_que_manda_o_limite_vazio_e_recusado(): void
+    {
+        $this->vendedor->forceFill(['limite_desconto' => 10])->save();
+        $this->supervisor();
+
+        $this->put(route('perfis-acesso.update', $this->vendedor), ['name' => 'Vendedor', 'permissoes' => [], 'limite_desconto' => ''])
+            ->assertForbidden();
+
+        $this->assertSame(10.0, $this->vendedor->fresh()->limite_desconto);
+    }
+
     public function test_nao_admin_com_papel_editar_nao_muda_o_limite(): void
     {
         $this->supervisor();

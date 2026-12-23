@@ -47,7 +47,7 @@ class VendaService
         $produtos = collect();
 
         if ($tipo !== 'produto') {
-            $etapasQuery = VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])
+            $etapasQuery = VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos.atendente', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])
                 ->orderByDesc('created_at');
             $this->aplicarFiltrosComuns($etapasQuery, $filtros, $dataInicio, $dataFim, 'etapas');
             $this->aplicarBuscaEtapas($etapasQuery, $filtros['q'] ?? null);
@@ -435,8 +435,10 @@ class VendaService
 
     /**
      * Passo financeiro de um agendamento: o título (+ parcelas) que o transforma
-     * em venda. Fonte única do valor — sempre `servico.valor`, nunca o que veio
-     * do form — para o pré-pago e a cobrança no fim não divergirem.
+     * em venda. O valor vem sempre do `CalculoDoDesconto` (ADR-0039): no pré-pago,
+     * o cobrado do formulário (a tabela fica em `valor_tabela`); na cobrança no fim
+     * do atendimento, o preço do cadastro. Para ler o valor de um atendimento
+     * vendido, use o título (`pagamento.valor_total`), nunca `servico.valor`.
      *
      * @param  array<int, RecebimentoData>  $recebimentos
      * @param  array<int, array<string, mixed>>|null  $parcelasPersonalizadas

@@ -54,6 +54,17 @@ abstract class Descritor
     }
 
     /**
+     * Campos em percentual no formato da tela de venda e do perfil ("7,5%", "10%" —
+     * `App\Support\Percentual`), como o limite de desconto (ADR-0039).
+     *
+     * @return list<string>
+     */
+    public function percentuaisCurtos(): array
+    {
+        return [];
+    }
+
+    /**
      * Data e hora marcadas pelo usuario (relogio de parede, gravadas sem fuso) — nao passam
      * pela conversao de UTC para o fuso da auditoria, como os instantes (`now()`).
      *

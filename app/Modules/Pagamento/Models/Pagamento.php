@@ -175,6 +175,12 @@ class Pagamento extends BaseModel
         return $this->valor_tabela === null ? 0.0 : max(0.0, round((float) $this->valor_tabela - (float) $this->valor_total, 2));
     }
 
+    /** Acrescimo em reais: vendido acima da tabela (0 sem acrescimo ou sem tabela). */
+    public function valorDoAcrescimo(): float
+    {
+        return $this->valor_tabela === null ? 0.0 : max(0.0, round((float) $this->valor_total - (float) $this->valor_tabela, 2));
+    }
+
     /** Principal abatido das parcelas (base do saldo devedor). */
     public function valorPago(): float
     {

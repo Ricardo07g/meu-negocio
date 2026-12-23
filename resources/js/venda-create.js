@@ -64,6 +64,8 @@ document.addEventListener('DOMContentLoaded', function() {
             previewCard.style.display = 'none';
             habilitarContainer(camposUnico, false);
             habilitarContainer(camposEtapas, false);
+            // Sem servico escolhido o resumo zera e os botoes destravam (a pendencia pede o servico).
+            atualizarResumoVenda();
             return;
         }
 
@@ -161,7 +163,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const qtd = Math.max(1, parseInt(produtoQtd.value) || 1);
         const tabela = parseFloat(produtoSelecionado.valor_venda) || 0;
         const precoDigitado = parseFloat(produtoPreco.value);
-        const cobrado = isNaN(precoDigitado) || precoDigitado < 0 ? tabela : precoDigitado;
+        const cobrado = isNaN(precoDigitado) || precoDigitado < 0 ? tabela : Math.round(precoDigitado * 100) / 100;
         const existente = carrinhoItens.find(i => i.produto_id === produtoId);
 
         if (existente) {
@@ -309,6 +311,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     val = Math.max(1, Math.round(val || 1));
                 } else if (isNaN(val) || val < 0) {
                     val = 0;
+                } else {
+                    // Em centavos, como as contas da tela e o que vai no formulario.
+                    val = Math.round(val * 100) / 100;
                 }
                 carrinhoItens[idx][campo] = val;
 
@@ -324,9 +329,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Ao sair do campo, nunca deixa vazio: reexibe o valor do modelo
             input.addEventListener('blur', function() {
-                const item = carrinhoItens[parseInt(this.dataset.idx)];
+                const idx = this.dataset.idx;
+                const campo = this.dataset.campo;
+                const item = carrinhoItens[parseInt(idx)];
                 if (!item) return;
-                this.value = this.dataset.campo === 'quantidade' ? item.quantidade : Number(item.valor_cobrado).toFixed(2);
+                const valor = campo === 'quantidade' ? item.quantidade : Number(item.valor_cobrado).toFixed(2);
+                // O mesmo campo no outro layout (grade/cartoes) recebe o valor corrigido, nao o digitado.
+                document.querySelectorAll('[data-idx="' + idx + '"][data-campo="' + campo + '"]').forEach(function(el) {
+                    el.value = valor;
+                });
             });
         });
 
