@@ -69,6 +69,23 @@ class TokensDoVisualTest extends TestCase
         }
     }
 
+    public function test_camada_do_painel_nao_reaproveita_classe_de_outra_folha_das_telas_logadas(): void
+    {
+        // As folhas do Vite das telas logadas (venda, codigo de 6 digitos...) nao tem escopo: uma
+        // classe com o mesmo nome na camada da moldura muda a tela delas calada (.mn-pilula da venda).
+        $classes = fn (string $css): array => preg_match_all('/\.(mn-[a-z0-9-]+)/', $css, $m) ? array_unique($m[1]) : [];
+        $daCamada = $classes((string) file_get_contents(public_path('css/mn-painel.css')));
+
+        $folhas = [...(glob(resource_path('css/*.css')) ?: []), public_path('css/mn-admin.css'), public_path('css/mn-tipografia.css')];
+        foreach ($folhas as $arquivo) {
+            if (basename($arquivo) === 'landing.css') {
+                continue; // so a pagina inicial, fora do layout logado
+            }
+            $repetidas = array_values(array_intersect($daCamada, $classes((string) file_get_contents($arquivo))));
+            $this->assertSame([], $repetidas, basename($arquivo).' ja usa estas classes');
+        }
+    }
+
     public function test_contador_e_item_ativo_do_menu_tem_contraste(): void
     {
         $tokens = $this->tokens();

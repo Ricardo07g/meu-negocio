@@ -155,7 +155,7 @@
                             depois esta unidade passa para o plano Grátis.
                         @endif
                     </div>
-                    <a href="{{ route('assinatura.index') }}" class="mn-pilula mn-pilula-secundaria">Ver assinatura</a>
+                    <a href="{{ route('assinatura.index') }}" class="mn-botao mn-botao-secundario">Ver assinatura</a>
                 </div>
                 @elseif($empresaVigente?->podeRenovarTrial())
                 <div class="mn-aviso mn-aviso-amarelo" role="alert">
@@ -169,7 +169,7 @@
                         Estoque e financeiro estão fora — teste o Pro por
                         {{ \App\Modules\Tenant\Models\Empresa::DIAS_DE_TRIAL }} dias ou contrate o plano.
                     </div>
-                    <a href="{{ route('assinatura.index') }}" class="mn-pilula mn-pilula-secundaria">Ver opções</a>
+                    <a href="{{ route('assinatura.index') }}" class="mn-botao mn-botao-secundario">Ver opções</a>
                 </div>
                 @endif
                 @endunless
@@ -183,7 +183,7 @@
                 <div class="mn-aviso mn-aviso-amarelo" role="status">
                     <i class="feather-clock" aria-hidden="true"></i>
                     <div class="mn-aviso-texto">{{ $avisoDeTrocaDeSenha }}</div>
-                    <a href="{{ route('senha.trocar') }}" class="mn-pilula mn-pilula-secundaria">Trocar agora</a>
+                    <a href="{{ route('senha.trocar') }}" class="mn-botao mn-botao-secundario">Trocar agora</a>
                 </div>
                 @endif
                 @endauth
@@ -197,10 +197,10 @@
                     {{-- Sem JS, ou se o download nao comecar sozinho: o mesmo arquivo pelo botao. Quando o
                          mn-admin.js baixa sozinho, troca o botao pelo aviso (a passagem ja foi usada). --}}
                     <div data-download-automatico-botao>
-                        <a href="{{ session('download_automatico') }}" class="mn-pilula mn-pilula-primaria"><i class="feather-download" aria-hidden="true"></i>Baixar o arquivo</a>
+                        <a href="{{ session('download_automatico') }}" class="mn-botao mn-botao-primario"><i class="feather-download" aria-hidden="true"></i>Baixar o arquivo</a>
                     </div>
                     @endif
-                    <button type="button" class="mn-pilula mn-pilula-secundaria mn-aviso-fechar" data-bs-dismiss="alert">Fechar</button>
+                    <button type="button" class="mn-botao mn-botao-secundario mn-aviso-fechar" data-bs-dismiss="alert">Fechar</button>
                 </div>
                 @endif
 
@@ -208,7 +208,7 @@
                 <div class="alert mn-aviso mn-aviso-vermelho fade show" role="alert">
                     <i class="feather-alert-triangle" aria-hidden="true"></i>
                     <div class="mn-aviso-texto">{{ session('erro') }}</div>
-                    <button type="button" class="mn-pilula mn-pilula-secundaria mn-aviso-fechar" data-bs-dismiss="alert">Fechar</button>
+                    <button type="button" class="mn-botao mn-botao-secundario mn-aviso-fechar" data-bs-dismiss="alert">Fechar</button>
                 </div>
                 @endif
 
@@ -216,7 +216,7 @@
                 <div class="alert mn-aviso mn-aviso-azul fade show" role="alert">
                     <i class="feather-info" aria-hidden="true"></i>
                     <div class="mn-aviso-texto">{{ session('info') }}</div>
-                    <button type="button" class="mn-pilula mn-pilula-secundaria mn-aviso-fechar" data-bs-dismiss="alert">Fechar</button>
+                    <button type="button" class="mn-botao mn-botao-secundario mn-aviso-fechar" data-bs-dismiss="alert">Fechar</button>
                 </div>
                 @endif
 
@@ -228,7 +228,7 @@
                         <li>{{ $error }}</li>
                         @endforeach
                     </ul>
-                    <button type="button" class="mn-pilula mn-pilula-secundaria mn-aviso-fechar" data-bs-dismiss="alert">Fechar</button>
+                    <button type="button" class="mn-botao mn-botao-secundario mn-aviso-fechar" data-bs-dismiss="alert">Fechar</button>
                 </div>
                 @endif
 

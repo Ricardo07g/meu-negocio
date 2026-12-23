@@ -6,7 +6,7 @@
  * altura ou tamanho de texto novo entra primeiro la (TokensDoVisualTest barra valor solto aqui).
  * O tema Duralux e o Bootstrap continuam por baixo para o miolo das telas; aqui ficam a moldura
  * (menu, faixa de cima, avisos, barra do celular) e as pecas reaproveitaveis (.mn-cartao,
- * .mn-pilula, .mn-etiqueta, .mn-aviso). line-height sempre sem unidade.
+ * .mn-botao, .mn-etiqueta, .mn-aviso). line-height sempre sem unidade.
  */
 
 /* ── Fundo e texto ───────────────────────────────────────────────────────────── */
@@ -29,7 +29,7 @@ body.mn-painel {
 }
 
 /* ── Botoes em pilula ────────────────────────────────────────────────────────── */
-.mn-painel .mn-pilula {
+.mn-painel .mn-botao {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -45,22 +45,22 @@ body.mn-painel {
     text-decoration: none;
     cursor: pointer;
 }
-.mn-painel .mn-pilula-primaria {
+.mn-painel .mn-botao-primario {
     background: var(--mn-azul-500);
     border-color: var(--mn-azul-500);
     color: var(--mn-branco);
     box-shadow: var(--mn-sombra-botao);
 }
-.mn-painel .mn-pilula-primaria:hover,
-.mn-painel .mn-pilula-primaria:focus { background: var(--mn-azul-600); border-color: var(--mn-azul-600); color: var(--mn-branco); }
-.mn-painel .mn-pilula-secundaria {
+.mn-painel .mn-botao-primario:hover,
+.mn-painel .mn-botao-primario:focus { background: var(--mn-azul-600); border-color: var(--mn-azul-600); color: var(--mn-branco); }
+.mn-painel .mn-botao-secundario {
     background: var(--mn-branco);
     border-color: var(--mn-borda);
     color: var(--mn-tinta);
 }
-.mn-painel .mn-pilula-secundaria:hover,
-.mn-painel .mn-pilula-secundaria:focus { background: var(--mn-fundo); border-color: var(--mn-borda-forte); color: var(--mn-tinta); }
-.mn-painel .mn-pilula:focus-visible { outline: var(--mn-contorno-foco); outline-offset: 3px; }
+.mn-painel .mn-botao-secundario:hover,
+.mn-painel .mn-botao-secundario:focus { background: var(--mn-fundo); border-color: var(--mn-borda-forte); color: var(--mn-tinta); }
+.mn-painel .mn-botao:focus-visible { outline: var(--mn-contorno-foco); outline-offset: 3px; }
 
 /* ── Etiqueta de situacao: pilula suave, nunca bloco de cor chapada ──────────── */
 .mn-painel .mn-etiqueta {
@@ -99,9 +99,9 @@ body.mn-painel {
 .mn-painel .mn-aviso-texto { flex: 1 1 12rem; min-width: 0; }
 .mn-painel ul.mn-aviso-texto { padding-left: 1.1rem; }
 .mn-painel .mn-aviso strong { color: inherit; }
-.mn-painel .mn-aviso .mn-pilula-secundaria { border-color: currentColor; color: inherit; }
-.mn-painel .mn-aviso .mn-pilula-secundaria:hover,
-.mn-painel .mn-aviso .mn-pilula-secundaria:focus { background: var(--mn-branco); color: inherit; }
+.mn-painel .mn-aviso .mn-botao-secundario { border-color: currentColor; color: inherit; }
+.mn-painel .mn-aviso .mn-botao-secundario:hover,
+.mn-painel .mn-aviso .mn-botao-secundario:focus { background: var(--mn-branco); color: inherit; }
 
 /* ── Contador (selo vermelho com numero branco) ──────────────────────────────── */
 .mn-painel .mn-contador {
