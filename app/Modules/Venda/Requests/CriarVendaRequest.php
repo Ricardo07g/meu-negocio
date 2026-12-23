@@ -116,7 +116,7 @@ class CriarVendaRequest extends FormRequest
 
         if ($isEtapas) {
             $rules += [
-                'valor_total' => ['required', 'numeric', 'min:0.01'],
+                'valor_total' => ['required', 'numeric', 'decimal:0,2', 'min:0.01'],
                 'horario' => ['required', 'date_format:H:i'],
                 'datas' => ['required', 'array', 'min:1'],
                 'datas.*' => ['required', 'date_format:Y-m-d'],

@@ -47,7 +47,7 @@ class VendaService
         $produtos = collect();
 
         if ($tipo !== 'produto') {
-            $etapasQuery = VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos', 'pagamento.parcelas.baixas'])
+            $etapasQuery = VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])
                 ->orderByDesc('created_at');
             $this->aplicarFiltrosComuns($etapasQuery, $filtros, $dataInicio, $dataFim, 'etapas');
             $this->aplicarBuscaEtapas($etapasQuery, $filtros['q'] ?? null);
@@ -58,7 +58,7 @@ class VendaService
             // sem titulo e agenda, nao venda: sem o whereHas, todo agendamento
             // criado direto no calendario aparecia aqui com `valor = servico.valor`
             // (ver mapearUnico) sem ter gerado um centavo — receita fantasma na tela.
-            $unicosQuery = Agendamento::with(['cliente', 'servico', 'atendente', 'pagamento.parcelas.baixas'])
+            $unicosQuery = Agendamento::with(['cliente', 'servico', 'atendente', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])
                 ->whereNull('venda_etapas_id')
                 ->whereHas('pagamento')
                 ->orderByDesc('created_at');
@@ -70,7 +70,7 @@ class VendaService
         }
 
         if ($tipo !== 'servico') {
-            $produtosQuery = VendaProduto::with(['cliente', 'usuario', 'itens.produto.arquivoPrincipal', 'pagamento.parcelas.baixas'])
+            $produtosQuery = VendaProduto::with(['cliente', 'usuario', 'itens.produto.arquivoPrincipal', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])
                 ->orderByDesc('created_at');
             $this->aplicarFiltrosComuns($produtosQuery, $filtros, $dataInicio, $dataFim, 'produto');
             $this->aplicarBuscaProduto($produtosQuery, $filtros['q'] ?? null);

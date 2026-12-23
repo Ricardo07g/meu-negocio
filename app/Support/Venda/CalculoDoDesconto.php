@@ -163,13 +163,27 @@ final class CalculoDoDesconto
             throw new NegocioException("Seu perfil não permite dar desconto. {$saida}");
         }
 
-        // Mesmo formato da tela, da etiqueta e do detalhe ("8,7%", "5%").
+        // Percentual no formato da tela ("8,7%", "5%") e os reais junto: 5,001% arredonda para
+        // "5%", e so os reais mostram por que passou.
         throw new NegocioException(sprintf(
-            'O desconto desta venda (%s) passa do seu limite (%s). %s',
+            'O desconto desta venda é de %s (%s) e passa do seu limite de %s (até %s). %s',
+            self::reaisEmTexto($this->descontoEmCentavos()),
             Percentual::texto($this->percentual()),
             Percentual::texto((float) $limite),
+            self::reaisEmTexto($this->maximoDeDescontoEmCentavos((float) $limite)),
             $saida,
         ));
+    }
+
+    /** O maior desconto que cabe no limite (%), em centavos: a mesma conta exata do `excede`. */
+    public function maximoDeDescontoEmCentavos(float $limite): int
+    {
+        return intdiv((int) round($limite * 100) * $this->tabelaEmCentavos(), 10_000);
+    }
+
+    private static function reaisEmTexto(int $centavos): string
+    {
+        return 'R$ '.number_format($centavos / 100, 2, ',', '.');
     }
 
     /**

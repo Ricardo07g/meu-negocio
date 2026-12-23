@@ -99,10 +99,15 @@ class Pagamento extends BaseModel
         return $this->belongsTo(Cliente::class, 'cliente_id');
     }
 
-    /** @return BelongsTo<Usuario, $this> */
+    /**
+     * Quem vendeu — inclusive quem ja saiu da equipe (usuario excluido): e quando o dono mais quer
+     * saber quem deu o desconto.
+     *
+     * @return BelongsTo<Usuario, $this>
+     */
     public function vendedor(): BelongsTo
     {
-        return $this->belongsTo(Usuario::class, 'vendedor_id');
+        return $this->belongsTo(Usuario::class, 'vendedor_id')->withTrashed();
     }
 
     public function agendamento(): BelongsTo
@@ -142,7 +147,6 @@ class Pagamento extends BaseModel
     // ██║ ╚═╝ ██║███████╗   ██║   ██║  ██║╚██████╔╝██████╔╝███████║
     // ╚═╝     ╚═╝╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝
 
-    /** Principal abatido das parcelas (base do saldo devedor). */
     /**
      * Desconto da venda em % da tabela (spec 2026-12-22, secao 12). `null` = titulo sem preco de
      * tabela (venda antiga ou conta avulsa): nao se sabe o desconto, e a tela nao mostra nada.
@@ -171,6 +175,7 @@ class Pagamento extends BaseModel
         return $this->valor_tabela === null ? 0.0 : max(0.0, round((float) $this->valor_tabela - (float) $this->valor_total, 2));
     }
 
+    /** Principal abatido das parcelas (base do saldo devedor). */
     public function valorPago(): float
     {
         return (float) $this->parcelas->sum('valor_pago');

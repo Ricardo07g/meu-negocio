@@ -251,6 +251,16 @@ document.addEventListener('DOMContentLoaded', function() {
         carrinhoTabelaWrap.className = 'd-none d-md-block';
         carrinhoCards.className = 'd-md-none';
 
+        // Leitor de tela: a grade se anuncia como tabela, com o cabecalho de cada coluna.
+        carrinhoTabelaWrap.setAttribute('role', 'table');
+        carrinhoTabelaWrap.setAttribute('aria-label', 'Produtos da venda');
+        const cabecalho = document.createElement('div');
+        cabecalho.className = 'visually-hidden';
+        cabecalho.setAttribute('role', 'row');
+        cabecalho.innerHTML = ['Produto', 'Quantidade', 'Valor cobrado', 'Desconto', 'Total', 'Remover']
+            .map(function(t) { return '<span role="columnheader">' + t + '</span>'; }).join('');
+        carrinhoTabelaWrap.appendChild(cabecalho);
+
         carrinhoItens.forEach(function(item, idx) {
             const nome = escaparHtml(item.nome);
             const mini = miniaturaCarrinho(item);
@@ -260,13 +270,14 @@ document.addEventListener('DOMContentLoaded', function() {
             // Linha da grade (computador)
             const linha = document.createElement('div');
             linha.className = 'mn-carrinho-linha mn-carrinho-item';
+            linha.setAttribute('role', 'row');
             linha.innerHTML =
-                '<div class="mn-carrinho-produto">' + mini + '<div><span class="mn-carrinho-nome" title="' + nome + '">' + nome + '</span>' + tabelaUnit + '</div></div>' +
-                '<div><input type="number" class="form-control mn-campo-qtd" value="' + item.quantidade + '" min="1" step="1" data-idx="' + idx + '" data-campo="quantidade" aria-label="Quantidade de ' + nome + '"></div>' +
-                '<div><input type="number" class="form-control mn-campo-valor" value="' + Number(item.valor_cobrado).toFixed(2) + '" min="0" step="0.01" data-idx="' + idx + '" data-campo="valor_cobrado" aria-label="Valor cobrado de ' + nome + '"></div>' +
-                '<div class="mn-carrinho-desconto" data-desconto-idx="' + idx + '">' + descontoDaLinhaHtml(item, false) + '</div>' +
-                '<div class="mn-carrinho-total" data-total-idx="' + idx + '">' + total + '</div>' +
-                '<div>' + botaoRemover(idx, nome) + '</div>';
+                '<div class="mn-carrinho-produto" role="cell">' + mini + '<div><span class="mn-carrinho-nome" title="' + nome + '">' + nome + '</span>' + tabelaUnit + '</div></div>' +
+                '<div role="cell"><input type="number" class="form-control mn-campo-qtd" value="' + item.quantidade + '" min="1" step="1" data-idx="' + idx + '" data-campo="quantidade" aria-label="Quantidade de ' + nome + '"></div>' +
+                '<div role="cell"><input type="number" class="form-control mn-campo-valor" value="' + Number(item.valor_cobrado).toFixed(2) + '" min="0" step="0.01" data-idx="' + idx + '" data-campo="valor_cobrado" aria-label="Valor cobrado de ' + nome + '"></div>' +
+                '<div class="mn-carrinho-desconto" role="cell" data-desconto-idx="' + idx + '">' + descontoDaLinhaHtml(item, false) + '</div>' +
+                '<div class="mn-carrinho-total" role="cell" data-total-idx="' + idx + '">' + total + '</div>' +
+                '<div role="cell">' + botaoRemover(idx, nome) + '</div>';
             carrinhoTabelaWrap.appendChild(linha);
 
             // Cartao do item (celular)
@@ -477,7 +488,7 @@ document.addEventListener('DOMContentLoaded', function() {
             estado = 'acima';
             const maximoC = Math.floor(tabelaC * Math.round(LIMITE * 100) / 10000);
             texto = LIMITE > 0
-                ? '<b>Acima do seu limite.</b> Você pode dar até <b>' + limiteTexto + ' (' + formatarMoedaCarrinho(reais(maximoC)) + ')</b>; esta venda tem <b>' + formatarPercentual(pct) + '</b>. Para registrar, ajuste os valores ou peça a um administrador.'
+                ? '<b>Acima do seu limite.</b> Você pode dar até <b>' + limiteTexto + ' (' + formatarMoedaCarrinho(reais(maximoC)) + ')</b>; esta venda tem <b>' + formatarPercentual(pct) + ' (' + formatarMoedaCarrinho(reais(descontoC)) + ')</b>. Para registrar, ajuste os valores ou peça a um administrador.'
                 : '<b>Seu perfil não permite dar desconto.</b> Cobre o preço de tabela ou peça a um administrador para registrar a venda.';
             rodapeTexto = '−' + formatarPercentual(pct) + ' · seu limite ' + limiteTexto;
         } else if (descontoC > 0) {

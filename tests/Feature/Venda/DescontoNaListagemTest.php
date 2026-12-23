@@ -13,7 +13,7 @@ use App\Modules\Usuario\Models\Usuario;
 use App\Modules\Venda\Models\VendaProduto;
 use Database\Factories\{ClienteFactory, ProdutoFactory, ServicoFactory};
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\View;
+use Illuminate\Support\Facades\{DB, View};
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Concerns\CriaTenant;
 use Tests\TestCase;
@@ -57,7 +57,7 @@ class DescontoNaListagemTest extends TestCase
         return VendaProduto::latest('id')->firstOrFail();
     }
 
-    private function venderServicoUnico(float $tabela, float $cobrado): Agendamento
+    private function venderServicoUnico(float $tabela, float $cobrado, string $horario = '10:00'): Agendamento
     {
         $servico = ServicoFactory::new()->avulso()->create(['rede_id' => $this->ctx['rede']->id, 'valor' => $tabela]);
 
@@ -67,7 +67,7 @@ class DescontoNaListagemTest extends TestCase
             'servico_id' => $servico->id,
             'atendente_id' => $this->ctx['usuario']->id,
             'data' => now()->addDay()->format('Y-m-d'),
-            'horario' => '10:00',
+            'horario' => $horario,
             'valor_cobrado' => $cobrado,
             'recebimentos' => [['forma_pagamento_id' => $this->pix(), 'valor' => $cobrado]],
             'mes_referencia' => now()->startOfMonth()->format('Y-m-d'),
@@ -163,6 +163,63 @@ class DescontoNaListagemTest extends TestCase
             ->assertOk()
             ->assertSee('>Vendedor</div>', false)
             ->assertDontSee('Vendido por');
+    }
+
+    /** O detalhe de cada cartao le quem vendeu: a listagem carrega junto, sem uma consulta por venda. */
+    public function test_listagem_nao_consulta_o_vendedor_venda_a_venda(): void
+    {
+        $consultasAoVendedor = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->get(route('vendas.index'))->assertOk();
+            $consultas = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'from "usuarios"'))->count();
+            DB::disableQueryLog();
+
+            return $consultas;
+        };
+
+        $this->venderProduto(100.00, 90.00);
+        $this->venderServicoUnico(100.00, 95.00);
+        $antes = $consultasAoVendedor();
+
+        $this->venderProduto(100.00, 90.00);
+        $this->venderProduto(100.00, 90.00);
+        $this->venderServicoUnico(100.00, 95.00, '14:00');
+
+        $this->assertSame($antes, $consultasAoVendedor());
+    }
+
+    /** Quem deu o desconto continua no detalhe depois que a pessoa sai da equipe. */
+    public function test_detalhe_mostra_quem_vendeu_mesmo_depois_de_excluido(): void
+    {
+        $perfil = $this->garantirRole('Vendedor', $this->ctx['rede']);
+        $perfil->syncPermissions(['agendamento.ver', 'agendamento.criar']);
+        $perfil->forceFill(['limite_desconto' => 10])->save();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $vendedor = $this->criarUsuarioComum($this->ctx['rede'], $this->ctx['empresa'], 'Vendedor');
+        $vendedor->forceFill(['nome' => 'Carla Vendedora'])->saveQuietly();
+        $this->actingAs($vendedor);
+        session(['empresas_atuais' => [$this->ctx['empresa']->id]]);
+        $venda = $this->venderProduto(200.00, 190.00);
+
+        $this->actingAs($this->ctx['usuario']);
+        $vendedor->delete();
+
+        $this->get(route('vendas.show', ['produto', $venda->id]))
+            ->assertOk()
+            ->assertSee('Carla Vendedora');
+    }
+
+    /** Sem ninguem logado (comando, seed) o limite tambem fica vazio, mas nao foi um administrador. */
+    public function test_venda_sem_vendedor_nao_diz_que_foi_administrador(): void
+    {
+        $venda = $this->venderProduto(200.00, 150.00);
+        Pagamento::query()->update(['vendedor_id' => null, 'limite_desconto_vendedor' => null]);
+
+        $this->get(route('vendas.show', ['produto', $venda->id]))
+            ->assertOk()
+            ->assertSee('Limite de quem vendeu')
+            ->assertDontSee('Sem limite (administrador)');
     }
 
     public function test_detalhe_da_venda_do_admin_diz_sem_limite(): void

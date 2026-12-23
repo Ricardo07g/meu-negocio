@@ -172,7 +172,7 @@ class DescontoNaVendaTest extends TestCase
 
         $this->venderProdutos([
             ['produto_id' => $produto->id, 'quantidade' => 1, 'valor_cobrado' => 90.00],
-        ], 90.00)->assertSessionHas('erro', 'O desconto desta venda (10%) passa do seu limite (5%). Ajuste os valores ou peça a um administrador para registrar a venda.');
+        ], 90.00)->assertSessionHas('erro', 'O desconto desta venda é de R$ 10,00 (10%) e passa do seu limite de 5% (até R$ 5,00). Ajuste os valores ou peça a um administrador para registrar a venda.');
 
         $this->assertSame(0, VendaProduto::count());
         $this->assertSame(0, Pagamento::count());
@@ -360,6 +360,19 @@ class DescontoNaVendaTest extends TestCase
         $this->assertEquals(380.00, (float) $etapas->valor_total);
         $this->assertEquals(20.00, (float) $etapas->desconto);
         $this->assertEquals(400.00, (float) Pagamento::firstOrFail()->valor_tabela);
+    }
+
+    /** Com 3 casas a venda gravaria 100,01 e o titulo 100,00: os dois tem de ser o mesmo valor. */
+    public function test_etapas_com_mais_de_dois_decimais_e_recusado(): void
+    {
+        $servico = ServicoFactory::new()->etapas(2)->create(['rede_id' => $this->ctx['rede']->id, 'valor' => 100.00]);
+
+        $this->venderServico($servico->id, 100.01, [
+            'valor_total' => '100.005',
+            'datas' => [now()->addDays(1)->format('Y-m-d'), now()->addDays(8)->format('Y-m-d')],
+        ])->assertSessionHasErrors('valor_total');
+
+        $this->assertSame(0, VendaEtapas::count());
     }
 
     public function test_etapas_acima_do_limite_e_recusado(): void

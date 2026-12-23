@@ -425,3 +425,10 @@
         width: 100%;
     }
 }
+
+/* Campo de formulario com 16 px no celular (abaixo disso o iOS da zoom ao focar) */
+@media (max-width: 575.98px) {
+    .mn-pilula input[type="month"] {
+        font-size: 16px;
+    }
+}

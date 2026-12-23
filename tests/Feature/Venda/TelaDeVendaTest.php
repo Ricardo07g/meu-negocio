@@ -106,9 +106,20 @@ class TelaDeVendaTest extends TestCase
             'atendente_id' => $this->ctx['usuario']->id,
         ]);
 
-        $this->get(route('vendas.create', ['agendamento' => $agendamento->id]))
+        $html = $this->get(route('vendas.create', ['agendamento' => $agendamento->id]))
             ->assertOk()
             ->assertSee('Resumo da venda')
-            ->assertSee('data-cobranca', false);
+            ->assertSee('data-cobranca', false)
+            ->getContent();
+
+        // Na cobranca o valor e o do cadastro: o campo "Valor cobrado" sai da tela.
+        $this->assertMatchesRegularExpression('/id="valorCobradoUnicoWrap"\s+hidden/', $html);
+    }
+
+    public function test_venda_normal_mostra_o_valor_cobrado(): void
+    {
+        $html = $this->get(route('vendas.create'))->assertOk()->getContent();
+
+        $this->assertDoesNotMatchRegularExpression('/id="valorCobradoUnicoWrap"\s+hidden/', $html);
     }
 }

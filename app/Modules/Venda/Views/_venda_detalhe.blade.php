@@ -100,7 +100,14 @@
                     <div class="col-md-3">
                         <div class="fs-12 text-muted">Limite de quem vendeu</div>
                         <div class="fw-semibold">
-                            {{ $pagamento->limite_desconto_vendedor === null ? 'Sem limite (administrador)' : \App\Support\Percentual::texto((float) $pagamento->limite_desconto_vendedor) }}
+                            {{-- Limite vazio com vendedor = administrador; sem vendedor (comando, seed), nao se sabe. --}}
+                            @if($pagamento->limite_desconto_vendedor !== null)
+                                {{ \App\Support\Percentual::texto((float) $pagamento->limite_desconto_vendedor) }}
+                            @elseif($pagamento->vendedor_id !== null)
+                                Sem limite (administrador)
+                            @else
+                                —
+                            @endif
                         </div>
                     </div>
                 @endif

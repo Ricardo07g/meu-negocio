@@ -71,10 +71,21 @@ class CalculoDoDescontoTest extends TestCase
             $this->fail('Deveria recusar acima do limite.');
         } catch (NegocioException $e) {
             $this->assertSame(
-                'O desconto desta venda (8,7%) passa do seu limite (5%). Ajuste os valores ou peça a um administrador para registrar a venda.',
+                'O desconto desta venda é de R$ 20,00 (8,7%) e passa do seu limite de 5% (até R$ 11,50). Ajuste os valores ou peça a um administrador para registrar a venda.',
                 $e->getMessage(),
             );
         }
+    }
+
+    /** 5,001% arredonda para "5%": sem os reais, a recusa diria que 5% passa de 5%. */
+    public function test_recusa_no_limite_arredondado_mostra_os_reais(): void
+    {
+        $calculo = CalculoDoDesconto::deLinhasEmCentavos([['tabela' => 100000, 'cobrado' => 94999]]);
+
+        $this->expectException(NegocioException::class);
+        $this->expectExceptionMessage('O desconto desta venda é de R$ 50,01 (5%) e passa do seu limite de 5% (até R$ 50,00).');
+
+        $calculo->exigirDentroDoLimite(5.0);
     }
 
     public function test_exigir_com_limite_zero_fala_do_perfil(): void

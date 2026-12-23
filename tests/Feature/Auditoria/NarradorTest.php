@@ -230,6 +230,23 @@ class NarradorTest extends TestCase
         $this->assertArrayNotHasKey('Id', $mudancas);
     }
 
+    /** ADR-0039: o que a venda guarda sobre o desconto sai legivel na trilha, com o nome de quem vendeu. */
+    public function test_tabela_vendedor_e_limite_da_venda_saem_legiveis_na_trilha(): void
+    {
+        $carla = $this->pessoaDaRede('Carla');
+
+        PagamentoFactory::new()->create([
+            'empresa_id' => $this->a['empresa']->id, 'valor_total' => 190,
+            'valor_tabela' => 200, 'vendedor_id' => $carla->id, 'limite_desconto_vendedor' => 7.5,
+        ]);
+
+        $mudancas = $this->mudancas($this->ultimaLinha());
+        $this->assertSame([null, 'R$ 200,00'], $mudancas['Preço de tabela']);
+        $this->assertSame([null, 'Carla'], $mudancas['Quem vendeu']);
+        $this->assertSame([null, '7,50%'], $mudancas['Limite de desconto de quem vendeu']);
+        $this->assertArrayNotHasKey('Vendedor id', $mudancas);
+    }
+
     public function test_data_sem_hora_e_instante_em_utc_sao_lidos_no_dia_e_na_hora_de_sao_paulo(): void
     {
         $despesa = DespesaFactory::new()->create(['empresa_id' => $this->a['empresa']->id, 'data_emissao' => '2026-11-18']);
