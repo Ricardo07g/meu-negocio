@@ -17,6 +17,13 @@ class EsqueciSenhaController extends Controller
     public function showLinkRequestForm(): View|RedirectResponse
     {
         try {
+            // O e-mail digitado vive so ate o "Enviar o link de novo": a tela de confirmacao o guarda
+            // por mais uma requisicao; depois some, para nao aparecer a proxima pessoa num
+            // computador compartilhado (recepcao).
+            if (session('link_enviado')) {
+                session()->keep(['esqueci_senha.email']);
+            }
+
             return view('auth::esqueci-senha');
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar página de recuperação de senha');
@@ -53,11 +60,9 @@ class EsqueciSenhaController extends Controller
 
             // A tela "Confira seu e-mail" sai do envio do formulario, nunca do retorno acima: o
             // mesmo texto para quem existe, quem nao existe e quem teve o envio falhando. O e-mail
-            // digitado fica na sessao (nao na URL) para a confirmacao e para o "Enviar o link de
+            // digitado vai como flash (nao na URL) para a confirmacao e para o "Enviar o link de
             // novo" voltar ao formulario ja preenchido.
-            $request->session()->put('esqueci_senha.email', $dados['email']);
-
-            return back()->with('link_enviado', true);
+            return back()->with('link_enviado', true)->with('esqueci_senha.email', $dados['email']);
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao processar pedido de recuperação de senha');
         }

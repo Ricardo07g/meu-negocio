@@ -332,4 +332,21 @@ class RecuperacaoSenhaTest extends TestCase
 
         return str_replace(e($email), '{email}', $cartao);
     }
+
+    /** Computador da recepcao: o e-mail de quem pediu o link nao pode aparecer para a proxima pessoa. */
+    public function test_email_digitado_nao_fica_para_a_proxima_pessoa(): void
+    {
+        Mail::fake();
+        $this->followingRedirects()->from(route('senha.solicitar'))
+            ->post(route('senha.solicitar.enviar'), ['email' => 'quem@teste.com'])
+            ->assertSee('Confira seu e-mail');
+
+        // "Enviar o link de novo" (a proxima tela) ainda vem preenchido...
+        $this->get(route('senha.solicitar'))->assertSee('value="quem@teste.com"', false);
+
+        // ...depois disso, ninguem mais ve o e-mail.
+        $this->get(route('senha.solicitar'))->assertOk()->assertDontSee('quem@teste.com');
+        $this->get(route('login'))->assertOk();
+        $this->get(route('senha.solicitar'))->assertDontSee('quem@teste.com');
+    }
 }
