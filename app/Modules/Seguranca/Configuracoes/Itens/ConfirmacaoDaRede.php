@@ -22,6 +22,9 @@ final class ConfirmacaoDaRede implements ItemComAjustes, ItemDeSeguranca
 
     public const METODO = 'metodo';
 
+    /** Marca da linha da trilha cuja escolha deixou de pedir o codigo do app (ponto de atencao). */
+    public const DEIXOU_DE_PEDIR_O_CODIGO = 'deixou_de_pedir_o_codigo';
+
     public const MINUTOS = 'minutos';
 
     public const EXPORTACAO = 'exportacao';
@@ -377,11 +380,37 @@ final class ConfirmacaoDaRede implements ItemComAjustes, ItemDeSeguranca
     /** @param  string|int|list<string>  $antes @param  string|int|list<string>  $depois */
     private function registrar(Rede $rede, string $ajuste, string|int|array $antes, string|int|array $depois): void
     {
+        $propriedades = ['ajuste' => $ajuste, 'de' => $antes, 'para' => $depois];
+
+        // A escolha que deixa de pedir o codigo do app em alguma parte e ponto de atencao da
+        // auditoria, como desligar o 2FA (TipoPontoDeAtencao::DoisFatoresDesligado).
+        if ($this->deixouDePedirOCodigo($rede, $ajuste, $antes, $depois)) {
+            $propriedades[self::DEIXOU_DE_PEDIR_O_CODIGO] = true;
+        }
+
         activity('acessos')
             ->performedOn($rede)
             ->causedBy(auth()->user())
-            ->withProperties(['ajuste' => $ajuste, 'de' => $antes, 'para' => $depois])
+            ->withProperties($propriedades)
             ->log(DescricaoAtividade::AjusteDaConfirmacaoAlterado->value);
+    }
+
+    /**
+     * "So o codigo" trocado por "senha ou codigo" (a senha volta a valer), ou uma parte desmarcada
+     * enquanto o metodo e "so o codigo" (ela deixa de pedir o codigo). Marcar parte, mudar a
+     * validade ou o modo da exportacao nao tiram o codigo de lugar nenhum.
+     *
+     * @param  string|int|list<string>  $antes  @param  string|int|list<string>  $depois
+     */
+    private function deixouDePedirOCodigo(Rede $rede, string $ajuste, string|int|array $antes, string|int|array $depois): bool
+    {
+        $soCodigo = MetodoDeConfirmacao::SoCodigo->value;
+
+        return match ($ajuste) {
+            self::METODO => $antes === $soCodigo && $depois !== $soCodigo,
+            self::PARTES => (string) $rede->confirmacao_metodo === $soCodigo && array_diff((array) $antes, (array) $depois) !== [],
+            default => false,
+        };
     }
 
     private function avisar(Rede $rede): void
