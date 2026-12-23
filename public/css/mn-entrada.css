@@ -452,3 +452,8 @@
     .mn-entrada *::before,
     .mn-entrada *::after { animation: none !important; transition: none !important; }
 }
+
+/* ── Formularios das telas de entrada ───────────────────────────────────── */
+.mn-entrada-bloco { margin-bottom: 18px; }
+.mn-entrada form .cf-turnstile { margin: 2px 0 14px; }
+.mn-entrada form > .btn-primary { margin-top: 4px; }
