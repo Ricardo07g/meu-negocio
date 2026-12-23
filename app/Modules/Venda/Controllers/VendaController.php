@@ -4,26 +4,23 @@ declare(strict_types=1);
 
 namespace App\Modules\Venda\Controllers;
 
-use App\Enums\{CondicaoPagamento, FormaRecebimentoPrazo};
 use App\Http\Controllers\Controller;
-use App\Modules\Agenda\DTOs\AgendamentoData;
 use App\Modules\Agenda\Models\Agendamento;
-use App\Modules\Caixa\Services\CaixaService;
 use App\Modules\Cliente\Models\Cliente;
 use App\Modules\FormaPagamento\Models\FormaPagamento;
 use App\Modules\Produto\Models\Produto;
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Usuario\Models\Usuario;
-use App\Modules\Venda\DTOs\{RecebimentoData, VenderEtapasData};
 use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
 use App\Modules\Venda\Requests\CriarVendaRequest;
 use App\Modules\Venda\Services\VendaService;
+use App\Modules\Venda\Support\{LeitorDaVenda, VendaLida};
 use App\Support\{ContextoEmpresa, Relogio};
 use App\Traits\{DefineEmpresaDeCriacao, TratamentoErros};
 use Barryvdh\DomPDF\Facade\Pdf;
-use Carbon\Carbon;
 use Illuminate\Http\{RedirectResponse, Request, Response};
 use Illuminate\View\View;
+use LogicException;
 
 class VendaController extends Controller
 {
@@ -32,7 +29,7 @@ class VendaController extends Controller
 
     public function __construct(
         private VendaService $service,
-        private CaixaService $caixaService,
+        private LeitorDaVenda $leitor,
     ) {}
 
     public function index(Request $request): View|RedirectResponse
@@ -167,101 +164,52 @@ class VendaController extends Controller
     }
 
     /**
-     * Converte os dados do request, valida pre-requisitos (caixa aberto para
-     * vendas a vista) e delega a criacao ao service conforme o tipo de venda:
-     * produto, servico em etapas ou agendamento unico.
+     * Le o formulario (LeitorDaVenda), valida pre-requisitos (caixa aberto para vendas a vista) e
+     * delega a criacao ao service conforme o tipo de venda.
      */
     private function processarVenda(CriarVendaRequest $request, int $empresaId): RedirectResponse
     {
-        $recebimentos = $this->extrairRecebimentos($request, $empresaId);
+        $venda = $this->leitor->ler($request, $empresaId);
+        $this->leitor->exigirCaixaAberto($venda);
 
-        // Sem toggle: a condição nasce das formas. Crediário (a loja financia o
-        // cliente) → a prazo (carnê); qualquer combinação de formas imediatas
-        // (dinheiro/pix/cartão) → à vista, com uma baixa por recebimento.
-        $temCrediario = collect($recebimentos)->contains(fn (RecebimentoData $r) => $r->forma->tipo->forcaAPrazo());
-        $condicao = $temCrediario ? CondicaoPagamento::APrazo : CondicaoPagamento::AVista;
+        $pagamento = $venda->pagamento;
 
-        $formaRecebimentoPrazo = $request->forma_recebimento_prazo
-            ? FormaRecebimentoPrazo::from($request->forma_recebimento_prazo)
-            : null;
-
-        $numeroParcelas = null;
-        // A vista vence hoje, no calendario local (as 22h de Brasilia o now() ja e amanha).
-        $primeiroVencimento = Carbon::parse(Relogio::hoje());
-        if ($condicao->geraParcelas()) {
-            $numeroParcelas = (int) $request->numero_parcelas;
-            // Crediário respeita o teto de parcelas do cliente configurado na forma.
-            $formaCrediario = $recebimentos[0]->forma;
-            if ($formaCrediario->max_parcelas) {
-                $numeroParcelas = min($numeroParcelas, $formaCrediario->max_parcelas);
-            }
-            $primeiroVencimento = Carbon::parse($request->primeiro_vencimento);
-        }
-
-        $mesReferencia = Carbon::parse($request->mes_referencia)->startOfMonth();
-
-        // Parcelas editadas no preview só existem no fluxo a prazo (carnê).
-        $parcelasPersonalizadas = $condicao->geraParcelas()
-            ? $this->extrairParcelasPersonalizadas($request)
-            : null;
-
-        // Só a venda à-vista cujo dinheiro cai na gaveta (conta caixa) exige caixa
-        // aberto. Basta UMA forma-gaveta (dinheiro) entre os recebimentos para exigir;
-        // cartão e PIX que caem em banco/carteira não dependem de caixa.
-        $exigeCaixa = $condicao === CondicaoPagamento::AVista
-            && collect($recebimentos)->contains(fn (RecebimentoData $r) => $this->caixaService->exigeCaixaAberto($r->forma, $empresaId));
-        if ($exigeCaixa && ! $this->caixaService->caixaAbertoDaEmpresa($empresaId, Relogio::hoje())) {
-            return redirect()->back()->withInput()
-                ->with('erro', 'É necessário abrir o caixa de hoje desta empresa para registrar vendas à vista.');
-        }
-
-        if ($request->tipo_venda === 'produto') {
-            // So o validado: preco unitario, desconto e acrescimo do formulario nao passam daqui.
-            $itens = (array) $request->validated('itens', []);
-
-            // Form envia tudo como string ("cliente_id=422"); a assinatura do
-            // service e ?int (strict_types). Casta preservando null (venda balcao).
-            $clienteId = $request->filled('cliente_id') ? (int) $request->cliente_id : null;
-
+        if ($venda->tipo === VendaLida::PRODUTO) {
             $this->service->criarVendaProduto(
-                $clienteId,
-                $itens,
-                $condicao,
-                $mesReferencia,
-                $recebimentos,
-                $numeroParcelas,
-                $primeiroVencimento,
-                $request->data,
-                $request->observacao,
-                $parcelasPersonalizadas,
-                $formaRecebimentoPrazo,
+                cliente_id: $venda->clienteId,
+                itens: $venda->itens,
+                condicao: $pagamento->condicao,
+                mesReferencia: $venda->mesReferencia,
+                recebimentos: $pagamento->recebimentos,
+                numeroParcelas: $pagamento->numeroParcelas,
+                primeiroVencimento: $pagamento->primeiroVencimento,
+                data: $venda->data,
+                observacao: $venda->observacao,
+                parcelasPersonalizadas: $pagamento->parcelasPersonalizadas,
+                formaRecebimentoPrazo: $pagamento->formaRecebimentoPrazo,
             );
 
             return redirect()->route('vendas.index')->with('sucesso', 'Venda de produto registrada com sucesso.');
         }
 
-        // Cobranca de atendimento existente: nao cria agendamento, so o titulo
-        // (e finaliza). Precede o ramo de servico porque nao ha `servico_id` no
-        // form — o servico vem do agendamento.
-        if ($agendamento = $request->agendamentoEmCobranca()) {
+        // Cobranca de atendimento existente: nao cria agendamento, so o titulo (e finaliza).
+        if ($agendamento = $venda->emCobranca) {
             $this->authorize('update', $agendamento);
 
             $this->service->cobrarAtendimento(
-                $agendamento,
-                $condicao,
-                $mesReferencia,
-                $recebimentos,
-                $numeroParcelas,
-                $primeiroVencimento,
-                $parcelasPersonalizadas,
-                $formaRecebimentoPrazo,
+                agendamento: $agendamento,
+                condicao: $pagamento->condicao,
+                mesReferencia: $venda->mesReferencia,
+                recebimentos: $pagamento->recebimentos,
+                numeroParcelas: $pagamento->numeroParcelas,
+                primeiroVencimento: $pagamento->primeiroVencimento,
+                parcelasPersonalizadas: $pagamento->parcelasPersonalizadas,
+                formaRecebimentoPrazo: $pagamento->formaRecebimentoPrazo,
             );
 
             return redirect()->route('agenda.index', ['data' => $agendamento->inicio->format('Y-m-d')])
                 ->with('sucesso', 'Atendimento cobrado e finalizado.');
         }
-
-        $servico = Servico::findOrFail($request->servico_id);
 
         // A venda respeita o expediente da unidade como a agenda respeita. Aqui
         // ainda nao ha o "agendar mesmo assim?" da agenda: quem tem autoridade
@@ -269,94 +217,36 @@ class VendaController extends Controller
         // tem recebe a mesma recusa com a janela na mensagem.
         $encaixe = (bool) $request->user()->can('agendamento.forcar_horario');
 
-        if ($servico->isEtapas()) {
+        if ($venda->etapas !== null) {
             $this->service->criarEtapas(
-                VenderEtapasData::from($request->validated()),
-                $condicao,
-                $mesReferencia,
-                $recebimentos,
-                $numeroParcelas,
-                $primeiroVencimento,
-                $parcelasPersonalizadas,
-                $formaRecebimentoPrazo,
-                $encaixe,
+                data: $venda->etapas,
+                condicao: $pagamento->condicao,
+                mesReferencia: $venda->mesReferencia,
+                recebimentos: $pagamento->recebimentos,
+                numeroParcelas: $pagamento->numeroParcelas,
+                primeiroVencimento: $pagamento->primeiroVencimento,
+                parcelasPersonalizadas: $pagamento->parcelasPersonalizadas,
+                formaRecebimentoPrazo: $pagamento->formaRecebimentoPrazo,
+                forcarHorario: $encaixe,
             );
-            $msg = 'Serviço em etapas vendido com sucesso! Agendamentos criados.';
-        } else {
-            $payload = $request->validated();
-            $payload['inicio'] = Carbon::createFromFormat('Y-m-d H:i', $payload['data'].' '.$payload['horario']);
-            $valorCobrado = $request->validated('valor_cobrado');
-            $this->service->criarUnico(
-                AgendamentoData::from($payload),
-                $condicao,
-                $mesReferencia,
-                $recebimentos,
-                $numeroParcelas,
-                $primeiroVencimento,
-                $parcelasPersonalizadas,
-                $formaRecebimentoPrazo,
-                $encaixe,
-                $valorCobrado === null ? null : (float) $valorCobrado,
-            );
-            $msg = 'Agendamento criado com sucesso.';
+
+            return redirect()->route('vendas.index')->with('sucesso', 'Serviço em etapas vendido com sucesso! Agendamentos criados.');
         }
 
-        return redirect()->route('vendas.index')->with('sucesso', $msg);
-    }
+        $this->service->criarUnico(
+            data: $venda->agendamento ?? throw new LogicException('Venda de serviço sem agendamento.'),
+            condicao: $pagamento->condicao,
+            mesReferencia: $venda->mesReferencia,
+            recebimentos: $pagamento->recebimentos,
+            numeroParcelas: $pagamento->numeroParcelas,
+            primeiroVencimento: $pagamento->primeiroVencimento,
+            parcelasPersonalizadas: $pagamento->parcelasPersonalizadas,
+            formaRecebimentoPrazo: $pagamento->formaRecebimentoPrazo,
+            forcarHorario: $encaixe,
+            valorCobrado: $venda->valorCobrado,
+        );
 
-    /**
-     * Resolve as linhas de recebimento do request em RecebimentoData, com a
-     * forma (empresa-level) carregada e validada contra a empresa da venda.
-     * O clamp de parcelas do cartão é por linha (só faz sentido em cartão
-     * parcelável). A soma dos valores == total já foi validada no Request.
-     *
-     * @return array<int, RecebimentoData>
-     */
-    private function extrairRecebimentos(CriarVendaRequest $request, int $empresaId): array
-    {
-        return array_map(function (array $linha) use ($empresaId) {
-            $forma = FormaPagamento::findOrFail((int) $linha['forma_pagamento_id']);
-
-            // Defesa em profundidade: a forma tem de ser da MESMA empresa da venda
-            // (um Admin multi-empresa não pode injetar forma de outra empresa numa baixa).
-            abort_unless($forma->empresa_id === $empresaId, 422, 'Forma de pagamento inválida para esta empresa.');
-
-            // `permite_parcelas` e o eixo correto de "esta forma parcela?". Antes a
-            // guarda tambem exigia `gera_recebivel`, que pos-ADR-0011 so roteia a conta
-            // destino — uma maquineta com destino na gaveta perderia o parcelamento.
-            $parcelasCartao = $forma->permite_parcelas
-                ? min(max(1, (int) ($linha['parcelas_cartao'] ?? 1)), $forma->max_parcelas ?? 1)
-                : null;
-
-            return new RecebimentoData(
-                forma: $forma,
-                valor: (float) $linha['valor'],
-                parcelas_cartao: $parcelasCartao,
-            );
-        }, array_values($request->input('recebimentos', [])));
-    }
-
-    /**
-     * Converte o array cru de parcelas editadas no preview em estrutura
-     * consumível pelo CriarPagamentoComParcelasAction (datas como Carbon).
-     * Retorna null se não há parcelas no request.
-     */
-    private function extrairParcelasPersonalizadas(CriarVendaRequest $request): ?array
-    {
-        $raw = $request->input('parcelas');
-        if (empty($raw) || ! is_array($raw)) {
-            return null;
-        }
-
-        return array_map(function (array $p) {
-            return [
-                'numero' => (int) $p['numero'],
-                'total' => (int) $p['total'],
-                'valor' => (float) $p['valor'],
-                'data_vencimento' => Carbon::parse($p['data_vencimento']),
-                'mes_referencia' => Carbon::parse($p['mes_referencia']),
-            ];
-        }, array_values($raw));
+        return redirect()->route('vendas.index')->with('sucesso', 'Agendamento criado com sucesso.');
     }
 
     public function cancelarUnico(Agendamento $agendamento): RedirectResponse

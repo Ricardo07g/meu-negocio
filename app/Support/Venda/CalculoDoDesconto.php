@@ -206,6 +206,17 @@ final class CalculoDoDesconto
         ], array_values(array_filter($this->linhas, fn (array $l): bool => isset($l['produto_id']))));
     }
 
+    /**
+     * As linhas cruas do calculo, em centavos: `tabela` e `cobrado` da linha e, no carrinho,
+     * `produto_id`, `descricao` e `quantidade`. E o que a foto da venda guarda (ADR-0040).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function linhasEmCentavos(): array
+    {
+        return $this->linhas;
+    }
+
     private function tabelaEmCentavos(): int
     {
         return (int) array_sum(array_column($this->linhas, 'tabela'));
