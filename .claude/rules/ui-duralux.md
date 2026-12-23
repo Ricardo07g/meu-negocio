@@ -63,9 +63,14 @@ O tema usa Feather como **fonte CSS**: use a classe `feather-nome` (ex.: `<i cla
   empilha o cartao de titulo no celular).
 - **Breadcrumb**: o layout omite o que so repete o titulo (um item, sem link). Breadcrumb util tem o
   caminho de volta (`<a>` para a lista).
-- **Paginas de erro**: `resources/views/errors/minimal.blade.php` (portugues + botao "Voltar ao
-  inicio"), com `4xx`/`5xx` para os codigos sem pagina propria; texto novo de erro do framework entra
-  em `lang/pt_BR.json`.
+- **Paginas de erro** (visual novo, direcao C): `resources/views/errors/minimal.blade.php` desenha
+  (numero grande em degrade ao lado do titulo; no celular, tudo no centro) e as views do Laravel e as
+  nossas `4xx`/`5xx` so dizem o codigo. **Titulo, explicacao e botoes moram em
+  `App\Support\PaginaDeErro`** (o 403 mostra o motivo da Policy; o resto, o texto fixo). Botoes sem JS:
+  "Ir para o inicio" (`/`, que leva quem esta logado ao painel), "Voltar a pagina anterior" (so com pagina
+  anterior **do proprio sistema** — senao some), "Tentar de novo" e "Entrar". Sem script e sem consultar
+  banco ou pessoa logada (a do 500 abre com o banco fora). Camada `public/css/mn-erro.css`, so tokens
+  (`--mn-erro-*`, `--mn-degrade-erro`). Travado por `PaginasDeErroTest` e `TokensDoVisualTest`.
 - **Data e hora na tela**: instante gravado em UTC (`created_at`, data da baixa, `fechado_em`) sai por
   `\App\Support\Relogio::local($instante)`; o "hoje" de `max`/`value` de campo de data e
   `Relogio::hoje()` (ADR-0036).

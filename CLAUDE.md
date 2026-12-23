@@ -54,6 +54,9 @@ Projeto de portfolio, preparado para open source.
   o seletor no topo com `@section('unidade-no-topo', '1')` e tira o filtro do meio. Painel inicial sem
   atalhos (aviso do caixa, numeros do dia, agenda de hoje). O miolo das telas segue no Duralux ate a parte
   de cada area. -> `.claude/rules/ui-duralux.md` ("Moldura do painel").
+- **Paginas de erro no visual novo** (404, 403, 419, 500...): numero grande ao lado do titulo, tudo no
+  centro no celular; textos e botoes em `App\Support\PaginaDeErro`, camada `public/css/mn-erro.css`.
+  Sem script e sem banco; o "Voltar" so leva a pagina anterior do proprio sistema.
 
 ## Pacotes obrigatorios
 - `spatie/laravel-permission` ^7.2 (papeis/permissoes) · `spatie/laravel-data` ^4.20 (DTOs) ·
