@@ -1,6 +1,4 @@
-{{-- Erro do pedido sem pagina propria (400, 405, 413...): mesma pagina, em portugues e com saida. --}}
+{{-- Erro do pedido sem pagina propria (400, 405, 413...): mesmo layout; o texto vem de App\Support\PaginaDeErro. --}}
 @extends('errors::minimal')
 
-@section('title', __('Request could not be completed'))
-@section('code', $exception->getStatusCode())
-@section('message', __('Request could not be completed'))
+@section('code', (string) $exception->getStatusCode())

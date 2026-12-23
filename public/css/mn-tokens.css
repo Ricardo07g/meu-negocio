@@ -134,4 +134,11 @@
     --mn-icone-numero-celular: 34px;
     --mn-rosca: 132px;
     --mn-rosca-furo: 88px;
+
+    /* Paginas de erro (direcao C): o numero grande em degrade da marca ao verde. */
+    --mn-erro-numero: 150px;
+    --mn-erro-numero-celular: 96px;
+    --mn-erro-folga: 40px;                 /* margem das bordas no computador */
+    --mn-erro-folga-celular: 20px;
+    --mn-degrade-erro: linear-gradient(150deg, var(--mn-degrade-inicio) 0%, var(--mn-azul-600) 55%, var(--mn-verde-500) 100%);
 }
