@@ -4,6 +4,9 @@
 
 Aceito — novembro/2026. Estende o modelo de tenancy do ADR-0001 aos perfis de acesso.
 
+Ampliado pelo **ADR-0039** (dezembro/2026): o perfil ganha o limite de desconto (`roles.limite_desconto`,
+padrão 0%), que só o Admin define, e só o Admin dá, troca ou tira um perfil com limite acima de zero.
+
 ## Contexto
 
 O catálogo de permissões (`permissions`) é fixo e vem de seed. Já os **perfis de acesso** (`roles`)

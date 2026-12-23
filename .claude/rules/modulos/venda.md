@@ -49,6 +49,33 @@ Frente de venda transacional (com `empresa_id`). **Tres tipos**: servico unico, 
 - **`VendaEtapasPolicy`**: usa permissoes do **agendamento** (`agendamento.ver|criar|cancelar`), nao
   `venda.*`. Metodos `viewAny/view/create/cancel`.
 
+## Desconto pela tabela do cadastro (ADR-0039)
+- **A tela manda so o cobrado**; a tabela vem do banco. Produto: `itens.*.produto_id/quantidade/valor_cobrado`
+  (nao existem mais `valor_unitario/desconto/acrescimo` no formulario). Servico unico: `valor_cobrado`
+  (nulo = tabela). Etapas: `valor_total` e o cobrado; a tabela e `servico.valor` proporcional as
+  sessoes vendidas (`round(valor * sessoes / qtd_etapas)`; sem `qtd_etapas`, preco fechado). Cobranca
+  de atendimento: o valor do cadastro, sem campo de cobrado.
+- **`App\Support\Venda\CalculoDoDesconto`** e a unica conta (centavos inteiros, pelos totais):
+  `deProdutos`, `deServicoUnico`, `deEtapas`, `deLinhasEmCentavos`; `tabela/cobrado/desconto/
+  descontoBruto/acrescimoBruto/percentual`; `excede(?limite)` (conta exata: 5,00% com limite 5% cabe;
+  `null` nunca excede); `exigirDentroDoLimite` (recusa com o texto da tela) e `linhasDeProduto()`
+  (itens prontos para `venda_produto_itens`: `valor_unitario` = tabela unitaria). O
+  `CriarVendaRequest` calcula o total pela mesma classe (recebimentos somam o cobrado).
+- **O limite e conferido no `VendaService` antes da transacao** (`QuemVende::limite()` =
+  `Usuario::limiteDeDesconto()`, `null` sem login ou Admin). Acima: `NegocioException` — **transitorio**
+  ate a etapa 2 (pedido de aprovacao a distancia, spec `2026-12-22-aprovacao-de-desconto-design.md`).
+- **A venda guarda a decisao** no titulo: `pagamentos.valor_tabela`, `vendedor_id`,
+  `limite_desconto_vendedor` (o limite daquele momento; `null` = Admin). `Pagamento::temPrecoDeTabela()`,
+  `percentualDeDesconto()` (null sem tabela) e `valorDoDesconto()`. Venda antiga (sem `valor_tabela`)
+  nao ganha etiqueta nem bloco. Listagem: etiqueta cinza `data-etiqueta-desconto` "Desconto X%";
+  detalhe: tabela, desconto, "Vendido por" e o limite; recibo do unico com o desconto.
+- **Tela** (`create.blade.php` + `resources/js/venda-create.js` + `resources/css/venda-create.css`, que o
+  JS importa): carrinho em grade CSS (a linha de incluir e a primeira; cartoes abaixo de 768 px), resumo
+  fixo a direita a partir de 1200 px e faixa fixa no rodape abaixo disso (o botao principal mora nela).
+  `cfg.limiteDesconto` (null = Admin) alimenta o aviso do resumo e trava os botoes acima do limite — so
+  um aviso: o servidor confere de novo. Os cartoes **nao** usam `stretch`/`stretch-full` do tema (dentro
+  da coluna de grade o `height: 100%` faz o resumo subir por cima do carrinho).
+
 ## Regras de negocio / gotchas
 - A vista pode exigir caixa aberto: `processarVenda` checa `caixaService->exigeCaixaAberto($forma)`
   ANTES da transacao (so quando a forma e imediata e a conta destino e do tipo caixa — dinheiro sim;

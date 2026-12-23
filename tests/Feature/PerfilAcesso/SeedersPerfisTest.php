@@ -54,4 +54,20 @@ class SeedersPerfisTest extends TestCase
 
         $this->assertSame(0, $this->perfis()->whereNull('rede_id')->where('name', '!=', PerfilAcesso::ADMIN)->count());
     }
+
+    public function test_perfis_demo_trazem_os_limites_de_desconto_de_exemplo(): void
+    {
+        $this->seed(PermissaoSeeder::class);
+        $rede = Rede::create(['nome' => 'Rede Demo']);
+
+        (new DesenvolvimentoSeeder)->semearPerfisDemo($rede->id);
+
+        $this->assertEquals(5.0, PerfilAcesso::daRede($rede->id, 'Vendedor')->limite_desconto);
+        $this->assertEquals(0.0, PerfilAcesso::daRede($rede->id, 'Recepcao')->limite_desconto);
+
+        $gerente = PerfilAcesso::daRede($rede->id, 'Gerente');
+        $this->assertEquals(10.0, $gerente->limite_desconto);
+        $this->assertTrue($gerente->hasPermissionTo('usuario.editar'));
+        $this->assertTrue($gerente->hasPermissionTo('agendamento.criar'));
+    }
 }
