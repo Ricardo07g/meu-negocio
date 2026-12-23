@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\PaginaInicialController;
 use App\Modules\Agenda\Controllers\AgendaController;
 use App\Modules\Auditoria\Controllers\AuditoriaController;
 use App\Modules\Auth\Controllers\{DesafioDoisFatoresController, EsqueciSenhaController, LoginController, RedefinirSenhaController, RegistrarController, VerificacaoEmailController};
@@ -25,7 +26,7 @@ use App\Support\IdDeRota;
 use Illuminate\Support\Facades\Route;
 
 // Pagina inicial: landing publica (usuario logado vai direto para o dashboard)
-Route::get('/', fn () => auth()->check() ? redirect()->route('dashboard') : view('landing'))->name('home');
+Route::get('/', PaginaInicialController::class)->name('home');
 
 // Autenticacao (guest)
 // Todo POST publico passa pelo GuardaBot (ADR-0024): `guarda-bot` pontua o risco

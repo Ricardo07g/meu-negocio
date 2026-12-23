@@ -54,6 +54,8 @@
     --mn-amarelo-50: #fdf8ec;
     --mn-amarelo-100: #fdf3dc;
     --mn-amarelo-borda: #f3e3b8;
+    --mn-amarelo-400: #f2b544;        /* evento da agenda desenhada na pagina inicial */
+    --mn-amarelo-700: #9a6208;        /* "Em risco", "Sugerido" */
     --mn-amarelo-800: #5c4a14;
 
     /* ── Fundos compostos ──────────────────────────────────────────────────── */
