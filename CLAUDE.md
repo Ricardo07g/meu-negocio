@@ -36,12 +36,17 @@ Projeto de portfolio, preparado para open source.
   nao carrega composer/git/unzip (estagio `vendor`), e a do FrankenPHP e fixa por versao + digest:
   atualizacao (inclusive de seguranca do PHP) chega por PR do Dependabot (`.github/dependabot.yml`). No dev, o servidor
   le Caddyfile e `.ini` do projeto montado (editou: `docker compose restart app`); o PHP tem 128M tambem
-  no CLI, entao PHPStan so com `--memory-limit=512M` (ou `composer phpstan`). **Producao exige
+  no CLI, entao PHPStan so com `--memory-limit=512M` (ou `composer stan`). **Producao exige
   `APP_ENV=production` e `APP_DEBUG=false`**; com `production`, `GuardaDeDebug` desliga o debug de
   qualquer jeito.
 - Vite + Tailwind CSS 4 + @toast-ui/calendar ^2.1.3 (Node so no host).
 - Template UI: Duralux Admin 1.0.0 (template comercial; mantenha uma copia local para referencia
   visual — ver `NOTICE.md`).
+- **Visual novo das telas publicas** (spec `2026-12-23-visual-novo-telas-publicas-design.md`): telas de
+  entrada (`layouts/auth`) por uma camada propria (`public/css/mn-entrada.css` + `public/js/mn-entrada.js`,
+  Bootstrap e tema continuam por baixo) e pagina inicial reescrita em partes (`resources/views/landing/`,
+  `PaginaInicialController`, planos vindos da tabela). **Cores, fontes e medidas moram so em
+  `public/css/mn-tokens.css`** (`--mn-*`): a camada e o `@theme` da landing so usam as variaveis.
 
 ## Pacotes obrigatorios
 - `spatie/laravel-permission` ^7.2 (papeis/permissoes) · `spatie/laravel-data` ^4.20 (DTOs) ·
@@ -286,7 +291,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **2930 testes** (11662 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **3066 testes** (12156 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
