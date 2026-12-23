@@ -198,7 +198,7 @@ class AvisosNosFluxosTest extends TestCase
         $c = $this->cenario();
         $this->ativarDoisFatores($c['a']['usuario']);
 
-        $this->delete(route('perfil.dois-fatores.desativar'), ['senha_2fa' => 'password'])
+        $this->delete(route('perfil.dois-fatores.desativar'), ['codigo_2fa' => app(Google2FA::class)->getCurrentOtp('ABCDEFGHIJKLMNOP')])
             ->assertSessionHasNoErrors();
 
         $this->assertAvisados(TipoAviso::DoisFatoresDesligado, [$c['a']['usuario']->email]);

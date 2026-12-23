@@ -11,9 +11,9 @@ use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, ResultadoConfirmacao};
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
 use App\Modules\Seguranca\Support\PasseDeDownload;
 use App\Modules\Usuario\Models\Usuario;
-use Illuminate\Http\Request;
+use Illuminate\Http\{RedirectResponse, Request};
 use Illuminate\Routing\Route;
-use Illuminate\Support\Facades\{Hash, Log, RateLimiter};
+use Illuminate\Support\Facades\{Auth, Hash, Log, RateLimiter};
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -330,6 +330,23 @@ class ConfirmacaoDeIdentidade
         $depois = 'Depois disso, sua sessão é encerrada e a conta fica bloqueada por 10 minutos.';
 
         return $restantes === 1 ? "Resta 1 tentativa. {$depois}" : "Restam {$restantes} tentativas. {$depois}";
+    }
+
+    /**
+     * O 5o erro (`registrarErroDeCodigo` estourou) num formulario comum: encerra a sessao e leva ao
+     * login com a mensagem do bloqueio (ou da suspensao, se uma veio por outro caminho ao mesmo
+     * tempo). O banco e relido so por defesa.
+     */
+    public function encerrarPorBloqueio(Request $request, Usuario $usuario, OrigemDoBloqueio $origem): RedirectResponse
+    {
+        $usuario->refresh();
+        $mensagem = $usuario->estaSuspenso() ? SuspensaoDeConta::MENSAGEM : $this->bloqueio->mensagem($usuario, $origem);
+
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login')->with('erro', $mensagem);
     }
 
     /** Quantas tentativas erradas ainda cabem antes de a sessao ser encerrada. */

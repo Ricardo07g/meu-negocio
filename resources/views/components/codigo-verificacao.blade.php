@@ -7,7 +7,8 @@
     (importado pelo JS, vale so com a classe `codigo-ativo` que o JS poe na raiz).
 
     @props: name, restantes (?int), erro (?string), exigeCampo (?id de outro campo que precisa estar
-    preenchido antes do envio automatico, ex.: a senha), rotulo.
+    preenchido antes do envio automatico, ex.: a senha), rotulo, id (?string: dois codigos com o
+    mesmo `name` na mesma pagina, como os do Meu Perfil, precisam de ids diferentes).
 --}}
 @props([
     'name' => 'codigo',
@@ -15,10 +16,11 @@
     'erro' => null,
     'exigeCampo' => null,
     'rotulo' => 'Código de 6 dígitos',
+    'id' => null,
 ])
 
 @php
-    $idCampo = 'codigo-'.$name;
+    $idCampo = $id ?? 'codigo-'.$name;
     $idStatus = $idCampo.'-status';
 @endphp
 
