@@ -2,6 +2,7 @@
 
 @section('titulo', 'Movimentos de Estoque - Meu Negócio')
 @section('titulo-pagina', 'Movimentos de Estoque')
+@section('unidade-no-topo', '1')
 @section('breadcrumb')
     <li class="breadcrumb-item active">Movimentos de Estoque</li>
 @endsection
@@ -13,7 +14,6 @@
     {{-- Filtros --}}
     <x-filtros-listagem :action="route('movimentos-estoque.index')">
         {{-- Linha 1: Empresa (ME-010 v3) + Busca --}}
-        @include('partials.filtro-empresa-listagem', ['modo' => 'embed', 'colunaCss' => 'col-12 col-sm-6 col-md-3'])
 
         <div class="col-12 col-md-9">
             <label class="form-label">Buscar</label>

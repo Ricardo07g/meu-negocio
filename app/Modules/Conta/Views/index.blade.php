@@ -2,6 +2,7 @@
 
 @section('titulo', 'Contas - Meu Negócio')
 @section('titulo-pagina', 'Contas')
+@section('unidade-no-topo', '1')
 @section('breadcrumb')
     <li class="breadcrumb-item active">Contas</li>
 @endsection
@@ -16,7 +17,6 @@
             <label class="form-label">Buscar</label>
             <input type="text" name="q" class="form-control" placeholder="Nome da conta..." value="{{ request('q') }}">
         </div>
-        @include('partials.filtro-empresa-listagem', ['modo' => 'embed', 'colunaCss' => 'col-12 col-sm-6 col-md-3'])
         <div class="col-12 col-sm-6 col-md-3">
             <label class="form-label">Tipo</label>
             <select name="tipo" class="form-select">

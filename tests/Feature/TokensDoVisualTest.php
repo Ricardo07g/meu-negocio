@@ -45,6 +45,58 @@ class TokensDoVisualTest extends TestCase
         $this->assertGreaterThanOrEqual(4.5, $this->contraste($tokens['--mn-no-azul-texto'], $tokens['--mn-degrade-inicio']), '--mn-no-azul-texto no painel');
     }
 
+    public function test_camada_do_painel_so_usa_tokens(): void
+    {
+        $css = (string) file_get_contents(public_path('css/mn-painel.css'));
+
+        $this->assertDoesNotMatchRegularExpression('/#[0-9a-f]{3,8}\b/i', $css, 'Cor solta: use var(--mn-*).');
+        $this->assertDoesNotMatchRegularExpression('/\brgba?\(\s*\d/i', $css, 'Cor solta: use var(--mn-*-rgb).');
+        $this->assertDoesNotMatchRegularExpression('/border-radius:\s*\d+px/', $css, 'Canto solto: use var(--mn-raio-*).');
+        // 1px e o "so para leitor de tela" (some da vista, continua lido), nao uma medida do visual.
+        $this->assertDoesNotMatchRegularExpression('/(min-)?height:\s*(?!1px\b)\d+px/', $css, 'Altura solta: use var(--mn-altura-*).');
+        $this->assertDoesNotMatchRegularExpression('/font-size:\s*1[2-7]px/', $css, 'Tamanho de texto solto: use var(--mn-texto-*).');
+    }
+
+    public function test_camadas_so_usam_tokens_que_existem(): void
+    {
+        // var(--mn-nome-errado) nao quebra nada no navegador: a regra so some, calada.
+        preg_match_all('/(--mn-[a-z0-9-]+)\s*:/', (string) file_get_contents(public_path('css/mn-tokens.css')), $m);
+        $definidos = $m[1];
+        foreach (['css/mn-painel.css', 'css/mn-entrada.css'] as $arquivo) {
+            preg_match_all('/var\((--mn-[a-z0-9-]+)/', (string) file_get_contents(public_path($arquivo)), $usados);
+            $faltando = array_values(array_diff(array_unique($usados[1]), $definidos));
+            $this->assertSame([], $faltando, "{$arquivo} usa token que nao existe em mn-tokens.css");
+        }
+    }
+
+    public function test_camada_do_painel_nao_reaproveita_classe_de_outra_folha_das_telas_logadas(): void
+    {
+        // As folhas do Vite das telas logadas (venda, codigo de 6 digitos...) nao tem escopo: uma
+        // classe com o mesmo nome na camada da moldura muda a tela delas calada (.mn-pilula da venda).
+        $classes = fn (string $css): array => preg_match_all('/\.(mn-[a-z0-9-]+)/', $css, $m) ? array_unique($m[1]) : [];
+        $daCamada = $classes((string) file_get_contents(public_path('css/mn-painel.css')));
+
+        $folhas = [...(glob(resource_path('css/*.css')) ?: []), public_path('css/mn-admin.css'), public_path('css/mn-tipografia.css')];
+        foreach ($folhas as $arquivo) {
+            if (basename($arquivo) === 'landing.css') {
+                continue; // so a pagina inicial, fora do layout logado
+            }
+            $repetidas = array_values(array_intersect($daCamada, $classes((string) file_get_contents($arquivo))));
+            $this->assertSame([], $repetidas, basename($arquivo).' ja usa estas classes');
+        }
+    }
+
+    public function test_contador_e_item_ativo_do_menu_tem_contraste(): void
+    {
+        $tokens = $this->tokens();
+
+        // Contador do menu: numero branco na pilula vermelha. Item ativo: texto azul-700 na pilula branca.
+        $this->assertGreaterThanOrEqual(4.5, $this->contraste($tokens['--mn-vermelho-500'], $tokens['--mn-branco']), 'contador');
+        $this->assertGreaterThanOrEqual(4.5, $this->contraste($tokens['--mn-azul-700'], $tokens['--mn-branco']), 'item ativo');
+        // Texto do menu sobre o fim (mais escuro) do degrade tambem.
+        $this->assertGreaterThanOrEqual(4.5, $this->contraste($tokens['--mn-no-azul-texto'], $tokens['--mn-degrade-fim']), 'menu no fim do degrade');
+    }
+
     /** @return array<string, string> */
     private function tokens(): array
     {

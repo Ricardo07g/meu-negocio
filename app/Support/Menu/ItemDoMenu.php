@@ -13,6 +13,9 @@ namespace App\Support\Menu;
  *
  * `contador` (> 0) vira um selo vermelho ao lado do rotulo, com `descricaoDoContador` para o leitor
  * de tela (ex.: os pedidos de computador esperando o Admin, ADR-0037).
+ *
+ * `bloco` separa os itens de uma secao recolhida em subgrupos com titulo (o "Ajustes": "Equipe e
+ * acesso" e "Negocio").
  */
 final readonly class ItemDoMenu
 {
@@ -28,6 +31,7 @@ final readonly class ItemDoMenu
         public array $filhos = [],
         public int $contador = 0,
         public string $descricaoDoContador = '',
+        public ?string $bloco = null,
     ) {}
 
     public function url(): string

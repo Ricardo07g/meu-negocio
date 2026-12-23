@@ -30,7 +30,7 @@ class ErrosDeValidacaoNoLayoutTest extends TestCase
             ->assertSee('Revise os campos destacados');
 
         $html = (string) $resposta->getContent();
-        $this->assertStringContainsString('alert alert-danger alert-dismissible', $html, 'a lista do layout');
+        $this->assertStringContainsString('alert mn-aviso mn-aviso-vermelho', $html, 'a lista do layout');
         $this->assertMatchesRegularExpression('/<li>[^<]*nome[^<]*<\/li>/i', $html);
     }
 
@@ -46,6 +46,6 @@ class ErrosDeValidacaoNoLayoutTest extends TestCase
 
         $html = (string) $resposta->getContent();
         $this->assertSame(1, substr_count($html, 'Categoria inválida.'), 'so no alerta da barra');
-        $this->assertStringNotContainsString('alert-dismissible', $html, 'sem a lista do layout');
+        $this->assertStringNotContainsString('mn-aviso-vermelho', $html, 'sem a lista do layout');
     }
 }

@@ -56,7 +56,7 @@ class PlanoComTodasAsEmpresasTest extends TestCase
 
         $this->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('Contas a Receber')
+            ->assertSee('Contas a receber')
             ->assertSee(route('pagamentos.index'), false);
     }
 

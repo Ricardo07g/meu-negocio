@@ -34,14 +34,14 @@ class MenuLateralPorPerfilTest extends TestCase
     }
 
     /**
-     * So o `<nav>` do menu: a pagina tambem tem links (os atalhos do painel, por exemplo) que nao
-     * dizem nada sobre o menu.
+     * So o `<nav>` do menu: a pagina tambem tem links (a barra do celular, os cartoes do painel) que
+     * nao dizem nada sobre o menu.
      */
     private function menuDe(Usuario $usuario, string $rota = 'dashboard'): TestResponse
     {
         $pagina = (string) $this->actingAs($usuario)->get(route($rota))->assertOk()->getContent();
 
-        $this->assertSame(1, preg_match('#<nav class="nxl-navigation">.*?</nav>#s', $pagina, $menu));
+        $this->assertSame(1, preg_match('#<nav class="mn-menu"[^>]*>.*?</nav>#s', $pagina, $menu));
 
         return TestResponse::fromBaseResponse(response($menu[0]));
     }
@@ -51,24 +51,27 @@ class MenuLateralPorPerfilTest extends TestCase
         $recepcao = $this->funcionario(['cliente.ver', 'agendamento.ver', 'servico.ver']);
 
         $this->menuDe($recepcao)
-            ->assertSee('data-menu-secao="atendimento"', false)
-            ->assertSee('data-menu-secao="cadastros"', false)
+            ->assertSee('data-menu-secao="dia-a-dia"', false)
+            ->assertSee('data-menu-secao="clientes"', false)
             ->assertDontSee('data-menu-secao="financeiro"', false)
             ->assertDontSee('data-menu-secao="estoque"', false)
-            ->assertDontSee('data-menu-secao="administracao"', false)
+            ->assertDontSee('data-menu-secao="ajustes"', false)
             ->assertSee(route('agenda.index'), false)
             ->assertSee(route('clientes.index'), false)
             ->assertDontSee(route('caixas.index'), false)
             ->assertDontSee(route('pagamentos.index'), false);
     }
 
-    public function test_perfil_financeiro_nao_ve_a_secao_de_atendimento(): void
+    public function test_perfil_financeiro_ve_so_o_caixa_no_dia_a_dia(): void
     {
         $financeiro = $this->funcionario(['financeiro.ver', 'pagamento.ver', 'despesa.ver']);
 
+        // O Caixa mora no "Dia a dia"; Agenda e Vendas continuam de fora para esse perfil.
         $this->menuDe($financeiro)
-            ->assertDontSee('data-menu-secao="atendimento"', false)
-            ->assertDontSee('data-menu-secao="cadastros"', false)
+            ->assertSee('data-menu-secao="dia-a-dia"', false)
+            ->assertDontSee(route('agenda.index'), false)
+            ->assertDontSee(route('vendas.index'), false)
+            ->assertDontSee('data-menu-secao="clientes"', false)
             ->assertSee('data-menu-secao="financeiro"', false)
             ->assertSee(route('pagamentos.index'), false)
             ->assertSee(route('despesas.index'), false)
@@ -84,7 +87,7 @@ class MenuLateralPorPerfilTest extends TestCase
 
         $this->menuDe($semPermissao)
             ->assertSee('Início')
-            ->assertDontSee('nxl-caption', false);
+            ->assertDontSee('mn-menu-grupo', false);
     }
 
     public function test_admin_ve_todas_as_secoes(): void
@@ -93,11 +96,11 @@ class MenuLateralPorPerfilTest extends TestCase
 
         $this->menuDe($contexto['usuario'])
             ->assertSeeInOrder([
-                'data-menu-secao="atendimento"',
-                'data-menu-secao="cadastros"',
+                'data-menu-secao="dia-a-dia"',
+                'data-menu-secao="clientes"',
                 'data-menu-secao="financeiro"',
                 'data-menu-secao="estoque"',
-                'data-menu-secao="administracao"',
+                'data-menu-secao="ajustes"',
             ], false)
             ->assertSee(route('categorias-produto.index'), false)
             ->assertSee(route('categorias-despesa.index'), false)
@@ -125,21 +128,10 @@ class MenuLateralPorPerfilTest extends TestCase
         $menu = (string) $this->menuDe($contexto['usuario'], 'clientes.create')->getContent();
 
         $this->assertMatchesRegularExpression(
-            '/<li class="nxl-item active">\s*<a href="'.preg_quote(route('clientes.index'), '/').'" class="nxl-link"\s+aria-current="page"\s*>/',
+            '/<a href="'.preg_quote(route('clientes.index'), '/').'" class="mn-menu-item[^"]*"\s+aria-current="page"\s*>/',
             $menu,
         );
         $this->assertSame(1, substr_count($menu, 'aria-current="page"'));
-    }
-
-    public function test_botao_de_expandir_o_menu_recolhido_usa_o_id_que_o_tema_procura(): void
-    {
-        // O tema mostra `#menu-expend-button` ao recolher; com outro id, quem recolhia o menu ficava
-        // sem botao para abri-lo de novo.
-        $contexto = $this->criarRedeAutenticada();
-
-        $this->get(route('dashboard'))->assertOk()
-            ->assertSee('id="menu-expend-button"', false)
-            ->assertDontSee('javascript:void(0);" id="menu-mini-button"', false);
     }
 
     // ── Aprovacoes de desconto (ADR-0040) ─────────────────────────────────
@@ -153,7 +145,7 @@ class MenuLateralPorPerfilTest extends TestCase
         $admin = $this->criarRede()['usuario'];
 
         $this->menuDe($vende)->assertDontSee($rota, false);
-        $this->menuDe($aprova)->assertSee('data-menu-secao="atendimento"', false)->assertSee($rota, false);
+        $this->menuDe($aprova)->assertSee('data-menu-secao="dia-a-dia"', false)->assertSee($rota, false);
         $this->menuDe($aprovaNoGratis)->assertSee($rota, false);
         $this->menuDe($admin)->assertSee($rota, false);
     }

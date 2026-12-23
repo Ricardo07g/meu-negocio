@@ -52,9 +52,10 @@ class PainelNoFusoLocalTest extends TestCase
         $painel = app(DashboardService::class);
 
         $this->assertSame(1, $painel->agendamentosHoje(), 'Conta o das 23h de hoje, não o de amanhã.');
-        $proximos = $painel->proximosAgendamentos();
-        $this->assertCount(1, $proximos);
-        $this->assertSame('23:00', $proximos->first()->inicio->format('H:i'));
+        $this->assertSame(1, $painel->agendamentosAindaPorVir(), 'As 22h30 locais, o das 23h ainda esta por vir.');
+        $agenda = $painel->agendaDeHoje();
+        $this->assertSame(1, $agenda['total']);
+        $this->assertSame('23:00', $agenda['itens']->first()->inicio->format('H:i'));
     }
 
     public function test_caixa_aberto_hoje_e_o_do_dia_local(): void

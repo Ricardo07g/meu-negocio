@@ -155,8 +155,8 @@ class TelaDeVendaComPedidoTest extends TestCase
         $this->pedidoDoVendedor();
         $matriz = $this->loja['empresa']->id;
 
+        // O botao fica na tela de Vendas: o painel inicial nao tem mais atalhos (visual novo, etapa 2).
         $this->get(route('vendas.index'))->assertOk()->assertSee('href="'.route('vendas.create', ['nova' => 1]).'"', false);
-        $this->get(route('dashboard'))->assertOk()->assertSee('href="'.route('vendas.create', ['nova' => 1]).'"', false);
 
         $this->get(route('vendas.create', ['nova' => 1]))->assertOk()
             ->assertViewHas('pedido', null)->assertViewHas('itensOld', [])->assertViewHas('clienteSelecionado', null)

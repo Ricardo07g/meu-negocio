@@ -92,3 +92,32 @@ O tema usa Feather como **fonte CSS**: use a classe `feather-nome` (ex.: `<i cla
   cartao com `<x-entrada.saida>` e botao `btn btn-light w-100`; secundario suave = `btn mn-btn-suave`.
   Em tela publica, seguranca e **controle de acesso** do administrador: nunca dizer que o sistema
   guarda dados de clientes nem detalhar defesas (anti-robo, numero de tentativas).
+- **Moldura do painel (`layouts/app`, spec `2026-12-23-visual-novo-moldura-painel-design.md`)**: camada
+  `public/css/mn-painel.css` (escopo `body.mn-painel`, carregada depois do tema e dos tokens) e
+  `public/js/mn-painel.js` (fora do Vite, `?v=filemtime`). O miolo de cada tela segue no Duralux ate a
+  parte da area dele; a moldura e o painel inicial ja sao do visual novo.
+  - **Menu** `nav.mn-menu#menu-principal`, azul e flutuante, em grupos (`MenuLateral`: Inicio, Dia a dia,
+    Clientes e catalogo, Financeiro, Estoque e **Ajustes** recolhido — `SecaoDoMenu` com `recolhida`,
+    blocos por `ItemDoMenu::$bloco`, contador somado no botao). Ajustes abre sozinho na tela de um item
+    dele e, sem JS, fica aberto. Item ativo = `aria-current="page"`.
+  - **Faixa de cima** `header.mn-topo`: `@section('titulo-pagina')`, `@section('subtitulo-pagina')`
+    (opcional), a trilha `.mn-trilha` (some quando so repete o titulo), a unidade, o sino e a pessoa
+    (`.mn-pessoa`: Meu perfil e Sair). Avisos e flash: `.mn-aviso mn-aviso-{azul|verde|amarelo|vermelho}`,
+    com o botao "Fechar" escrito.
+  - **Unidade na faixa de cima**: a tela que mostra dado por unidade pede com
+    `@section('unidade-no-topo', '1')` e **tira o filtro do meio** (partial `filtro-empresa-listagem`, modo
+    `topo`: GET para a propria tela com os outros filtros da URL, de volta a pagina 1; nao desenha nada com
+    uma unidade so). Nunca um seletor sem efeito. Cadastros, telas da rede e o Caixa (que exige uma
+    unidade) ficam sem ele.
+  - **Celular (< 992 px)**: o menu vira gaveta (`:target` sem JS; com JS, `body.mn-menu-aberto`; Esc,
+    escurecer e "Fechar" fecham, o foco volta, e o Voltar do cache do navegador fecha) e a barra azul
+    `.mn-barra` embaixo tem Inicio, Agenda, Vendas, Caixa e Menu, **lida do menu**
+    (`App\Support\Menu\BarraDoCelular::para($secoes)`: o que o menu nao mostra, a barra nao mostra).
+    Rodape fixo de tela (como o da venda) sobe acima da barra.
+  - **Pecas reaproveitaveis**: `.mn-cartao`, `.mn-botao` + `.mn-botao-primario`/`-secundario`,
+    `.mn-etiqueta-{azul|verde|amarela|vermelha}`, `.mn-contador`. JS por `data-*`: `data-menu-abrir`,
+    `data-menu-fechar`, `data-menu-escurecer`, `data-ajustes-alternar`, `data-so-sem-js` (some com JS).
+  - Classe nova da camada **nao repete nome de outra folha das telas logadas** (`TokensDoVisualTest`; o
+    `.mn-pilula` da venda ja mordeu) e so usa `var(--mn-*)` que existe. O tema prende estado com
+    `!important` e anima `a { transition: all }`: estado na camada leva `!important` no escopo, e link e
+    botao do menu so animam cor (senao o foco nao chega no "Fechar" da gaveta).

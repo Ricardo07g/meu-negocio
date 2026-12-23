@@ -1,16 +1,26 @@
 @extends('layouts.app')
 
-@section('titulo', 'Início - Meu Negócio')
-@section('titulo-pagina', 'Início')
-
 @php
     /** @var \App\Modules\Dashboard\Support\BlocosDoPainel $blocos */
     $usuario = auth()->user();
-    $primeiroNome = explode(' ', trim($usuario->nome ?? ''))[0] ?? '';
+    $primeiroNome = explode(' ', trim((string) ($usuario->nome ?? '')))[0];
+    $agora = \App\Support\Relogio::agora()->locale('pt_BR');
+    $mesAnterior = $agora->copy()->subMonthNoOverflow()->isoFormat('MMMM');
     $moeda = fn (float $valor): string => 'R$ '.number_format($valor, 2, ',', '.');
+    $inteiro = fn (int $valor): string => number_format($valor, 0, ',', '.');
 
-    // Variacao contra o mes anterior. Sem base (mes anterior zerado), nao ha percentual honesto:
-    // o card diz "sem dados do mes anterior" em vez de inventar +100%.
+    // Cor de cada situacao do agendamento: a mesma na lista do dia e na rosca do mes.
+    $tomDaSituacao = fn (string $situacao): string => match ($situacao) {
+        'agendado' => 'amarelo',
+        'confirmado' => 'azul',
+        'finalizado' => 'verde',
+        default => 'vermelho',
+    };
+    $etiquetaDoTom = ['azul' => 'mn-etiqueta-azul', 'verde' => 'mn-etiqueta-verde', 'amarelo' => 'mn-etiqueta-amarela', 'vermelho' => 'mn-etiqueta-vermelha'];
+    $corDoTom = ['azul' => '--mn-azul-500', 'verde' => '--mn-verde-500', 'amarelo' => '--mn-amarelo-400', 'vermelho' => '--mn-vermelho-500'];
+
+    // Variacao contra o mes anterior. Sem base (mes anterior zerado) nao ha percentual honesto:
+    // o pe diz que nao ha com o que comparar em vez de inventar +100%.
     $variacao = function (float $atual, float $anterior): ?float {
         if ($anterior <= 0) {
             return null;
@@ -18,479 +28,346 @@
 
         return round((($atual - $anterior) / $anterior) * 100, 1);
     };
-
-    // KPIs principais: cada um so existe se o bloco do perfil permitir; a grade se ajusta a quantos sobraram.
-    $kpis = [];
-
-    if ($blocos->agenda) {
-        $kpis[] = [
-            'rotulo' => 'Agendamentos hoje', 'valor' => (string) $agendamentosHoje, 'cor' => 'primary', 'icone' => 'feather-calendar',
-            'detalhe' => ucfirst(\App\Support\Relogio::agora()->locale('pt_BR')->isoFormat('dddd')), 'detalheIcone' => 'feather-clock', 'detalheCor' => 'text-muted',
-        ];
-    }
-
-    if ($blocos->resultado) {
-        $deltaReceita = $variacao($receitaMes, $receitaMesAnterior);
-        $deltaDespesa = $variacao($despesaMes, $despesaMesAnterior);
-        $textoDelta = fn (?float $d): string => $d === null
-            ? 'sem dados do mês anterior'
-            : ($d >= 0 ? '+' : '').number_format($d, 1, ',', '.').'% vs. mês anterior';
-
-        // Receita subir e bom (verde); despesa subir e ruim (vermelho).
-        $kpis[] = [
-            'rotulo' => 'Receita do mês', 'valor' => $moeda($receitaMes), 'cor' => 'success', 'icone' => 'feather-trending-up',
-            'detalhe' => $textoDelta($deltaReceita),
-            'detalheIcone' => $deltaReceita === null ? 'feather-minus' : ($deltaReceita >= 0 ? 'feather-trending-up' : 'feather-trending-down'),
-            'detalheCor' => $deltaReceita === null ? 'text-muted' : ($deltaReceita >= 0 ? 'text-success' : 'text-danger'),
-        ];
-        $kpis[] = [
-            'rotulo' => 'Despesas do mês', 'valor' => $moeda($despesaMes), 'cor' => 'danger', 'icone' => 'feather-trending-down',
-            'detalhe' => $textoDelta($deltaDespesa),
-            'detalheIcone' => $deltaDespesa === null ? 'feather-minus' : ($deltaDespesa >= 0 ? 'feather-trending-up' : 'feather-trending-down'),
-            'detalheCor' => $deltaDespesa === null ? 'text-muted' : ($deltaDespesa <= 0 ? 'text-success' : 'text-danger'),
-        ];
-    }
-
-    if ($blocos->caixa) {
-        // O que ha na gaveta agora (abertura + entradas − saidas), nao so o valor de abertura.
-        if ($caixasAbertos->isEmpty()) {
-            $kpis[] = [
-                'rotulo' => 'Caixa de hoje', 'valor' => 'Fechado', 'cor' => 'dark', 'icone' => 'feather-inbox',
-                'detalhe' => 'Nenhum caixa aberto hoje', 'detalheIcone' => 'feather-lock', 'detalheCor' => 'text-muted',
-            ];
-        } else {
-            $naGaveta = $caixasAbertos->sum(fn ($caixa) => $caixa->saldoCalculado());
-            $detalheCaixa = $caixasAbertos->count() === 1
-                ? 'Aberto hoje com '.$moeda((float) $caixasAbertos->first()->saldo_abertura)
-                : $caixasAbertos->count().' caixas abertos hoje';
-            $kpis[] = [
-                'rotulo' => 'Na gaveta agora', 'valor' => $moeda((float) $naGaveta), 'cor' => 'info', 'icone' => 'feather-inbox',
-                'detalhe' => $detalheCaixa, 'detalheIcone' => 'feather-unlock', 'detalheCor' => 'text-success',
-            ];
+    // A cor diz se e bom: receita subindo ou despesa caindo e verde; receita caindo, vermelho;
+    // despesa subindo, amarelo (spec secao 7.2).
+    $peDaVariacao = function (?float $delta, bool $subirEBom) use ($mesAnterior): array {
+        if ($delta === null) {
+            return ['texto' => "Sem dados de {$mesAnterior} para comparar", 'icone' => 'feather-minus', 'tom' => null];
         }
-    }
+        if ($delta == 0.0) {
+            return ['texto' => "Igual a {$mesAnterior}", 'icone' => 'feather-minus', 'tom' => null];
+        }
+        $subiu = $delta > 0;
 
-    $colunaKpi = match (count($kpis)) {
-        1 => 'col-md-6 col-xl-4',
-        2 => 'col-md-6',
-        3 => 'col-md-6 col-xl-4',
-        default => 'col-md-6 col-xxl-3',
+        return [
+            'texto' => number_format(abs($delta), 1, ',', '.').'% '.($subiu ? 'mais' : 'menos')." que {$mesAnterior}",
+            'icone' => $subiu ? 'feather-trending-up' : 'feather-trending-down',
+            'tom' => $subiu === $subirEBom ? 'bom' : ($subirEBom ? 'ruim' : 'atencao'),
+        ];
     };
 
-    // KPIs secundarios (contagens e total a receber).
-    $miniKpis = [];
-    if ($blocos->clientes) {
-        $miniKpis[] = ['rotulo' => 'Clientes cadastrados', 'valor' => number_format($totalClientes, 0, ',', '.'), 'cor' => 'success', 'icone' => 'feather-users', 'extra' => null];
-    }
-    if ($blocos->servicos) {
-        $miniKpis[] = ['rotulo' => 'Serviços cadastrados', 'valor' => number_format($servicosAtivos, 0, ',', '.'), 'cor' => 'info', 'icone' => 'feather-briefcase', 'extra' => null];
-    }
-    if ($blocos->aReceber) {
-        $miniKpis[] = [
-            'rotulo' => 'A receber', 'valor' => $moeda($totalContasReceber), 'cor' => 'warning', 'icone' => 'feather-dollar-sign',
-            'extra' => $contasReceber === 1 ? '1 parcela pendente' : number_format($contasReceber, 0, ',', '.').' parcelas pendentes',
+    // Os numeros do dia: so os do perfil, e a grade se ajusta a quantos sobraram.
+    $numeros = [];
+    if ($blocos->agenda) {
+        $numeros[] = [
+            'rotulo' => 'Agendamentos hoje', 'valor' => $inteiro($agendamentosHoje), 'icone' => 'feather-calendar', 'tom' => 'azul',
+            'pe' => ['texto' => $aindaPorVir === 0 ? 'Nenhum ainda por vir' : $inteiro($aindaPorVir).' ainda por vir', 'icone' => 'feather-clock', 'tom' => null],
         ];
     }
-    $colunaMini = count($miniKpis) >= 3 ? 'col-md-4' : 'col-md-6';
+    if ($blocos->resultado) {
+        $numeros[] = [
+            'rotulo' => 'Receita do mês', 'valor' => $moeda($receitaMes), 'icone' => 'feather-trending-up', 'tom' => 'verde',
+            'pe' => $peDaVariacao($variacao($receitaMes, $receitaMesAnterior), true),
+        ];
+        $numeros[] = [
+            'rotulo' => 'Despesas do mês', 'valor' => $moeda($despesaMes), 'icone' => 'feather-trending-down', 'tom' => 'vermelho',
+            'pe' => $peDaVariacao($variacao($despesaMes, $despesaMesAnterior), false),
+        ];
+    }
+    if ($blocos->aReceber) {
+        $numeros[] = [
+            'rotulo' => 'A receber', 'valor' => $moeda($totalContasReceber), 'icone' => 'feather-dollar-sign', 'tom' => 'amarelo',
+            'pe' => ['texto' => $contasReceber === 1 ? '1 parcela em aberto' : $inteiro($contasReceber).' parcelas em aberto', 'icone' => null, 'tom' => null],
+        ];
+    }
+
+    // O caixa vira aviso (spec secao 7.3). Com "Todas", soma o que ha nas gavetas das unidades.
+    $avisoDoCaixa = null;
+    if ($blocos->caixa) {
+        $abertas = $caixasAbertos->pluck('empresa_id')->unique()->count();
+        $naGaveta = $moeda((float) $caixasAbertos->sum(fn ($caixa) => $caixa->saldoCalculado()));
+        $varias = $unidadesNoFiltro > 1;
+
+        $avisoDoCaixa = match (true) {
+            $abertas === 0 => ['tom' => 'amarelo', 'icone' => 'feather-lock', 'abrir' => true,
+                'texto' => $varias ? 'Caixas de hoje fechados' : 'Caixa de hoje fechado'],
+            $abertas >= $unidadesNoFiltro => ['tom' => 'verde', 'icone' => 'feather-unlock', 'abrir' => false,
+                'texto' => ($varias ? 'Caixas de hoje abertos' : 'Caixa de hoje aberto')." · {$naGaveta} na gaveta"],
+            default => ['tom' => 'amarelo', 'icone' => 'feather-unlock', 'abrir' => false,
+                'texto' => "{$abertas} de {$unidadesNoFiltro} caixas abertos · {$naGaveta} na gaveta"],
+        };
+    }
+
+    // A rosca do mes: fatias na ordem da legenda, com as cores dos tokens.
+    $rosca = null;
+    if ($blocos->agenda) {
+        $ordem = ['finalizado' => 0, 'confirmado' => 1, 'agendado' => 2, 'cancelado' => 3];
+        $fatias = collect($agendamentosPorStatusMes)->sortBy(fn (array $s) => $ordem[$s['status']] ?? 9)->values();
+        $totalDoMes = (int) $fatias->sum('total');
+        if ($totalDoMes > 0) {
+            $partes = [];
+            $acumulado = 0.0;
+            foreach ($fatias as $fatia) {
+                if ($fatia['total'] === 0) {
+                    continue;
+                }
+                $fim = $acumulado + ($fatia['total'] / $totalDoMes) * 100;
+                $partes[] = sprintf('var(%s) %.2f%% %.2f%%', $corDoTom[$tomDaSituacao($fatia['status'])], $acumulado, $fim);
+                $acumulado = $fim;
+            }
+            $rosca = ['fatias' => $fatias, 'total' => $totalDoMes, 'fundo' => 'conic-gradient('.implode(', ', $partes).')'];
+        }
+    }
 
     // Com mais de uma unidade no filtro, as contas dizem de qual unidade sao (senao: tres "Caixa" iguais).
     $variasUnidades = $blocos->contas && $saldoPorConta->pluck('empresa_id')->unique()->count() > 1;
 @endphp
 
-@push('css')
-<style>
-    .dash-saudacao { font-size: 1.05rem; }
-    .dash-saudacao .data { color: #6c757d; font-size: .9rem; }
-
-    .kpi-card .kpi-label { font-size: .75rem; font-weight: 600; color: #6c757d; text-transform: uppercase; letter-spacing: .04em; }
-    .kpi-card .kpi-valor { font-size: 1.65rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
-    .kpi-card .kpi-delta { font-size: .8125rem; font-weight: 600; display: inline-flex; align-items: center; gap: .25rem; }
-    .kpi-card .kpi-delta i { font-size: 14px; }
-    .kpi-icon, .kpi-mini-icon {
-        border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-    }
-    .kpi-icon { width: 44px; height: 44px; }
-    .kpi-icon i { font-size: 18px; }
-    .kpi-mini-icon { width: 38px; height: 38px; }
-
-    .dash-secao { font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #64748b; margin: 1.75rem 0 .75rem; }
-
-    .dash-contas .conta-nome { font-weight: 600; color: #283c50; }
-    .dash-contas .conta-meta { font-size: .8125rem; color: #6c757d; }
-    .dash-contas td { vertical-align: middle; }
-    /* O rotulo so para leitor de tela ("Acoes") e absoluto: sem isto ele escapa da rolagem da tabela
-       e alarga a pagina inteira no celular. */
-    .dash-contas .table-responsive { position: relative; }
-
-    .chart-card .card-body { min-height: 320px; }
-</style>
-@endpush
+@section('titulo', 'Início - Meu Negócio')
+@section('titulo-pagina', $primeiroNome !== '' ? 'Olá, '.$primeiroNome : 'Olá!')
+@section('subtitulo-pagina', ucfirst($agora->isoFormat('dddd, D [de] MMMM')))
+{{-- Sem nenhum numero no painel, trocar a unidade nao mudaria nada: nada de seletor sem efeito. --}}
+@if ($blocos->algum())
+    @section('unidade-no-topo', '1')
+@endif
 
 @section('content')
-    {{-- Filtro de empresa --}}
-    @include('partials.filtro-empresa-listagem')
-
-    {{-- Saudacao + data --}}
-    <div class="dash-saudacao mb-3">
-        <span class="fw-semibold">Olá, {{ $primeiroNome ?: $usuario->nome }}!</span>
-        <span class="data ms-2">{{ ucfirst(\App\Support\Relogio::agora()->locale('pt_BR')->isoFormat('dddd, D [de] MMMM [de] YYYY')) }}</span>
-    </div>
-
-    {{-- Atalhos: as tarefas mais frequentes do perfil, um clique a partir do inicio. --}}
-    @if ($atalhos !== [])
-    <div class="d-flex flex-wrap gap-2 mb-4" data-painel-bloco="atalhos">
-        @foreach ($atalhos as $atalho)
-            <a href="{{ $atalho['url'] }}" class="btn {{ $atalho['principal'] ? 'btn-primary' : 'btn-light-brand' }} mn-btn-acao mn-btn-acao-lg">
-                <i class="{{ $atalho['icone'] }}" aria-hidden="true"></i>{{ $atalho['rotulo'] }}
-            </a>
-        @endforeach
-    </div>
-    @endif
-
+<div class="mn-inicio">
     @unless ($blocos->algum())
-        <div class="card" data-painel-bloco="boas-vindas">
-            <div class="card-body d-flex align-items-start gap-3 py-4">
-                <span class="kpi-icon bg-soft-primary text-primary"><i class="feather-compass" aria-hidden="true"></i></span>
-                <div>
-                    <h5 class="mb-1">Bem-vindo(a) ao Meu Negócio</h5>
-                    <p class="mb-0 text-muted">
-                        Use o menu ao lado para abrir as telas liberadas para você.
-                        Se precisar de acesso a outra área, fale com o administrador da conta.
-                    </p>
-                </div>
+        <div class="mn-cartao mn-boas-vindas" data-painel-bloco="boas-vindas">
+            <span class="mn-numero-icone mn-tom-azul"><i class="feather-compass" aria-hidden="true"></i></span>
+            <div>
+                <h2 class="mn-bloco-titulo">Bem-vindo(a) ao Meu Negócio</h2>
+                <p class="mb-0">
+                    Use o menu para abrir as telas liberadas para você.
+                    Se precisar de acesso a outra área, fale com o administrador da conta.
+                </p>
             </div>
         </div>
     @endunless
 
-    {{-- KPIs principais --}}
-    @if ($kpis !== [])
-    <div class="row g-3">
-        @foreach ($kpis as $kpi)
-        <div class="{{ $colunaKpi }}">
-            <div class="card stretch stretch-full kpi-card">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-start">
-                        <div>
-                            <div class="kpi-label mb-2">{{ $kpi['rotulo'] }}</div>
-                            <div class="kpi-valor text-{{ $kpi['cor'] === 'dark' ? 'muted' : $kpi['cor'] }}">{{ $kpi['valor'] }}</div>
-                            <div class="kpi-delta {{ $kpi['detalheCor'] }} mt-2">
-                                <i class="{{ $kpi['detalheIcone'] }}" aria-hidden="true"></i>
-                                <span>{{ $kpi['detalhe'] }}</span>
-                            </div>
-                        </div>
-                        <span class="kpi-icon bg-soft-{{ $kpi['cor'] }} text-{{ $kpi['cor'] }}">
-                            <i class="{{ $kpi['icone'] }}" aria-hidden="true"></i>
-                        </span>
-                    </div>
-                </div>
-            </div>
+    {{-- O caixa de hoje, em aviso. O botao so aparece para quem pode usar a tela do Caixa (ADR-0035). --}}
+    @if ($avisoDoCaixa)
+        <div class="mn-aviso mn-aviso-{{ $avisoDoCaixa['tom'] }} mn-aviso-caixa" data-painel-bloco="caixa">
+            <i class="{{ $avisoDoCaixa['icone'] }}" aria-hidden="true"></i>
+            <span class="mn-aviso-texto">{{ $avisoDoCaixa['texto'] }}</span>
+            @can('viewAny', \App\Modules\Caixa\Models\Caixa::class)
+                @if ($avisoDoCaixa['abrir'] && auth()->user()->can('create', \App\Modules\Caixa\Models\Caixa::class))
+                    <a href="{{ route('caixas.index') }}" class="mn-botao mn-botao-secundario">Abrir caixa</a>
+                @else
+                    <a href="{{ route('caixas.index') }}" class="mn-botao mn-botao-secundario">Ver caixa</a>
+                @endif
+            @endcan
         </div>
-        @endforeach
-    </div>
     @endif
 
-    {{-- KPIs secundarios --}}
-    @if ($miniKpis !== [])
-    <div class="row g-3 {{ $kpis !== [] ? 'mt-1' : '' }}">
-        @foreach ($miniKpis as $mini)
-        <div class="{{ $colunaMini }}">
-            <div class="card stretch stretch-full">
-                <div class="card-body py-3">
-                    <div class="d-flex align-items-center gap-3">
-                        <span class="kpi-mini-icon bg-soft-{{ $mini['cor'] }} text-{{ $mini['cor'] }}">
-                            <i class="{{ $mini['icone'] }}" aria-hidden="true"></i>
-                        </span>
-                        <div>
-                            <div class="fs-12 text-muted fw-semibold">{{ $mini['rotulo'] }}</div>
-                            <div class="fw-bold fs-18 lh-1 mt-1">
-                                {{ $mini['valor'] }}
-                                @if ($mini['extra'])
-                                    <small class="text-muted fs-12 fw-normal ms-1">{{ $mini['extra'] }}</small>
-                                @endif
-                            </div>
-                        </div>
-                    </div>
+    {{-- Os numeros do dia: uma familia so --}}
+    @if ($numeros !== [])
+        <div class="mn-numeros" data-quantos="{{ count($numeros) }}">
+            @foreach ($numeros as $numero)
+                <div class="mn-cartao mn-numero" data-painel-numero>
+                    <span class="mn-numero-icone mn-tom-{{ $numero['tom'] }}"><i class="{{ $numero['icone'] }}" aria-hidden="true"></i></span>
+                    <p class="mn-numero-rotulo">{{ $numero['rotulo'] }}</p>
+                    <p class="mn-numero-valor">{{ $numero['valor'] }}</p>
+                    <p class="mn-numero-pe{{ $numero['pe']['tom'] ? ' mn-numero-pe-'.$numero['pe']['tom'] : '' }}">
+                        @if ($numero['pe']['icone'])<i class="{{ $numero['pe']['icone'] }}" aria-hidden="true"></i>@endif
+                        <span>{{ $numero['pe']['texto'] }}</span>
+                    </p>
                 </div>
-            </div>
+            @endforeach
         </div>
-        @endforeach
-    </div>
     @endif
 
-    {{-- ── Atendimento ─────────────────────────────────────────────────── --}}
+    {{-- Agenda de hoje e a rosca do mes, lado a lado no computador --}}
     @if ($blocos->agenda)
-    <h2 class="dash-secao" data-painel-bloco="agenda">Atendimento</h2>
-    <div class="row g-3">
-        <div class="col-xl-7">
-            <div class="card stretch stretch-full">
-                <div class="card-header d-flex justify-content-between align-items-center gap-2">
-                    <h5 class="card-title mb-0">Próximos agendamentos de hoje</h5>
-                    <a href="{{ route('agenda.index') }}" class="btn btn-light-brand mn-btn-acao">
+        <div class="mn-painel-duas">
+            <section class="mn-cartao mn-bloco" data-painel-bloco="agenda" aria-labelledby="titulo-agenda-de-hoje">
+                <div class="mn-bloco-cab">
+                    <h2 class="mn-bloco-titulo" id="titulo-agenda-de-hoje">Agenda de hoje</h2>
+                    <a href="{{ route('agenda.index') }}" class="mn-botao mn-botao-secundario">
                         <i class="feather-calendar" aria-hidden="true"></i>Abrir a agenda
                     </a>
                 </div>
-                <div class="card-body p-0">
-                    @if ($proximosAgendamentos->isEmpty())
-                        <div class="text-center text-muted py-5">
-                            <i class="feather-inbox fs-1" aria-hidden="true"></i>
-                            <p class="mb-0 mt-2">Nenhum agendamento para o restante de hoje.</p>
-                        </div>
+                @if ($agendaDeHoje['itens']->isEmpty())
+                    <p class="mn-bloco-vazio">Nenhum agendamento para hoje.</p>
+                @else
+                    <ul class="mn-agenda">
+                        @foreach ($agendaDeHoje['itens'] as $ag)
+                            @php $tom = $tomDaSituacao($ag->status->value); @endphp
+                            <li class="mn-agenda-linha" data-agenda-linha>
+                                <span class="mn-agenda-hora">{{ $ag->inicio->format('H:i') }}</span>
+                                <span class="mn-agenda-barra mn-tom-{{ $tom }}" aria-hidden="true"></span>
+                                <span class="mn-agenda-quem">
+                                    <span class="mn-agenda-nome">{{ $ag->cliente->nome ?? 'Cliente não informado' }}</span>
+                                    <span class="mn-agenda-servico">{{ collect([$ag->servico?->nome, $ag->atendente?->nome])->filter()->implode(' · ') }}</span>
+                                </span>
+                                <span class="mn-etiqueta {{ $etiquetaDoTom[$tom] }}">{{ $ag->status->label() }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                    @if ($agendaDeHoje['total'] > $agendaDeHoje['itens']->count())
+                        <p class="mn-agenda-mais">e mais {{ $inteiro($agendaDeHoje['total'] - $agendaDeHoje['itens']->count()) }} na agenda</p>
+                    @endif
+                @endif
+            </section>
+
+            <section class="mn-cartao mn-bloco" aria-labelledby="titulo-agendamentos-do-mes">
+                <div class="mn-bloco-cab">
+                    <h2 class="mn-bloco-titulo" id="titulo-agendamentos-do-mes">Agendamentos do mês</h2>
+                </div>
+                <div id="chart-status" class="mn-bloco-corpo">
+                    @if ($rosca === null)
+                        <p class="mn-bloco-vazio">Nenhum agendamento neste mês.</p>
                     @else
-                        <div class="table-responsive">
-                            <table class="table table-hover mb-0">
-                                <thead>
-                                    <tr>
-                                        <th>Hora</th>
-                                        <th>Cliente</th>
-                                        <th>Serviço</th>
-                                        <th>Situação</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($proximosAgendamentos as $ag)
-                                        <tr>
-                                            <td class="fw-semibold">{{ $ag->inicio->format('H:i') }}</td>
-                                            <td>{{ $ag->cliente->nome ?? '-' }}</td>
-                                            <td>{{ $ag->servico->nome ?? '-' }}</td>
-                                            <td><span class="badge bg-{{ $ag->status->cor() }}">{{ $ag->status->label() }}</span></td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
+                        <div class="mn-rosca-area">
+                            <div class="mn-rosca" style="background: {{ $rosca['fundo'] }};" aria-hidden="true">
+                                <div class="mn-rosca-furo"><span><b>{{ $inteiro($rosca['total']) }}</b>no mês</span></div>
+                            </div>
+                            <ul class="mn-rosca-legenda" aria-label="{{ $inteiro($rosca['total']) }} agendamentos no mês, por situação">
+                                @foreach ($rosca['fatias'] as $fatia)
+                                    <li>
+                                        <span class="mn-rosca-ponto mn-tom-{{ $tomDaSituacao($fatia['status']) }}" aria-hidden="true"></span>
+                                        {{ $fatia['label'] }}s
+                                        <b>{{ $inteiro($fatia['total']) }}</b>
+                                    </li>
+                                @endforeach
+                            </ul>
                         </div>
                     @endif
                 </div>
-            </div>
+            </section>
         </div>
-        <div class="col-xl-5">
-            <div class="card stretch stretch-full chart-card">
-                <div class="card-header">
-                    <h5 class="card-title mb-0">Agendamentos do mês por situação</h5>
-                </div>
-                <div class="card-body">
-                    <div id="chart-status"></div>
-                </div>
-            </div>
-        </div>
-    </div>
     @endif
 
-    {{-- ── Financeiro ──────────────────────────────────────────────────── --}}
+    {{-- Abaixo da dobra: o financeiro, com os mesmos dados e regras --}}
     @if ($blocos->algumFinanceiro())
-    <h2 class="dash-secao" data-painel-bloco="financeiro">Financeiro</h2>
-    @endif
-
-    @if ($blocos->resultado)
-    <div class="row g-3">
-        <div class="col-12">
-            <div class="card stretch stretch-full chart-card">
-                <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="mn-painel-financeiro" data-painel-bloco="financeiro">
+        @if ($blocos->resultado)
+            <section class="mn-cartao mn-bloco" aria-labelledby="titulo-receitas-e-despesas">
+                <div class="mn-bloco-cab">
                     <div>
-                        <h5 class="card-title mb-0">Receitas e despesas</h5>
-                        <small class="text-muted">Últimos 6 meses, pelo que foi recebido e pago</small>
+                        <h2 class="mn-bloco-titulo" id="titulo-receitas-e-despesas">Receitas e despesas</h2>
+                        <p class="mn-bloco-sub">Últimos 6 meses, pelo que foi recebido e pago</p>
                     </div>
-                    <div class="d-flex gap-3 align-items-center fs-13">
-                        <span><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#25b865;" aria-hidden="true"></span>Receita</span>
-                        <span><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:#d13b4c;" aria-hidden="true"></span>Despesa</span>
+                    <div class="mn-legenda">
+                        <span><span class="mn-rosca-ponto mn-tom-verde" aria-hidden="true"></span>Receita</span>
+                        <span><span class="mn-rosca-ponto mn-tom-vermelho" aria-hidden="true"></span>Despesa</span>
                     </div>
                 </div>
-                <div class="card-body">
-                    <div id="chart-fluxo"></div>
-                </div>
-            </div>
-        </div>
-    </div>
-    @endif
-
-    @if ($blocos->aReceber || $blocos->contas)
-    @php $colunaFinanceiro = ($blocos->aReceber && $blocos->contas) ? 'col-xxl-6' : 'col-12'; @endphp
-    <div class="row g-3 {{ $blocos->resultado ? 'mt-1' : '' }}">
-        {{-- Parcelas a receber vencendo --}}
-        @if ($blocos->aReceber)
-        <div class="{{ $colunaFinanceiro }}">
-            <div class="card stretch stretch-full">
-                <div class="card-header d-flex justify-content-between align-items-center gap-2">
-                    <h5 class="card-title mb-0">A receber nos próximos 7 dias</h5>
-                    <a href="{{ route('pagamentos.index', ['status' => 'pendente']) }}" class="btn btn-light-brand mn-btn-acao">
-                        <i class="feather-list" aria-hidden="true"></i>Ver todas
-                    </a>
-                </div>
-                <div class="card-body p-0">
-                    @if ($parcelasVencendo->isEmpty())
-                        <div class="text-center text-muted py-5">
-                            <i class="feather-check-circle fs-1 text-success" aria-hidden="true"></i>
-                            <p class="mb-0 mt-2">Nenhuma parcela vencendo nos próximos 7 dias.</p>
-                        </div>
-                    @else
-                        <div class="table-responsive">
-                            <table class="table table-hover mb-0">
-                                <thead>
-                                    <tr>
-                                        <th>Vencimento</th>
-                                        <th>Cliente</th>
-                                        <th class="text-end">Valor</th>
-                                        <th>Situação</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($parcelasVencendo as $p)
-                                        <tr>
-                                            <td>{{ $p->data_vencimento->format('d/m/Y') }}</td>
-                                            <td>{{ $p->pagamento->cliente->nome ?? '-' }}</td>
-                                            <td class="text-end fw-semibold">{{ $moeda((float) ($p->valor - $p->valor_pago)) }}</td>
-                                            <td>
-                                                @php $vencida = $p->status === \App\Enums\StatusParcela::Vencido; @endphp
-                                                <span class="badge bg-{{ $vencida ? 'danger' : 'warning' }}">{{ $vencida ? 'Vencida' : 'Pendente' }}</span>
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
-                    @endif
-                </div>
-            </div>
-        </div>
+                <div id="chart-fluxo" class="mn-grafico"></div>
+            </section>
         @endif
 
-        {{-- Contas: so a gaveta (Caixa) tem saldo controlado; banco/carteira sao rotulos de origem (ADR-0011). --}}
-        @if ($blocos->contas)
-        <div class="{{ $colunaFinanceiro }}">
-            <div class="card stretch stretch-full dash-contas">
-                <div class="card-header d-flex justify-content-between align-items-center gap-2">
-                    <h5 class="card-title mb-0">Contas</h5>
-                    <a href="{{ route('contas.index') }}" class="btn btn-light-brand mn-btn-acao">
-                        <i class="feather-layers" aria-hidden="true"></i>Ver todas as contas
-                    </a>
-                </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead>
-                                <tr>
-                                    <th>Conta</th>
-                                    <th class="text-end">Saldo</th>
-                                    <th class="text-end"><span class="visually-hidden">Ações</span></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($saldoPorConta as $conta)
-                                <tr>
-                                    <td>
-                                        <div class="d-flex align-items-center gap-2">
-                                            <i class="{{ $conta->tipo->icone() }} text-muted" aria-hidden="true"></i>
-                                            <div>
-                                                <div class="conta-nome">{{ $conta->nome }}</div>
-                                                <div class="conta-meta">
-                                                    {{ $conta->tipo->label() }}@if ($variasUnidades && $conta->empresa) · {{ $conta->empresa->nome }}@endif
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td class="text-end fw-semibold text-nowrap">
-                                        @if($conta->ehProtegida())
+        @if ($blocos->aReceber || $blocos->contas)
+        <div class="mn-painel-duas mn-painel-duas-iguais">
+            @if ($blocos->aReceber)
+                <section class="mn-cartao mn-bloco" aria-labelledby="titulo-a-receber">
+                    <div class="mn-bloco-cab">
+                        <h2 class="mn-bloco-titulo" id="titulo-a-receber">A receber nos próximos 7 dias</h2>
+                        <a href="{{ route('pagamentos.index', ['status' => 'pendente']) }}" class="mn-botao mn-botao-secundario">
+                            <i class="feather-list" aria-hidden="true"></i>Ver todas
+                        </a>
+                    </div>
+                    @if ($parcelasVencendo->isEmpty())
+                        <p class="mn-bloco-vazio">Nenhuma parcela vencendo nos próximos 7 dias.</p>
+                    @else
+                        <ul class="mn-parcelas">
+                            @foreach ($parcelasVencendo as $p)
+                                @php $vencida = $p->status === \App\Enums\StatusParcela::Vencido; @endphp
+                                <li class="mn-parcela">
+                                    <span class="mn-parcela-data">{{ $p->data_vencimento->format('d/m') }}</span>
+                                    <span class="mn-parcela-cliente">{{ $p->pagamento->cliente->nome ?? 'Cliente não informado' }}</span>
+                                    <span class="mn-parcela-valor">{{ $moeda((float) ($p->valor - $p->valor_pago)) }}</span>
+                                    <span class="mn-etiqueta {{ $vencida ? 'mn-etiqueta-vermelha' : 'mn-etiqueta-amarela' }}">{{ $vencida ? 'Vencida' : 'Pendente' }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </section>
+            @endif
+
+            {{-- Contas: so a gaveta (Caixa) tem saldo controlado; banco/carteira sao rotulos de origem (ADR-0011). --}}
+            @if ($blocos->contas)
+                <section class="mn-cartao mn-bloco" aria-labelledby="titulo-contas">
+                    <div class="mn-bloco-cab">
+                        <h2 class="mn-bloco-titulo" id="titulo-contas">Contas</h2>
+                        <a href="{{ route('contas.index') }}" class="mn-botao mn-botao-secundario">
+                            <i class="feather-layers" aria-hidden="true"></i>Ver todas as contas
+                        </a>
+                    </div>
+                    @if ($saldoPorConta->isEmpty())
+                        <p class="mn-bloco-vazio">Nenhuma conta cadastrada.</p>
+                    @else
+                        <ul class="mn-contas">
+                            @foreach ($saldoPorConta as $conta)
+                                <li class="mn-conta">
+                                    <i class="{{ $conta->tipo->icone() }} mn-conta-icone" aria-hidden="true"></i>
+                                    <span class="mn-conta-quem">
+                                        <span class="mn-conta-nome">{{ $conta->nome }}</span>
+                                        <span class="mn-conta-meta">{{ $conta->tipo->label() }}@if ($variasUnidades && $conta->empresa) · {{ $conta->empresa->nome }}@endif</span>
+                                    </span>
+                                    <span class="mn-conta-saldo">
+                                        @if ($conta->ehProtegida())
                                             {{ $moeda($conta->saldo()) }}
                                         @else
-                                            <span class="text-muted fw-normal fs-13">Saldo não controlado</span>
+                                            <span class="mn-conta-sem-saldo">Saldo não controlado</span>
                                         @endif
-                                    </td>
-                                    <td class="text-end">
-                                        <a href="{{ route('contas.extrato', $conta) }}" class="btn btn-light-brand mn-btn-acao" aria-label="Ver o extrato da conta {{ $conta->nome }}">
-                                            <i class="feather-file-text" aria-hidden="true"></i>Extrato
-                                        </a>
-                                    </td>
-                                </tr>
-                                @empty
-                                <tr><td colspan="3" class="text-center text-muted py-4">Nenhuma conta cadastrada.</td></tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
+                                    </span>
+                                    <a href="{{ route('contas.extrato', $conta) }}" class="mn-botao mn-botao-secundario mn-conta-extrato" aria-label="Ver o extrato da conta {{ $conta->nome }}">
+                                        <i class="feather-file-text" aria-hidden="true"></i>Extrato
+                                    </a>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </section>
+            @endif
         </div>
         @endif
     </div>
     @endif
+</div>
 @endsection
 
-@if ($blocos->agenda || $blocos->resultado)
+@if ($blocos->resultado)
 @push('js')
 <script src="{{ asset('assets/vendors/js/apexcharts.min.js') }}"></script>
 <script @nonce>
 document.addEventListener('DOMContentLoaded', function () {
+    const elFluxo = document.querySelector('#chart-fluxo');
+    if (!elFluxo) {
+        return;
+    }
     if (typeof ApexCharts === 'undefined') {
-        console.error('[dashboard] ApexCharts nao carregou');
+        console.error('[painel] ApexCharts nao carregou');
         return;
     }
 
+    // As cores e a fonte vem dos tokens (public/css/mn-tokens.css): nada de cor solta no script.
+    const estilo = getComputedStyle(document.documentElement);
+    const token = function (nome) { return estilo.getPropertyValue(nome).trim(); };
     const reais = function (v) {
         return 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     };
 
-    const elFluxo = document.querySelector('#chart-fluxo');
-    if (elFluxo) {
-        const fluxo = @json($fluxoUltimos6Meses ?? []);
-        new ApexCharts(elFluxo, {
-            chart: { type: 'bar', height: 320, toolbar: { show: false }, fontFamily: 'inherit' },
-            series: [
-                { name: 'Receita', data: fluxo.map(m => m.receita) },
-                { name: 'Despesa', data: fluxo.map(m => m.despesa) },
-            ],
-            xaxis: { categories: fluxo.map(m => m.label), labels: { style: { fontSize: '13px' } } },
-            colors: ['#25b865', '#d13b4c'],
-            plotOptions: { bar: { borderRadius: 4, columnWidth: '55%' } },
-            dataLabels: { enabled: false },
-            legend: { show: false },
-            grid: { strokeDashArray: 4, borderColor: '#e9ecef' },
-            yaxis: {
-                labels: {
-                    style: { fontSize: '12px' },
-                    // Eixo curto e em portugues: "R$ 80 mil", nao "R$ 80.0k".
-                    formatter: function (v) {
-                        if (v >= 1000) return 'R$ ' + (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil';
-                        return 'R$ ' + Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 0 });
-                    },
+    const fluxo = @json($fluxoUltimos6Meses ?? []);
+    // No celular nao cabe "Jul/26" em cada coluna: fica so o mes.
+    const estreito = window.matchMedia('(max-width: 575.98px)').matches;
+    const rotulos = fluxo.map(m => estreito ? m.label.split('/')[0] : m.label);
+    new ApexCharts(elFluxo, {
+        chart: { type: 'bar', height: 300, toolbar: { show: false }, fontFamily: token('--mn-fonte-texto') },
+        series: [
+            { name: 'Receita', data: fluxo.map(m => m.receita) },
+            { name: 'Despesa', data: fluxo.map(m => m.despesa) },
+        ],
+        xaxis: { categories: rotulos, labels: { style: { fontSize: '13px', colors: token('--mn-tinta-suave') } } },
+        colors: [token('--mn-verde-500'), token('--mn-vermelho-500')],
+        plotOptions: { bar: { borderRadius: 6, columnWidth: '55%' } },
+        dataLabels: { enabled: false },
+        legend: { show: false },
+        grid: { strokeDashArray: 4, borderColor: token('--mn-linha') },
+        yaxis: {
+            labels: {
+                style: { fontSize: '12px', colors: token('--mn-tinta-suave') },
+                // Eixo curto e em portugues: "R$ 80 mil", nao "R$ 80.0k".
+                formatter: function (v) {
+                    if (v >= 1000) return 'R$ ' + (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil';
+                    return 'R$ ' + Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 0 });
                 },
             },
-            tooltip: { y: { formatter: reais } },
-        }).render();
-    }
-
-    const elStatus = document.querySelector('#chart-status');
-    if (elStatus) {
-        const status = @json($agendamentosPorStatusMes ?? []);
-        const seriesStatus = status.map(s => s.total);
-        const corPorStatus = { agendado: '#17a2b8', confirmado: '#3454d1', finalizado: '#25b865', cancelado: '#d13b4c' };
-        const totalStatus = seriesStatus.reduce((a, b) => a + b, 0);
-
-        if (totalStatus === 0) {
-            elStatus.innerHTML = '<div class="text-center text-muted py-5"><i class="feather-inbox fs-1" aria-hidden="true"></i><p class="mb-0 mt-2">Nenhum agendamento neste mês.</p></div>';
-        } else {
-            new ApexCharts(elStatus, {
-                chart: { type: 'donut', height: 320, fontFamily: 'inherit' },
-                series: seriesStatus,
-                labels: status.map(s => s.label),
-                colors: status.map(s => corPorStatus[s.status] || '#6c757d'),
-                legend: { position: 'bottom', fontSize: '13px' },
-                plotOptions: {
-                    pie: {
-                        donut: {
-                            size: '70%',
-                            labels: {
-                                show: true,
-                                total: { show: true, label: 'Total', fontSize: '13px', color: '#6c757d', formatter: () => totalStatus },
-                                value: { fontSize: '20px', fontWeight: 700 },
-                            },
-                        },
-                    },
-                },
-                dataLabels: { enabled: false },
-                stroke: { width: 2, colors: ['#fff'] },
-                tooltip: { y: { formatter: function (v) { return v === 1 ? '1 agendamento' : v + ' agendamentos'; } } },
-            }).render();
-        }
-    }
+        },
+        tooltip: { y: { formatter: reais } },
+    }).render();
 });
 </script>
 @endpush

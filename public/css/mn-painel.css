@@ -1,0 +1,725 @@
+/*
+ * Moldura das telas logadas (layouts/app) — etapa 2 do visual novo
+ * (spec docs/superpowers/specs/2026-12-23-visual-novo-moldura-painel-design.md).
+ *
+ * So vale dentro de body.mn-painel e SO usa var(--mn-*) de public/css/mn-tokens.css: cor, canto,
+ * altura ou tamanho de texto novo entra primeiro la (TokensDoVisualTest barra valor solto aqui).
+ * O tema Duralux e o Bootstrap continuam por baixo para o miolo das telas; aqui ficam a moldura
+ * (menu, faixa de cima, avisos, barra do celular) e as pecas reaproveitaveis (.mn-cartao,
+ * .mn-botao, .mn-etiqueta, .mn-aviso). line-height sempre sem unidade.
+ */
+
+/* ── Fundo e texto ───────────────────────────────────────────────────────────── */
+body.mn-painel {
+    background: var(--mn-fundo-painel);
+    background-attachment: fixed;
+    color: var(--mn-tinta);
+    font-family: var(--mn-fonte-texto);
+}
+
+/* Monograma da marca (partials.logo-mark), no menu e no alto do celular. */
+.mn-painel .mn-logo-mark { display: block; flex: none; }
+
+/* ── Cartao ──────────────────────────────────────────────────────────────────── */
+.mn-painel .mn-cartao {
+    background: var(--mn-branco);
+    border: 0;
+    border-radius: var(--mn-raio-painel);
+    box-shadow: var(--mn-sombra-macia);
+}
+
+/* ── Botoes em pilula ────────────────────────────────────────────────────────── */
+.mn-painel .mn-botao {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: var(--mn-altura-alvo);
+    padding: 0 18px;
+    border: 1.5px solid transparent;
+    border-radius: var(--mn-raio-pilula);
+    font-family: var(--mn-fonte-texto);
+    font-size: var(--mn-texto-leitura);
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+}
+.mn-painel .mn-botao-primario {
+    background: var(--mn-azul-500);
+    border-color: var(--mn-azul-500);
+    color: var(--mn-branco);
+    box-shadow: var(--mn-sombra-botao);
+}
+.mn-painel .mn-botao-primario:hover,
+.mn-painel .mn-botao-primario:focus { background: var(--mn-azul-600); border-color: var(--mn-azul-600); color: var(--mn-branco); }
+.mn-painel .mn-botao-secundario {
+    background: var(--mn-branco);
+    border-color: var(--mn-borda);
+    color: var(--mn-tinta);
+}
+.mn-painel .mn-botao-secundario:hover,
+.mn-painel .mn-botao-secundario:focus { background: var(--mn-fundo); border-color: var(--mn-borda-forte); color: var(--mn-tinta); }
+.mn-painel .mn-botao:focus-visible { outline: var(--mn-contorno-foco); outline-offset: 3px; }
+
+/* ── Etiqueta de situacao: pilula suave, nunca bloco de cor chapada ──────────── */
+.mn-painel .mn-etiqueta {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 11px;
+    border-radius: var(--mn-raio-pilula);
+    font-size: var(--mn-texto-rotulo);
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+.mn-painel .mn-etiqueta-azul { background: var(--mn-azul-50); color: var(--mn-azul-700); }
+.mn-painel .mn-etiqueta-verde { background: var(--mn-verde-50); color: var(--mn-verde-800); }
+.mn-painel .mn-etiqueta-amarela { background: var(--mn-amarelo-100); color: var(--mn-amarelo-800); }
+.mn-painel .mn-etiqueta-vermelha { background: var(--mn-vermelho-50); color: var(--mn-vermelho-800); }
+
+/* ── Avisos: bloco arredondado, fundo claro e texto escuro da mesma cor ──────── */
+.mn-painel .mn-aviso {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin: 0 0 14px;
+    padding: 12px 16px;
+    border: 1.5px solid transparent;
+    border-radius: var(--mn-raio-bloco);
+    font-size: var(--mn-texto-leitura);
+    line-height: 1.45;
+}
+.mn-painel .mn-aviso-amarelo { background: var(--mn-amarelo-50); border-color: var(--mn-amarelo-borda); color: var(--mn-amarelo-800); }
+.mn-painel .mn-aviso-verde { background: var(--mn-verde-50); border-color: rgb(var(--mn-verde-500-rgb) / 0.25); color: var(--mn-verde-800); }
+.mn-painel .mn-aviso-vermelho { background: var(--mn-vermelho-50); border-color: rgb(var(--mn-vermelho-500-rgb) / 0.2); color: var(--mn-vermelho-800); }
+.mn-painel .mn-aviso-azul { background: var(--mn-azul-50); border-color: var(--mn-azul-100); color: var(--mn-azul-700); }
+.mn-painel .mn-aviso > i { flex: none; font-size: var(--mn-icone-menu); }
+.mn-painel .mn-aviso-texto { flex: 1 1 12rem; min-width: 0; }
+.mn-painel ul.mn-aviso-texto { padding-left: 1.1rem; }
+.mn-painel .mn-aviso strong { color: inherit; }
+.mn-painel .mn-aviso .mn-botao-secundario { border-color: currentColor; color: inherit; }
+.mn-painel .mn-aviso .mn-botao-secundario:hover,
+.mn-painel .mn-aviso .mn-botao-secundario:focus { background: var(--mn-branco); color: inherit; }
+
+/* ── Contador (selo vermelho com numero branco) ──────────────────────────────── */
+.mn-painel .mn-contador {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75em;
+    margin-left: auto;
+    padding: 2px 8px;
+    border-radius: var(--mn-raio-pilula);
+    background: var(--mn-vermelho-500);
+    color: var(--mn-branco);
+    font-size: var(--mn-texto-mini);
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+/* ── Menu azul da marca ──────────────────────────────────────────────────────── */
+/* Computador: solto das bordas, fixo, rola por dentro quando nao cabe (o fundo fica parado). */
+.mn-painel .mn-menu {
+    position: fixed;
+    z-index: 1030;
+    top: var(--mn-folga-menu);
+    bottom: var(--mn-folga-menu);
+    left: var(--mn-folga-menu);
+    width: var(--mn-largura-menu);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 18px 12px 14px;
+    background: var(--mn-degrade-marca);
+    border-radius: var(--mn-raio-painel);
+    box-shadow: var(--mn-sombra-menu);
+    color: var(--mn-no-azul-texto);
+    font-family: var(--mn-fonte-texto);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--mn-no-azul-linha) transparent;
+}
+.mn-painel .mn-menu-marca {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 6px 14px;
+}
+.mn-painel .mn-menu-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--mn-branco);
+    font-family: var(--mn-fonte-titulo);
+    font-size: var(--mn-texto-destaque);
+    font-weight: 800;
+    text-decoration: none;
+}
+.mn-painel .mn-menu-logo:hover,
+.mn-painel .mn-menu-logo:focus { color: var(--mn-branco) !important; }
+.mn-painel .mn-menu-logo:focus-visible { outline: var(--mn-contorno-foco-no-azul); outline-offset: 3px; border-radius: var(--mn-raio-icone); }
+.mn-painel .mn-menu-logo .mn-logo-mark {
+    width: var(--mn-marca-menu);
+    height: var(--mn-marca-menu);
+    padding: 3px;
+    border-radius: var(--mn-raio-icone);
+    background: var(--mn-no-azul-realce);
+}
+
+.mn-painel .mn-menu-grupo {
+    margin: 14px 12px 4px;
+    color: var(--mn-no-azul-texto);
+    font-size: var(--mn-texto-mini);
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    line-height: 1.3;
+    text-transform: uppercase;
+}
+.mn-painel .mn-menu-bloco {
+    margin: 10px 12px 2px;
+    color: var(--mn-no-azul-texto);
+    font-size: var(--mn-texto-rotulo);
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+/* O tema anima `all` nos links: a visibilidade herdada da gaveta ficava 0,3 s atrasada e o foco
+   nao chegava ao "Fechar" ao abrir. Aqui so as cores animam. */
+.mn-painel .mn-menu a,
+.mn-painel .mn-menu button { transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease; }
+
+/* O tema prende cor e fundo de link em hover/foco com !important: os estados aqui tambem. */
+.mn-painel .mn-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: var(--mn-altura-alvo);
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--mn-raio-pilula);
+    background: transparent;
+    color: var(--mn-no-azul-texto) !important;
+    font-family: var(--mn-fonte-texto);
+    font-size: var(--mn-texto-leitura);
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+.mn-painel .mn-menu-item:hover { background: var(--mn-no-azul-realce) !important; color: var(--mn-branco) !important; }
+.mn-painel .mn-menu-item:focus-visible { outline: var(--mn-contorno-foco-no-azul) !important; outline-offset: 2px; }
+.mn-painel .mn-menu-item[aria-current="page"],
+.mn-painel .mn-menu-item[aria-current="page"]:hover {
+    background: var(--mn-branco) !important;
+    color: var(--mn-azul-700) !important;
+    font-weight: 700;
+}
+.mn-painel .mn-menu-icone { display: inline-flex; flex: none; font-size: var(--mn-icone-menu); line-height: 1; }
+.mn-painel .mn-menu-rotulo { min-width: 0; }
+
+/* "Ajustes": botao no fim do menu que abre ali mesmo. Fechado, mostra a soma dos selos de dentro. */
+.mn-painel .mn-menu-recolhida {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--mn-no-azul-linha);
+}
+.mn-painel .mn-menu-seta { flex: none; margin-left: auto; font-size: var(--mn-icone-menu); transition: transform 0.2s ease; }
+.mn-painel .mn-menu-alternar .mn-contador + .mn-menu-seta { margin-left: 0; }
+.mn-painel .mn-menu-alternar[aria-expanded="true"] .mn-menu-seta { transform: rotate(180deg); }
+.mn-painel .mn-menu-alternar[aria-expanded="true"] [data-contador-secao] { display: none; }
+.mn-painel .mn-menu-recolhida-conteudo[hidden] { display: none; }
+
+/* ── Conteudo ao lado do menu ────────────────────────────────────────────────── */
+@media (min-width: 992px) {
+    body.mn-painel .nxl-container { margin-left: calc(var(--mn-largura-menu) + 2 * var(--mn-folga-menu)) !important; }
+}
+
+/* Pecas so do celular: escondidas no computador. */
+.mn-painel .mn-barra,
+.mn-painel .mn-escurecer,
+.mn-painel .mn-menu-fechar { display: none; }
+
+/* ── Celular: barra azul embaixo e o menu em gaveta ──────────────────────────── */
+/* Sem JS, o "Menu" leva ao #menu-principal (:target); com JS, body.mn-menu-aberto. */
+@media (max-width: 991.98px) {
+    .mn-painel .mn-menu {
+        z-index: 1045;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: var(--mn-largura-gaveta);
+        max-width: var(--mn-largura-gaveta-max);
+        padding-top: calc(16px + env(safe-area-inset-top));
+        padding-bottom: calc(14px + env(safe-area-inset-bottom));
+        border-radius: 0 var(--mn-raio-painel) var(--mn-raio-painel) 0;
+        transform: translateX(-105%);
+        visibility: hidden;
+        /* Fechando, some so no fim do deslize; abrindo, fica visivel na hora (o foco vai ao "Fechar"). */
+        transition: transform 0.25s ease, visibility 0s linear 0.25s;
+    }
+    .mn-painel .mn-menu:target,
+    body.mn-painel.mn-menu-aberto .mn-menu { transform: none; visibility: visible; transition: transform 0.25s ease, visibility 0s; }
+    .mn-painel .mn-menu-fechar { display: inline-flex; flex: none; }
+    .mn-painel .mn-menu .mn-menu-fechar { background: var(--mn-branco); border-color: var(--mn-branco); color: var(--mn-azul-700); }
+    .mn-painel .mn-menu .mn-menu-fechar:focus-visible { outline: var(--mn-contorno-foco-no-azul); }
+    .mn-painel .mn-escurecer {
+        position: fixed;
+        z-index: 1040;
+        inset: 0;
+        background: var(--mn-escurecer);
+    }
+    #menu-principal:target ~ .mn-escurecer,
+    body.mn-painel.mn-menu-aberto .mn-escurecer { display: block; }
+    body.mn-painel.mn-menu-aberto { overflow: hidden; }
+
+    .mn-painel .mn-barra {
+        position: fixed;
+        z-index: 1035;
+        right: var(--mn-folga-barra);
+        bottom: calc(var(--mn-folga-barra) + env(safe-area-inset-bottom));
+        left: var(--mn-folga-barra);
+        display: grid;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+        gap: 4px;
+        min-height: var(--mn-altura-barra-celular);
+        padding: 6px;
+        border-radius: var(--mn-raio-painel);
+        background: var(--mn-degrade-marca);
+        box-shadow: var(--mn-sombra-menu);
+    }
+    .mn-painel .mn-barra-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        min-width: 0;
+        min-height: var(--mn-altura-alvo);
+        border-radius: var(--mn-raio-bloco);
+        color: var(--mn-no-azul-texto) !important;
+        font-size: var(--mn-texto-rotulo);
+        font-weight: 700;
+        line-height: 1.1;
+        text-decoration: none;
+    }
+    .mn-painel .mn-barra-item i { font-size: var(--mn-icone-menu); line-height: 1; }
+    .mn-painel .mn-barra-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mn-painel .mn-barra-item:hover { background: var(--mn-no-azul-realce) !important; color: var(--mn-branco) !important; }
+    .mn-painel .mn-barra-item:focus-visible { outline: var(--mn-contorno-foco-no-azul) !important; outline-offset: 2px; }
+    .mn-painel .mn-barra-item[aria-current="page"] { background: var(--mn-branco) !important; color: var(--mn-azul-700) !important; }
+
+    /* O fim de qualquer tela fica acima da barra (o ultimo item da lista, o "Salvar" do formulario). */
+    body.mn-painel .nxl-container {
+        margin-left: 0 !important;
+        padding-bottom: calc(var(--mn-altura-barra-celular) + 3 * var(--mn-folga-barra) + 16px + env(safe-area-inset-bottom));
+    }
+}
+@media (max-width: 991.98px) and (prefers-reduced-motion: reduce) {
+    .mn-painel .mn-menu { transition: none; }
+}
+
+/* ── Faixa de cima: sem fundo proprio, rola com a pagina ─────────────────────── */
+body.mn-painel .nxl-container { top: 0 !important; }
+.mn-painel .mn-topo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "texto unidade acoes";
+    align-items: center;
+    gap: 12px 10px;
+    padding: 22px 30px 6px;
+}
+.mn-painel .mn-topo-texto { margin-right: 10px; }
+.mn-painel .mn-topo-marca { display: none; }
+.mn-painel .mn-topo-texto { grid-area: texto; min-width: 0; }
+.mn-painel .mn-topo-titulo {
+    margin: 0;
+    color: var(--mn-tinta);
+    font-family: var(--mn-fonte-titulo);
+    font-size: var(--mn-texto-titulo-painel);
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    /* break-word, nao anywhere: com anywhere o titulo cede ate a largura zero na grade. */
+    overflow-wrap: break-word;
+}
+.mn-painel .mn-topo-subtitulo { margin: 4px 0 0; color: var(--mn-tinta-suave); font-size: var(--mn-texto-leitura); }
+.mn-painel .mn-trilha {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--mn-tinta-suave);
+    font-size: var(--mn-texto-rotulo);
+}
+.mn-painel .mn-trilha .breadcrumb-item { padding: 0; color: var(--mn-tinta-suave); font-size: inherit; }
+.mn-painel .mn-trilha .breadcrumb-item + .breadcrumb-item::before { content: "›"; float: none; padding: 0 8px; color: var(--mn-cinza); }
+.mn-painel .mn-trilha .breadcrumb-item.active { color: var(--mn-tinta); }
+.mn-painel .mn-trilha a { color: var(--mn-azul-600); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.mn-painel .mn-topo-acoes { grid-area: acoes; display: flex; align-items: center; gap: 10px; }
+
+/* Unidade (partials.filtro-empresa-listagem, modo topo): pilula "Unidade: <escolha>". Nome longo
+   corta com reticencias dentro da pilula, sem empurrar o sino e a pessoa. */
+.mn-painel .mn-topo-unidade { grid-area: unidade; min-width: 0; }
+.mn-painel .mn-unidade {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--mn-altura-alvo);
+    max-width: 18rem;
+    margin: 0;
+    padding: 0 6px 0 14px;
+    border: 1.5px solid var(--mn-borda);
+    border-radius: var(--mn-raio-pilula);
+    background: var(--mn-branco);
+}
+.mn-painel .mn-unidade:focus-within { border-color: var(--mn-azul-500); box-shadow: var(--mn-anel-foco); }
+.mn-painel .mn-unidade-rotulo {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    color: var(--mn-tinta-suave);
+    font-size: var(--mn-texto-leitura);
+    font-weight: 600;
+}
+.mn-painel .mn-unidade-rotulo i { color: var(--mn-cinza); }
+.mn-painel .mn-unidade-rotulo span::after { content: ":"; }
+.mn-painel .mn-unidade-campo {
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 auto;
+    padding: 6px 24px 6px 2px;
+    border: 0;
+    background-color: transparent;
+    color: var(--mn-tinta);
+    font-family: var(--mn-fonte-texto);
+    font-size: var(--mn-texto-leitura);
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.mn-painel .mn-unidade-campo:focus { outline: none; }
+.mn-painel .mn-unidade-trocar { flex: none; min-height: calc(var(--mn-altura-alvo) - 10px); padding: 0 12px; font-size: var(--mn-texto-rotulo); }
+.mn-painel [data-so-sem-js][hidden] { display: none; }
+
+/* Computador estreito (992 a 1359 px: notebook com zoom, tablet deitado): titulo, sino e pessoa
+   nao cabem com a unidade na mesma linha sem espremer o titulo. A unidade desce para baixo dele. */
+@media (min-width: 992px) and (max-width: 1359.98px) {
+    .mn-painel .mn-topo {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "texto acoes" "unidade unidade";
+    }
+    .mn-painel .mn-topo-unidade { justify-self: start; max-width: 100%; }
+    .mn-painel .mn-unidade { max-width: 24rem; }
+}
+
+/* Sino (partials.sino): botao redondo branco; o tema so o desenhava dentro do cabecalho antigo. */
+.mn-painel .mn-topo .nxl-h-item { position: relative; display: flex; }
+.mn-painel .mn-topo .nxl-head-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--mn-altura-alvo);
+    min-height: var(--mn-altura-alvo);
+    border: 1.5px solid var(--mn-borda) !important;
+    border-radius: var(--mn-raio-pilula);
+    background: var(--mn-branco) !important;
+    color: var(--mn-tinta);
+    font-size: var(--mn-icone-menu);
+}
+.mn-painel .mn-topo .nxl-head-link:hover { border-color: var(--mn-borda-forte) !important; }
+.mn-painel .mn-topo .nxl-head-link:focus-visible { outline: var(--mn-contorno-foco); outline-offset: 2px; }
+.mn-painel .mn-topo .nxl-notifications-menu {
+    padding: 0;
+    border: 0;
+    border-radius: var(--mn-raio-bloco);
+    box-shadow: var(--mn-sombra-cartao);
+    overflow: hidden;
+}
+.mn-painel .mn-topo .nxl-notifications-menu .notifications-head { padding: 16px 18px; border-bottom: 1px solid var(--mn-linha); }
+.mn-painel .mn-topo .nxl-notifications-menu .notifications-item { display: flex; padding: 12px 18px; }
+.mn-painel .mn-topo .nxl-notifications-menu .notifications-item + .notifications-item { border-top: 1px dashed var(--mn-linha); }
+.mn-painel .mn-topo .nxl-notifications-menu .notifications-desc { flex: 1; min-width: 0; }
+.mn-painel .mn-topo .nxl-notifications-menu .notifications-footer { padding: 12px 18px; border-top: 1px solid var(--mn-linha); }
+
+/* Pessoa: pilula com a foto (ou a inicial), o nome e o perfil; abre Meu perfil e Sair. */
+.mn-painel .mn-pessoa { position: relative; }
+.mn-painel .mn-pessoa-botao {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--mn-altura-alvo);
+    max-width: 17rem;
+    padding: 4px 14px 4px 4px;
+    border: 1.5px solid var(--mn-borda);
+    border-radius: var(--mn-raio-pilula);
+    background: var(--mn-branco);
+    color: var(--mn-tinta);
+    font-family: var(--mn-fonte-texto);
+    text-align: left;
+    cursor: pointer;
+}
+.mn-painel .mn-pessoa-botao:hover { border-color: var(--mn-borda-forte); }
+.mn-painel .mn-pessoa-botao:focus-visible { outline: var(--mn-contorno-foco); outline-offset: 2px; }
+.mn-painel .mn-pessoa-foto {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: var(--mn-foto-pessoa);
+    height: var(--mn-foto-pessoa);
+    border-radius: 50%;
+    background: var(--mn-azul-500);
+    color: var(--mn-branco);
+    font-size: var(--mn-texto-rotulo);
+    font-weight: 700;
+    object-fit: cover;
+}
+.mn-painel .mn-pessoa-texto { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.mn-painel .mn-pessoa-nome { overflow: hidden; font-size: var(--mn-texto-leitura); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.mn-painel .mn-pessoa-perfil { overflow: hidden; color: var(--mn-cinza); font-size: var(--mn-texto-mini); text-overflow: ellipsis; white-space: nowrap; }
+.mn-painel .mn-pessoa-seta { flex: none; color: var(--mn-cinza); }
+.mn-painel .mn-pessoa-menu {
+    min-width: 16rem;
+    padding: 8px;
+    border: 0;
+    border-radius: var(--mn-raio-bloco);
+    box-shadow: var(--mn-sombra-cartao);
+}
+.mn-painel .mn-pessoa-menu-cabeca {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 6px;
+    padding: 8px 12px 12px;
+    border-bottom: 1px solid var(--mn-linha);
+    font-size: var(--mn-texto-leitura);
+    line-height: 1.35;
+}
+.mn-painel .mn-pessoa-menu-cabeca span { color: var(--mn-tinta-suave); font-size: var(--mn-texto-rotulo); overflow-wrap: anywhere; }
+.mn-painel .mn-pessoa-menu .dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--mn-altura-alvo);
+    padding: 0 12px;
+    border-radius: var(--mn-raio-icone);
+    color: var(--mn-tinta);
+    font-size: var(--mn-texto-leitura);
+    font-weight: 600;
+}
+.mn-painel .mn-pessoa-menu .dropdown-item:hover,
+.mn-painel .mn-pessoa-menu .dropdown-item:focus { background: var(--mn-azul-50) !important; color: var(--mn-azul-700) !important; }
+
+/* Celular: marca + sino + pessoa em cima; o titulo na linha de baixo. */
+@media (max-width: 991.98px) {
+    .mn-painel .mn-topo {
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-areas: "marca acoes" "texto texto" "unidade unidade";
+        padding: 14px 30px 4px;
+    }
+    .mn-painel .mn-topo-marca { display: inline-flex; grid-area: marca; align-items: center; }
+    .mn-painel .mn-topo-acoes { justify-self: end; }
+    .mn-painel .mn-topo-titulo { font-size: var(--mn-texto-titulo-painel-celular); }
+    .mn-painel .mn-topo-texto { margin-right: 0; }
+    .mn-painel .mn-unidade { max-width: none; }
+    .mn-painel .mn-pessoa-botao { padding: 4px; }
+    /* So a foto aparece; nome e perfil continuam para o leitor de tela. */
+    .mn-painel .mn-pessoa-texto,
+    .mn-painel .mn-pessoa-seta {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+}
+
+/* Alinhado com o miolo: o tema passa o .main-content para 20px de lado abaixo de 576px. */
+@media (max-width: 575.98px) {
+    .mn-painel .mn-topo { padding-right: 20px; padding-left: 20px; }
+}
+
+/* ══ Painel inicial (Dashboard/Views/dashboard) ═══════════════════════════════
+   De cima para baixo: aviso do caixa, os numeros do dia, a agenda de hoje com a
+   rosca do mes e, abaixo da dobra, o financeiro (spec secao 7). */
+.mn-painel .mn-inicio { display: flex; flex-direction: column; gap: 16px; }
+.mn-painel .mn-inicio > .mn-aviso { margin: 0; }
+.mn-painel .mn-aviso-caixa .mn-aviso-texto { flex-basis: 8rem; font-weight: 600; }
+
+/* Os numeros do dia: uma familia so. 2 colunas ate 1200 px; acima, uma por numero. */
+.mn-painel .mn-numeros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.mn-painel .mn-numeros[data-quantos="1"] { grid-template-columns: minmax(0, 24rem); }
+@media (max-width: 1199.98px) {
+    /* Numero impar na grade de 2: o ultimo ocupa a linha inteira, sem buraco. */
+    .mn-painel .mn-numeros[data-quantos="3"] .mn-numero:last-child { grid-column: 1 / -1; }
+}
+@media (min-width: 1200px) {
+    .mn-painel .mn-numeros[data-quantos="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .mn-painel .mn-numeros[data-quantos="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.mn-painel .mn-numero { min-width: 0; padding: 18px 18px 16px; }
+.mn-painel .mn-numero-icone {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--mn-icone-numero);
+    height: var(--mn-icone-numero);
+    margin-bottom: 12px;
+    border-radius: var(--mn-raio-bloco);
+    font-size: var(--mn-icone-menu);
+}
+.mn-painel .mn-numero-icone.mn-tom-azul { background: var(--mn-azul-50); color: var(--mn-azul-500); }
+.mn-painel .mn-numero-icone.mn-tom-verde { background: var(--mn-verde-50); color: var(--mn-verde-700); }
+.mn-painel .mn-numero-icone.mn-tom-vermelho { background: var(--mn-vermelho-50); color: var(--mn-vermelho-500); }
+.mn-painel .mn-numero-icone.mn-tom-amarelo { background: var(--mn-amarelo-100); color: var(--mn-amarelo-700); }
+.mn-painel .mn-numero-rotulo { margin: 0; color: var(--mn-tinta-suave); font-size: var(--mn-texto-leitura); font-weight: 600; line-height: 1.3; }
+.mn-painel .mn-numero-valor {
+    margin: 2px 0 6px;
+    color: var(--mn-tinta);
+    font-family: var(--mn-fonte-titulo);
+    font-size: var(--mn-texto-numero);
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+}
+.mn-painel .mn-numero-pe { display: flex; align-items: center; gap: 5px; margin: 0; color: var(--mn-cinza); font-size: var(--mn-texto-rotulo); line-height: 1.35; }
+.mn-painel .mn-numero-pe i { flex: none; }
+.mn-painel .mn-numero-pe-bom { color: var(--mn-verde-700); font-weight: 600; }
+.mn-painel .mn-numero-pe-ruim { color: var(--mn-vermelho-800); font-weight: 600; }
+.mn-painel .mn-numero-pe-atencao { color: var(--mn-amarelo-700); font-weight: 600; }
+
+/* Sem nenhum numero para o perfil: so as boas-vindas. */
+.mn-painel .mn-boas-vindas { display: flex; align-items: flex-start; gap: 16px; padding: 22px; color: var(--mn-tinta-suave); font-size: var(--mn-texto-leitura); }
+.mn-painel .mn-boas-vindas .mn-numero-icone { margin-bottom: 0; }
+
+/* Cartao com titulo e botao no alto (agenda, rosca, grafico, a receber, contas). */
+.mn-painel .mn-painel-duas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.mn-painel .mn-painel-duas > :only-child { grid-column: 1 / -1; }
+@media (min-width: 1200px) {
+    .mn-painel .mn-painel-duas { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+    .mn-painel .mn-painel-duas-iguais { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.mn-painel .mn-painel-financeiro { display: flex; flex-direction: column; gap: 16px; }
+.mn-painel .mn-bloco { min-width: 0; padding: 18px 20px; }
+.mn-painel .mn-bloco-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-bottom: 10px; }
+.mn-painel .mn-bloco-titulo { margin: 0; color: var(--mn-tinta); font-family: var(--mn-fonte-titulo); font-size: var(--mn-texto-destaque); font-weight: 800; line-height: 1.25; }
+.mn-painel .mn-bloco-sub { margin: 2px 0 0; color: var(--mn-cinza); font-size: var(--mn-texto-rotulo); }
+/* A rosca fica no meio do cartao quando ele cresce junto com a agenda. */
+.mn-painel .mn-bloco { display: flex; flex-direction: column; }
+.mn-painel .mn-bloco-corpo { display: flex; flex: 1 1 auto; flex-direction: column; justify-content: center; }
+.mn-painel .mn-bloco-vazio { margin: 0; padding: 14px 0 6px; color: var(--mn-cinza); font-size: var(--mn-texto-leitura); }
+
+/* Agenda de hoje: hora, barrinha da situacao, cliente e "servico · profissional", etiqueta. */
+.mn-painel .mn-agenda { margin: 0; padding: 0; list-style: none; }
+.mn-painel .mn-agenda-linha {
+    display: grid;
+    grid-template-columns: 52px 4px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 6px;
+    border-top: 1px solid var(--mn-linha);
+}
+.mn-painel .mn-agenda-linha:first-child { border-top: 0; }
+.mn-painel .mn-agenda-hora { color: var(--mn-tinta); font-size: var(--mn-texto-leitura); font-variant-numeric: tabular-nums; font-weight: 800; }
+.mn-painel .mn-agenda-barra { align-self: stretch; border-radius: var(--mn-raio-pilula); }
+.mn-painel .mn-agenda-quem,
+.mn-painel .mn-conta-quem { display: flex; flex-direction: column; min-width: 0; }
+.mn-painel .mn-agenda-nome,
+.mn-painel .mn-conta-nome { overflow: hidden; color: var(--mn-tinta); font-size: var(--mn-texto-leitura); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.mn-painel .mn-agenda-servico { overflow: hidden; color: var(--mn-cinza); font-size: var(--mn-texto-rotulo); text-overflow: ellipsis; white-space: nowrap; }
+.mn-painel .mn-agenda-mais { margin: 0; padding: 10px 6px 2px; border-top: 1px solid var(--mn-linha); color: var(--mn-tinta-suave); font-size: var(--mn-texto-leitura); font-weight: 600; }
+@media (max-width: 575.98px) {
+    /* No celular a etiqueta desce para baixo do nome: o nome nao fica espremido. */
+    .mn-painel .mn-agenda-linha { grid-template-columns: 46px 4px minmax(0, 1fr); gap: 4px 10px; }
+    .mn-painel .mn-agenda-hora,
+    .mn-painel .mn-agenda-barra { grid-row: 1 / span 2; }
+    .mn-painel .mn-agenda-linha .mn-etiqueta { grid-column: 3; justify-self: start; }
+}
+
+/* Cores das situacoes (barra da agenda, pontos da rosca e da legenda do grafico). */
+.mn-painel .mn-agenda-barra.mn-tom-azul,
+.mn-painel .mn-rosca-ponto.mn-tom-azul { background: var(--mn-azul-500); }
+.mn-painel .mn-agenda-barra.mn-tom-verde,
+.mn-painel .mn-rosca-ponto.mn-tom-verde { background: var(--mn-verde-500); }
+.mn-painel .mn-agenda-barra.mn-tom-amarelo,
+.mn-painel .mn-rosca-ponto.mn-tom-amarelo { background: var(--mn-amarelo-400); }
+.mn-painel .mn-agenda-barra.mn-tom-vermelho,
+.mn-painel .mn-rosca-ponto.mn-tom-vermelho { background: var(--mn-vermelho-500); }
+
+/* Agendamentos do mes: rosca desenhada pelo CSS (as fatias vem da view), com a legenda em lista. */
+.mn-painel .mn-rosca-area { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 22px; padding: 6px 0 4px; }
+.mn-painel .mn-rosca { display: grid; flex: none; place-items: center; width: var(--mn-rosca); height: var(--mn-rosca); border-radius: 50%; }
+.mn-painel .mn-rosca-furo {
+    display: grid;
+    place-items: center;
+    width: var(--mn-rosca-furo);
+    height: var(--mn-rosca-furo);
+    border-radius: 50%;
+    background: var(--mn-branco);
+    color: var(--mn-cinza);
+    font-size: var(--mn-texto-mini);
+    line-height: 1.1;
+    text-align: center;
+}
+.mn-painel .mn-rosca-furo b { display: block; color: var(--mn-tinta); font-family: var(--mn-fonte-titulo); font-size: var(--mn-texto-numero); }
+.mn-painel .mn-rosca-legenda { display: grid; flex: 1 1 10rem; gap: 8px; margin: 0; padding: 0; color: var(--mn-tinta-suave); font-size: var(--mn-texto-leitura); list-style: none; }
+.mn-painel .mn-rosca-legenda li { display: flex; align-items: center; gap: 8px; }
+.mn-painel .mn-rosca-legenda b { margin-left: auto; padding-left: 10px; color: var(--mn-tinta); }
+.mn-painel .mn-rosca-ponto { display: inline-block; flex: none; width: 0.7em; height: 0.7em; border-radius: 50%; }
+.mn-painel .mn-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--mn-tinta-suave); font-size: var(--mn-texto-rotulo); }
+.mn-painel .mn-legenda > span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* A receber nos proximos 7 dias: vencimento, cliente, valor e situacao. */
+.mn-painel .mn-parcelas { margin: 0; padding: 0; list-style: none; }
+.mn-painel .mn-parcela {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 10px 4px;
+    border-top: 1px solid var(--mn-linha);
+    font-size: var(--mn-texto-leitura);
+}
+.mn-painel .mn-parcela:first-child { border-top: 0; }
+.mn-painel .mn-parcela-data { color: var(--mn-tinta-suave); font-variant-numeric: tabular-nums; font-weight: 700; }
+.mn-painel .mn-parcela-cliente { overflow: hidden; color: var(--mn-tinta); text-overflow: ellipsis; white-space: nowrap; }
+.mn-painel .mn-parcela-valor { color: var(--mn-tinta); font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+
+/* Contas: nome e tipo, saldo e o botao do extrato. */
+.mn-painel .mn-contas { margin: 0; padding: 0; list-style: none; }
+.mn-painel .mn-conta {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 4px;
+    border-top: 1px solid var(--mn-linha);
+}
+.mn-painel .mn-conta:first-child { border-top: 0; }
+.mn-painel .mn-conta-icone { color: var(--mn-cinza); font-size: var(--mn-icone-menu); }
+.mn-painel .mn-conta-meta { color: var(--mn-cinza); font-size: var(--mn-texto-rotulo); }
+.mn-painel .mn-conta-saldo { color: var(--mn-tinta); font-size: var(--mn-texto-leitura); font-variant-numeric: tabular-nums; font-weight: 700; text-align: right; white-space: nowrap; }
+.mn-painel .mn-conta-sem-saldo { color: var(--mn-cinza); font-size: var(--mn-texto-rotulo); font-weight: 400; }
+
+@media (max-width: 575.98px) {
+    .mn-painel .mn-numeros { gap: 10px; }
+    .mn-painel .mn-numero { padding: 13px 13px 12px; }
+    .mn-painel .mn-numero-icone { width: var(--mn-icone-numero-celular); height: var(--mn-icone-numero-celular); margin-bottom: 8px; }
+    .mn-painel .mn-numero-valor { font-size: var(--mn-texto-numero-celular); }
+    .mn-painel .mn-bloco { padding: 16px; }
+    .mn-painel .mn-conta { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .mn-painel .mn-parcela { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .mn-painel .mn-parcela .mn-etiqueta { grid-column: 2 / -1; justify-self: start; }
+    .mn-painel .mn-conta-extrato { grid-column: 2 / -1; justify-self: start; }
+}

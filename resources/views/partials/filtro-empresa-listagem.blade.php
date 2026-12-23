@@ -15,7 +15,11 @@
       - 'embed' (default quando dentro de form): renderiza como uma coluna
         Bootstrap pronta para entrar em filter forms.
       - 'standalone': renderiza com wrapper proprio (badge + label inline)
-        para listagens sem filter form (Caixa, Agenda).
+        para listagens sem filter form (Caixa).
+      - 'topo': o seletor "Unidade" da faixa de cima (layouts/app, visual novo). A tela pede com
+        @section('unidade-no-topo', '1') e tira o filtro do meio. E um GET para a propria tela que
+        leva os outros filtros da URL (menos `page`, que volta a primeira, e `empresa_id`); o
+        `data-submeter-ao-mudar` (mn-admin.js) envia ao escolher, e sem JS fica o botao "Trocar".
 
     Parametros:
       - permiteTodas (bool, default true): inclui a opcao "Todas as empresas".
@@ -50,7 +54,43 @@
         ->get(['id', 'nome']);
 @endphp
 
-@if ($modoFiltro === 'embed')
+@if ($modoFiltro === 'topo')
+    @php
+        // Os outros filtros que a pessoa usou ficam (um nivel de lista: status[]=...).
+        $mantidos = [];
+        foreach (request()->query() as $chave => $valor) {
+            if (in_array($chave, ['empresa_id', 'page'], true)) {
+                continue;
+            }
+            if (is_array($valor)) {
+                foreach ($valor as $indice => $item) {
+                    if (is_scalar($item)) {
+                        $mantidos[] = [array_is_list($valor) ? "{$chave}[]" : "{$chave}[{$indice}]", (string) $item];
+                    }
+                }
+            } elseif (is_scalar($valor)) {
+                $mantidos[] = [(string) $chave, (string) $valor];
+            }
+        }
+    @endphp
+    <form method="get" action="{{ url()->current() }}" class="mn-unidade" data-unidade-no-topo>
+        @foreach ($mantidos as [$nomeMantido, $valorMantido])
+        <input type="hidden" name="{{ $nomeMantido }}" value="{{ $valorMantido }}">
+        @endforeach
+        <label for="unidade-no-topo" class="mn-unidade-rotulo">
+            <i class="feather-home" aria-hidden="true"></i><span>Unidade</span>
+        </label>
+        <select id="unidade-no-topo" name="empresa_id" class="mn-unidade-campo" data-submeter-ao-mudar>
+            @if ($permiteTodas)
+                <option value="todas" @selected($valorSelecionado === 0)>Todas as unidades</option>
+            @endif
+            @foreach ($opcoes as $opcao)
+                <option value="{{ $opcao->id }}" @selected($valorSelecionado === (int) $opcao->id)>{{ $opcao->nome }}</option>
+            @endforeach
+        </select>
+        <button type="submit" class="mn-botao mn-botao-secundario mn-unidade-trocar" data-so-sem-js>Trocar</button>
+    </form>
+@elseif ($modoFiltro === 'embed')
     <div class="{{ $colunaCss }}">
         <label class="form-label">Empresa</label>
         <select name="empresa_id" class="form-select" data-filtro-empresa>
@@ -87,6 +127,7 @@
     </div>
 @endif
 
+@if ($modoFiltro !== 'topo')
 @once
     @push('js')
     <script @nonce>
@@ -110,3 +151,4 @@
     </script>
     @endpush
 @endonce
+@endif

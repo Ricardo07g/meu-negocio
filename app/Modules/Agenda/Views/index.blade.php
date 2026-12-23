@@ -2,6 +2,7 @@
 
 @section('titulo', 'Agenda - Meu Negócio')
 @section('titulo-pagina', 'Agenda')
+@section('unidade-no-topo', '1')
 @section('breadcrumb')
     <li class="breadcrumb-item active">Agendamentos</li>
 @endsection
@@ -46,7 +47,6 @@
 @endpush
 
 @section('content')
-@include('partials.filtro-empresa-listagem')
 <div class="row g-3">
     {{-- Sidebar (card único) --}}
     <div class="col-xl-3 col-lg-4 agenda-sidebar">
