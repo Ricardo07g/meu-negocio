@@ -348,6 +348,23 @@ class ExportacaoACadaDownloadTest extends TestCase
         $this->assertPedeCodigo($this->get($url), 'planilha depois da outra ação');
     }
 
+    public function test_codigo_da_janela_sobre_o_formulario_nao_libera_download_abandonado(): void
+    {
+        $url = $this->urlPlanilha();
+
+        // O download pediu o codigo e a pessoa voltou sem digitar.
+        $this->assertPedeCodigo($this->get($url), 'planilha');
+
+        // Depois, salvando outra coisa, digita o codigo na janela sobre o formulario (JSON).
+        $this->postJson(route('identidade.confirmar.enviar'), ['valor' => $this->codigoAtual($this->usuario)])
+            ->assertOk()
+            ->assertJson(['confirmada' => true]);
+
+        // O codigo era daquela acao: o arquivo abandonado continua pedindo o proprio codigo.
+        $this->assertSame(null, session(PasseDeDownload::CHAVE_PASSE));
+        $this->assertPedeCodigo($this->get($url), 'planilha depois da janela de outra ação');
+    }
+
     public function test_mesmo_codigo_no_mesmo_intervalo_nao_gera_segundo_passe(): void
     {
         $planilha = $this->urlPlanilha();

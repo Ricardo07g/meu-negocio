@@ -178,6 +178,10 @@ class ConfirmacaoDeIdentidadeController extends Controller
         try {
             /** @var Usuario $usuario */
             $usuario = $request->user();
+
+            // O codigo da janela e da acao do formulario: um download pedido antes e abandonado
+            // (modo "a cada download") nao vira passagem com ele — como o `pedir()` da tela inteira.
+            $this->passe->descartarPedido($request);
             $resultado = $this->service->tentar($request, $usuario, (string) $request->input('valor'));
 
             return match ($resultado) {
