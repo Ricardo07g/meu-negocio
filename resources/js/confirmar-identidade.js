@@ -105,7 +105,11 @@ export async function confirmarIdentidade(partes) {
             confirmButtonColor: '#3454d1',
             cancelButtonColor: '#6c757d',
         });
-        if (resultado.value && dados.perfil_url) window.location.assign(dados.perfil_url);
+        // Outra aba, como o link da janela da senha: o formulario desta continua como esta.
+        if (resultado.value && dados.perfil_url) {
+            const aba = window.open(dados.perfil_url, '_blank');
+            if (aba) aba.opener = null;
+        }
 
         return false;
     }
@@ -114,6 +118,16 @@ export async function confirmarIdentidade(partes) {
 }
 
 // ── Janela ────────────────────────────────────────────────────────────────
+
+// Os campos sao montados a mao (sem a opcao `input` do SweetAlert 9.7.1), entao o Enter nao confirma
+// sozinho: aqui ele faz o que faria num formulario de verdade.
+function confirmarNoEnter(campo) {
+    campo.addEventListener('keydown', (evento) => {
+        if (evento.key !== 'Enter' || evento.isComposing) return;
+        evento.preventDefault();
+        window.Swal.clickConfirm();
+    });
+}
 
 function abrirJanela(dados) {
     const Swal = window.Swal;
@@ -146,6 +160,7 @@ function abrirJanela(dados) {
         Object.assign(campoRecuperacao, { type: 'text', id: 'ci-recuperacao', className: 'form-control', autocomplete: 'off' });
         campoRecuperacao.setAttribute('autocapitalize', 'off');
         campoRecuperacao.setAttribute('spellcheck', 'false');
+        confirmarNoEnter(campoRecuperacao);
         blocoRecuperacao.append(rotulo, campoRecuperacao);
 
         const alternar = elemento('button', 'btn btn-sm btn-light ci-janela-alternar', 'Usar um código de recuperação');
@@ -164,6 +179,7 @@ function abrirJanela(dados) {
         rotulo.setAttribute('for', 'ci-senha');
         campoSenha = document.createElement('input');
         Object.assign(campoSenha, { type: 'password', id: 'ci-senha', className: 'form-control', autocomplete: 'current-password' });
+        confirmarNoEnter(campoSenha);
         conteudo.append(rotulo, campoSenha, aviso);
 
         // A senha vale 5 minutos; o codigo do celular rende mais (ADR-0038).
