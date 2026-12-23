@@ -93,7 +93,11 @@ class AtendenteInativoNaAgendaTest extends TestCase
             'atendente_id' => $this->inativo->id,
             'inicio' => now()->addDays(3)->setTime(9, 0)->format('Y-m-d\TH:i'),
             'fim' => now()->addDays(3)->setTime(10, 0)->format('Y-m-d\TH:i'),
-        ])->assertSessionDoesntHaveErrors('atendente_id');
+        ])->assertRedirect(route('agenda.index'))->assertSessionHas('sucesso');
+
+        $agendamento->refresh();
+        $this->assertSame($this->inativo->id, $agendamento->atendente_id);
+        $this->assertSame(now()->addDays(3)->setTime(9, 0)->format('Y-m-d H:i'), $agendamento->inicio->format('Y-m-d H:i'));
     }
 
     public function test_cobrar_atendimento_do_inativo_mantem_o_atendente_na_lista(): void

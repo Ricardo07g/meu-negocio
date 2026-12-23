@@ -39,10 +39,19 @@ class SalvarAgendamentoRequest extends FormRequest
             'observacoes' => ['nullable', 'string', 'max:1000'],
         ] + RegrasDeVinculo::paraAgendamento(
             (int) $this->user()->rede_id,
-            ContextoEmpresa::resolver(),
+            // Na edicao a unidade e a do agendamento (nao muda): com "Todas as empresas" o contexto
+            // nao diz qual e, e o atendente cairia na rede inteira.
+            $criando ? ContextoEmpresa::resolver() : $this->empresaDoAgendamento(),
             $criando,
             $this->atendenteAtual(),
         );
+    }
+
+    private function empresaDoAgendamento(): ?int
+    {
+        $agendamento = $this->route('agendamento');
+
+        return $agendamento instanceof Agendamento ? (int) $agendamento->empresa_id : ContextoEmpresa::resolver();
     }
 
     /** Na edicao, quem ja atende o agendamento (vale mesmo inativo — ADR-0038). */
