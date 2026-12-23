@@ -22,8 +22,11 @@ CRUD de usuarios da rede (admin) + "Meu Perfil" self-service. Usuario e a entida
   com os agendamentos futuros de `agendamentosFuturosPorUsuario`: rede toda para o Admin, unidades em
   contexto para os outros). `ativo` fica fora da trilha generica: linhas `InativouUsuario`/`AtivouUsuario`;
   inativar Admin avisa os outros (`TipoAviso::AdminInativado`). O assento continua contando.
-- **Trava do ultimo Admin:** `garantirOutroAdminAtivo` (Admins da rede com `lockForUpdate`) em inativar,
-  excluir e tirar o perfil Admin (`atualizar`); "A rede precisa de pelo menos um Admin ativo.".
+- **Trava do ultimo Admin:** `garantirOutroAdminAtivo` em inativar, excluir e tirar o perfil Admin
+  (`atualizar`, uma transacao so); "A rede precisa de pelo menos um Admin ativo.". Trava a **linha da
+  rede** primeiro e conta os Admins numa consulta nova — **nao** troque por `lockForUpdate` nas linhas
+  dos Admins: no Postgres (read committed) a contagem que espera a trava le os perfis antigos e dois
+  rebaixamentos simultaneos passam.
   Ninguem se inativa (`MSG_INATIVAR_A_SI`) nem se exclui (`MSG_EXCLUIR_A_SI`): `excluir($autor, $alvo)`.
 
 ## Camadas-chave

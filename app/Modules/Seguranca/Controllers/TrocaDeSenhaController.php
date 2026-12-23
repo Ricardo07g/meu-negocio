@@ -18,7 +18,7 @@ use Illuminate\View\View;
 /**
  * Tela "Crie uma senha nova" (spec 2026-12-21, 8.4): onde o `exigir.troca.senha` leva quem
  * precisa trocar, e onde a faixa de aviso leva quem quer trocar antes. Sem motivo nem aviso, volta
- * ao inicio: a troca voluntaria segue no Meu Perfil, atras da confirmacao de identidade.
+ * ao inicio: a troca voluntaria segue no Meu Perfil, que pede so a senha atual (ADR-0038).
  *
  * Mesmas protecoes do resto do sistema: a senha atual errada soma no contador da conta (o 5o erro
  * encerra a sessao e bloqueia por 10 minutos); a troca vai para a trilha (com o motivo), manda o

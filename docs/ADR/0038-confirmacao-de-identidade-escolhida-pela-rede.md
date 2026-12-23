@@ -21,7 +21,8 @@ usuários pela lista (só dava para excluir).
 - **Por padrão o sistema não pede confirmação**, salvo três exceções sempre ligadas: **trocar o
   e-mail** no Meu Perfil, a **suspeita do anti-robô** (risco alto, volume) e **aprovar um computador**
   (ADR-0037). Nelas vale a regra padrão: quem tem 2FA confirma com o código do app (ou de recuperação),
-  quem não tem, com a senha.
+  quem não tem, com a senha. A exceção dentro da exceção: com o item ligado, **aprovar um computador**
+  segue o método e a validade do item.
 - **O item "Confirmação de identidade"** (peso 20; a chave `dois_fatores_exportar` continua, e o item
   substitui o "2FA para exportar" do ADR-0030) liga a confirmação nas partes que o Admin escolhe:
   **Exportações**, **Contas de Admin** (alvo com o Admin de sistema: criar, editar, dar ou tirar o
@@ -60,7 +61,10 @@ usuários pela lista (só dava para excluir).
   filtro de vendas, edição e cobrança do que já era dele continuam o mostrando, com "(inativo)". O
   assento continua contando. Linhas próprias na trilha; inativar um Admin avisa os outros.
 - **A rede nunca fica sem Admin ativo:** inativar, excluir ou tirar o perfil do último é recusado
-  ("A rede precisa de pelo menos um Admin ativo."), com as linhas dos Admins travadas na transação.
+  ("A rede precisa de pelo menos um Admin ativo."). A trava prende a **linha da rede** na transação da
+  ação e só depois conta os Admins, numa consulta nova: no Postgres (read committed) a consulta que
+  espera uma trava lê os perfis de quando começou, então travar só as linhas dos Admins deixava dois
+  rebaixamentos simultâneos passarem. A edição do usuário inteira é uma transação só.
   Ninguém se inativa nem se exclui.
 - **Muda o ADR-0028:** a confirmação deixa de ser fixa nas rotas críticas; trocar a senha sai dela. **Muda
   o ADR-0030:** o item "2FA para exportar" vira "Confirmação de identidade". **Muda o ADR-0031:** o modo
