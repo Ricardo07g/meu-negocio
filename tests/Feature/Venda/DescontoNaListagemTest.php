@@ -144,6 +144,27 @@ class DescontoNaListagemTest extends TestCase
             ->assertSee('10%');
     }
 
+    public function test_detalhe_da_venda_de_produto_mostra_o_vendedor_uma_vez(): void
+    {
+        $venda = $this->venderProduto(200.00, 190.00);
+
+        $html = $this->get(route('vendas.show', ['produto', $venda->id]))->assertOk()->getContent();
+
+        $this->assertStringContainsString('Vendido por', $html);
+        $this->assertStringNotContainsString('>Vendedor</div>', $html);
+    }
+
+    public function test_venda_antiga_de_produto_ainda_mostra_o_vendedor(): void
+    {
+        $venda = $this->venderProduto(200.00, 150.00);
+        Pagamento::query()->update(['valor_tabela' => null, 'vendedor_id' => null]);
+
+        $this->get(route('vendas.show', ['produto', $venda->id]))
+            ->assertOk()
+            ->assertSee('>Vendedor</div>', false)
+            ->assertDontSee('Vendido por');
+    }
+
     public function test_detalhe_da_venda_do_admin_diz_sem_limite(): void
     {
         $venda = $this->venderProduto(200.00, 150.00);

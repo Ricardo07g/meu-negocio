@@ -7,6 +7,7 @@ namespace App\Support\Venda;
 use App\Exceptions\NegocioException;
 use App\Modules\Produto\Models\Produto;
 use App\Modules\Servico\Models\Servico;
+use App\Support\Percentual;
 
 /**
  * A conta do desconto de uma venda (spec 2026-12-22, secao 7) — fonte unica para o Request
@@ -162,10 +163,11 @@ final class CalculoDoDesconto
             throw new NegocioException("Seu perfil não permite dar desconto. {$saida}");
         }
 
+        // Mesmo formato da tela, da etiqueta e do detalhe ("8,7%", "5%").
         throw new NegocioException(sprintf(
-            'O desconto desta venda (%s%%) passa do seu limite (%s%%). %s',
-            number_format($this->percentual(), 2, ',', '.'),
-            number_format((float) $limite, 2, ',', '.'),
+            'O desconto desta venda (%s) passa do seu limite (%s). %s',
+            Percentual::texto($this->percentual()),
+            Percentual::texto((float) $limite),
             $saida,
         ));
     }

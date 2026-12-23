@@ -125,7 +125,8 @@
                             {{ $venda->model->etapasRealizadas() }} realizadas / {{ $venda->model->qtd_etapas }}
                         </div>
                     </div>
-                @elseif($venda->tipo === 'produto')
+                @elseif($venda->tipo === 'produto' && ! ($pagamento && $pagamento->temPrecoDeTabela()))
+                    {{-- Venda antiga: sem o bloco do desconto, o vendedor vem da venda de produto. --}}
                     <div class="col-md-3">
                         <div class="fs-12 text-muted">Vendedor</div>
                         <div class="fw-semibold">{{ $venda->model->usuario->nome ?? '—' }}</div>

@@ -71,7 +71,7 @@ class CalculoDoDescontoTest extends TestCase
             $this->fail('Deveria recusar acima do limite.');
         } catch (NegocioException $e) {
             $this->assertSame(
-                'O desconto desta venda (8,70%) passa do seu limite (5,00%). Ajuste os valores ou peça a um administrador para registrar a venda.',
+                'O desconto desta venda (8,7%) passa do seu limite (5%). Ajuste os valores ou peça a um administrador para registrar a venda.',
                 $e->getMessage(),
             );
         }

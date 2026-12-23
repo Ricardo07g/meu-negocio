@@ -172,7 +172,7 @@ class DescontoNaVendaTest extends TestCase
 
         $this->venderProdutos([
             ['produto_id' => $produto->id, 'quantidade' => 1, 'valor_cobrado' => 90.00],
-        ], 90.00)->assertSessionHas('erro', 'O desconto desta venda (10,00%) passa do seu limite (5,00%). Ajuste os valores ou peça a um administrador para registrar a venda.');
+        ], 90.00)->assertSessionHas('erro', 'O desconto desta venda (10%) passa do seu limite (5%). Ajuste os valores ou peça a um administrador para registrar a venda.');
 
         $this->assertSame(0, VendaProduto::count());
         $this->assertSame(0, Pagamento::count());
