@@ -90,6 +90,28 @@ class SenhaDoPerfilTest extends TestCase
         $this->assertSame(OrigemDoBloqueio::TrocaDeSenha->value, $linha->properties['origem']);
     }
 
+    public function test_senha_atual_nao_e_aparada(): void
+    {
+        $this->usuario->forceFill(['password' => Hash::make('senhaForte2026 ')])->save();
+        $this->actingAs($this->usuario->fresh());
+
+        // A senha vale como foi digitada, igual ao login: o espaco do fim faz parte dela.
+        $this->trocar(['senha_atual' => 'senhaForte2026 '])->assertSessionHasNoErrors()->assertSessionHas('sucesso');
+
+        $this->assertSame(5, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($this->usuario));
+    }
+
+    public function test_tem_limite_proprio_por_minuto(): void
+    {
+        // Acao que confere a senha: sem limite, pedidos simultaneos chegam todos ao Hash::check
+        // antes do 5o erro ser gravado. A nova senha fraca recusa sem contar no bloqueio.
+        for ($i = 0; $i < 5; $i++) {
+            $this->trocar(['password' => 'curta', 'password_confirmation' => 'curta'])->assertSessionHasErrors('password');
+        }
+
+        $this->trocar(['password' => 'curta', 'password_confirmation' => 'curta'])->assertStatus(429);
+    }
+
     public function test_nova_senha_fraca_nao_conta_no_bloqueio(): void
     {
         $this->trocar(['password' => 'curta', 'password_confirmation' => 'curta'])

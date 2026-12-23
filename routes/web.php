@@ -109,12 +109,15 @@ Route::middleware('throttle:10,1,computador-email')->group(function () {
 Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verificacao.aviso', 'verificar.rede', 'exigir.computador.autorizado', 'exigir.troca.senha', 'exigir.2fa'])->group(function () {
 
     // Meu Perfil — self-service (fora do verificar.empresa, perfil nao depende de empresa selecionada)
-    // Trocar o e-mail (`:email` = so quando ele muda) e a senha pede "confirme que e voce".
+    // Trocar o e-mail (`:email` = so quando ele muda) pede "confirme que e voce".
     Route::get('perfil', [PerfilController::class, 'index'])->name('perfil.index');
     Route::post('perfil', [PerfilController::class, 'atualizar'])
         ->middleware('confirmar.identidade:email')->name('perfil.atualizar');
-    // Trocar a propria senha pede so a senha atual (ADR-0038): sem "confirme que e voce".
-    Route::post('perfil/senha', [PerfilController::class, 'atualizarSenha'])->name('perfil.senha');
+    // Trocar a propria senha pede so a senha atual (ADR-0038): sem "confirme que e voce". Confere a
+    // senha, entao tem limite proprio (como a `senha/trocar`) e a senha atual nao e aparada.
+    Route::post('perfil/senha', [PerfilController::class, 'atualizarSenha'])
+        ->middleware('throttle:5,1,perfil-senha')
+        ->name('perfil.senha');
 
     // 2FA self-service (aba Seguranca) — liberado pelo exigir.2fa via `perfil.*`
     // Acoes que conferem a senha tem limite proprio: sem ele, viram oraculo de forca bruta.
