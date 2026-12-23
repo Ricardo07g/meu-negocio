@@ -17,7 +17,7 @@
     margin: 0;
     min-height: 100vh;
     font-family: var(--mn-fonte-texto);
-    font-size: 16px;
+    font-size: var(--mn-texto-corpo);
     line-height: 1.5;
     color: var(--mn-tinta);
     background: var(--mn-fundo-malha);
@@ -44,7 +44,7 @@
     gap: 10px;
     font-family: var(--mn-fonte-titulo);
     font-weight: 800;
-    font-size: 17px;
+    font-size: var(--mn-texto-destaque);
     color: inherit;
     text-decoration: none;
     position: relative;
@@ -87,16 +87,16 @@
     margin: 36px 0 14px;
     color: var(--mn-branco);
 }
-.mn-entrada-painel p { position: relative; z-index: 1; color: var(--mn-no-azul-texto); font-size: 16px; }
+.mn-entrada-painel p { position: relative; z-index: 1; color: var(--mn-no-azul-texto); font-size: var(--mn-texto-corpo); }
 
 .mn-entrada-grupo {
     position: relative;
     z-index: 1;
-    font-size: 12px;
+    font-size: var(--mn-texto-mini);
     font-weight: 800;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: var(--mn-no-azul-suave);
+    color: var(--mn-no-azul-texto);
     margin: 18px 0 8px;
 }
 .mn-entrada-lista {
@@ -107,7 +107,7 @@
     margin: 0;
     display: grid;
     gap: 9px;
-    font-size: 15px;
+    font-size: var(--mn-texto-leitura);
     color: var(--mn-no-azul-texto);
 }
 .mn-entrada-lista li { display: flex; gap: 9px; align-items: center; }
@@ -120,7 +120,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 12px;
+    font-size: var(--mn-texto-mini);
 }
 
 .mn-entrada-passos {
@@ -136,7 +136,7 @@
     display: flex;
     gap: 12px;
     align-items: center;
-    font-size: 15px;
+    font-size: var(--mn-texto-leitura);
     color: var(--mn-no-azul-texto);
     padding: 10px 12px;
     border-radius: var(--mn-raio-bloco);
@@ -153,7 +153,7 @@
     font-size: 14px;
     font-weight: 700;
 }
-.mn-entrada-passos li.feito { color: var(--mn-no-azul-suave); }
+.mn-entrada-passos li.feito { color: var(--mn-no-azul-texto); }
 .mn-entrada-passos li.feito .mn-entrada-passo-numero { background: rgb(var(--mn-verde-500-rgb) / 0.45); }
 .mn-entrada-passos li.atual { background: var(--mn-branco); color: var(--mn-tinta); font-weight: 700; }
 .mn-entrada-passos li.atual .mn-entrada-passo-numero { background: var(--mn-azul-500); color: var(--mn-branco); }
@@ -167,8 +167,8 @@
     background: rgb(var(--mn-branco-rgb) / 0.12);
     border: 1px solid rgb(var(--mn-branco-rgb) / 0.22);
 }
-.mn-entrada-recado strong { display: block; font-size: 15px; font-weight: 800; }
-.mn-entrada-recado p { margin: 3px 0 0; font-size: 15px; line-height: 1.45; color: var(--mn-no-azul-texto); }
+.mn-entrada-recado strong { display: block; font-size: var(--mn-texto-leitura); font-weight: 800; }
+.mn-entrada-recado p { margin: 3px 0 0; font-size: var(--mn-texto-leitura); line-height: 1.45; color: var(--mn-no-azul-texto); }
 
 .mn-entrada-lado {
     min-width: 0;
@@ -191,14 +191,14 @@
 .mn-entrada-etiqueta { display: none; }
 
 /* ── Conteudo do cartao ─────────────────────────────────────────────────── */
-.mn-entrada-titulo { font-size: 32px; line-height: 1.15; font-weight: 800; margin: 0 0 6px; color: var(--mn-tinta); }
-.mn-entrada-sub { font-size: 16px; color: var(--mn-tinta-suave); margin: 0 0 24px; }
-.mn-entrada-cartao p { font-size: 16px; }
+.mn-entrada-titulo { font-size: var(--mn-texto-titulo); line-height: 1.15; font-weight: 800; margin: 0 0 6px; color: var(--mn-tinta); }
+.mn-entrada-sub { font-size: var(--mn-texto-corpo); color: var(--mn-tinta-suave); margin: 0 0 24px; }
+.mn-entrada-cartao p { font-size: var(--mn-texto-corpo); }
 
 .mn-entrada-envelope {
     width: 72px;
     height: 72px;
-    border-radius: 22px;
+    border-radius: var(--mn-raio-painel);
     background: var(--mn-azul-50);
     color: var(--mn-azul-600);
     display: flex;
@@ -213,7 +213,7 @@
     background: var(--mn-fundo);
     border-radius: var(--mn-raio-bloco);
     padding: 12px 14px;
-    font-size: 15px;
+    font-size: var(--mn-texto-leitura);
     margin: -8px 0 20px;
 }
 .mn-entrada-dica {
@@ -223,7 +223,7 @@
     border: 1px solid var(--mn-amarelo-borda);
     border-radius: var(--mn-raio-campo);
     padding: 14px 16px;
-    font-size: 15px;
+    font-size: var(--mn-texto-leitura);
     color: var(--mn-amarelo-800);
     margin: 4px 0;
 }
@@ -232,7 +232,7 @@
 .mn-entrada .form-label,
 .mn-entrada .mn-entrada-rotulo {
     display: block;
-    font-size: 16px !important;
+    font-size: var(--mn-texto-corpo) !important;
     font-weight: 600;
     color: var(--mn-tinta);
     margin-bottom: 6px;
@@ -243,7 +243,7 @@
     border: 1.5px solid var(--mn-borda);
     border-radius: var(--mn-raio-campo);
     padding: 0 16px;
-    font-size: 16px;
+    font-size: var(--mn-texto-corpo);
     color: var(--mn-tinta);
     background-color: var(--mn-branco);
 }
@@ -252,7 +252,8 @@
 .mn-entrada .form-control:focus,
 .mn-entrada .form-select:focus {
     border-color: var(--mn-azul-500);
-    box-shadow: var(--mn-anel-foco);
+    /* !important: o tema apaga o anel de todo campo focado (input:focus{box-shadow:none!important}). */
+    box-shadow: var(--mn-anel-foco) !important;
 }
 .mn-entrada .form-control[readonly] { background-color: var(--mn-fundo); }
 .mn-entrada .form-control.is-invalid {
@@ -260,8 +261,11 @@
     background-image: none;
     padding-right: 16px;
 }
-.mn-entrada .form-control.is-invalid:focus { box-shadow: var(--mn-anel-foco-erro); }
-.mn-entrada .invalid-feedback { display: block; font-size: 15px; margin-top: 6px; color: var(--mn-vermelho-500); }
+.mn-entrada .form-control.is-invalid:focus { box-shadow: var(--mn-anel-foco-erro) !important; }
+/* O Edge desenha o proprio "olho" no campo de senha; com o "Mostrar", seriam dois. */
+.mn-entrada input[type="password"]::-ms-reveal,
+.mn-entrada input[type="password"]::-ms-clear { display: none; }
+.mn-entrada .invalid-feedback { display: block; font-size: var(--mn-texto-leitura); margin-top: 6px; color: var(--mn-vermelho-500); }
 
 .mn-entrada-campo { position: relative; }
 .mn-entrada-campo > .mn-entrada-icone {
@@ -279,17 +283,16 @@
     right: 8px;
     top: 50%;
     transform: translateY(-50%);
-    min-height: 40px;
+    min-height: var(--mn-altura-alvo);
     padding: 0 12px;
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--mn-raio-icone);
     background: transparent;
     color: var(--mn-azul-600);
-    font-size: 15px;
+    font-size: var(--mn-texto-leitura);
     font-weight: 700;
 }
 .mn-entrada-mostrar:hover { background: var(--mn-azul-50); }
-.mn-entrada-mostrar:focus-visible { outline: none; box-shadow: var(--mn-anel-foco); }
 
 /* Regras da senha (cadastro, redefinicao, troca de senha): circulo que vira ✓ verde. */
 .mn-regras {
@@ -298,7 +301,7 @@
     margin: -6px 0 16px;
     display: grid;
     gap: 6px;
-    font-size: 15px;
+    font-size: var(--mn-texto-leitura);
 }
 .mn-regras li { display: flex; gap: 9px; align-items: center; color: var(--mn-tinta-suave); }
 .mn-regras li::before {
@@ -327,7 +330,7 @@
     min-height: var(--mn-altura-botao-secundario);
     padding: 0 22px;
     border-radius: var(--mn-raio-pilula);
-    font-size: 16px;
+    font-size: var(--mn-texto-corpo);
     font-weight: 700;
     letter-spacing: 0;
     text-transform: none;
@@ -337,14 +340,22 @@
 .mn-entrada .btn-primary,
 .mn-entrada .btn.btn-lg.btn-primary {
     min-height: var(--mn-altura-botao);
-    font-size: 17px;
+    font-size: var(--mn-texto-destaque);
     background: var(--mn-azul-500);
     border: 1px solid var(--mn-azul-500);
     color: var(--mn-branco);
     box-shadow: var(--mn-sombra-botao);
 }
+/* Mesma especificidade do seletor acima, senao o estado nunca vence o repouso. */
 .mn-entrada .btn-primary:hover,
-.mn-entrada .btn-primary:focus { background: var(--mn-azul-600); border-color: var(--mn-azul-600); color: var(--mn-branco); }
+.mn-entrada .btn-primary:focus,
+.mn-entrada .btn.btn-lg.btn-primary:hover,
+.mn-entrada .btn.btn-lg.btn-primary:focus {
+    /* !important: o tema prende o hover do primario no mesmo azul (.btn-primary:hover{...!important}). */
+    background-color: var(--mn-azul-600) !important;
+    border-color: var(--mn-azul-600) !important;
+    color: var(--mn-branco) !important;
+}
 /* Saidas ("Voltar...", "Sair"): fundo branco com borda. A marcacao segue `btn btn-light w-100`. */
 .mn-entrada .btn-light {
     background: var(--mn-branco);
@@ -352,7 +363,12 @@
     color: var(--mn-tinta);
 }
 .mn-entrada .btn-light:hover,
-.mn-entrada .btn-light:focus { background: var(--mn-fundo); border-color: var(--mn-borda-forte); color: var(--mn-tinta); }
+.mn-entrada .btn-light:focus {
+    background-color: var(--mn-fundo) !important;
+    /* o tema troca a borda inteira no hover (border:1px ... !important) */
+    border: 1.5px solid var(--mn-borda-forte) !important;
+    color: var(--mn-tinta) !important;
+}
 .mn-entrada .mn-btn-suave {
     background: var(--mn-azul-50);
     border: 1px solid var(--mn-azul-50);
@@ -360,7 +376,15 @@
 }
 .mn-entrada .mn-btn-suave:hover,
 .mn-entrada .mn-btn-suave:focus { background: var(--mn-azul-100); border-color: var(--mn-azul-100); color: var(--mn-azul-700); }
-.mn-entrada .btn:focus-visible { outline: none; box-shadow: var(--mn-anel-foco); }
+/* Foco pelo teclado: contorno (o tema apaga outline e box-shadow de botao e link focados). */
+.mn-entrada .btn:focus-visible,
+.mn-entrada .btn.btn-lg.btn-primary:focus-visible,
+.mn-entrada a:focus-visible,
+.mn-entrada .mn-entrada-mostrar:focus-visible,
+.mn-entrada summary:focus-visible {
+    outline: var(--mn-contorno-foco) !important;
+    outline-offset: 3px;
+}
 
 .mn-entrada-dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .mn-entrada-pilha { display: grid; gap: 10px; margin-top: 12px; }
@@ -384,14 +408,14 @@
 .mn-entrada form .cf-turnstile { margin: 2px 0 14px; }
 .mn-entrada form > .btn-primary { margin-top: 4px; }
 /* Aviso do anti-robo (pacote GuardaBot: `text-danger small text-center`): no tamanho de leitura. */
-.mn-entrada form .text-danger.small { font-size: 15px; color: var(--mn-vermelho-500); margin: -4px 0 14px !important; }
+.mn-entrada form .text-danger.small { font-size: var(--mn-texto-leitura); color: var(--mn-vermelho-500); margin: -4px 0 14px !important; }
 
 /* ── Avisos ─────────────────────────────────────────────────────────────── */
 .mn-entrada .alert {
     border: 0;
     border-radius: var(--mn-raio-campo);
     padding: 14px 16px;
-    font-size: 15px;
+    font-size: var(--mn-texto-leitura);
     margin-bottom: 20px;
 }
 .mn-entrada .alert-success { background: var(--mn-verde-50); color: var(--mn-verde-800); }
@@ -430,13 +454,13 @@
         border-radius: var(--mn-raio-pilula);
         background: var(--mn-azul-50);
         color: var(--mn-azul-700);
-        font-size: 13px;
+        font-size: var(--mn-texto-rotulo);
         font-weight: 700;
     }
     .mn-entrada-etiqueta > span { width: 7px; height: 7px; border-radius: 50%; background: var(--mn-verde-500); }
-    .mn-entrada-titulo { font-size: 27px; }
+    .mn-entrada-titulo { font-size: var(--mn-texto-titulo-celular); }
     .mn-entrada-dupla { grid-template-columns: 1fr; }
-    .mn-entrada .form-control { min-height: 54px; }
+    .mn-entrada .form-control { min-height: var(--mn-altura-campo-celular); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -446,6 +470,6 @@
 }
 
 /* Nota embaixo de um campo (tentativas restantes, "Nao lembra a senha atual?"). */
-.mn-entrada-nota { font-size: 15px; color: var(--mn-tinta-suave); margin-top: 6px; }
+.mn-entrada-nota { font-size: var(--mn-texto-leitura); color: var(--mn-tinta-suave); margin-top: 6px; }
 .mn-entrada-sucesso { font-size: 48px; color: var(--mn-verde-500); }
 .mn-entrada .spinner-border.text-primary { color: var(--mn-azul-500) !important; }

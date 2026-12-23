@@ -24,8 +24,8 @@
     --mn-degrade-inicio: #3f5fe0;
     --mn-degrade-fim: #1d2f86;
     --mn-noite: #0e1640;              /* bloco escuro da pagina inicial (controle de acesso) */
-    --mn-no-azul-texto: #dfe5ff;      /* texto sobre o painel azul */
-    --mn-no-azul-suave: #b7c4ff;      /* titulos de grupo e passos feitos sobre o azul */
+    --mn-no-azul-texto: #eef1ff;      /* texto sobre o painel azul (4,5:1 no ponto mais claro do degrade) */
+    --mn-no-azul-suave: #b7c4ff;      /* rotulo sobre o bloco escuro (noite) da pagina inicial */
 
     /* ── Acento: verde (ok, ligado, crescimento) ───────────────────────────── */
     --mn-verde-50: #e6f6ef;
@@ -41,7 +41,7 @@
     --mn-linha: #e3e6ee;
     --mn-borda: #d5d9e2;
     --mn-borda-forte: #c7ccd8;
-    --mn-cinza: #8a90a0;              /* icone, placeholder, "ou" */
+    --mn-cinza: #646b7d;              /* texto secundario, icone, placeholder (4,5:1 no branco e no fundo) */
     --mn-tinta-suave: #4a5468;
     --mn-tinta: #0f1729;
     --mn-tinta-rgb: 15 23 41;
@@ -72,20 +72,35 @@
     --mn-fonte-texto: 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
 
     /* ── Cantos ────────────────────────────────────────────────────────────── */
+    /* A pagina inicial usa estes pelo @theme (rounded-cartao, rounded-3xl, rounded-2xl...). */
+    --mn-raio-destaque: 32px;         /* blocos grandes da pagina inicial */
     --mn-raio-cartao: 28px;
     --mn-raio-painel: 24px;
     --mn-raio-campo: 16px;
     --mn-raio-bloco: 14px;
+    --mn-raio-icone: 12px;
     --mn-raio-pilula: 999px;
 
     /* ── Alturas (alvo de toque: 44 px no minimo nos principais) ───────────── */
+    --mn-altura-alvo: 44px;
     --mn-altura-campo: 56px;
+    --mn-altura-campo-celular: 54px;
     --mn-altura-botao: 58px;
     --mn-altura-botao-secundario: 50px;
+
+    /* Texto (publico mais velho: leitura nunca abaixo de 15 px) */
+    --mn-texto-mini: 12px;            /* rotulo minusculo de ilustracao, titulo de grupo */
+    --mn-texto-rotulo: 13px;
+    --mn-texto-leitura: 15px;
+    --mn-texto-corpo: 16px;
+    --mn-texto-destaque: 17px;
+    --mn-texto-titulo: 32px;
+    --mn-texto-titulo-celular: 27px;
 
     /* ── Sombras e foco ────────────────────────────────────────────────────── */
     --mn-sombra-cartao: 0 24px 60px rgb(var(--mn-azul-600-rgb) / 0.12), 0 2px 6px rgb(var(--mn-tinta-rgb) / 0.05);
     --mn-sombra-botao: 0 10px 22px rgb(var(--mn-azul-500-rgb) / 0.3);
     --mn-anel-foco: 0 0 0 4px rgb(var(--mn-azul-500-rgb) / 0.22);
     --mn-anel-foco-erro: 0 0 0 4px rgb(var(--mn-vermelho-500-rgb) / 0.15);
+    --mn-contorno-foco: 3px solid var(--mn-azul-500);
 }

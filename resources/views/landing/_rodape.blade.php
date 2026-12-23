@@ -1,8 +1,8 @@
 {{-- 6.11 Rodape. So links da propria pagina e do sistema. --}}
 <footer class="mx-auto max-w-6xl px-5">
-    <div class="flex flex-col justify-between gap-8 border-t border-linha py-10 text-[15px] text-ink-soft sm:flex-row">
+    <div class="flex flex-col justify-between gap-8 border-t border-linha py-10 text-leitura text-ink-soft sm:flex-row">
         <div class="max-w-[320px]">
-            <a href="{{ route('home') }}" class="flex items-center gap-2.5 font-display text-[17px] font-extrabold text-ink">
+            <a href="{{ route('home') }}" class="flex items-center gap-2.5 font-display text-destaque font-extrabold text-ink">
                 @include('partials.logo-mark', ['size' => 30])
                 Meu Negócio
             </a>
@@ -10,7 +10,7 @@
         </div>
         <div class="flex gap-14">
             <nav aria-label="Produto">
-                <h2 class="mb-2.5 text-[13px] font-bold tracking-[0.1em] text-cinza uppercase">Produto</h2>
+                <h2 class="mb-2.5 text-rotulo font-bold tracking-[0.1em] text-cinza uppercase">Produto</h2>
                 <ul class="grid gap-2 font-semibold text-ink">
                     <li><a href="#recursos" class="hover:text-brand-600">Recursos</a></li>
                     <li><a href="#por-dentro" class="hover:text-brand-600">Por dentro</a></li>
@@ -21,7 +21,7 @@
                 </ul>
             </nav>
             <nav aria-label="Acesso">
-                <h2 class="mb-2.5 text-[13px] font-bold tracking-[0.1em] text-cinza uppercase">Acesso</h2>
+                <h2 class="mb-2.5 text-rotulo font-bold tracking-[0.1em] text-cinza uppercase">Acesso</h2>
                 <ul class="grid gap-2 font-semibold text-ink">
                     <li><a href="{{ route('login') }}" class="hover:text-brand-600">Entrar</a></li>
                     <li><a href="{{ route('registrar') }}" class="hover:text-brand-600">Criar conta</a></li>

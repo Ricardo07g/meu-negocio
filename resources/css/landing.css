@@ -41,6 +41,32 @@
     --color-amarelo-800: var(--mn-amarelo-800);
     --color-no-azul: var(--mn-no-azul-texto);
     --color-no-azul-suave: var(--mn-no-azul-suave);
+
+    /* Cantos: os nomes do Tailwind (rounded-xl/2xl/3xl) passam a valer os tokens, mais os proprios */
+    --radius-xl: var(--mn-raio-icone);
+    --radius-2xl: var(--mn-raio-campo);
+    --radius-3xl: var(--mn-raio-painel);
+    --radius-cartao: var(--mn-raio-cartao);
+    --radius-destaque: var(--mn-raio-destaque);
+    --radius-icone: var(--mn-raio-icone);
+
+    /* Alturas de toque e de botao: h-alvo, h-botao, min-h-botao */
+    --spacing-alvo: var(--mn-altura-alvo);
+    --spacing-botao: var(--mn-altura-botao);
+
+    /* Escala de texto: text-mini, text-rotulo, text-leitura, text-corpo, text-destaque */
+    --text-mini: var(--mn-texto-mini);
+    --text-mini--line-height: 1.4;
+    --text-rotulo: var(--mn-texto-rotulo);
+    --text-rotulo--line-height: 1.4;
+    --text-leitura: var(--mn-texto-leitura);
+    --text-leitura--line-height: 1.5;
+    --text-corpo: var(--mn-texto-corpo);
+    --text-corpo--line-height: 1.5;
+    --text-destaque: var(--mn-texto-destaque);
+    --text-destaque--line-height: 1.45;
+    --text-titulo: var(--mn-texto-titulo);
+    --text-titulo--line-height: 1.1;
 }
 
 @layer base {
@@ -51,7 +77,7 @@
 
     body {
         font-family: var(--font-sans);
-        font-size: 16px;
+        font-size: var(--mn-texto-corpo);
         color: var(--color-ink);
         background-color: var(--mn-branco);
         -webkit-font-smoothing: antialiased;
@@ -59,7 +85,7 @@
     }
 
     :focus-visible {
-        outline: 3px solid var(--mn-azul-500);
+        outline: var(--mn-contorno-foco);
         outline-offset: 2px;
     }
 }
@@ -84,7 +110,7 @@
         @apply text-sm font-bold tracking-[0.1em] text-brand-600 uppercase;
     }
     .mn-titulo-secao {
-        @apply mt-2.5 mb-3 font-display text-[32px] leading-[1.1] font-extrabold tracking-tight sm:text-[40px];
+        @apply mt-2.5 mb-3 font-display text-titulo leading-[1.1] font-extrabold tracking-tight sm:text-[40px];
     }
     .mn-lead {
         @apply text-lg text-ink-soft;

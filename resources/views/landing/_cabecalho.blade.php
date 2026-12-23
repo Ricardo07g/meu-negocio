@@ -14,13 +14,13 @@
         </a>
         <div class="hidden items-center gap-6 lg:flex">
             @foreach($ancoras as $href => $rotulo)
-                <a href="{{ $href }}" class="text-[15px] font-semibold text-ink-soft transition hover:text-ink">{{ $rotulo }}</a>
+                <a href="{{ $href }}" class="text-leitura font-semibold text-ink-soft transition hover:text-ink">{{ $rotulo }}</a>
             @endforeach
         </div>
         <div class="flex items-center gap-2">
-            <a href="{{ route('login') }}" class="mn-pilula mn-pilula-borda h-11 px-5 text-[15px]" data-entrar-cabecalho>Entrar</a>
-            <a href="{{ route('registrar') }}" class="mn-pilula mn-pilula-solida hidden h-11 px-5 text-[15px] sm:inline-flex">Criar conta grátis</a>
-            <button type="button" data-nav-toggle aria-expanded="false" aria-controls="menu-celular" class="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink transition hover:bg-brand-50 lg:hidden">
+            <a href="{{ route('login') }}" class="mn-pilula mn-pilula-borda h-alvo px-5 text-leitura" data-entrar-cabecalho>Entrar</a>
+            <a href="{{ route('registrar') }}" class="mn-pilula mn-pilula-solida hidden h-alvo px-5 text-leitura sm:inline-flex">Criar conta grátis</a>
+            <button type="button" data-nav-toggle aria-expanded="false" aria-controls="menu-celular" class="inline-flex h-alvo w-alvo items-center justify-center rounded-full text-ink transition hover:bg-brand-50 lg:hidden">
                 <x-landing.icone nome="menu" />
                 <span class="sr-only">Abrir o menu</span>
             </button>
@@ -32,6 +32,6 @@
                 <a href="{{ $href }}" class="rounded-xl px-3 py-3 text-base font-semibold text-ink transition hover:bg-fundo">{{ $rotulo }}</a>
             @endforeach
         </div>
-        <a href="{{ route('registrar') }}" class="mn-pilula mn-pilula-solida h-12 w-full text-base">Criar conta grátis</a>
+        <a href="{{ route('registrar') }}" class="mn-pilula mn-pilula-solida h-botao w-full text-base">Criar conta grátis</a>
     </div>
 </header>

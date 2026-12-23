@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+
+/**
+ * O visual novo das telas publicas tem UMA fonte de cores, fontes e medidas: public/css/mn-tokens.css
+ * (pedido do dono). Trocar um canto, uma altura ou o tamanho do texto de leitura nao pode exigir
+ * cacar valores espalhados — e o texto precisa ser legivel para um publico mais velho.
+ */
+class TokensDoVisualTest extends TestCase
+{
+    public function test_camada_das_telas_de_entrada_nao_tem_canto_altura_nem_texto_soltos(): void
+    {
+        $css = (string) file_get_contents(public_path('css/mn-entrada.css'));
+
+        $this->assertDoesNotMatchRegularExpression('/border-radius:\s*\d+px/', $css, 'Canto solto: use var(--mn-raio-*).');
+        $this->assertDoesNotMatchRegularExpression('/min-height:\s*\d+px/', $css, 'Altura solta: use var(--mn-altura-*).');
+        $this->assertDoesNotMatchRegularExpression('/font-size:\s*1[2356]px/', $css, 'Tamanho de texto solto: use var(--mn-texto-*).');
+    }
+
+    public function test_pagina_inicial_nao_tem_canto_altura_nem_texto_soltos(): void
+    {
+        foreach (glob(resource_path('views/landing/*.blade.php')) ?: [] as $parte) {
+            $conteudo = (string) file_get_contents($parte);
+
+            $this->assertDoesNotMatchRegularExpression('/\brounded-\[/', $conteudo, basename($parte).': canto solto (use rounded-cartao, rounded-3xl...).');
+            $this->assertDoesNotMatchRegularExpression('/\btext-\[1[2-7]px\]/', $conteudo, basename($parte).': texto solto (use text-leitura, text-rotulo...).');
+            $this->assertDoesNotMatchRegularExpression('/\bh-\[5\dpx\]/', $conteudo, basename($parte).': altura de botao solta (use h-botao, h-alvo).');
+        }
+    }
+
+    public function test_cinza_e_textos_sobre_o_azul_tem_contraste_de_leitura(): void
+    {
+        $tokens = $this->tokens();
+
+        // WCAG AA para texto comum: 4,5 para 1.
+        $this->assertGreaterThanOrEqual(4.5, $this->contraste($tokens['--mn-cinza'], $tokens['--mn-branco']), '--mn-cinza no branco');
+        $this->assertGreaterThanOrEqual(4.5, $this->contraste($tokens['--mn-cinza'], $tokens['--mn-fundo']), '--mn-cinza no fundo');
+        $this->assertGreaterThanOrEqual(4.5, $this->contraste($tokens['--mn-tinta-suave'], $tokens['--mn-fundo']), '--mn-tinta-suave no fundo');
+        // O ponto mais claro do degrade do painel azul e o inicio.
+        $this->assertGreaterThanOrEqual(4.5, $this->contraste($tokens['--mn-no-azul-texto'], $tokens['--mn-degrade-inicio']), '--mn-no-azul-texto no painel');
+    }
+
+    /** @return array<string, string> */
+    private function tokens(): array
+    {
+        preg_match_all('/(--mn-[a-z0-9-]+):\s*(#[0-9a-f]{3,6})\b/i', (string) file_get_contents(public_path('css/mn-tokens.css')), $m);
+
+        return array_combine($m[1], $m[2]);
+    }
+
+    private function contraste(string $a, string $b): float
+    {
+        [$claro, $escuro] = [max($this->luminancia($a), $this->luminancia($b)), min($this->luminancia($a), $this->luminancia($b))];
+
+        return ($claro + 0.05) / ($escuro + 0.05);
+    }
+
+    private function luminancia(string $hex): float
+    {
+        $hex = ltrim($hex, '#');
+        if (strlen($hex) === 3) {
+            $hex = $hex[0].$hex[0].$hex[1].$hex[1].$hex[2].$hex[2];
+        }
+        $canal = static function (string $par): float {
+            $c = hexdec($par) / 255;
+
+            return $c <= 0.03928 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4;
+        };
+
+        return 0.2126 * $canal(substr($hex, 0, 2)) + 0.7152 * $canal(substr($hex, 2, 2)) + 0.0722 * $canal(substr($hex, 4, 2));
+    }
+}

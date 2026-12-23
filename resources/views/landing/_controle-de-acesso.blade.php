@@ -3,7 +3,7 @@
     dos dados guardados nem dos detalhes das defesas (regra das paginas publicas).
 --}}
 <section id="controle-de-acesso" class="mx-auto max-w-6xl px-5 pb-20 sm:pb-24">
-    <div class="mn-bloco-noite grid items-center gap-12 rounded-[32px] px-6 py-12 text-white sm:px-14 sm:py-16 lg:grid-cols-[1.25fr_1fr]">
+    <div class="mn-bloco-noite grid items-center gap-12 rounded-destaque px-6 py-12 text-white sm:px-14 sm:py-16 lg:grid-cols-[1.25fr_1fr]">
         <div>
             <span class="mn-rotulo text-no-azul-suave">Controle de acesso</span>
             <h2 class="mn-titulo-secao">Você decide quem entra e o que cada pessoa vê</h2>
@@ -17,8 +17,8 @@
                     'escudo' => 'Confirmação antes de mexer em usuários e permissões',
                     'historico' => 'Histórico de quem alterou o quê',
                 ] as $icone => $item)
-                    <li class="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-3.5 text-[15px] font-semibold">
-                        <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-300/20 text-brand-200"><x-landing.icone :nome="$icone" :tamanho="18" /></span>{{ $item }}
+                    <li class="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-3.5 text-leitura font-semibold">
+                        <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-icone bg-brand-300/20 text-brand-200"><x-landing.icone :nome="$icone" :tamanho="18" /></span>{{ $item }}
                     </li>
                 @endforeach
             </ul>
@@ -27,10 +27,10 @@
         {{-- Ilustracao da tela de Configuracoes (os estados sao exemplo). --}}
         <div class="rounded-3xl bg-white p-6 text-ink shadow-2xl shadow-black/40" aria-hidden="true">
             <div class="text-sm font-bold text-cinza">Configurações de acesso da sua conta</div>
-            <ul class="mt-3.5 grid gap-2.5 text-[15px] font-semibold">
+            <ul class="mt-3.5 grid gap-2.5 text-leitura font-semibold">
                 @foreach([['Código do celular para entrar', 'Ligado'], ['Só computadores autorizados', 'Ligado'], ['Confirmar antes de mexer em usuários', 'Ligado'], ['Troca de senha a cada 90 dias', 'Sugerido']] as [$item, $estado])
                     <li class="flex items-center justify-between gap-3">{{ $item }}
-                        <span @class(['shrink-0 rounded-full px-2.5 py-0.5 text-[13px] font-extrabold', 'bg-accent-soft text-accent-700' => $estado === 'Ligado', 'bg-amarelo-50 text-amarelo-700' => $estado !== 'Ligado'])>{{ $estado }}</span>
+                        <span @class(['shrink-0 rounded-full px-2.5 py-0.5 text-rotulo font-extrabold', 'bg-accent-soft text-accent-700' => $estado === 'Ligado', 'bg-amarelo-50 text-amarelo-700' => $estado !== 'Ligado'])>{{ $estado }}</span>
                     </li>
                 @endforeach
             </ul>

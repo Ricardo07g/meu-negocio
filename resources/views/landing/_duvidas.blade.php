@@ -18,8 +18,8 @@
     </div>
     <div class="mx-auto grid max-w-[980px] items-start gap-3.5 md:grid-cols-2">
         @foreach($duvidas as $pergunta => $resposta)
-            <details{{ $loop->first ? ' open' : '' }} class="group rounded-[20px] border-[1.5px] border-linha bg-white px-5 py-1 open:border-brand-200 open:bg-brand-50/40">
-                <summary class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 py-3 text-[17px] font-bold [&::-webkit-details-marker]:hidden">
+            <details{{ $loop->first ? ' open' : '' }} class="group rounded-3xl border-[1.5px] border-linha bg-white px-5 py-1 open:border-brand-200 open:bg-brand-50/40">
+                <summary class="flex min-h-botao cursor-pointer list-none items-center justify-between gap-3 py-3 text-destaque font-bold [&::-webkit-details-marker]:hidden">
                     {{ $pergunta }}
                     <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xl font-bold text-brand-600 transition group-open:rotate-45" aria-hidden="true">+</span>
                 </summary>
