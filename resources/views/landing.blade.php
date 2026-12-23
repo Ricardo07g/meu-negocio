@@ -7,8 +7,6 @@
     <title>Meu Negócio — Agenda, vendas e caixa para clínicas, salões e autônomos</title>
     <meta name="description" content="Agenda, vendas, financeiro, caixa e estoque integrados num só lugar. Sistema de gestão para clínicas, salões, massoterapia e profissionais autônomos.">
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
-    {{-- Com JS, as secoes entram suaves e as abas do "Por dentro" funcionam; sem JS, tudo fica visivel. --}}
-    <script @nonce>document.documentElement.classList.add('js');</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">

@@ -2,6 +2,10 @@
 // "Por dentro" e entrada suave das secoes. Sem JS, tudo continua legivel: os quatro paineis do
 // "Por dentro" aparecem um embaixo do outro e nenhuma secao fica escondida.
 
+// A classe `js` e o que faz .mn-reveal comecar escondido. Ela nasce AQUI, e nao num script do <head>:
+// se este arquivo nao carregar, nenhuma secao fica invisivel.
+document.documentElement.classList.add('js');
+
 function onReady(fn) {
     if (document.readyState !== 'loading') {
         fn();

@@ -150,4 +150,12 @@ class PaginaInicialTest extends TestCase
             $this->assertTrue(str_starts_with($link, '#') || str_starts_with($link, url('/')), "Link externo no rodape: {$link}");
         }
     }
+
+    public function test_secoes_nao_somem_se_o_js_da_pagina_falhar(): void
+    {
+        // A classe `js` (que faz .mn-reveal comecar escondido) e posta pelo proprio landing.js:
+        // se ele nao carregar, nada fica invisivel.
+        $this->get('/')->assertOk()->assertDontSee("classList.add('js')", false);
+        $this->assertStringContainsString("classList.add('js')", (string) file_get_contents(resource_path('js/landing.js')));
+    }
 }
