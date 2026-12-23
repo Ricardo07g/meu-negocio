@@ -344,9 +344,16 @@ class AgendaController extends Controller
     {
         try {
             $this->authorize('update', $agendamento);
+
+            // O formulario manda o datetime-local (`Y-m-d\TH:i`) e o DTO so le texto em DATE_ATOM:
+            // a data chega ja convertida, como no criar-rapido e na venda.
+            $dados = $request->validated();
+            $dados['inicio'] = filled($dados['inicio'] ?? null) ? Carbon::parse($dados['inicio']) : null;
+            $dados['fim'] = filled($dados['fim'] ?? null) ? Carbon::parse($dados['fim']) : null;
+
             $this->service->atualizar(
                 $agendamento,
-                AgendamentoData::from($request->validated()),
+                AgendamentoData::from($dados),
                 $this->encaixeAutorizado($request),
             );
 
