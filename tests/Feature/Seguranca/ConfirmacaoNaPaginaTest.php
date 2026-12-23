@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Seguranca;
 
+use App\Modules\Conta\Models\Conta;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Seguranca\Enums\{MetodoDeConfirmacao, ParteDaConfirmacao};
 use App\Modules\Tenant\Models\{Empresa, Rede};
@@ -159,6 +160,16 @@ class ConfirmacaoNaPaginaTest extends TestCase
         $lista = (string) $this->get(route('usuarios.index'))->assertOk()->getContent();
         $this->assertMatchesRegularExpression('#action="'.preg_quote(route('usuarios.destroy', $comum), '#').'"[^>]*data-confirmar-identidade="usuarios"#', $lista);
         $this->assertMatchesRegularExpression('#action="'.preg_quote(route('usuarios.destroy', $outroAdmin), '#').'"[^>]*data-confirmar-identidade="contas_admin"#', $lista);
+    }
+
+    public function test_exportar_o_extrato_confirma_na_janela(): void
+    {
+        // O pedido do extrato (POST) segue a confirmacao normal: a janela guarda o periodo digitado.
+        $conta = Conta::where('empresa_id', $this->empresa->id)->where('eh_caixa_padrao', true)->firstOrFail();
+
+        $html = (string) $this->get(route('contas.extrato', $conta))->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('#action="'.preg_quote(route('contas.exportar', $conta), '#').'"[^>]*data-confirmar-identidade="exportacoes"#', $html);
     }
 
     // ── Tela de confirmacao ───────────────────────────────────────────────
