@@ -165,6 +165,8 @@ class AgendaController extends Controller
     {
         try {
             $this->authorize('update', $agendamento);
+            // Evento velho arrastado no calendario: encerrado nao se move.
+            $this->service->garantirEditavel($agendamento);
 
             $dados = $request->validate([
                 'inicio' => 'required|date',
@@ -321,10 +323,13 @@ class AgendaController extends Controller
     {
         try {
             $this->authorize('update', $agendamento);
-            $this->service->garantirEditavel($agendamento);
+            if (! $this->service->podeEditar($agendamento)) {
+                return $this->voltarAoDetalhe($agendamento);
+            }
             $clientes = Cliente::all();
             $servicos = Servico::all();
-            $empresaId = ContextoEmpresa::resolver();
+            // A unidade e a do agendamento (nao muda na edicao), nao a do contexto.
+            $empresaId = (int) $agendamento->empresa_id;
             $atendentes = Usuario::atendentesDoContexto($empresaId)->orderBy('nome')->get();
             // Quem atendia continua na lista mesmo inativo: remarcar nao obriga a trocar (ADR-0038).
             // So se ainda atende a unidade — a mesma regra da validacao (RegrasDeVinculo): quem saiu
@@ -335,7 +340,10 @@ class AgendaController extends Controller
                 $atendentes->push($atual);
             }
 
-            return view('agenda::edit', compact('agendamento', 'clientes', 'servicos', 'atendentes'));
+            // Ja vendido (titulo ou venda em etapas): servico e cliente ficam travados na tela.
+            $vendido = $agendamento->venda_etapas_id !== null || $agendamento->foiCobrado();
+
+            return view('agenda::edit', compact('agendamento', 'clientes', 'servicos', 'atendentes', 'vendido'));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar edição de agendamento');
         }
@@ -345,6 +353,9 @@ class AgendaController extends Controller
     {
         try {
             $this->authorize('update', $agendamento);
+            if (! $this->service->podeEditar($agendamento)) {
+                return $this->voltarAoDetalhe($agendamento);
+            }
 
             // O formulario manda o datetime-local (`Y-m-d\TH:i`) e o DTO so le texto em DATE_ATOM:
             // a data chega ja convertida, como no criar-rapido e na venda.
@@ -364,6 +375,15 @@ class AgendaController extends Controller
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao atualizar agendamento');
         }
+    }
+
+    /**
+     * Encerrado nao edita: volta ao detalhe com o aviso. Nunca `back()` — o "voltar" de quem salvou
+     * uma tela de edicao velha e a propria edicao, que recusaria de novo, em laco.
+     */
+    private function voltarAoDetalhe(Agendamento $agendamento): RedirectResponse
+    {
+        return redirect()->route('agenda.show', $agendamento)->with('erro', AgendamentoService::ENCERRADO);
     }
 
     public function confirmar(Request $request, Agendamento $agendamento): RedirectResponse|JsonResponse

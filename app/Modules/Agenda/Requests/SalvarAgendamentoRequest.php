@@ -7,7 +7,6 @@ namespace App\Modules\Agenda\Requests;
 use App\Modules\Agenda\Models\Agendamento;
 use App\Support\Agenda\RegrasDeVinculo;
 use App\Support\ContextoEmpresa;
-use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 
 class SalvarAgendamentoRequest extends FormRequest
@@ -40,35 +39,19 @@ class SalvarAgendamentoRequest extends FormRequest
             'observacoes' => ['nullable', 'string', 'max:1000'],
         ] + RegrasDeVinculo::paraAgendamento(
             (int) $this->user()->rede_id,
-            ContextoEmpresa::resolver(),
+            // Na edicao a unidade e a do agendamento (nao muda): com "Todas as empresas" o contexto
+            // nao diz qual e, e o atendente cairia na rede inteira.
+            $criando ? ContextoEmpresa::resolver() : $this->empresaDoAgendamento(),
             $criando,
             $this->atendenteAtual(),
         );
     }
 
-    /**
-     * Na edicao, o termino que volta igual ao gravado nao foi escolha da pessoa: o formulario so o
-     * devolveu preenchido. Sai antes da validacao, para que mudar o inicio nao esbarre no
-     * `after:inicio` do termino antigo e o salvar recalcule pela duracao do servico.
-     */
-    protected function prepareForValidation(): void
+    private function empresaDoAgendamento(): ?int
     {
         $agendamento = $this->route('agendamento');
-        $fim = $this->input('fim');
 
-        if (! $agendamento instanceof Agendamento || ! is_string($fim) || $fim === '') {
-            return;
-        }
-
-        try {
-            $igual = Carbon::parse($fim)->format('Y-m-d H:i') === $agendamento->fim->format('Y-m-d H:i');
-        } catch (\Throwable) {
-            return; // texto que nao e data: a regra `date` responde
-        }
-
-        if ($igual) {
-            $this->merge(['fim' => null]);
-        }
+        return $agendamento instanceof Agendamento ? (int) $agendamento->empresa_id : ContextoEmpresa::resolver();
     }
 
     /** Na edicao, quem ja atende o agendamento (vale mesmo inativo — ADR-0038). */

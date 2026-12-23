@@ -156,4 +156,58 @@ class TransicoesAgendamentoTest extends TestCase
             'Agendamento cancelado nao pode ser finalizado.'
         );
     }
+
+    public function test_confirmar_so_vale_para_agendado(): void
+    {
+        $contexto = $this->criarRedeAutenticada();
+
+        foreach ([StatusAgendamento::Finalizado, StatusAgendamento::Cancelado] as $status) {
+            $agendamento = $this->agendamentoNoContexto($contexto, ['status' => $status]);
+
+            // Popup do calendario aberto antes de finalizar/cancelar e clicado depois.
+            $this->patchJson(route('agenda.confirmar', $agendamento))
+                ->assertStatus(422)
+                ->assertJson(['message' => 'Somente agendamentos com status "agendado" podem ser confirmados.']);
+            $this->assertSame($status, $agendamento->fresh()->status);
+        }
+    }
+
+    /**
+     * Finalizado e cobrado nao volta a "confirmado" por um popup velho: dali, cancelar estornaria o
+     * pagamento de um atendimento ja prestado.
+     */
+    public function test_finalizado_ja_cobrado_nao_volta_a_confirmado_nem_tem_o_pagamento_estornado(): void
+    {
+        $contexto = $this->criarRedeAutenticada();
+        $agendamento = $this->agendamentoNoContexto($contexto, ['status' => StatusAgendamento::Finalizado]);
+        $pagamento = PagamentoFactory::new()->pago()->create([
+            'rede_id' => $contexto['rede']->id,
+            'empresa_id' => $contexto['empresa']->id,
+            'cliente_id' => $agendamento->cliente_id,
+            'agendamento_id' => $agendamento->id,
+        ]);
+
+        $this->patchJson(route('agenda.confirmar', $agendamento))->assertStatus(422);
+        $this->patchJson(route('agenda.cancelar', $agendamento))->assertStatus(422);
+
+        $this->assertSame(StatusAgendamento::Finalizado, $agendamento->fresh()->status);
+        $this->assertSame($pagamento->status, $pagamento->fresh()->status);
+    }
+
+    public function test_reagendar_encerrado_e_recusado(): void
+    {
+        $contexto = $this->criarRedeAutenticada();
+
+        foreach ([StatusAgendamento::Finalizado, StatusAgendamento::Cancelado] as $status) {
+            $agendamento = $this->agendamentoNoContexto($contexto, ['status' => $status]);
+            $inicio = $agendamento->inicio->format('Y-m-d H:i');
+
+            // Arrastar um evento velho no calendario.
+            $this->patchJson(route('agenda.reagendar', $agendamento), [
+                'inicio' => $agendamento->inicio->copy()->addDay()->format('Y-m-d H:i:s'),
+                'fim' => $agendamento->fim->copy()->addDay()->format('Y-m-d H:i:s'),
+            ])->assertStatus(422)->assertJson(['message' => 'Agendamento finalizado ou cancelado não pode ser editado.']);
+            $this->assertSame($inicio, $agendamento->fresh()->inicio->format('Y-m-d H:i'));
+        }
+    }
 }
