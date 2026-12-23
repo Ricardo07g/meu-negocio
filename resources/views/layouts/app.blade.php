@@ -33,9 +33,16 @@
     <link rel="stylesheet" type="text/css" href="{{ asset('css/mn-admin.css') }}?v={{ filemtime(public_path('css/mn-admin.css')) }}">
     {{-- Escala de texto legivel (a mesma das telas de entrada). --}}
     <link rel="stylesheet" type="text/css" href="{{ asset('css/mn-tipografia.css') }}?v={{ filemtime(public_path('css/mn-tipografia.css')) }}">
+    {{-- Visual novo (etapa 2): as fontes e os tokens das telas de entrada, e a camada da moldura.
+         Cores, fontes e medidas moram SO em mn-tokens.css; a camada so usa var(--mn-*). --}}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" type="text/css" href="{{ asset('css/mn-tokens.css') }}?v={{ filemtime(public_path('css/mn-tokens.css')) }}">
+    <link rel="stylesheet" type="text/css" href="{{ asset('css/mn-painel.css') }}?v={{ filemtime(public_path('css/mn-painel.css')) }}">
 </head>
 
-<body>
+<body class="mn-painel">
 @php
     // A licenca e da empresa em contexto, nao da rede: duas unidades da mesma rede
     // podem estar em planos diferentes, e a sidebar acompanha a troca de contexto. Com

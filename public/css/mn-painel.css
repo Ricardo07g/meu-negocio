@@ -1,0 +1,94 @@
+/*
+ * Moldura das telas logadas (layouts/app) — etapa 2 do visual novo
+ * (spec docs/superpowers/specs/2026-12-23-visual-novo-moldura-painel-design.md).
+ *
+ * So vale dentro de body.mn-painel e SO usa var(--mn-*) de public/css/mn-tokens.css: cor, canto,
+ * altura ou tamanho de texto novo entra primeiro la (TokensDoVisualTest barra valor solto aqui).
+ * O tema Duralux e o Bootstrap continuam por baixo para o miolo das telas; aqui ficam a moldura
+ * (menu, faixa de cima, avisos, barra do celular) e as pecas reaproveitaveis (.mn-cartao,
+ * .mn-pilula, .mn-etiqueta, .mn-aviso). line-height sempre sem unidade.
+ */
+
+/* ── Fundo e texto ───────────────────────────────────────────────────────────── */
+body.mn-painel {
+    background: var(--mn-fundo-painel);
+    background-attachment: fixed;
+    color: var(--mn-tinta);
+    font-family: var(--mn-fonte-texto);
+}
+
+/* ── Cartao ──────────────────────────────────────────────────────────────────── */
+.mn-painel .mn-cartao {
+    background: var(--mn-branco);
+    border: 0;
+    border-radius: var(--mn-raio-painel);
+    box-shadow: var(--mn-sombra-macia);
+}
+
+/* ── Botoes em pilula ────────────────────────────────────────────────────────── */
+.mn-painel .mn-pilula {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: var(--mn-altura-alvo);
+    padding: 0 18px;
+    border: 1.5px solid transparent;
+    border-radius: var(--mn-raio-pilula);
+    font-family: var(--mn-fonte-texto);
+    font-size: var(--mn-texto-leitura);
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+}
+.mn-painel .mn-pilula-primaria {
+    background: var(--mn-azul-500);
+    border-color: var(--mn-azul-500);
+    color: var(--mn-branco);
+    box-shadow: var(--mn-sombra-botao);
+}
+.mn-painel .mn-pilula-primaria:hover,
+.mn-painel .mn-pilula-primaria:focus { background: var(--mn-azul-600); border-color: var(--mn-azul-600); color: var(--mn-branco); }
+.mn-painel .mn-pilula-secundaria {
+    background: var(--mn-branco);
+    border-color: var(--mn-borda);
+    color: var(--mn-tinta);
+}
+.mn-painel .mn-pilula-secundaria:hover,
+.mn-painel .mn-pilula-secundaria:focus { background: var(--mn-fundo); border-color: var(--mn-borda-forte); color: var(--mn-tinta); }
+.mn-painel .mn-pilula:focus-visible { outline: var(--mn-contorno-foco); outline-offset: 3px; }
+
+/* ── Etiqueta de situacao: pilula suave, nunca bloco de cor chapada ──────────── */
+.mn-painel .mn-etiqueta {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 11px;
+    border-radius: var(--mn-raio-pilula);
+    font-size: var(--mn-texto-rotulo);
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+.mn-painel .mn-etiqueta-azul { background: var(--mn-azul-50); color: var(--mn-azul-700); }
+.mn-painel .mn-etiqueta-verde { background: var(--mn-verde-50); color: var(--mn-verde-800); }
+.mn-painel .mn-etiqueta-amarela { background: var(--mn-amarelo-100); color: var(--mn-amarelo-800); }
+.mn-painel .mn-etiqueta-vermelha { background: var(--mn-vermelho-50); color: var(--mn-vermelho-800); }
+
+/* ── Avisos: bloco arredondado, fundo claro e texto escuro da mesma cor ──────── */
+.mn-painel .mn-aviso {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin: 0 0 14px;
+    padding: 12px 16px;
+    border: 1.5px solid transparent;
+    border-radius: var(--mn-raio-bloco);
+    font-size: var(--mn-texto-leitura);
+    line-height: 1.45;
+}
+.mn-painel .mn-aviso-amarelo { background: var(--mn-amarelo-50); border-color: var(--mn-amarelo-borda); color: var(--mn-amarelo-800); }
+.mn-painel .mn-aviso-verde { background: var(--mn-verde-50); border-color: rgb(var(--mn-verde-500-rgb) / 0.25); color: var(--mn-verde-800); }
+.mn-painel .mn-aviso-vermelho { background: var(--mn-vermelho-50); border-color: rgb(var(--mn-vermelho-500-rgb) / 0.2); color: var(--mn-vermelho-800); }
+.mn-painel .mn-aviso-azul { background: var(--mn-azul-50); border-color: var(--mn-azul-100); color: var(--mn-azul-700); }

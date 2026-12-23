@@ -103,4 +103,23 @@
     --mn-anel-foco: 0 0 0 4px rgb(var(--mn-azul-500-rgb) / 0.22);
     --mn-anel-foco-erro: 0 0 0 4px rgb(var(--mn-vermelho-500-rgb) / 0.15);
     --mn-contorno-foco: 3px solid var(--mn-azul-500);
+
+    /* ── Moldura do painel: menu azul, faixa de cima e barra do celular ──────── */
+    --mn-noite-rgb: 14 22 64;
+    --mn-fundo-painel:
+        radial-gradient(45% 55% at 100% 100%, var(--mn-malha-verde) 0%, transparent 60%),
+        var(--mn-fundo);
+    --mn-largura-menu: 248px;
+    --mn-folga-menu: 12px;                 /* menu solto das bordas no computador */
+    --mn-altura-item-menu: 40px;
+    --mn-altura-barra-celular: 68px;
+    --mn-folga-barra: 10px;                /* barra solta das bordas no celular */
+    --mn-largura-gaveta: 88%;              /* menu aberto no celular */
+    --mn-largura-gaveta-max: 360px;
+    --mn-contorno-foco-no-azul: 3px solid var(--mn-branco);
+    --mn-sombra-menu: 0 14px 34px rgb(var(--mn-azul-600-rgb) / 0.28);
+    --mn-sombra-macia: 0 1px 2px rgb(var(--mn-tinta-rgb) / 0.04), 0 10px 26px rgb(var(--mn-tinta-rgb) / 0.06);
+    --mn-escurecer: rgb(var(--mn-noite-rgb) / 0.45);
+    --mn-no-azul-realce: rgb(var(--mn-branco-rgb) / 0.12);   /* passar o mouse num item do menu */
+    --mn-no-azul-linha: rgb(var(--mn-branco-rgb) / 0.28);    /* borda de botao sobre o azul */
 }
