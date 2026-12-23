@@ -65,6 +65,22 @@ class ConfirmacaoDeIdentidadeMigracaoTest extends TestCase
         $this->assertFalse((bool) $linha->confirmacao_perfis);
     }
 
+    public function test_rede_desligada_que_guardava_um_codigo_a_cada_arquivo_volta_para_a_janela(): void
+    {
+        ['rede' => $rede] = $this->criarRede();
+
+        // O item antigo guardava o modo ao desligar: "a cada download" com a exigencia desligada.
+        $this->migrarDoDesenhoAntigo(fn () => DB::table('redes')->where('id', $rede->id)
+            ->update(['exigir_2fa_exportar' => false, 'exigir_2fa_exportar_modo' => 'cada_download']));
+
+        // Com "senha ou codigo" (o padrao do item desligado) esse modo nao existe: ninguem o liga
+        // sem escolher de novo.
+        $linha = DB::table('redes')->find($rede->id);
+        $this->assertFalse((bool) $linha->confirmacao_ligada);
+        $this->assertSame('senha_ou_codigo', $linha->confirmacao_metodo);
+        $this->assertSame('janela', $linha->confirmacao_exportacao_modo);
+    }
+
     public function test_item_fica_ativo_exatamente_onde_o_2fa_para_exportar_estava(): void
     {
         ['rede' => $com] = $this->criarRede('a');

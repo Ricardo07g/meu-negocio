@@ -41,6 +41,10 @@ return new class extends Migration
             'confirmacao_metodo' => 'so_codigo',
             'confirmacao_contas_admin' => false,
         ]);
+
+        // O item antigo guardava o modo ao desligar. Desligada, a rede fica com "senha ou codigo",
+        // que nao tem "um codigo a cada arquivo": volta para a janela, e so liga quem escolher.
+        DB::table('redes')->where('confirmacao_ligada', false)->update(['confirmacao_exportacao_modo' => 'janela']);
     }
 
     /** Volta ao "2FA para exportar": item ligado = exigencia ligada (o metodo escolhido se perde). */
