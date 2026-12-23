@@ -17,7 +17,8 @@ use Illuminate\Support\Collection;
  *
  * Num navegador ainda nao liberado e nas telas de identidade, nada: a barreira do computador deixa
  * abrir `identidade.*`, e o layout dela nao pode contar os pedidos; ali a consulta de fundo tambem
- * receberia 423 e a pessoa perderia o codigo que esta digitando.
+ * receberia 423 e a pessoa perderia o codigo que esta digitando. Nem para quem ainda tem de configurar
+ * o 2FA que a rede exige: o Meu Perfil, onde ela fica presa, usa o mesmo layout.
  */
 class PendenciasDoSino
 {
@@ -37,7 +38,7 @@ class PendenciasDoSino
      */
     public function para(Usuario $usuario): ?array
     {
-        if (request()->routeIs('identidade.*') || ! $this->computador->navegadorLiberado($usuario, request())) {
+        if (request()->routeIs('identidade.*') || $usuario->precisaConfigurarDoisFatores() || ! $this->computador->navegadorLiberado($usuario, request())) {
             return null;
         }
 

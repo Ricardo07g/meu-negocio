@@ -8,6 +8,7 @@ use App\Exceptions\NegocioException;
 use App\Support\CamposSecretos;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\{JsonResponse, RedirectResponse};
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -24,6 +25,17 @@ trait TratamentoErros
     protected static function camposQueNaoVoltam(): array
     {
         return CamposSecretos::CAMPOS;
+    }
+
+    /**
+     * De erro de banco, o log leva so o codigo e o comando, com `?` no lugar dos valores: dado de
+     * cliente nao vai ao log.
+     */
+    private static function mensagemParaOLog(\Throwable $e): string
+    {
+        return $e instanceof QueryException
+            ? 'Erro de banco '.($e->errorInfo[0] ?? $e->getCode()).": {$e->getSql()}"
+            : $e->getMessage();
     }
 
     protected function tratarErro(\Throwable $e, string $contexto): RedirectResponse|JsonResponse
@@ -43,7 +55,7 @@ trait TratamentoErros
             $mensagem = $e->getMessage();
         } else {
             Log::error($contexto, [
-                'mensagem' => $e->getMessage(),
+                'mensagem' => self::mensagemParaOLog($e),
                 'usuario_id' => auth()->id(),
                 'exception' => $e::class,
                 'arquivo' => $e->getFile().':'.$e->getLine(),

@@ -177,10 +177,10 @@ class ComputadorAutorizado
         return ! $this->exigido($usuario) || $this->autorizacaoValida($usuario, $request) !== null;
     }
 
-    /** O numero ao lado de "Computadores" no menu: so para o Admin num navegador liberado. */
+    /** O numero ao lado de "Computadores" no menu: so para o Admin num navegador liberado e com o 2FA em dia. */
     public function contadorDoMenu(Usuario $usuario, Request $request): int
     {
-        if (! $usuario->ehAdminDoSistema() || ! $this->navegadorLiberado($usuario, $request)) {
+        if (! $usuario->ehAdminDoSistema() || $usuario->precisaConfigurarDoisFatores() || ! $this->navegadorLiberado($usuario, $request)) {
             return 0;
         }
 

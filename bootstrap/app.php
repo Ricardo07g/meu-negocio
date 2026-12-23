@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Exceptions\{ConflitoAgendamentoException, EmpresaNaoEncontradaException, NegocioException, PlanoLimiteException, TenantNaoEncontradoException};
-use App\Http\Middleware\{AgruparAtividadesDaRequisicao, AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ConfirmarIdentidade, ExigirComputadorAutorizado, ExigirDoisFatores, ExigirDoisFatoresParaExportar, ExigirTrocaDeSenha, IdentificarRequisicao, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede, VerificarSituacaoDaConta};
+use App\Http\Middleware\{AgruparAtividadesDaRequisicao, AplicarContextoEmpresa, AutenticarCron, CabecalhosSeguranca, ConfirmarIdentidade, ExigirComputadorAutorizado, ExigirDoisFatores, ExigirDoisFatoresParaExportar, ExigirTrocaDeSenha, IdentificarRequisicao, SessaoSomenteLeitura, VerificarCsrf, VerificarEmpresa, VerificarPlano, VerificarRede, VerificarSituacaoDaConta};
 use App\Modules\Arquivo\Console\LimparRascunhosArquivo;
 use App\Modules\Auth\Console\RedefinirDoisFatores;
 use App\Modules\Conta\Console\LimparExportacoes;
@@ -17,6 +17,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\{Exceptions, Middleware};
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 use Spatie\Permission\Middleware\{PermissionMiddleware, RoleMiddleware};
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -65,6 +66,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Uma operacao = um lote na trilha de auditoria (so requests de escrita).
         $middleware->web(append: [AgruparAtividadesDaRequisicao::class]);
 
+        // Quem grava a sessao e o StartSession: a consulta de fundo que so le precisa envolve-lo.
+        $middleware->prependToPriorityList(before: StartSession::class, prepend: SessaoSomenteLeitura::class);
+
         $middleware->alias([
             'cron.auth' => AutenticarCron::class,
             'verificar.conta' => VerificarSituacaoDaConta::class,
@@ -77,6 +81,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'verificar.empresa' => VerificarEmpresa::class,
             'aplicar.contexto.empresa' => AplicarContextoEmpresa::class,
             'verificar.plano' => VerificarPlano::class,
+            'sessao.leitura' => SessaoSomenteLeitura::class,
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
         ]);

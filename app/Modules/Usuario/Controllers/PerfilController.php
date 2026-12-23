@@ -27,7 +27,8 @@ class PerfilController extends Controller
             $usuario = auth()->user()->loadMissing([
                 'empresa:id,nome',
                 'empresas:id,nome',
-                'roles:id,name',
+                // Inteiros: o layout le o limite e as permissoes deles (sino e contador do menu).
+                'roles',
                 'rede:id,exigir_2fa',
             ]);
 

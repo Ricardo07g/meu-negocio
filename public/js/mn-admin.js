@@ -291,8 +291,9 @@
     //
     // Consulta de fundo: (1) so com alguem mexendo na pagina nos ultimos 15 min — senao a propria
     // consulta manteria a sessao viva para sempre num computador sem ninguem, furando a expiracao
-    // por inatividade; (2) nunca tira a pessoa da pagina: qualquer resposta que nao seja 200
-    // (sessao encerrada, computador barrado, confirmacao exigida) so para o sino.
+    // por inatividade; (2) nunca tira a pessoa da pagina: a barreira (401 sessao encerrada, 403 sem
+    // acesso, 423 confirmacao exigida) so para o sino. Erro de passagem (502 de um deploy, 429) nao o
+    // para: o pedido de desconto vence em 15 minutos e o sino e o unico aviso.
     (function sinoDePendencias() {
         const sino = document.querySelector('[data-sino]');
 
@@ -346,8 +347,10 @@
 
             fetch(url, { headers: cabecalhosAjax({ Accept: 'application/json' }), credentials: 'same-origin' })
                 .then((resposta) => {
-                    if (!resposta.ok) {
+                    if ([401, 403, 423].includes(resposta.status)) {
                         window.clearInterval(temporizador);
+                    }
+                    if (!resposta.ok) {
                         return null;
                     }
 

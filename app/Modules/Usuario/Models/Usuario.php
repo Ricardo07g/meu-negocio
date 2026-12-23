@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\{Builder, Collection, SoftDeletes};
 use Illuminate\Database\Eloquent\Relations\{BelongsTo, BelongsToMany};
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Carbon;
+use Illuminate\Support\{Carbon, Collection as ColecaoSimples};
 use Illuminate\Support\Facades\{Log, Mail, URL};
 use Spatie\Permission\Traits\HasRoles;
 
@@ -310,6 +310,40 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
     {
         // Atributo cru: so conferir presenca, sem descriptografar o segredo a cada linha da listagem.
         return ($this->attributes['two_factor_secret'] ?? null) !== null && $this->two_factor_confirmed_at !== null;
+    }
+
+    /** A rede exige o 2FA e esta pessoa ainda nao o ativou: so alcanca o Meu Perfil (`exigir.2fa`). */
+    public function precisaConfigurarDoisFatores(): bool
+    {
+        return (bool) $this->rede?->exigir_2fa && ! $this->temDoisFatoresAtivo();
+    }
+
+    /**
+     * As unidades que esta pessoa acessa: a rede toda para o Admin; senao, as do pivot. Quem edita
+     * usuarios so da ou tira acesso a estas (`SalvarUsuarioRequest`, `UsuarioService`).
+     *
+     * @return ColecaoSimples<int, Empresa>
+     */
+    public function unidadesAcessiveis(): ColecaoSimples
+    {
+        return Empresa::withoutGlobalScopes()->whereNull('deleted_at')
+            ->where('rede_id', $this->rede_id)
+            ->when(! $this->hasRole(PerfilAcesso::ADMIN), fn (Builder $q) => $q->whereIn('id', $this->empresas()->select('empresas.id')))
+            ->orderBy('nome')->get(['id', 'nome'])->toBase();
+    }
+
+    /**
+     * As unidades desta pessoa que `$quem` nao acessa: ele nao as ve no formulario, e editar o cadastro
+     * nao pode tira-las em silencio.
+     *
+     * @return ColecaoSimples<int, Empresa>
+     */
+    public function unidadesForaDoAlcanceDe(self $quem): ColecaoSimples
+    {
+        return Empresa::withoutGlobalScopes()->whereNull('deleted_at')
+            ->whereIn('id', $this->empresas()->select('empresas.id'))
+            ->whereNotIn('id', $quem->unidadesAcessiveis()->pluck('id'))
+            ->orderBy('nome')->get(['id', 'nome'])->toBase();
     }
 
     public function podeAcessarEmpresa(?int $empresaId): bool

@@ -118,6 +118,19 @@ class UsuarioPolicy
             : Response::allow();
     }
 
+    /**
+     * Senha e e-mail de quem da ou aprova desconto: so um Admin ou a propria pessoa troca (ADR-0040), a
+     * mesma alcada do perfil dele (`alterarPapel`). O resto do cadastro segue em `update`.
+     */
+    public function trocarAcesso(Usuario $usuario, Usuario $alvo): Response
+    {
+        $protegido = $alvo->roles->contains(fn (mixed $perfil): bool => $perfil instanceof PerfilAcesso && $perfil->temPoderSobreDesconto());
+
+        return ! $protegido || $usuario->id === $alvo->id || $usuario->hasRole(PerfilAcesso::ADMIN)
+            ? Response::allow()
+            : Response::deny('Somente um administrador troca a senha ou o e-mail de quem dá ou aprova desconto.');
+    }
+
     /** Mesma alcada da edicao: so colegas de unidade, e um Admin so por outro Admin. */
     public function delete(Usuario $usuario, Usuario $alvo): bool
     {

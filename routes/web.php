@@ -173,7 +173,7 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
         // O sino do cabecalho (computadores e descontos), consultado a cada 15 s por aba aberta.
-        Route::get('sino', SinoController::class)->middleware('throttle:30,1,sino')->name('sino.pendencias');
+        Route::get('sino', SinoController::class)->middleware(['sessao.leitura', 'throttle:30,1,sino'])->name('sino.pendencias');
 
         // Agenda
         Route::get('agenda', [AgendaController::class, 'index'])->name('agenda.index');
@@ -196,7 +196,7 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         Route::post('vendas/aprovacoes', [PedidoDeDescontoController::class, 'pedir'])->name('vendas.aprovacao.pedir')
             ->middleware('throttle:10,1,desconto-pedir');
         Route::get('vendas/aprovacoes/{aprovacao}/situacao', [PedidoDeDescontoController::class, 'situacao'])->name('vendas.aprovacao.situacao')
-            ->middleware('throttle:30,1,desconto-situacao')->where('aprovacao', IdDeRota::PADRAO);
+            ->middleware(['sessao.leitura', 'throttle:30,1,desconto-situacao'])->where('aprovacao', IdDeRota::PADRAO);
         Route::post('vendas/aprovacoes/{aprovacao}/cancelar', [PedidoDeDescontoController::class, 'cancelar'])->name('vendas.aprovacao.cancelar')
             ->middleware('throttle:20,1,desconto-cancelar')->where('aprovacao', IdDeRota::PADRAO);
         // O lado de quem aprova (`desconto.aprovar` ate o proprio limite, ou o Admin). O pedido e lido

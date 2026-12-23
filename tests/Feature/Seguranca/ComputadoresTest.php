@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Seguranca;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auditoria\Models\Atividade;
+use App\Modules\Auditoria\Narrador\Narrador;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Seguranca\Enums\{MotivoDoEncerramento, SituacaoDaAutorizacao};
 use App\Modules\Seguranca\Models\AutorizacaoDeComputador;
@@ -166,6 +168,27 @@ class ComputadoresTest extends TestCase
             ->assertSessionHas('sucesso', 'Pedido de Ana Souza recusado.');
         $this->assertSame(SituacaoDaAutorizacao::Recusada, $pedido->refresh()->situacao);
         $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::RecusouComputador->value)->count());
+    }
+
+    /** A tentativa de decidir sem poder diz, na trilha, o que e de quem (e nao o nome tecnico da rota). */
+    public function test_tentativa_negada_cita_o_pedido_na_trilha(): void
+    {
+        ['ana' => $ana, 'rede' => $rede, 'empresa' => $empresa] = $this->redeComItem();
+        $pedido = $this->pedidoDe($ana);
+        $colega = $this->criarUsuarioComum($rede, $empresa, 'Recepcao');
+        $colega->forceFill(['nome' => 'Carlos'])->saveQuietly();
+        $token = Str::random(40);
+        AutorizacaoDeComputadorFactory::new()->aprovada()->doToken($token)->create(['usuario_id' => $colega->id]);
+
+        $this->actingAs($colega->fresh())->withCookie(ComputadorAutorizado::COOKIE, $token)
+            ->post(route('seguranca.computadores.recusar', $pedido))->assertForbidden();
+
+        $negada = Atividade::withoutGlobalScopes()->where('description', DescricaoAtividade::AcaoNegada->value)->get();
+        $this->assertSame(
+            "Carlos tentou recusar o pedido de computador #{$pedido->id} de Ana Souza, sem permissão",
+            app(Narrador::class)->narrar($negada, (int) $rede->id)->sole()->frase,
+        );
+        $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedido->refresh()->situacao);
     }
 
     public function test_revogar_grava_e_avisa(): void

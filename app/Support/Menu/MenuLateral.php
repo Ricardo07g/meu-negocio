@@ -131,7 +131,7 @@ final class MenuLateral
     /** Num navegador que o Admin ainda nao liberou (ADR-0037), nem o numero aparece. */
     private static function descontosEsperando(Usuario $usuario): int
     {
-        return app(ComputadorAutorizado::class)->navegadorLiberado($usuario, request())
+        return ! $usuario->precisaConfigurarDoisFatores() && app(ComputadorAutorizado::class)->navegadorLiberado($usuario, request())
             ? app(AprovacoesDeDesconto::class)->pendentesPara($usuario)->count()
             : 0;
     }

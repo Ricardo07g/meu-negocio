@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Venda;
 
+use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Seguranca\Services\ComputadorAutorizado;
 use App\Modules\Usuario\Models\Usuario;
 use App\Modules\Venda\Models\AprovacaoDeDesconto;
@@ -86,6 +88,62 @@ class SinoDeDescontoTest extends TestCase
         $this->getJson(route('sino.pendencias'))->assertOk()->assertJson(['total' => 4]);
     }
 
+    /** 10% com teto de 10%: cabe para aprovar, entao tem de aparecer na lista e no sino. */
+    public function test_desconto_igual_ao_teto_aparece_na_lista_e_no_sino(): void
+    {
+        $pedido = $this->pedidoDe($this->vendedor, 100, 90);
+        $this->entrarComo($this->gerente);
+
+        $this->get(route('aprovacoes-desconto.index'))->assertViewHas('pendentes', fn ($p) => $p->pluck('id')->all() === [$pedido->id]);
+        $this->getJson(route('sino.pendencias'))->assertOk()->assertJson(['total' => 1]);
+    }
+
+    public function test_mostra_os_cinco_que_vencem_antes_e_conta_todos(): void
+    {
+        $pedidos = collect(range(1, 6))->map(function (int $i): AprovacaoDeDesconto {
+            $pedido = $this->pedidoDe($this->outroVendedor());
+            $pedido->forceFill(['expira_em' => now()->addMinutes(15 - $i)])->save();
+
+            return $pedido;
+        });
+        $this->entrarComo($this->gerente);
+
+        $html = (string) $this->getJson(route('sino.pendencias'))->assertOk()->assertJson(['total' => 6])->json('descontos_html');
+
+        preg_match_all('#aprovacoes-desconto/(\d+)"#', $html, $ids);
+        $this->assertSame($pedidos->reverse()->take(5)->pluck('id')->map(fn ($id) => (string) $id)->values()->all(), $ids[1]);
+    }
+
+    /** No Meu Perfil o sino e o contador do menu dizem o mesmo que nas outras telas. */
+    public function test_meu_perfil_mostra_os_pedidos_de_quem_aprova(): void
+    {
+        $this->pedidoDe($this->vendedor);
+        $this->entrarComo($this->gerente);
+
+        $this->get(route('perfil.index'))->assertOk()->assertSee('data-total="1"', false)->assertSee('data-contador-menu', false);
+    }
+
+    /** Preso na configuracao do 2FA que a rede exige, ninguem ve pedido: nem no sino, nem no menu. */
+    public function test_quem_ainda_nao_configurou_o_2fa_exigido_nao_ve_pedidos(): void
+    {
+        $this->pedidoDe($this->vendedor);
+        $this->loja['rede']->forceFill(['exigir_2fa' => true])->save();
+
+        foreach ([$this->gerente, $this->loja['usuario']] as $pessoa) {
+            $this->entrarComo($pessoa);
+            $this->get(route('perfil.index'))->assertOk()
+                ->assertDontSee('data-sino', false)->assertDontSee('data-contador-menu', false)->assertDontSee('Joana');
+            $this->getJson(route('sino.pendencias'))->assertForbidden();
+        }
+    }
+
+    /** O item ligou em outra aba depois desta pagina: ela conta o pedido e oferece atualizar. */
+    public function test_admin_tem_sempre_onde_ver_o_aviso_de_computador_novo(): void
+    {
+        $this->sinoDe($this->loja['usuario'])->assertSee('data-sino-computadores', false)->assertSee('data-sino-novos', false)->assertDontSee('Nenhum computador esperando.');
+        $this->sinoDe($this->gerente)->assertDontSee('data-sino-computadores', false);
+    }
+
     public function test_admin_ve_os_dois_grupos_somados(): void
     {
         $this->loja['rede']->forceFill(['computador_autorizado' => true])->save();
@@ -110,6 +168,7 @@ class SinoDeDescontoTest extends TestCase
 
         $this->assertSame('', $this->sinoDe($this->vendedor)->getContent());
         $this->getJson(route('sino.pendencias'))->assertForbidden();
+        $this->assertSame(0, Atividade::withoutGlobalScopes()->where('description', DescricaoAtividade::AcaoNegada->value)->count(), 'A consulta de fundo nao e tentativa de acesso.');
     }
 
     public function test_pedido_vencido_sai_do_sino(): void
@@ -124,11 +183,16 @@ class SinoDeDescontoTest extends TestCase
     /** Nome de cliente com HTML vira texto: a tela injeta este trecho com innerHTML. */
     public function test_html_no_nome_sai_escapado(): void
     {
-        $this->vendedor->forceFill(['nome' => '<img src=x onerror=alert(1)>'])->saveQuietly();
-        $this->pedidoDe($this->vendedor);
+        $nome = '<img src=x onerror=alert(1)>';
+        $this->vendedor->forceFill(['nome' => $nome])->saveQuietly();
+        $pedido = $this->pedidoDe($this->vendedor);
+        $pedido->forceFill(['foto' => ['nome_cliente' => $nome] + $pedido->foto])->save();
         $this->entrarComo($this->gerente);
 
-        $this->assertStringNotContainsString('<img', (string) $this->getJson(route('sino.pendencias'))->assertOk()->json('descontos_html'));
+        $html = (string) $this->getJson(route('sino.pendencias'))->assertOk()->json('descontos_html');
+
+        $this->assertStringNotContainsString('<img', $html);
+        $this->assertSame(2, substr_count($html, '&lt;img'), 'O vendedor e o cliente.');
     }
 
     /** A barreira do computador libera `identidade.*`: o layout de la nao pode contar os pedidos (ADR-0037). */

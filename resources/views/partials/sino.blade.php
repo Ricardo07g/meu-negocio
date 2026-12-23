@@ -33,6 +33,15 @@
                     </div>
                 </div>
             @endif
+            {{-- O Admin tem sempre onde ver o aviso: o item pode ser ligado em outra aba depois desta pagina,
+                 e a consulta contaria o pedido sem dizer de que. --}}
+            @if($sino['computadores'] === null && auth()->user()->ehAdminDoSistema())
+                <div data-sino-computadores data-total="0">
+                    <div class="px-3 py-2" data-sino-novos hidden>
+                        <a href="{{ request()->fullUrl() }}" class="btn btn-sm btn-primary w-100"><i class="feather-refresh-cw me-1" aria-hidden="true"></i>Há pedidos de acesso — atualizar</a>
+                    </div>
+                </div>
+            @endif
             @if($sino['computadores'] !== null)
                 <div data-sino-computadores data-total="{{ $sino['computadores']['total'] }}">
                     <div class="px-3 pt-3 fs-12 fw-semibold text-muted">Pedidos de acesso</div>

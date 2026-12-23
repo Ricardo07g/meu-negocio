@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Usuario\Requests;
 
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
+use App\Modules\Usuario\Models\Usuario;
 use App\Traits\PreservaImagemRascunho;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\{Exists, Password};
+use Illuminate\Validation\Rules\{Exists, In, Password};
 
 class SalvarUsuarioRequest extends FormRequest
 {
@@ -38,7 +39,7 @@ class SalvarUsuarioRequest extends FormRequest
                     : Rule::unique('usuarios', 'email')->ignore($usuarioId),
             ],
             'password' => [$criando ? 'required' : 'nullable', 'string', Password::defaults()],
-            'empresa_id' => ['nullable', 'integer', $this->empresaDaRede($redeId)],
+            'empresa_id' => ['nullable', 'integer', $this->empresaDaRede($redeId), ...$this->empresaAlcancada()],
             'papel' => [$criando ? 'required' : 'nullable', 'string', $this->perfilDaRede($redeId)],
             'ativo' => ['nullable', 'boolean'],
             'atende' => ['nullable', 'boolean'],
@@ -46,7 +47,7 @@ class SalvarUsuarioRequest extends FormRequest
             'remover_foto' => ['nullable', 'boolean'],
             // Admin nao precisa de pivot (acessa tudo). Nao-admin: array obrigatorio com >= 1 empresa da propria rede.
             'empresas' => [$ehAdmin ? 'nullable' : 'required', 'array', $ehAdmin ? 'nullable' : 'min:1'],
-            'empresas.*' => ['integer', $this->empresaDaRede($redeId)],
+            'empresas.*' => ['integer', $this->empresaDaRede($redeId), ...$this->empresaAlcancada()],
         ];
     }
 
@@ -54,6 +55,30 @@ class SalvarUsuarioRequest extends FormRequest
     private function empresaDaRede(mixed $redeId): Exists
     {
         return Rule::exists('empresas', 'id')->where('rede_id', $redeId ?: 0);
+    }
+
+    /**
+     * Quem nao e Admin so da acesso a unidades que ele mesmo acessa (ADR-0040): a alcada sobre desconto
+     * vale por unidade. As que a pessoa editada ja tem continuam validas.
+     *
+     * @return list<In>
+     */
+    private function empresaAlcancada(): array
+    {
+        $quem = $this->user();
+
+        if (! $quem instanceof Usuario || $quem->hasRole(PerfilAcesso::ADMIN)) {
+            return [];
+        }
+
+        $alvo = $this->route('usuario');
+        $ids = $quem->unidadesAcessiveis()->pluck('id');
+
+        if ($alvo instanceof Usuario) {
+            $ids = $ids->merge($alvo->empresas()->pluck('empresas.id'))->push($alvo->empresa_id)->filter();
+        }
+
+        return [Rule::in($ids->unique()->all())];
     }
 
     /** O perfil escolhido e da rede do usuario logado ou o Admin de sistema (rede_id nulo). */
@@ -74,6 +99,8 @@ class SalvarUsuarioRequest extends FormRequest
             'papel.exists' => 'Perfil de acesso inválido.',
             'empresa_id.exists' => 'Empresa invalida ou fora da sua rede.',
             'empresas.*.exists' => 'Empresa invalida ou fora da sua rede.',
+            'empresa_id.in' => 'Você só dá acesso às unidades que você acessa.',
+            'empresas.*.in' => 'Você só dá acesso às unidades que você acessa.',
         ];
     }
 }
