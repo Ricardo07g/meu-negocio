@@ -38,4 +38,37 @@
             if (campo) exibir(botao, campo, false);
         });
     });
+
+    // ── Regras da senha ao vivo ─────────────────────────────────────────────
+    // As mesmas do servidor (Password::defaults em AppServiceProvider: min(10)->letters()->numbers()):
+    // o Laravel conta caracteres (mb_strlen) e aceita letra e numero Unicode (\pL, \pN).
+    const regras = {
+        tamanho: (valor) => [...valor].length >= 10,
+        mistura: (valor) => /\p{L}/u.test(valor) && /\p{N}/u.test(valor),
+    };
+
+    document.querySelectorAll('[data-regras-senha]').forEach((lista) => {
+        const campo = document.getElementById(lista.dataset.regrasSenha);
+        if (!campo) return;
+        const conferir = () => {
+            lista.querySelectorAll('[data-regra]').forEach((item) => {
+                const regra = regras[item.dataset.regra];
+                if (!regra) return;
+                const cumprida = regra(campo.value);
+                if (item.classList.contains('ok') === cumprida && item.dataset.conferida) return;
+                item.dataset.conferida = '1';
+                item.classList.toggle('ok', cumprida);
+                // O verde nao chega a quem usa leitor de tela: a lista e aria-live e ganha o texto.
+                let aviso = item.querySelector('.visually-hidden');
+                if (!aviso) {
+                    aviso = document.createElement('span');
+                    aviso.className = 'visually-hidden';
+                    item.appendChild(aviso);
+                }
+                aviso.textContent = cumprida ? ' (cumprida)' : '';
+            });
+        };
+        campo.addEventListener('input', conferir);
+        conferir();
+    });
 })();
