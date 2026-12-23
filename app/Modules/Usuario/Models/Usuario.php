@@ -315,6 +315,19 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
     }
 
     /**
+     * Quanto de desconto esta pessoa da sem pedir a ninguem, em % (spec 2026-12-22, secao 9).
+     * `null` = sem limite (Admin de sistema). Com mais de um perfil, vale o maior.
+     */
+    public function limiteDeDesconto(): ?float
+    {
+        if ($this->ehAdminDoSistema()) {
+            return null;
+        }
+
+        return (float) ($this->roles->max(fn (mixed $perfil): float => (float) ($perfil->limite_desconto ?? 0)) ?? 0.0);
+    }
+
+    /**
      * @return array<string, array<string, mixed>>
      */
     public function colecoesArquivo(): array

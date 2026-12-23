@@ -34,6 +34,7 @@ use Spatie\Permission\Models\Role;
  * @property int|null $rede_id
  * @property string $name
  * @property string $guard_name
+ * @property float $limite_desconto Limite de desconto em % (0-100); o Admin de sistema o ignora.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Rede|null $rede
@@ -85,6 +86,7 @@ class PerfilAcesso extends Role
     {
         return [
             'rede_id' => 'integer',
+            'limite_desconto' => 'float',
         ];
     }
 
@@ -107,6 +109,16 @@ class PerfilAcesso extends Role
     // ██║╚██╔╝██║██╔══╝     ██║   ██╔══██║██║   ██║██║  ██║╚════██║
     // ██║ ╚═╝ ██║███████╗   ██║   ██║  ██║╚██████╔╝██████╔╝███████║
     // ╚═╝     ╚═╝╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝
+
+    /**
+     * O perfil da poder sobre desconto: quem o tem da desconto sem pedir a ninguem (e, na
+     * etapa 2, aprova o dos outros). Por isso so o Admin de sistema o atribui ou o tira de
+     * alguem (spec 2026-12-22, secao 9).
+     */
+    public function temPoderSobreDesconto(): bool
+    {
+        return (float) $this->limite_desconto > 0;
+    }
 
     /** O perfil de sistema, independente de quem esta logado. */
     public static function admin(): self
