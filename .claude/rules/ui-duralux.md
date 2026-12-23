@@ -77,3 +77,11 @@ O tema usa Feather como **fonte CSS**: use a classe `feather-nome` (ex.: `<i cla
   `@vite('resources/js/confirmar-identidade.js')` no layout (a janela "Confirme que e voce" sobre
   qualquer formulario, ADR-0038). Toda pagina admin depende dessa entry: o
   `ConfirmacaoNaPaginaTest` vigia que ela continua no `vite.config.js` (a suite roda com `withoutVite()`).
+- **Telas de entrada (`layouts/auth`, spec `2026-12-23-visual-novo-telas-publicas-design.md`)**: visual
+  proprio pela camada `public/css/mn-entrada.css` (escopo `.mn-entrada`, carregada depois do tema;
+  Bootstrap e tema continuam por causa das pecas compartilhadas) e `public/js/mn-entrada.js`. A view
+  define `@section('painel')` (painel azul: `<h2>` + `<x-entrada.lista>`/`<x-entrada.passos>` +
+  `<x-entrada.recado>`) e `@section('etiqueta')` (recado curto no celular). A saida vai no fim do
+  cartao com `<x-entrada.saida>` e botao `btn btn-light w-100`; secundario suave = `btn mn-btn-suave`.
+  Em tela publica, seguranca e **controle de acesso** do administrador: nunca dizer que o sistema
+  guarda dados de clientes nem detalhar defesas (anti-robo, numero de tentativas).
