@@ -53,6 +53,11 @@ final class ConfirmacaoDaRede implements ItemComAjustes, ItemDeSeguranca
             'efeito' => 'Salvar ou excluir perfis de acesso passa a pedir a confirmação.',
             'efeitoAoDesmarcar' => 'Mexer nos perfis de acesso deixa de pedir a confirmação.',
         ],
+        'descontos' => [
+            'explicacao' => 'Aprovar o desconto que alguém da equipe pediu.',
+            'efeito' => 'Aprovar um desconto passa a pedir a confirmação.',
+            'efeitoAoDesmarcar' => 'Aprovar um desconto deixa de pedir a confirmação.',
+        ],
     ];
 
     public function __construct(private readonly AvisosDeSeguranca $avisos) {}

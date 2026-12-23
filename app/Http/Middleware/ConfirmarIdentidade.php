@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * "Confirme que e voce" (ADR-0028, ADR-0038). Os parametros dizem o que a rota e:
  *
- * - uma **parte** (`exportacoes`, `contas_admin`, `usuarios`, `perfis`): pede so se a rede ligou o
+ * - uma **parte** (`exportacoes`, `contas_admin`, `usuarios`, `perfis`, `descontos`): pede so se a rede ligou o
  *   item "Confirmacao de identidade" e marcou a parte, com o metodo e a validade dela. A gestao de
  *   usuarios vira "Contas de Admin" quando o alvo e (ou passa a ser) Admin. A chave do ambiente nao
  *   desliga: e politica da rede.

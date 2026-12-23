@@ -104,6 +104,7 @@ class ItemConfirmacaoDaRedeTest extends TestCase
         $this->assertTrue($rede->confirmacao_contas_admin);
         $this->assertFalse($rede->confirmacao_usuarios);
         $this->assertFalse($rede->confirmacao_perfis);
+        $this->assertFalse($rede->confirmacao_descontos);
         $this->assertSame('senha_ou_codigo', $rede->confirmacao_metodo);
         $this->assertSame(15, $rede->confirmacao_minutos);
         $this->assertSame(ModoExportacao::Janela, $rede->confirmacao_exportacao_modo);
@@ -140,6 +141,18 @@ class ItemConfirmacaoDaRedeTest extends TestCase
         $this->assertFalse($rede->confirmacao_contas_admin);
         $this->assertTrue($rede->confirmacao_usuarios);
         $this->assertTrue($rede->confirmacao_perfis);
+    }
+
+    public function test_parte_de_desconto_se_liga_e_se_desliga(): void
+    {
+        $this->ligar();
+        $this->assertFalse($this->rede->refresh()->confirmacao_descontos);
+
+        $this->ajustar('partes', ['exportacoes', 'descontos'])->assertOk();
+        $this->assertTrue($this->rede->refresh()->confirmacao_descontos);
+
+        $this->ajustar('partes', ['exportacoes'])->assertOk();
+        $this->assertFalse($this->rede->refresh()->confirmacao_descontos);
     }
 
     public function test_metodo_muda_com_o_codigo(): void
@@ -410,7 +423,9 @@ class ItemConfirmacaoDaRedeTest extends TestCase
             ->assertSee('data-ajuste="metodo"', false)
             ->assertSee('data-ajuste="minutos"', false)
             ->assertSee('data-ajuste="exportacao"', false)
-            ->assertSee('value="exportacoes" data-rotulo="Exportações"', false);
+            ->assertSee('value="exportacoes" data-rotulo="Exportações"', false)
+            ->assertSee('value="descontos" data-rotulo="Aprovação de desconto"', false)
+            ->assertSee('Aprovar o desconto que alguém da equipe pediu.');
     }
 
     public function test_tela_com_o_item_desligado_mostra_as_escolhas_travadas(): void

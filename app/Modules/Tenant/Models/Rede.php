@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property bool $confirmacao_contas_admin
  * @property bool $confirmacao_usuarios
  * @property bool $confirmacao_perfis
+ * @property bool $confirmacao_descontos
  * @property string $confirmacao_metodo
  * @property int $confirmacao_minutos
  * @property bool $troca_senha_periodica
@@ -66,7 +67,7 @@ class Rede extends Model
         'computador_autorizado', 'computador_autorizado_meses',
         // Confirmacao de identidade (ADR-0038): ligar, desligar e cada ajuste tem linha propria com antes e depois.
         'confirmacao_ligada', 'confirmacao_exportacao_modo', 'confirmacao_exportacoes', 'confirmacao_contas_admin',
-        'confirmacao_usuarios', 'confirmacao_perfis', 'confirmacao_metodo', 'confirmacao_minutos',
+        'confirmacao_usuarios', 'confirmacao_perfis', 'confirmacao_descontos', 'confirmacao_metodo', 'confirmacao_minutos',
     ];
 
     /**
@@ -80,6 +81,7 @@ class Rede extends Model
         'confirmacao_contas_admin' => true,
         'confirmacao_usuarios' => false,
         'confirmacao_perfis' => false,
+        'confirmacao_descontos' => false,
         'confirmacao_metodo' => 'senha_ou_codigo',
         'confirmacao_minutos' => 15,
         'troca_senha_periodica' => false,
@@ -99,6 +101,7 @@ class Rede extends Model
             'confirmacao_contas_admin' => 'boolean',
             'confirmacao_usuarios' => 'boolean',
             'confirmacao_perfis' => 'boolean',
+            'confirmacao_descontos' => 'boolean',
             'confirmacao_minutos' => 'integer',
             'troca_senha_periodica' => 'boolean',
             'troca_senha_dias' => 'integer',

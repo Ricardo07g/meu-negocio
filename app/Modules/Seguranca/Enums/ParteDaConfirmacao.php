@@ -14,6 +14,7 @@ enum ParteDaConfirmacao: string
     case ContasDeAdmin = 'contas_admin';
     case GestaoDeUsuarios = 'usuarios';
     case PerfisDeAcesso = 'perfis';
+    case AprovacaoDeDesconto = 'descontos';
 
     public function rotulo(): string
     {
@@ -22,6 +23,7 @@ enum ParteDaConfirmacao: string
             self::ContasDeAdmin => 'Contas de Admin',
             self::GestaoDeUsuarios => 'Gestão de usuários',
             self::PerfisDeAcesso => 'Perfis de acesso',
+            self::AprovacaoDeDesconto => 'Aprovação de desconto',
         };
     }
 

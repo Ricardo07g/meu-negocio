@@ -160,7 +160,14 @@ class RotasProtegidasTest extends TestCase
             'usuarios.store', 'usuarios.update', 'usuarios.destroy', 'usuarios.redefinir-2fa', 'usuarios.reativar',
         ], ['confirmar.identidade:usuarios']);
         $this->assertMiddlewaresEmOrdem(['perfis-acesso.store', 'perfis-acesso.update', 'perfis-acesso.destroy'], ['confirmar.identidade:perfis']);
+        $this->assertMiddlewaresEmOrdem(['aprovacoes-desconto.aprovar'], ['confirmar.identidade:descontos']);
         $this->assertSemConfirmacao(['usuarios.create', 'usuarios.edit', 'perfis-acesso.create', 'perfis-acesso.edit']);
+
+        // Recusar desconto nao autoriza nada, e o vendedor nao confirma para pedir nem para vender.
+        $this->assertSemConfirmacao([
+            'aprovacoes-desconto.index', 'aprovacoes-desconto.show', 'aprovacoes-desconto.recusar',
+            'vendas.aprovacao.pedir', 'vendas.aprovacao.situacao', 'vendas.aprovacao.cancelar', 'vendas.store', 'sino.pendencias',
+        ]);
 
         // As excecoes sempre ligadas por rota: trocar o e-mail e aprovar computador.
         $this->assertMiddlewaresEmOrdem(['perfil.atualizar'], ['confirmar.identidade:email']);

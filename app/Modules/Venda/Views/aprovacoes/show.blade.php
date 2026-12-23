@@ -154,7 +154,7 @@
             <div class="card-body">
                 <p class="mb-3">A aprovação vale só para esta venda, por {{ \App\Modules\Venda\Services\AprovacoesDeDesconto::MINUTOS }} minutos. Se algo mudar na venda, {{ $quemPediu }} precisa pedir de novo.</p>
                 <div class="d-flex flex-wrap gap-2">
-                    <form action="{{ route('aprovacoes-desconto.aprovar', $pedido->id) }}" method="POST">
+                    <form action="{{ route('aprovacoes-desconto.aprovar', $pedido->id) }}" method="POST" data-confirmar-identidade="descontos">
                         @csrf
                         <button type="submit" class="btn btn-success mn-btn-acao mn-btn-acao-lg" data-texto-carregando="Aprovando..."><i class="feather-check me-1" aria-hidden="true"></i>Aprovar desconto</button>
                     </form>

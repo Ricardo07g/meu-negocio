@@ -204,7 +204,8 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         Route::prefix('aprovacoes-desconto')->name('aprovacoes-desconto.')->where(['aprovacao' => IdDeRota::PADRAO])->group(function () {
             Route::get('/', [AprovacoesDeDescontoController::class, 'index'])->name('index');
             Route::get('{aprovacao}', [AprovacoesDeDescontoController::class, 'show'])->name('show');
-            Route::post('{aprovacao}/aprovar', [AprovacoesDeDescontoController::class, 'aprovar'])->name('aprovar');
+            Route::post('{aprovacao}/aprovar', [AprovacoesDeDescontoController::class, 'aprovar'])->name('aprovar')
+                ->middleware('confirmar.identidade:descontos');
             Route::post('{aprovacao}/recusar', [AprovacoesDeDescontoController::class, 'recusar'])->name('recusar');
         });
         Route::patch('vendas/unico/{agendamento}/cancelar', [VendaController::class, 'cancelarUnico'])->name('vendas.cancelar-unico');
