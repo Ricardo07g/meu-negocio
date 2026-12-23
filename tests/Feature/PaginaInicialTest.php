@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Modules\Tenant\Models\Plano;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\Concerns\CriaTenant;
 use Tests\TestCase;
 
@@ -84,6 +86,68 @@ class PaginaInicialTest extends TestCase
 
         foreach (glob(resource_path('views/landing/*.blade.php')) ?: [] as $parte) {
             $this->assertStringNotContainsString('[#', (string) file_get_contents($parte), basename($parte).' tem cor solta numa classe.');
+        }
+    }
+
+    public function test_planos_vem_do_banco(): void
+    {
+        Plano::query()->where('slug', Plano::PRO)->update(['preco_por_licenca' => 99.50, 'max_usuarios' => 20]);
+
+        $this->get('/')->assertOk()
+            ->assertSeeInOrder(['Comece grátis. Cresça quando precisar.', 'Grátis', 'R$ 0', 'Até 2 pessoas usando', 'Pro', 'R$ 99,50', 'por unidade, por mês', 'Até 20 pessoas usando'])
+            ->assertSee('No plano Grátis, até 2 pessoas por unidade. No Pro, até 20.')
+            ->assertSee('href="#planos"', false);
+    }
+
+    public function test_sem_planos_no_banco_a_pagina_responde_sem_a_secao(): void
+    {
+        Plano::query()->delete();
+
+        $this->get('/')->assertOk()
+            ->assertDontSee('Comece grátis. Cresça quando precisar.')
+            ->assertDontSee('Quantas pessoas podem usar?')
+            ->assertDontSee('href="#planos"', false)
+            ->assertSee('Pronto para organizar seu negócio?')
+            ->assertSee('Como funciona o teste grátis?');
+    }
+
+    public function test_controle_de_acesso_fala_do_administrador(): void
+    {
+        $this->get('/')->assertOk()
+            ->assertSee('id="controle-de-acesso"', false)
+            ->assertSee('Você decide quem entra e o que cada pessoa vê')
+            ->assertSee('Desligar o acesso de alguém num clique')
+            ->assertSee('Histórico de quem alterou o quê')
+            ->assertSee('Nota 90 de 100');
+    }
+
+    public function test_duvidas_abrem_sem_js_e_a_primeira_vem_aberta(): void
+    {
+        $html = (string) $this->get('/')->getContent();
+        $duvidas = Str::between($html, 'id="duvidas"', '</section>');
+
+        $this->assertSame(6, substr_count($duvidas, '<details'));
+        $this->assertSame(1, substr_count($duvidas, '<details open'));
+        $this->assertMatchesRegularExpression('/<details open[^>]*>\s*<summary[^>]*>\s*Como funciona o teste grátis\?/u', $duvidas);
+
+        foreach (['Preciso instalar alguma coisa?', 'Funciona no celular?', 'Posso ter mais de uma unidade?', 'Como controlo quem acessa?', 'Quantas pessoas podem usar?'] as $pergunta) {
+            $this->assertStringContainsString($pergunta, $duvidas);
+        }
+    }
+
+    public function test_rodape_sem_github_nem_link_externo(): void
+    {
+        $html = (string) $this->get('/')->getContent();
+        $rodape = Str::between($html, '<footer', '</footer>');
+
+        foreach (['Produto', 'Acesso', 'Controle de acesso', 'Criar conta', 'Entrar', '© '.now()->year.' Meu Negócio'] as $texto) {
+            $this->assertStringContainsString($texto, $rodape);
+        }
+
+        preg_match_all('/href="([^"]+)"/', $rodape, $links);
+        $this->assertNotEmpty($links[1]);
+        foreach ($links[1] as $link) {
+            $this->assertTrue(str_starts_with($link, '#') || str_starts_with($link, url('/')), "Link externo no rodape: {$link}");
         }
     }
 }

@@ -33,7 +33,13 @@
         @include('landing._recursos')
         @include('landing._por-dentro')
         @include('landing._como-funciona')
+        @include('landing._controle-de-acesso')
+        @include('landing._planos')
+        @include('landing._duvidas')
+        @include('landing._chamada')
     </main>
+
+    @include('landing._rodape')
 </body>
 
 </html>
