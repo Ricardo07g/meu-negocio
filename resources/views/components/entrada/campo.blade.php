@@ -2,7 +2,8 @@
     Campo das telas de entrada (spec 2026-12-23, secao 3): rotulo em cima, icone dentro e, na senha, o
     botao "Mostrar" (nasce `hidden`; o mn-entrada.js o revela, entao sem JS ele nao aparece). O erro do
     campo vira borda vermelha + mensagem embaixo, ligados por aria-describedby. A senha nunca volta
-    preenchida. Atributos que nao sao props (required, autofocus, minlength...) vao para o <input>.
+    preenchida. Atributos que nao sao props (required, autofocus, minlength...) vao para o <input>; o
+    slot entra embaixo do campo (notas que a `descricao` aponta).
 --}}
 @props([
     'name',
@@ -44,4 +45,6 @@
     @if($erro)
     <div id="{{ $id }}-erro" class="invalid-feedback">{{ $erro }}</div>
     @endif
+    {{-- Notas do campo (ex.: tentativas restantes na troca de senha), dentro do mesmo bloco. --}}
+    {{ $slot }}
 </div>

@@ -2,6 +2,12 @@
 
 @section('titulo', 'Crie uma senha nova - Meu Negócio')
 @section('sem-voltar-ao-site', '1')
+@section('etiqueta', 'Hora de criar uma senha nova')
+
+@section('painel')
+    <h2>Hora de criar uma senha nova.</h2>
+    <x-entrada.recado titulo="Dica">Uma frase curta com um número é fácil de lembrar e difícil de adivinhar.</x-entrada.recado>
+@endsection
 
 {{--
     Troca de senha obrigatoria (spec 2026-12-21, 8.4): o `exigir.troca.senha` traz aqui quem precisa
@@ -11,44 +17,24 @@
     regras e o servidor confere tudo de novo.
 --}}
 @section('content')
-    @php
-        $erroAtual = $errors->first('senha_atual');
-        $erroNova = $errors->first('password');
-    @endphp
+    <h1 class="mn-entrada-titulo">Crie uma senha nova</h1>
+    <p class="mn-entrada-sub">{{ $texto }}</p>
 
-    <h2 class="fs-20 fw-bolder mb-2">Crie uma senha nova</h2>
-    <p class="fs-13 text-muted mb-4">{{ $texto }}</p>
-
-    <form action="{{ route('senha.trocar.salvar') }}" method="POST" class="w-100" data-troca-de-senha>
+    <form action="{{ route('senha.trocar.salvar') }}" method="POST" data-troca-de-senha>
         @csrf
 
-        <div class="mb-3">
-            <label for="senha_atual" class="form-label fw-semibold">Senha atual</label>
-            <input type="password" id="senha_atual" name="senha_atual" autocomplete="current-password" required autofocus
-                   class="form-control @if($erroAtual) is-invalid @endif"
-                   aria-describedby="{{ $erroAtual ? 'senha_atual-erro senha_atual-status' : 'senha_atual-status' }}" @if($erroAtual) aria-invalid="true" @endif>
-            @if($erroAtual) <div id="senha_atual-erro" class="invalid-feedback">{{ $erroAtual }}</div> @endif
-            <div id="senha_atual-status" class="fs-12 text-muted mt-1" role="status" aria-live="polite">
+        <x-entrada.campo name="senha_atual" label="Senha atual" type="password" icone="cadeado" autocomplete="current-password" :mostrar="true" descricao="senha_atual-status" required autofocus>
+            <div id="senha_atual-status" class="mn-entrada-nota" role="status" aria-live="polite">
                 {{ \App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade::textoDasTentativasRestantes($restantes) }}
             </div>
-            <div class="fs-12 text-muted mt-1">Não lembra a senha atual? Saia do sistema e use “Esqueci minha senha” na tela de entrada.</div>
-        </div>
+            <div class="mn-entrada-nota">Não lembra a senha atual? Saia do sistema e use “Esqueci minha senha” na tela de entrada.</div>
+        </x-entrada.campo>
 
-        <div class="mb-3">
-            <label for="password" class="form-label fw-semibold">Senha nova</label>
-            <input type="password" id="password" name="password" autocomplete="new-password" required minlength="10"
-                   class="form-control @if($erroNova) is-invalid @endif"
-                   aria-describedby="{{ $erroNova ? 'password-erro regras-da-senha' : 'regras-da-senha' }}" @if($erroNova) aria-invalid="true" @endif>
-            @if($erroNova) <div id="password-erro" class="invalid-feedback">{{ $erroNova }}</div> @endif
-        </div>
+        <x-entrada.campo name="password" label="Senha nova" type="password" icone="cadeado" autocomplete="new-password" :mostrar="true" descricao="regras-da-senha" minlength="10" required />
+        <x-entrada.campo name="password_confirmation" label="Repita a senha nova" type="password" icone="cadeado" autocomplete="new-password" :mostrar="true" descricao="regras-da-senha" required />
 
-        <div class="mb-3">
-            <label for="password_confirmation" class="form-label fw-semibold">Repita a senha nova</label>
-            <input type="password" id="password_confirmation" name="password_confirmation" autocomplete="new-password" required
-                   class="form-control" aria-describedby="regras-da-senha">
-        </div>
-
-        <ul class="list-unstyled fs-12 text-muted mb-4 troca-regras" id="regras-da-senha">
+        {{-- Mesmo visual das regras do cadastro (.mn-regras); as quatro acendem pelo script abaixo. --}}
+        <ul class="mn-regras" id="regras-da-senha" aria-live="polite">
             <li data-regra="tamanho">Pelo menos 10 caracteres</li>
             <li data-regra="mistura">Letras e números</li>
             <li data-regra="iguais">As duas senhas novas iguais</li>
@@ -58,24 +44,19 @@
         <button type="submit" class="btn btn-lg btn-primary w-100" data-texto-carregando="Salvando...">Salvar senha nova</button>
     </form>
 
-    @if($opcional ?? false)
-        {{-- Troca antecipada (pela faixa): opcional, entao quem desistir volta por um botao. --}}
-        <a href="{{ route('dashboard') }}" class="btn btn-light w-100 mt-3"><i class="feather-arrow-left me-2" aria-hidden="true"></i>Voltar ao sistema</a>
-    @endif
-
-    <form action="{{ route('logout') }}" method="POST" class="mt-3">
-        @csrf
-        <button type="submit" class="btn btn-light w-100"><i class="feather-log-out me-2" aria-hidden="true"></i>Sair do sistema</button>
-    </form>
+    <x-entrada.saida>
+        @if($opcional ?? false)
+            {{-- Troca antecipada (pela faixa): opcional, entao quem desistir volta por um botao. --}}
+            <a href="{{ route('dashboard') }}" class="btn btn-light w-100"><i class="feather-arrow-left" aria-hidden="true"></i>Voltar ao sistema</a>
+        @endif
+        <form action="{{ route('logout') }}" method="POST">
+            @csrf
+            <button type="submit" class="btn btn-light w-100"><i class="feather-log-out" aria-hidden="true"></i>Sair do sistema</button>
+        </form>
+    </x-entrada.saida>
 @endsection
 
 @push('js')
-<style>
-    .troca-regras li::before { content: "○"; display: inline-block; width: 1.25rem; }
-    .troca-regras li.ok { color: #0f6b37; }
-    .troca-regras li.ok::before { content: "✓"; }
-    html.app-skin-dark .troca-regras li.ok { color: #47cd89; }
-</style>
 <script @nonce>
     (() => {
         const form = document.querySelector('[data-troca-de-senha]');

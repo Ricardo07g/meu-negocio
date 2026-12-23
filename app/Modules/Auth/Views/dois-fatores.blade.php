@@ -1,13 +1,21 @@
 @extends('layouts.auth')
 
 @section('titulo', 'Verificação em duas etapas - Meu Negócio')
+@section('etiqueta', 'Falta só o código do celular')
+
+@section('painel')
+    <h2>Falta só o código do celular.</h2>
+    <x-entrada.passos :atual="2" :passos="['Abra o aplicativo autenticador', 'Procure Meu Negócio', 'Digite os 6 números']" />
+    <x-entrada.recado titulo="O código muda a cada 30 segundos">Se não der tempo, espere o próximo e digite de novo.</x-entrada.recado>
+@endsection
 
 @section('content')
-    <h2 class="fs-20 fw-bolder mb-4">Verificação em duas etapas</h2>
-    <h4 class="fs-13 fw-bold mb-2">Confirme que é você</h4>
-    <p class="fs-12 fw-medium text-muted">Abra o aplicativo autenticador no seu celular e digite o código de 6 dígitos do <strong>Meu Negócio</strong>.</p>
+    <h1 class="mn-entrada-titulo">Verificação em duas etapas</h1>
+    <p class="mn-entrada-sub"><strong>Confirme que é você.</strong> Abra o aplicativo autenticador no seu celular e digite o código de 6 dígitos do <strong>Meu Negócio</strong>.</p>
 
-    <form action="{{ route('login.dois-fatores') }}" method="POST" class="w-100 mt-4 pt-2">
+    {{-- <x-codigo-verificacao> e <x-ajuda-codigo> sao os mesmos do painel (textos fixos na spec
+         2026-12-20-codigo-2fa-e-exportacao-design.md): so o que esta em volta muda aqui. --}}
+    <form action="{{ route('login.dois-fatores') }}" method="POST">
         @csrf
         <div class="mb-4">
             <x-codigo-verificacao name="codigo" :restantes="$restantes" :erro="$errors->first('codigo')" />
@@ -24,7 +32,7 @@
         </x-ajuda-codigo>
     </div>
 
-    <div class="mt-4">
-        <a href="{{ route('login') }}" class="btn btn-light w-100"><i class="feather-arrow-left me-2"></i>Voltar para o login</a>
-    </div>
+    <x-entrada.saida>
+        <a href="{{ route('login') }}" class="btn btn-light w-100"><i class="feather-arrow-left" aria-hidden="true"></i>Voltar para o login</a>
+    </x-entrada.saida>
 @endsection

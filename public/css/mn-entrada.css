@@ -444,3 +444,8 @@
     .mn-entrada *::before,
     .mn-entrada *::after { animation: none !important; transition: none !important; }
 }
+
+/* Nota embaixo de um campo (tentativas restantes, "Nao lembra a senha atual?"). */
+.mn-entrada-nota { font-size: 15px; color: var(--mn-tinta-suave); margin-top: 6px; }
+.mn-entrada-sucesso { font-size: 48px; color: var(--mn-verde-500); }
+.mn-entrada .spinner-border.text-primary { color: var(--mn-azul-500) !important; }
