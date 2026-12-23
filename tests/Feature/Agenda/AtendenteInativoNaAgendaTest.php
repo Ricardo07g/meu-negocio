@@ -110,6 +110,24 @@ class AtendenteInativoNaAgendaTest extends TestCase
             ->assertViewHas('atendentes', fn ($lista) => $lista->contains('id', $this->inativo->id));
     }
 
+    public function test_quem_deixou_de_atender_nao_vem_escolhido_na_edicao(): void
+    {
+        // Ativo, mas desmarcou "realiza atendimentos": a validacao nao o aceita mais (so o inativo
+        // que ainda opera a unidade passa), entao a edicao nao o traz escolhido.
+        $saiu = $this->criarUsuarioComum($this->rede, $this->empresa, 'Profissional');
+        $saiu->forceFill(['nome' => 'Bruno Lima'])->saveQuietly();
+        $agendamento = AgendamentoFactory::new()->create([
+            'empresa_id' => $this->empresa->id,
+            'rede_id' => $this->rede->id,
+            'atendente_id' => $saiu->id,
+            'inicio' => now()->addDays(2)->setTime(9, 0),
+            'fim' => now()->addDays(2)->setTime(10, 0),
+        ]);
+        $saiu->forceFill(['atende' => false])->saveQuietly();
+
+        $this->get(route('agenda.edit', $agendamento))->assertOk()->assertDontSee('Bruno Lima');
+    }
+
     public function test_editar_agendamento_nao_aceita_trocar_para_outro_inativo(): void
     {
         $outroInativo = $this->criarUsuarioComum($this->rede, $this->empresa, 'Profissional');

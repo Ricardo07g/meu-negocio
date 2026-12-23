@@ -326,8 +326,11 @@ class AgendaController extends Controller
             $empresaId = ContextoEmpresa::resolver();
             $atendentes = Usuario::atendentesDoContexto($empresaId)->orderBy('nome')->get();
             // Quem atendia continua na lista mesmo inativo: remarcar nao obriga a trocar (ADR-0038).
+            // So se ainda atende a unidade — a mesma regra da validacao (RegrasDeVinculo): quem saiu
+            // dela ou deixou de atender nao vem escolhido para ser recusado no salvar.
             if (! $atendentes->contains('id', $agendamento->atendente_id)
-                && ($atual = Usuario::find($agendamento->atendente_id)) !== null) {
+                && ($atual = Usuario::atendentesDoContexto($empresaId, incluirInativos: true)
+                    ->whereKey($agendamento->atendente_id)->first()) !== null) {
                 $atendentes->push($atual);
             }
 
