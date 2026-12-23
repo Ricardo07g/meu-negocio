@@ -163,6 +163,16 @@ class ConfirmacaoNaPaginaTest extends TestCase
 
     // ── Tela de confirmacao ───────────────────────────────────────────────
 
+    public function test_entries_da_janela_e_do_interruptor_estao_no_vite(): void
+    {
+        // O layout admin carrega a janela em toda tela (@vite): sem a entry, toda pagina cai. A suite
+        // roda com withoutVite() e nao perceberia.
+        $vite = (string) file_get_contents(base_path('vite.config.js'));
+
+        $this->assertStringContainsString("'resources/js/confirmar-identidade.js'", $vite);
+        $this->assertStringContainsString("'resources/js/usuarios-ativo.js'", $vite);
+    }
+
     public function test_tela_com_senha_mostra_o_incentivo_ao_codigo(): void
     {
         $this->ligarConfirmacao($this->rede, minutos: 60);

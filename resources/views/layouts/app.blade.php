@@ -284,7 +284,8 @@
     {{-- JS proprio do sistema (loading de submit, helpers das chamadas AJAX). Espelha o
          public/css/mn-admin.css: asset() + ?v=filemtime, fora do Vite. --}}
     <script src="{{ asset('js/mn-admin.js') }}?v={{ filemtime(public_path('js/mn-admin.js')) }}"></script>
-    {{-- Pergunta antes de enviar `form[data-confirmar-identidade]` e confirma por cima da pagina (ADR-0038). --}}
+    {{-- Pergunta antes de enviar `form[data-confirmar-identidade]` e confirma por cima da pagina (ADR-0038).
+         Unica entry do Vite no layout (regra ui-duralux): toda pagina admin depende dela no vite.config.js. --}}
     @vite('resources/js/confirmar-identidade.js')
     <script @nonce>
         document.addEventListener('DOMContentLoaded', function() {
