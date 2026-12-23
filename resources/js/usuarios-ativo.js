@@ -110,7 +110,8 @@ async function alternar(interruptor) {
                 toast: true,
                 position: 'top-end',
                 icon: 'success',
-                title: dados.mensagem || (desejado ? 'Conta ativada.' : 'Conta inativada.'),
+                // titleText: a mensagem traz o nome da pessoa — texto, nunca HTML.
+                titleText: dados.mensagem || (desejado ? 'Conta ativada.' : 'Conta inativada.'),
                 showConfirmButton: false,
                 timer: 3500,
             });
