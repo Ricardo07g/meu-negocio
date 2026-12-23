@@ -109,13 +109,14 @@ class VendaController extends Controller
             foreach ((array) old('itens', []) as $item) {
                 $produto = isset($item['produto_id']) ? Produto::find($item['produto_id']) : null;
                 if ($produto) {
+                    // A tabela vem sempre do cadastro; so o cobrado volta do formulario.
                     $itensOld[] = [
                         'produto_id' => $produto->id,
                         'nome' => $produto->nome,
+                        'imagem_thumb_url' => $produto->imagem_thumb_url,
                         'quantidade' => (int) ($item['quantidade'] ?? 1),
-                        'valor_unitario' => (float) ($item['valor_unitario'] ?? $produto->valor_venda),
-                        'desconto' => (float) ($item['desconto'] ?? 0),
-                        'acrescimo' => (float) ($item['acrescimo'] ?? 0),
+                        'valor_tabela' => (float) $produto->valor_venda,
+                        'valor_cobrado' => is_numeric($item['valor_cobrado'] ?? null) ? (float) $item['valor_cobrado'] : (float) $produto->valor_venda,
                     ];
                 }
             }
@@ -129,7 +130,11 @@ class VendaController extends Controller
                 ->orderBy('nome')
                 ->get();
 
-            return view('venda::create', compact('atendentes', 'empresaId', 'clienteOld', 'clienteSelecionado', 'servicoOld', 'itensOld', 'formas', 'agendamento'));
+            // Limite de desconto de quem vende, para o resumo da tela avisar antes de salvar. O
+            // servidor confere de novo ao gravar (VendaService): a tela so antecipa a recusa.
+            $limiteDesconto = $request->user()->limiteDeDesconto();
+
+            return view('venda::create', compact('atendentes', 'empresaId', 'clienteOld', 'clienteSelecionado', 'servicoOld', 'itensOld', 'formas', 'agendamento', 'limiteDesconto'));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar formulário de venda');
         }
@@ -211,7 +216,8 @@ class VendaController extends Controller
         }
 
         if ($request->tipo_venda === 'produto') {
-            $itens = $request->input('itens', []);
+            // So o validado: preco unitario, desconto e acrescimo do formulario nao passam daqui.
+            $itens = (array) $request->validated('itens', []);
 
             // Form envia tudo como string ("cliente_id=422"); a assinatura do
             // service e ?int (strict_types). Casta preservando null (venda balcao).
@@ -279,6 +285,7 @@ class VendaController extends Controller
         } else {
             $payload = $request->validated();
             $payload['inicio'] = Carbon::createFromFormat('Y-m-d H:i', $payload['data'].' '.$payload['horario']);
+            $valorCobrado = $request->validated('valor_cobrado');
             $this->service->criarUnico(
                 AgendamentoData::from($payload),
                 $condicao,
@@ -289,6 +296,7 @@ class VendaController extends Controller
                 $parcelasPersonalizadas,
                 $formaRecebimentoPrazo,
                 $encaixe,
+                $valorCobrado === null ? null : (float) $valorCobrado,
             );
             $msg = 'Agendamento criado com sucesso.';
         }
@@ -462,7 +470,11 @@ class VendaController extends Controller
         $agendamento = Agendamento::with(['empresa', 'cliente', 'servico', 'atendente', 'pagamento.parcelas.baixas'])->findOrFail($id);
         $this->authorize('view', $agendamento);
         $pagamento = $agendamento->pagamento;
-        $valor = $agendamento->servico->valor ?? 0;
+        // O cobrado e o titulo; a tabela, quando gravada, mostra o desconto/acrescimo.
+        $valor = (float) ($pagamento->valor_total ?? $agendamento->servico->valor ?? 0);
+        $tabela = $pagamento?->valor_tabela !== null ? (float) $pagamento->valor_tabela : $valor;
+        $desconto = $pagamento?->valorDoDesconto() ?? 0.0;
+        $acrescimo = $pagamento?->valorDoAcrescimo() ?? 0.0;
 
         return [
             'empresa' => $agendamento->empresa,
@@ -481,9 +493,9 @@ class VendaController extends Controller
             'etapas' => null,
             'qtdEtapas' => null,
             'etapasRealizadas' => null,
-            'subtotal' => null,
-            'desconto' => 0,
-            'acrescimo' => 0,
+            'subtotal' => $desconto > 0 || $acrescimo > 0 ? $tabela : null,
+            'desconto' => $desconto,
+            'acrescimo' => $acrescimo,
             'valorTotal' => $valor,
             'pagamento' => $pagamento,
         ];

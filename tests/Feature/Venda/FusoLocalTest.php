@@ -119,7 +119,7 @@ class FusoLocalTest extends TestCase
 
         $this->post(route('vendas.store'), [
             'tipo_venda' => 'produto',
-            'itens' => [['produto_id' => $produto->id, 'quantidade' => 1, 'valor_unitario' => 40.00, 'desconto' => 0, 'acrescimo' => 0]],
+            'itens' => [['produto_id' => $produto->id, 'quantidade' => 1, 'valor_cobrado' => 40.00]],
             'recebimentos' => [
                 ['forma_pagamento_id' => $this->formaPagamento($contexto['rede'], TipoFormaPagamento::Dinheiro)->id, 'valor' => 40.00],
             ],
@@ -143,7 +143,7 @@ class FusoLocalTest extends TestCase
         $this->post(route('vendas.store'), [
             'tipo_venda' => 'produto',
             'cliente_id' => $cliente->id,
-            'itens' => [['produto_id' => $produto->id, 'quantidade' => 1, 'valor_unitario' => 90.00, 'desconto' => 0, 'acrescimo' => 0]],
+            'itens' => [['produto_id' => $produto->id, 'quantidade' => 1, 'valor_cobrado' => 90.00]],
             'recebimentos' => [
                 ['forma_pagamento_id' => $this->formaPagamento($contexto['rede'], TipoFormaPagamento::Crediario)->id, 'valor' => 90.00],
             ],
@@ -167,7 +167,7 @@ class FusoLocalTest extends TestCase
         $this->post(route('vendas.store'), [
             'tipo_venda' => 'produto',
             'cliente_id' => $cliente->id,
-            'itens' => [['produto_id' => $produto->id, 'quantidade' => 1, 'valor_unitario' => 90.00, 'desconto' => 0, 'acrescimo' => 0]],
+            'itens' => [['produto_id' => $produto->id, 'quantidade' => 1, 'valor_cobrado' => 90.00]],
             'recebimentos' => [
                 ['forma_pagamento_id' => $this->formaPagamento($contexto['rede'], TipoFormaPagamento::Crediario)->id, 'valor' => 90.00],
             ],

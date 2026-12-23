@@ -183,9 +183,7 @@ class VendaStoreSmokeTest extends TestCase
             'itens' => [[
                 'produto_id' => $produto->id,
                 'quantidade' => 2,
-                'valor_unitario' => 80.00,
-                'desconto' => 0,
-                'acrescimo' => 0,
+                'valor_cobrado' => 80.00,
             ]],
             'recebimentos' => [
                 ['forma_pagamento_id' => $this->formaId(TipoFormaPagamento::Pix), 'valor' => 160.00],
@@ -232,9 +230,7 @@ class VendaStoreSmokeTest extends TestCase
             'itens' => [[
                 'produto_id' => (string) $produto->id,
                 'quantidade' => '2',
-                'valor_unitario' => '50.00',
-                'desconto' => '0',
-                'acrescimo' => '0',
+                'valor_cobrado' => '50.00',
             ]],
             'recebimentos' => [
                 ['forma_pagamento_id' => (string) $this->formaId(TipoFormaPagamento::Pix), 'valor' => '100.00'],
@@ -277,9 +273,7 @@ class VendaStoreSmokeTest extends TestCase
             'itens' => [[
                 'produto_id' => $produto->id,
                 'quantidade' => 1,
-                'valor_unitario' => 40.00,
-                'desconto' => 0,
-                'acrescimo' => 0,
+                'valor_cobrado' => 40.00,
             ]],
             'recebimentos' => [
                 ['forma_pagamento_id' => $this->formaId(TipoFormaPagamento::Dinheiro), 'valor' => 40.00],
@@ -459,9 +453,7 @@ class VendaStoreSmokeTest extends TestCase
             'itens' => [[
                 'produto_id' => $produto->id,
                 'quantidade' => 1,
-                'valor_unitario' => 300.00,
-                'desconto' => 0,
-                'acrescimo' => 0,
+                'valor_cobrado' => 300.00,
             ]],
             'recebimentos' => [
                 ['forma_pagamento_id' => $this->formaId(TipoFormaPagamento::Crediario), 'valor' => 300.00],

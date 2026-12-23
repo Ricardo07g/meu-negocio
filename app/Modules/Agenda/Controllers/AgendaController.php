@@ -92,7 +92,8 @@ class AgendaController extends Controller
                         'situacao_cor' => $situacao->cor(),
                         'motivo_sem_cobranca' => $ag->motivo_sem_cobranca?->label(),
                         'fora_expediente' => (bool) $ag->fora_expediente,
-                        'valor' => (float) ($ag->servico->valor ?? 0),
+                        // Vendido: o valor do titulo (pode ter desconto, ADR-0039); sem venda, o do cadastro.
+                        'valor' => (float) ($ag->pagamento->valor_total ?? $ag->servico->valor ?? 0),
                         'confirmar_url' => route('agenda.confirmar', $ag),
                         'finalizar_url' => route('agenda.finalizar', $ag),
                         'cobrar_url' => route('vendas.create', ['agendamento' => $ag->id]),

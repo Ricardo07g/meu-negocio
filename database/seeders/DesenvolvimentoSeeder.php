@@ -81,11 +81,27 @@ class DesenvolvimentoSeeder extends Seeder
             ],
         ],
         // Vende servico e produto e marca horario, sem a ficha completa dos clientes nem o financeiro.
+        // Da ate 5% de desconto sozinho (ADR-0039).
         'Vendedor' => [
             'email' => 'vendedor@teste.com',
             'nome' => 'Vendedor Demo',
+            'limite_desconto' => 5,
             'permissoes' => [
                 'agendamento.ver', 'agendamento.criar',
+                'servico.ver',
+                'produto.ver',
+            ],
+        ],
+        // Cuida da equipe da unidade e vende com mais folga: 10% de desconto. So o Admin da (ou tira)
+        // este perfil, porque ele tem limite de desconto (ADR-0039).
+        'Gerente' => [
+            'email' => 'gerente@teste.com',
+            'nome' => 'Gerente Demo',
+            'limite_desconto' => 10,
+            'permissoes' => [
+                'usuario.ver', 'usuario.criar', 'usuario.editar',
+                'agendamento.ver', 'agendamento.criar', 'agendamento.editar', 'agendamento.cancelar',
+                'cliente.ver',
                 'servico.ver',
                 'produto.ver',
             ],
@@ -309,6 +325,7 @@ class DesenvolvimentoSeeder extends Seeder
             }
 
             $perfil->syncPermissions($dados['permissoes']);
+            $perfil->forceFill(['limite_desconto' => $dados['limite_desconto'] ?? 0])->save();
             $perfis[$nome] = $perfil;
         }
 
@@ -356,7 +373,7 @@ class DesenvolvimentoSeeder extends Seeder
         // Evita cache stale do Spatie ao usar can() logo apos semear os papeis.
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        $this->command->info('Perfis de acesso demo: Recepcao, Profissional, Vendedor, Financeiro (1 usuario cada).');
+        $this->command->info('Perfis de acesso demo: Recepcao, Profissional, Vendedor (5%), Gerente (10%), Financeiro (1 usuario cada).');
     }
 
     private function criarCategoriasEProdutos(): void

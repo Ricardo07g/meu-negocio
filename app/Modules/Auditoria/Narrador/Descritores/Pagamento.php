@@ -8,6 +8,7 @@ use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Auditoria\Narrador\{Descritor, Formatador, Registro};
 use App\Modules\Cliente\Models\Cliente;
 use App\Modules\Pagamento\Models\Pagamento as Modelo;
+use App\Modules\Usuario\Models\Usuario;
 use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
 
 /** O titulo a receber (o modulo "Recebimentos"); a baixa e "o recebimento". */
@@ -31,6 +32,10 @@ final class Pagamento extends Descritor
             'venda_etapas_id' => 'a venda em etapas',
             'venda_produto_id' => 'a venda',
             'valor_total' => 'o valor total',
+            // ADR-0039: o que a venda guarda sobre o desconto (tabela, quem vendeu e o limite dele).
+            'valor_tabela' => 'o preço de tabela',
+            'vendedor_id' => 'quem vendeu',
+            'limite_desconto_vendedor' => 'o limite de desconto de quem vendeu',
             'desconto' => 'o desconto',
             'acrescimo' => 'o acréscimo',
             'condicao_pagamento' => 'a condição de pagamento',
@@ -43,7 +48,12 @@ final class Pagamento extends Descritor
 
     public function dinheiro(): array
     {
-        return ['valor_total', 'desconto', 'acrescimo'];
+        return ['valor_total', 'valor_tabela', 'desconto', 'acrescimo'];
+    }
+
+    public function percentuaisCurtos(): array
+    {
+        return ['limite_desconto_vendedor'];
     }
 
     public function referencias(): array
@@ -53,6 +63,7 @@ final class Pagamento extends Descritor
             'agendamento_id' => Agendamento::class,
             'venda_etapas_id' => VendaEtapas::class,
             'venda_produto_id' => VendaProduto::class,
+            'vendedor_id' => Usuario::class,
         ];
     }
 

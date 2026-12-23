@@ -38,6 +38,15 @@ class PerfilAcessoPolicy
         return $usuario->can('papel.excluir') && $this->daRedeDoUsuario($usuario, $perfil);
     }
 
+    /**
+     * O limite de desconto da poder sobre dinheiro: so o Admin de sistema o define (spec
+     * 2026-12-22, secao 9). Quem tem `papel.editar` sem ser Admin segue com nome e permissoes.
+     */
+    public function alterarLimiteDeDesconto(Usuario $usuario): bool
+    {
+        return $usuario->ehAdminDoSistema();
+    }
+
     private function daRedeDoUsuario(Usuario $usuario, PerfilAcesso $perfil): bool
     {
         return $perfil->rede_id !== null && (int) $perfil->rede_id === (int) $usuario->rede_id;

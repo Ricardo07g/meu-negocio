@@ -76,6 +76,48 @@
                     </div>
                 @endif
 
+                {{-- Desconto sobre a tabela do cadastro (spec 2026-12-22, secao 12). So para venda
+                     registrada depois da regra: a antiga nao tem preco de tabela. --}}
+                @if($pagamento && $pagamento->temPrecoDeTabela())
+                    <div class="col-md-3">
+                        <div class="fs-12 text-muted">Total de tabela</div>
+                        <div class="fw-semibold">R$ {{ number_format((float) $pagamento->valor_tabela, 2, ',', '.') }}</div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="fs-12 text-muted">Desconto</div>
+                        <div class="fw-semibold">
+                            @if($pagamento->valorDoDesconto() > 0)
+                                R$ {{ number_format($pagamento->valorDoDesconto(), 2, ',', '.') }} ({{ \App\Support\Percentual::texto((float) $pagamento->percentualDeDesconto()) }})
+                            @else
+                                Sem desconto
+                            @endif
+                        </div>
+                    </div>
+                    @if($pagamento->valorDoAcrescimo() > 0)
+                        <div class="col-md-3">
+                            <div class="fs-12 text-muted">Acréscimo</div>
+                            <div class="fw-semibold">R$ {{ number_format($pagamento->valorDoAcrescimo(), 2, ',', '.') }}</div>
+                        </div>
+                    @endif
+                    <div class="col-md-3">
+                        <div class="fs-12 text-muted">Vendido por</div>
+                        <div class="fw-semibold">{{ $pagamento->vendedor->nome ?? '—' }}</div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="fs-12 text-muted">Limite de quem vendeu</div>
+                        <div class="fw-semibold">
+                            {{-- Limite vazio com vendedor = administrador; sem vendedor (comando, seed), nao se sabe. --}}
+                            @if($pagamento->limite_desconto_vendedor !== null)
+                                {{ \App\Support\Percentual::texto((float) $pagamento->limite_desconto_vendedor) }}
+                            @elseif($pagamento->vendedor_id !== null)
+                                Sem limite (administrador)
+                            @else
+                                —
+                            @endif
+                        </div>
+                    </div>
+                @endif
+
                 @if($venda->tipo === 'unico')
                     <div class="col-md-3">
                         <div class="fs-12 text-muted">Atendente</div>
@@ -96,7 +138,8 @@
                             {{ $venda->model->etapasRealizadas() }} realizadas / {{ $venda->model->qtd_etapas }}
                         </div>
                     </div>
-                @elseif($venda->tipo === 'produto')
+                @elseif($venda->tipo === 'produto' && ! ($pagamento && $pagamento->temPrecoDeTabela()))
+                    {{-- Venda antiga: sem o bloco do desconto, o vendedor vem da venda de produto. --}}
                     <div class="col-md-3">
                         <div class="fs-12 text-muted">Vendedor</div>
                         <div class="fw-semibold">{{ $venda->model->usuario->nome ?? '—' }}</div>

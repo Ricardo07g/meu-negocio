@@ -35,12 +35,15 @@ seguida (`VendaService::baixarAVistaSeAplicavel` -> `CaixaService::darBaixaParce
 
 - **Servico unico** (servico NAO `isEtapas()`): `criarUnico` -> `CriarAgendamentoAction` (calcula
   `fim` por `servico.duracao`, detecta conflito, cria `Agendado`) + `Pagamento` (FK `agendamento_id`,
-  valor = `servico.valor`). E a porta do **pre-pago**: vende antes, atende depois. Quem atende
+  valor = o cobrado; a tabela `servico.valor` fica em `pagamentos.valor_tabela` — ADR-0039). E a porta do **pre-pago**: vende antes, atende depois. Quem atende
   primeiro e cobra no fim usa `cobrarAtendimento` (ver "Ciclo do agendamento").
 - **Servico em etapas** (`servico->isEtapas()`): `criarEtapas` -> `VenderEtapasAction` cria 1
   `VendaEtapas` (`StatusVendaEtapas::Ativo`, `qtd_etapas = count(datas)`) + N `Agendamento` (1 por
   data; se QUALQUER data conflita -> `ConflitoAgendamentoException` listando as datas, rollback) +
   `Pagamento` (FK `venda_etapas_id`, valor = `valor_total`).
+- **Desconto (ADR-0039)**: nos tres tipos, `CalculoDoDesconto` compara o cobrado com a tabela do
+  cadastro e o `VendaService` recusa, **antes da transacao**, o desconto acima do limite do perfil de
+  quem vende. A cobranca de atendimento vai pelo valor do cadastro.
 - **Produto**: `criarVendaProduto` -> `CriarVendaProdutoAction` cria `VendaProduto`
   (`StatusVendaProduto::Ativa`) + N `VendaProdutoItem` (carrinho), e por item:
   `Produto::decrement('quantidade')` + `MovimentoEstoque` tipo `saida`. Depois `Pagamento`

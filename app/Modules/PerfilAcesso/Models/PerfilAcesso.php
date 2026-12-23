@@ -8,6 +8,7 @@ use App\Exceptions\NegocioException;
 use App\Modules\PerfilAcesso\Scopes\PerfilDaRedeScope;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Models\Usuario;
+use App\Support\Percentual;
 use App\Traits\ResolveIdNumericoNaRota;
 use Illuminate\Database\Eloquent\{Builder, Collection};
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -34,6 +35,7 @@ use Spatie\Permission\Models\Role;
  * @property int|null $rede_id
  * @property string $name
  * @property string $guard_name
+ * @property float $limite_desconto Limite de desconto em % (0-100); o Admin de sistema o ignora.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Rede|null $rede
@@ -85,6 +87,7 @@ class PerfilAcesso extends Role
     {
         return [
             'rede_id' => 'integer',
+            'limite_desconto' => 'float',
         ];
     }
 
@@ -107,6 +110,33 @@ class PerfilAcesso extends Role
     // ██║╚██╔╝██║██╔══╝     ██║   ██╔══██║██║   ██║██║  ██║╚════██║
     // ██║ ╚═╝ ██║███████╗   ██║   ██║  ██║╚██████╔╝██████╔╝███████║
     // ╚═╝     ╚═╝╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝
+
+    /**
+     * O perfil da poder sobre desconto: quem o tem da desconto sem pedir a ninguem (e, na
+     * etapa 2, aprova o dos outros). Por isso so o Admin de sistema o atribui ou o tira de
+     * alguem (spec 2026-12-22, secao 9).
+     */
+    public function temPoderSobreDesconto(): bool
+    {
+        return (float) $this->limite_desconto > 0;
+    }
+
+    /** O limite para a tela: "10%", "7,5%", "0%". */
+    public function limiteDeDescontoTexto(): string
+    {
+        return Percentual::texto((float) $this->limite_desconto);
+    }
+
+    /** O perfil `$nome` da rede tem limite de desconto? Nome que nao existe na rede: nao. */
+    public static function temPoderSobreDescontoNaRede(int $redeId, string $nome): bool
+    {
+        return self::deTodasAsRedes()
+            ->where('rede_id', $redeId)
+            ->where('name', $nome)
+            ->where('guard_name', self::GUARD)
+            ->where('limite_desconto', '>', 0)
+            ->exists();
+    }
 
     /** O perfil de sistema, independente de quem esta logado. */
     public static function admin(): self

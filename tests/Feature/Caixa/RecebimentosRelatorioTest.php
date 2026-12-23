@@ -51,9 +51,7 @@ class RecebimentosRelatorioTest extends TestCase
             'itens' => [[
                 'produto_id' => $produto->id,
                 'quantidade' => 1,
-                'valor_unitario' => 100.00,
-                'desconto' => 0,
-                'acrescimo' => 0,
+                'valor_cobrado' => 100.00,
             ]],
             'recebimentos' => [
                 ['forma_pagamento_id' => $this->formaId(TipoFormaPagamento::Dinheiro), 'valor' => 50.00],

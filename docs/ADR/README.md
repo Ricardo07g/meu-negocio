@@ -46,6 +46,7 @@ ADRs são imutáveis após aceitos. Mudanças de rumo viram um novo ADR que **su
 | [0036](0036-relogio-do-negocio-no-fuso-local.md) | Relógio do negócio no fuso local (app em UTC; "hoje" e "agora" por `Relogio`) | Aceito |
 | [0037](0037-computador-autorizado.md) | Acesso só por computador autorizado: crachá do navegador, pedido, aprovação pelo Admin e prazo | Aceito |
 | [0038](0038-confirmacao-de-identidade-escolhida-pela-rede.md) | Confirmação de identidade escolhida pela rede (partes, método e validade), ao salvar por cima do formulário; ativar/inativar usuário | Aceito |
+| [0039](0039-desconto-pela-tabela-e-limite-por-perfil.md) | Desconto pela tabela do cadastro, limite por perfil e atribuição de perfil com desconto só pelo Admin | Aceito |
 
 ## Como ler
 

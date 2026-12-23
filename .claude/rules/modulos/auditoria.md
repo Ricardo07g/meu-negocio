@@ -68,6 +68,9 @@ periodo (1 a 31 dias). Sobre o `spatie/laravel-activitylog` — ADR-0026.
 - Um `Descritor` por model em `Narrador/Descritores/{NomeDoModel}` — achado **pelo nome da classe**, sem
   mapa global. Ele diz a entidade ("a venda"), o campo que da nome ao registro, os rotulos dos campos
   (com artigo: "o preco"), o que e dinheiro/percentual, referencias a outros models e verbos de estado.
+  `percentuais()` sai com 2 casas ("2,50%", taxas); `percentuaisCurtos()` no formato da venda e do perfil
+  ("7,5%", `App\Support\Percentual`) — e o do limite de desconto (ADR-0039).
+- Coluna nova num model ja auditado: rotule no descritor no mesmo PR (senao a trilha mostra "Vendedor id: 12").
 - Model novo no trait **sem descritor**: a linha aparece com o nome da coluna humanizado. Crie o
   descritor junto e cubra com teste.
 - Frases dos registros manuais: `Narrador/FrasesManuais`. A busca de nomes e em lote e **dentro da rede**

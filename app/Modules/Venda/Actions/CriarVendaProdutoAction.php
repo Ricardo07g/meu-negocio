@@ -13,7 +13,7 @@ use App\Modules\Pagamento\Models\Pagamento;
 use App\Modules\Produto\Models\Produto;
 use App\Modules\Venda\Models\{VendaProduto, VendaProdutoItem};
 use App\Support\Relogio;
-use App\Support\Venda\TotalVenda;
+use App\Support\Venda\{CalculoDoDesconto, QuemVende};
 use Carbon\Carbon;
 
 class CriarVendaProdutoAction
@@ -23,14 +23,15 @@ class CriarVendaProdutoAction
     ) {}
 
     /**
-     * Cria a VendaProduto + itens (baixando estoque) + Pagamento com parcelas.
-     * A baixa a vista e feita posteriormente pelo VendaService (precisa do CaixaService).
+     * Cria a VendaProduto + itens (baixando estoque) + Pagamento com parcelas, pelo calculo do
+     * desconto (tabela do cadastro x cobrado). A baixa a vista e feita posteriormente pelo
+     * VendaService (precisa do CaixaService).
      *
      * @return array{venda: VendaProduto, pagamento: Pagamento}
      */
     public function executar(
         ?int $cliente_id,
-        array $itens,
+        CalculoDoDesconto $calculo,
         CondicaoPagamento $condicao,
         Carbon $mesReferencia,
         ?FormaPagamento $formaAvista = null,
@@ -41,40 +42,21 @@ class CriarVendaProdutoAction
         ?array $parcelasPersonalizadas = null,
         ?FormaRecebimentoPrazo $formaRecebimentoPrazo = null,
     ): array {
-        $subtotal = 0;
-
-        foreach ($itens as &$item) {
-            $produto = Produto::findOrFail($item['produto_id']);
-            $item['descricao'] = $produto->nome;
-            $item['valor_unitario'] = $item['valor_unitario'] ?? $produto->valor_venda;
-            $item['desconto'] = $item['desconto'] ?? 0;
-            $item['acrescimo'] = $item['acrescimo'] ?? 0;
-            $item['subtotal'] = TotalVenda::deItem($item);
-            $subtotal += $item['subtotal'];
-        }
-        unset($item);
-
+        // subtotal = tabela; o que se cobrou abaixo/acima dela fica em desconto/acrescimo.
         $venda = VendaProduto::create([
             'cliente_id' => $cliente_id ?: null,
             'usuario_id' => auth()->id(),
             'data' => $data ?? Relogio::hoje(),
-            'subtotal' => $subtotal,
-            'valor_total' => $subtotal,
+            'subtotal' => $calculo->tabela(),
+            'desconto' => $calculo->descontoBruto(),
+            'acrescimo' => $calculo->acrescimoBruto(),
+            'valor_total' => $calculo->cobrado(),
             'status' => StatusVendaProduto::Ativa,
             'observacao' => $observacao,
         ]);
 
-        foreach ($itens as $item) {
-            VendaProdutoItem::create([
-                'venda_produto_id' => $venda->id,
-                'produto_id' => $item['produto_id'],
-                'descricao' => $item['descricao'],
-                'quantidade' => $item['quantidade'],
-                'valor_unitario' => $item['valor_unitario'],
-                'desconto' => $item['desconto'],
-                'acrescimo' => $item['acrescimo'],
-                'subtotal' => $item['subtotal'],
-            ]);
+        foreach ($calculo->linhasDeProduto() as $item) {
+            VendaProdutoItem::create(['venda_produto_id' => $venda->id] + $item);
 
             Produto::find($item['produto_id'])->decrement('quantidade', $item['quantidade']);
 
@@ -96,6 +78,9 @@ class CriarVendaProdutoAction
             forma_pagamento_avista: $formaAvista,
             forma_recebimento_prazo: $formaRecebimentoPrazo,
             parcelas_personalizadas: $parcelasPersonalizadas,
+            valor_tabela: $calculo->tabela(),
+            vendedor_id: QuemVende::id(),
+            limite_desconto_vendedor: QuemVende::limite(),
         ));
 
         return ['venda' => $venda, 'pagamento' => $pagamento];

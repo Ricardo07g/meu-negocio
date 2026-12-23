@@ -11,8 +11,9 @@ use App\Modules\Servico\Models\Servico;
 use App\Support\Agenda\RegrasDeVinculo;
 use App\Support\{ContextoEmpresa, Relogio};
 use App\Support\Parcelamento\CalculadoraParcelas;
-use App\Support\Venda\TotalVenda;
+use App\Support\Venda\CalculoDoDesconto;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -79,9 +80,9 @@ class CriarVendaRequest extends FormRequest
                 'itens' => ['required', 'array', 'min:1'],
                 'itens.*.produto_id' => ['required', 'integer', $this->daRede('produtos')],
                 'itens.*.quantidade' => ['required', 'integer', 'min:1'],
-                'itens.*.valor_unitario' => ['required', 'numeric', 'min:0'],
-                'itens.*.desconto' => ['nullable', 'numeric', 'min:0'],
-                'itens.*.acrescimo' => ['nullable', 'numeric', 'min:0'],
+                // So o que o cliente paga por unidade. Preco de tabela, desconto e acrescimo saem
+                // do cadastro no servidor (CalculoDoDesconto): o formulario nao os informa.
+                'itens.*.valor_cobrado' => ['required', 'numeric', 'decimal:0,2', 'min:0'],
                 'data' => ['nullable', 'date'],
                 'observacao' => ['nullable', 'string'],
             ], $pagamentoRules);
@@ -116,7 +117,7 @@ class CriarVendaRequest extends FormRequest
 
         if ($isEtapas) {
             $rules += [
-                'valor_total' => ['required', 'numeric', 'min:0.01'],
+                'valor_total' => ['required', 'numeric', 'decimal:0,2', 'min:0.01'],
                 'horario' => ['required', 'date_format:H:i'],
                 'datas' => ['required', 'array', 'min:1'],
                 'datas.*' => ['required', 'date_format:Y-m-d'],
@@ -127,6 +128,8 @@ class CriarVendaRequest extends FormRequest
             $rules += [
                 'data' => ['required', 'date_format:Y-m-d'],
                 'horario' => ['required', 'date_format:H:i'],
+                // Sem valor, vende pelo preco do cadastro.
+                'valor_cobrado' => ['nullable', 'numeric', 'decimal:0,2', 'min:0.01'],
             ];
         }
 
@@ -247,7 +250,12 @@ class CriarVendaRequest extends FormRequest
     private function totalDaVenda(): ?float
     {
         if ($this->input('tipo_venda', 'servico') === 'produto') {
-            return TotalVenda::deItens((array) $this->input('itens', []));
+            // Produto inexistente (ou de outra rede) ja tem erro proprio no campo.
+            try {
+                return CalculoDoDesconto::deProdutos((array) $this->input('itens', []))->cobrado();
+            } catch (ModelNotFoundException) {
+                return null;
+            }
         }
 
         // Cobrando atendimento: o valor e o do servico agendado, nunca o que o
@@ -267,6 +275,8 @@ class CriarVendaRequest extends FormRequest
             return $this->filled('valor_total') ? (float) $this->input('valor_total') : null;
         }
 
-        return (float) $servico->valor;
+        return $this->filled('valor_cobrado') && is_numeric($this->input('valor_cobrado'))
+            ? (float) $this->input('valor_cobrado')
+            : (float) $servico->valor;
     }
 }

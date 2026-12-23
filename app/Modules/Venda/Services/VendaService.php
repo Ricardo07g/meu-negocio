@@ -20,6 +20,7 @@ use App\Modules\Venda\Actions\{CriarVendaProdutoAction, VenderEtapasAction};
 use App\Modules\Venda\DTOs\{RecebimentoData, VenderEtapasData};
 use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
 use App\Support\{Busca, Relogio};
+use App\Support\Venda\{CalculoDoDesconto, QuemVende};
 use Carbon\{Carbon, CarbonImmutable};
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +47,7 @@ class VendaService
         $produtos = collect();
 
         if ($tipo !== 'produto') {
-            $etapasQuery = VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos', 'pagamento.parcelas.baixas'])
+            $etapasQuery = VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos.atendente', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])
                 ->orderByDesc('created_at');
             $this->aplicarFiltrosComuns($etapasQuery, $filtros, $dataInicio, $dataFim, 'etapas');
             $this->aplicarBuscaEtapas($etapasQuery, $filtros['q'] ?? null);
@@ -57,7 +58,7 @@ class VendaService
             // sem titulo e agenda, nao venda: sem o whereHas, todo agendamento
             // criado direto no calendario aparecia aqui com `valor = servico.valor`
             // (ver mapearUnico) sem ter gerado um centavo — receita fantasma na tela.
-            $unicosQuery = Agendamento::with(['cliente', 'servico', 'atendente', 'pagamento.parcelas.baixas'])
+            $unicosQuery = Agendamento::with(['cliente', 'servico', 'atendente', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])
                 ->whereNull('venda_etapas_id')
                 ->whereHas('pagamento')
                 ->orderByDesc('created_at');
@@ -69,7 +70,7 @@ class VendaService
         }
 
         if ($tipo !== 'servico') {
-            $produtosQuery = VendaProduto::with(['cliente', 'usuario', 'itens.produto.arquivoPrincipal', 'pagamento.parcelas.baixas'])
+            $produtosQuery = VendaProduto::with(['cliente', 'usuario', 'itens.produto.arquivoPrincipal', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])
                 ->orderByDesc('created_at');
             $this->aplicarFiltrosComuns($produtosQuery, $filtros, $dataInicio, $dataFim, 'produto');
             $this->aplicarBuscaProduto($produtosQuery, $filtros['q'] ?? null);
@@ -202,11 +203,12 @@ class VendaService
 
     private function aplicarValorUnico($query, array $filtros): void
     {
+        // Valor da venda unica = o titulo (o cobrado), nao o preco do servico.
         if (! empty($filtros['valor_min'])) {
-            $query->whereHas('servico', fn ($q) => $q->where('valor', '>=', (float) $filtros['valor_min']));
+            $query->whereHas('pagamento', fn ($q) => $q->where('valor_total', '>=', (float) $filtros['valor_min']));
         }
         if (! empty($filtros['valor_max'])) {
-            $query->whereHas('servico', fn ($q) => $q->where('valor', '<=', (float) $filtros['valor_max']));
+            $query->whereHas('pagamento', fn ($q) => $q->where('valor_total', '<=', (float) $filtros['valor_max']));
         }
     }
 
@@ -302,7 +304,8 @@ class VendaService
             'cliente' => $a->cliente->nome,
             'servico' => $a->servico->nome,
             'info' => $a->inicio->format('d/m/Y H:i'),
-            'valor' => $a->servico->valor,
+            // O que se cobrou (o titulo), nao o preco do cadastro: pode ter desconto.
+            'valor' => $a->pagamento->valor_total ?? $a->servico->valor,
             'status' => $a->status->value,
             'status_label' => $a->status->label(),
             'cor' => $a->status->cor(),
@@ -336,13 +339,13 @@ class VendaService
     {
         return match ($tipo) {
             'unico' => $this->mapearUnico(
-                Agendamento::with(['cliente', 'servico', 'atendente', 'pagamento.parcelas.baixas'])->findOrFail($id),
+                Agendamento::with(['cliente', 'servico', 'atendente', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])->findOrFail($id),
             ),
             'etapas' => $this->mapearEtapas(
-                VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos.atendente', 'pagamento.parcelas.baixas'])->findOrFail($id),
+                VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos.atendente', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])->findOrFail($id),
             ),
             'produto' => $this->mapearProduto(
-                VendaProduto::with(['cliente', 'usuario', 'itens.produto.arquivoPrincipal', 'pagamento.parcelas.baixas'])->findOrFail($id),
+                VendaProduto::with(['cliente', 'usuario', 'itens.produto.arquivoPrincipal', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])->findOrFail($id),
             ),
             default => abort(404, 'Tipo de venda inválido'),
         };
@@ -364,12 +367,16 @@ class VendaService
         ?array $parcelasPersonalizadas = null,
         ?FormaRecebimentoPrazo $formaRecebimentoPrazo = null,
         bool $forcarHorario = false,
+        ?float $valorCobrado = null,
     ): Agendamento {
-        return DB::transaction(function () use ($data, $condicao, $mesReferencia, $recebimentos, $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo, $forcarHorario) {
+        $calculo = CalculoDoDesconto::deServicoUnico(Servico::findOrFail($data->servico_id), $valorCobrado);
+        $this->exigirDentroDoLimiteDeQuemVende($calculo);
+
+        return DB::transaction(function () use ($data, $condicao, $mesReferencia, $recebimentos, $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo, $forcarHorario, $calculo) {
             $agendamento = $this->criarAgendamento->executar($data, $forcarHorario);
 
             $pagamento = $this->criarTituloDoAgendamento(
-                $agendamento, $condicao, $mesReferencia, $recebimentos,
+                $agendamento, $calculo, $condicao, $mesReferencia, $recebimentos,
                 $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo,
             );
 
@@ -405,8 +412,12 @@ class VendaService
                 throw new NegocioException('Este atendimento já tem uma cobrança registrada.');
             }
 
+            // Cobranca do atendimento e sempre pelo preco do cadastro: sem desconto aqui
+            // (spec 2026-12-22, fora de escopo — vira o projeto "agenda nasce da venda").
+            $calculo = CalculoDoDesconto::deServicoUnico(Servico::findOrFail($agendamento->servico_id), null);
+
             $pagamento = $this->criarTituloDoAgendamento(
-                $agendamento, $condicao, $mesReferencia, $recebimentos,
+                $agendamento, $calculo, $condicao, $mesReferencia, $recebimentos,
                 $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo,
             );
 
@@ -424,14 +435,17 @@ class VendaService
 
     /**
      * Passo financeiro de um agendamento: o título (+ parcelas) que o transforma
-     * em venda. Fonte única do valor — sempre `servico.valor`, nunca o que veio
-     * do form — para o pré-pago e a cobrança no fim não divergirem.
+     * em venda. O valor vem sempre do `CalculoDoDesconto` (ADR-0039): no pré-pago,
+     * o cobrado do formulário (a tabela fica em `valor_tabela`); na cobrança no fim
+     * do atendimento, o preço do cadastro. Para ler o valor de um atendimento
+     * vendido, use o título (`pagamento.valor_total`), nunca `servico.valor`.
      *
      * @param  array<int, RecebimentoData>  $recebimentos
      * @param  array<int, array<string, mixed>>|null  $parcelasPersonalizadas
      */
     private function criarTituloDoAgendamento(
         Agendamento $agendamento,
+        CalculoDoDesconto $calculo,
         CondicaoPagamento $condicao,
         Carbon $mesReferencia,
         array $recebimentos,
@@ -440,10 +454,8 @@ class VendaService
         ?array $parcelasPersonalizadas,
         ?FormaRecebimentoPrazo $formaRecebimentoPrazo,
     ): Pagamento {
-        $servico = Servico::findOrFail($agendamento->servico_id);
-
         return $this->criarPagamento->executar(new CriarPagamentoData(
-            valor_total: (float) $servico->valor,
+            valor_total: $calculo->cobrado(),
             condicao_pagamento: $condicao,
             mes_referencia: $mesReferencia,
             cliente_id: $agendamento->cliente_id,
@@ -453,6 +465,9 @@ class VendaService
             forma_pagamento_avista: $recebimentos[0]->forma,
             forma_recebimento_prazo: $formaRecebimentoPrazo,
             parcelas_personalizadas: $parcelasPersonalizadas,
+            valor_tabela: $calculo->tabela(),
+            vendedor_id: QuemVende::id(),
+            limite_desconto_vendedor: QuemVende::limite(),
         ));
     }
 
@@ -470,11 +485,14 @@ class VendaService
         ?FormaRecebimentoPrazo $formaRecebimentoPrazo = null,
         bool $forcarHorario = false,
     ): VendaEtapas {
-        return DB::transaction(function () use ($data, $condicao, $mesReferencia, $recebimentos, $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo, $forcarHorario) {
-            $etapas = $this->venderEtapas->executar($data, $forcarHorario);
+        $calculo = CalculoDoDesconto::deEtapas(Servico::findOrFail($data->servico_id), count($data->datas), (float) $data->valor_total);
+        $this->exigirDentroDoLimiteDeQuemVende($calculo);
+
+        return DB::transaction(function () use ($data, $condicao, $mesReferencia, $recebimentos, $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo, $forcarHorario, $calculo) {
+            $etapas = $this->venderEtapas->executar($data, $forcarHorario, $calculo);
 
             $pagamento = $this->criarPagamento->executar(new CriarPagamentoData(
-                valor_total: (float) $data->valor_total,
+                valor_total: $calculo->cobrado(),
                 condicao_pagamento: $condicao,
                 mes_referencia: $mesReferencia,
                 cliente_id: $data->cliente_id,
@@ -484,6 +502,9 @@ class VendaService
                 forma_pagamento_avista: $recebimentos[0]->forma,
                 forma_recebimento_prazo: $formaRecebimentoPrazo,
                 parcelas_personalizadas: $parcelasPersonalizadas,
+                valor_tabela: $calculo->tabela(),
+                vendedor_id: QuemVende::id(),
+                limite_desconto_vendedor: QuemVende::limite(),
             ));
 
             $this->baixarAVistaSeAplicavel($pagamento, $condicao, $recebimentos);
@@ -505,10 +526,13 @@ class VendaService
         ?array $parcelasPersonalizadas = null,
         ?FormaRecebimentoPrazo $formaRecebimentoPrazo = null,
     ): VendaProduto {
-        return DB::transaction(function () use ($cliente_id, $itens, $condicao, $mesReferencia, $recebimentos, $numeroParcelas, $primeiroVencimento, $data, $observacao, $parcelasPersonalizadas, $formaRecebimentoPrazo) {
+        $calculo = CalculoDoDesconto::deProdutos($itens);
+        $this->exigirDentroDoLimiteDeQuemVende($calculo);
+
+        return DB::transaction(function () use ($cliente_id, $calculo, $condicao, $mesReferencia, $recebimentos, $numeroParcelas, $primeiroVencimento, $data, $observacao, $parcelasPersonalizadas, $formaRecebimentoPrazo) {
             ['venda' => $venda, 'pagamento' => $pagamento] = $this->criarVendaProdutoAction->executar(
                 cliente_id: $cliente_id,
-                itens: $itens,
+                calculo: $calculo,
                 condicao: $condicao,
                 mesReferencia: $mesReferencia,
                 formaAvista: $recebimentos[0]->forma,
@@ -524,6 +548,18 @@ class VendaService
 
             return $venda;
         });
+    }
+
+    /**
+     * O desconto da venda cabe no limite de quem esta vendendo (spec 2026-12-22, secao 9)?
+     * Conferido antes de gravar qualquer coisa: acima do limite, nada nasce (agendamento,
+     * estoque, titulo). Sem usuario logado (seeder, comando) nao ha limite a aplicar.
+     *
+     * @throws NegocioException
+     */
+    private function exigirDentroDoLimiteDeQuemVende(CalculoDoDesconto $calculo): void
+    {
+        $calculo->exigirDentroDoLimite(QuemVende::limite());
     }
 
     /**

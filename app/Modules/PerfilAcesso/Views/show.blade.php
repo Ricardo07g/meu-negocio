@@ -33,6 +33,12 @@
                             Perfil de acesso e suas permissões.
                         @endif
                     </p>
+                    @unless($ehAdmin)
+                        <p class="fs-13 mb-0 mt-1">
+                            <span class="text-muted">Limite de desconto:</span>
+                            <span class="fw-semibold">{{ $perfilAcesso->limiteDeDescontoTexto() }}</span>
+                        </p>
+                    @endunless
                 </div>
             </div>
             @can('update', $perfilAcesso)

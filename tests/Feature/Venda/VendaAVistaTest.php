@@ -57,9 +57,7 @@ class VendaAVistaTest extends TestCase
             itens: [[
                 'produto_id' => $produto->id,
                 'quantidade' => 2,
-                'valor_unitario' => 50.00,
-                'desconto' => 0,
-                'acrescimo' => 0,
+                'valor_cobrado' => 50.00,
             ]],
             condicao: CondicaoPagamento::AVista,
             mesReferencia: Carbon::now()->startOfMonth(),

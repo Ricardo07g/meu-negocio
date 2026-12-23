@@ -29,10 +29,20 @@ CRUD de perfis de acesso (papeis) e suas permissoes, sobre o `spatie/laravel-per
 - **Slug do proprio modulo e `papel.*`** (`papel.ver/criar/editar/excluir`) — mantido por compat com codigo legado, apesar do modulo se chamar PerfilAcesso.
 - Perfil `Admin` e o unico de sistema (`rede_id` nulo), seedado com TODAS as permissoes (`$admin->syncPermissions($permissoes)`). Demais perfis sao criados pelo Admin da rede via `/perfis-acesso`. O nome "Admin" e reservado em qualquer grafia (caixa, acento, espacos, invisiveis): `PerfilAcesso::nomeReservado`.
 
+- **Limite de desconto** (ADR-0039): `roles.limite_desconto decimal(5,2)` padrao **0** (cast `float`).
+  `temPoderSobreDesconto()` (= limite > 0), `limiteDeDescontoTexto()` ("7,5%", via
+  `App\Support\Percentual`) e `temPoderSobreDescontoNaRede($redeId, $nome)`. **So o Admin muda**
+  (`PerfilAcessoPolicy::alterarLimiteDeDesconto`): o controller so autoriza quando o valor muda (o
+  `_form` de quem nao e Admin mostra o campo travado, sem `name`, e reenviar o mesmo valor passa). O
+  perfil `Admin` nao tem o campo: nao tem limite. A lista mostra a etiqueta "Desconto ate X%" e o
+  detalhe o limite. Quem **da ou tira** perfil com limite > 0 de um usuario e so o Admin: ver
+  `rules/modulos/usuario.md`.
+
 ## Auditoria
 Mudanca de perfil entra na trilha (ADR-0026) com diff proprio e descricao constante de
 `DescricaoAtividade`: permissoes do perfil (criou/alterou/excluiu o perfil de acesso) e perfil atribuido
-ou alterado no usuario. Ao criar fluxo novo de perfil, registre pelo mesmo caminho — nao use texto solto.
+ou alterado no usuario. O limite de desconto vai no mesmo registro (`limite_desconto`, antes e depois),
+narrado como "Limite de desconto: 0% -> 10%" (`FrasesManuais`); ao criar, so quando > 0. Ao criar fluxo novo de perfil, registre pelo mesmo caminho — nao use texto solto.
 
 ## Camadas-chave
 - `PerfilAcessoController` — `index/create/store/show/edit/update/destroy`. Tem `show`. Type-hint `PerfilAcesso $perfilAcesso` (route-model binding, ja recortado pela rede).

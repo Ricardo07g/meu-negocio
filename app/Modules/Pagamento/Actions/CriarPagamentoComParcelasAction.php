@@ -37,6 +37,9 @@ class CriarPagamentoComParcelasAction
                 'venda_etapas_id' => $data->venda_etapas_id,
                 'venda_produto_id' => $data->venda_produto_id,
                 'valor_total' => $data->valor_total,
+                'valor_tabela' => $data->valor_tabela,
+                'vendedor_id' => $data->vendedor_id,
+                'limite_desconto_vendedor' => $data->limite_desconto_vendedor,
                 'condicao_pagamento' => $data->condicao_pagamento,
                 'forma_recebimento_prazo' => $data->condicao_pagamento->geraParcelas()
                     ? $data->forma_recebimento_prazo

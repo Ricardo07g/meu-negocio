@@ -56,15 +56,22 @@
                     @endcan
                 </label>
                 @php
-                    // Admin com 2FA: so o suporte muda o perfil (UsuarioPolicy::alterarPapel).
-                    $papelTravado = $entidade && auth()->user()->cannot('alterarPapel', [$entidade, '']);
+                    // Perfil que quem esta logado nao pode tirar (UsuarioPolicy::alterarPapel): Admin com
+                    // 2FA (so o suporte) ou perfil com limite de desconto (so um Admin). O perfil atual
+                    // segue no hidden; o motivo e o da propria Policy.
+                    $inspecaoPapel = $entidade ? \Illuminate\Support\Facades\Gate::inspect('alterarPapel', [$entidade, '']) : null;
+                    $papelTravado = $inspecaoPapel !== null && $inspecaoPapel->denied();
+                    $papelAtual = $entidade?->getRoleNames()->first();
                 @endphp
                 @if($papelTravado)
-                    <input type="hidden" name="papel" value="Admin">
-                    <small class="text-muted d-block mb-2" data-papel-travado><i class="feather-shield me-1"></i>Administrador com verificação em duas etapas: para mudar o perfil, fale com o suporte.</small>
+                    <input type="hidden" name="papel" value="{{ $papelAtual }}">
+                    <small class="text-muted d-block mb-2" data-papel-travado><i class="feather-shield me-1"></i>{{ $inspecaoPapel->message() }}</small>
                 @endif
                 <select name="papel" class="form-select @error('papel') is-invalid @enderror" @if($papelTravado) disabled @else required @endif>
                     <option value="">Selecione...</option>
+                    @if($papelTravado && $papelAtual && ! $papeis->contains($papelAtual))
+                        <option value="{{ $papelAtual }}" selected>{{ $papelAtual }}</option>
+                    @endif
                     @foreach($papeis as $papel)
                         <option value="{{ $papel }}" {{ $papelSelecionado == $papel ? 'selected' : '' }} @if(\App\Modules\PerfilAcesso\Models\PerfilAcesso::nomeReservado((string) $papel)) data-perfil-admin @endif>{{ $papel }}</option>
                     @endforeach

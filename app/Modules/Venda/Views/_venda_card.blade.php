@@ -59,6 +59,11 @@
         ? 'Estornar a cobrança deste atendimento? O atendimento continua registrado como realizado; apenas o recebimento é desfeito.'
         : 'Cancelar esta venda? Os lançamentos (estoque/pagamento) serão desfeitos, mas a venda continua na lista como cancelada.';
 
+    // Desconto da venda sobre a tabela do cadastro (spec 2026-12-22, secao 12). Titulo sem
+    // tabela (venda antiga) ou sem desconto: sem etiqueta.
+    $percentualDesconto = $pagamento?->percentualDeDesconto();
+    $temEtiquetaDesconto = $percentualDesconto !== null && $percentualDesconto > 0;
+
     $vendaCancelada = in_array($venda->status, ['cancelado', 'cancelada']);
     $podeImprimirRecibo = !$vendaCancelada && $pagamento && $valorPagoAtual > 0.0;
 
@@ -81,6 +86,9 @@
                 <span class="fw-semibold">R$ {{ number_format($venda->valor, 2, ',', '.') }}</span>
                 @if($rotuloPagamento)
                     <span class="mx-1">·</span><i class="feather-credit-card me-1"></i>{{ $rotuloPagamento }}
+                @endif
+                @if($temEtiquetaDesconto)
+                    <span class="badge bg-soft-secondary text-dark fw-normal ms-1" data-etiqueta-desconto>Desconto {{ \App\Support\Percentual::texto($percentualDesconto) }}</span>
                 @endif
             </div>
         </button>

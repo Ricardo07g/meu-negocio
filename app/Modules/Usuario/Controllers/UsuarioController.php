@@ -161,10 +161,14 @@ class UsuarioController extends Controller
      */
     private function papeisAtribuiveis(): Collection
     {
-        $papeis = PerfilAcesso::orderBy('name')->pluck('name');
+        $perfis = PerfilAcesso::orderBy('name')->get();
 
-        return request()->user()->can('atribuirAdmin', Usuario::class)
-            ? $papeis
-            : $papeis->reject(fn (string $nome) => $nome === PerfilAcesso::ADMIN)->values();
+        // Quem nao e Admin nao entrega o perfil Admin nem perfil com limite de desconto
+        // (UsuarioPolicy): a lista nao oferece o que a rota recusaria.
+        if (request()->user()->cannot('atribuirAdmin', Usuario::class)) {
+            $perfis = $perfis->reject(fn (PerfilAcesso $perfil) => $perfil->name === PerfilAcesso::ADMIN || $perfil->temPoderSobreDesconto());
+        }
+
+        return $perfis->pluck('name')->values();
     }
 }

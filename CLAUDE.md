@@ -79,6 +79,12 @@ Tudo em portugues: tabelas, models, controllers, campos, permissoes, rotas.
   `Admin` e o unico perfil de sistema (global, somente leitura, nome reservado). Model `PerfilAcesso`
   (nunca `Spatie\...\Role` em `app/`/`database/`/`routes/`); resolva por
   `admin()`/`daRede()`/`atribuivelNaRede()`.
+- **Desconto pela tabela e limite por perfil (ADR-0039)**: a tela de venda manda so o **cobrado**; a
+  tabela vem do cadastro e `App\Support\Venda\CalculoDoDesconto` (centavos, pelos totais) calcula o
+  desconto. `roles.limite_desconto` (padrao **0%**) so o Admin define, e so o Admin da/tira perfil com
+  limite > 0. Acima do limite o `VendaService` recusa antes da transacao (transitorio: a etapa 2 troca
+  por pedido de aprovacao a distancia). A venda guarda `pagamentos.valor_tabela`/`vendedor_id`/
+  `limite_desconto_vendedor`.
 - **Relogio do negocio (ADR-0036)**: o app roda em UTC, mas o "hoje"/"agora" do negocio vem de
   `App\Support\Relogio` (fuso `app.fuso_local`, padrao Sao Paulo) — nunca `today()` para dia de
   caixa, vencimento, painel ou filtro. Coluna `date` compara com `Relogio::hoje()`; instante UTC
@@ -111,7 +117,8 @@ Tudo em portugues: tabelas, models, controllers, campos, permissoes, rotas.
 Auth, Tenant (Rede/Empresa/Plano), Usuario, Perfil (Meu Perfil), PerfilAcesso, Cliente, Servico,
 Agenda (agendamento e operacao, venda e financeiro: cobranca na finalizacao — ADR-0018; expediente
 da unidade + encaixe autorizado — ADR-0019),
-Pagamento, Despesa, Estoque, Produto, Venda (VendaEtapas + VendaProduto), FormaPagamento
+Pagamento, Despesa, Estoque, Produto, Venda (VendaEtapas + VendaProduto; desconto pela tabela e limite
+por perfil — ADR-0039), FormaPagamento
 (formas por empresa + recebiveis de cartao — ADR-0009), Caixa, Dashboard (blocos por perfil e plano — ADR-0035),
 Auditoria (trilha por rede e relatorio diario so do Admin, com exportacao — ADR-0026),
 Seguranca (suspensao de conta, confirmacao de identidade e avisos por e-mail sobre o GuardaBot — ADR-0028;
@@ -127,7 +134,8 @@ imagens/PDFs via trait `TemArquivos`, storage R2 — ADR-0008; imagens normaliza
 
 ## Banco de Dados — tabelas
 planos, redes (com `exigir_2fa`/`confirmacao_*`/`troca_senha_*`/`computador_autorizado*`), empresas (com `plano_id` = licenca), usuarios (com `suspenso_em`/`motivo_suspensao`/`bloqueado_ate`/`senha_alterada_em`), clientes, servicos, agendamentos, vendas_etapas, vendas_produto,
-venda_produto_itens, **pagamentos, parcelas_pagamento, baixas_pagamento**, **despesas,
+venda_produto_itens, **pagamentos** (com `valor_tabela`/`vendedor_id`/`limite_desconto_vendedor`),
+**parcelas_pagamento, baixas_pagamento**, roles (perfis por rede, com `limite_desconto`), **despesas,
 parcelas_despesa, baixas_despesa, categorias_despesa**, produtos, categorias_produto,
 movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **recebiveis**,
 **contas**, **lancamentos**, **exportacoes**, **faturas**, **horarios_atendimento**,
@@ -278,7 +286,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **2834 testes** (11314 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **2930 testes** (11662 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -290,8 +298,9 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   desligado e segmentacao RFM), e os cabecalhos de seguranca (todo script inline renderizado com o
   nonce do cabecalho, modos de rollout da CSP, debug travado em producao), o anti-bot (todo POST
   publico protegido, robo barrado em modo ativo, navegador real passando) e os perfis de acesso
-  por rede (isolamento, nome reservado, migracao reversivel e alcada sobre o perfil Admin), e a
-  interface pelo perfil (painel e menu por permissao e plano, botoes e rotas alinhados, catalogo sem
+  por rede (isolamento, nome reservado, migracao reversivel e alcada sobre o perfil Admin), o desconto
+  pela tabela (conta em centavos, limite por perfil so do Admin, recusa acima do limite e formulario
+  adulterado), e a interface pelo perfil (painel e menu por permissao e plano, botoes e rotas alinhados, catalogo sem
   permissao morta), e a confirmacao de identidade escolhida pela rede (partes, metodo, validade, janela
   sobre o formulario, modo da exportacao) com o interruptor de usuario (trava do ultimo Admin).
 - `composer test` em **Postgres 18** (banco `meu_negocio_testes` do servico `pgsql`; `docker exec
@@ -319,7 +328,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (38 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (39 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/GUIA_DE_INTERFACE.md` (principios de UI com fontes, componentes e recomendacoes),
   `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 

@@ -37,5 +37,10 @@ class CriarPagamentoData extends Data
         public ?FormaRecebimentoPrazo $forma_recebimento_prazo = null,
         public ?string $descricao = null,
         public ?array $parcelas_personalizadas = null,
+        // Venda: preco de tabela (o desconto e a diferenca para `valor_total`), quem vendeu e o
+        // limite de desconto dessa pessoa na hora (nulo = sem limite).
+        public ?float $valor_tabela = null,
+        public ?int $vendedor_id = null,
+        public ?float $limite_desconto_vendedor = null,
     ) {}
 }
