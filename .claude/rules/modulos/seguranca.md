@@ -27,22 +27,27 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
 - `Support/LimitesDeVolume`: monta o `guarda-bot.volume:...` das rotas a partir da config.
 - Middlewares: `verificar.conta` (derruba suspenso/desativado a cada requisicao) e
   `confirmar.identidade` (tela `identidade.confirmar`, fora do proprio middleware).
-- `Services/BloqueioDeConta` (ADR-0031), `Support/PasseDeDownload`, enums `OrigemDoBloqueio` e `ModoExportacao`.
-- Colunas: `usuarios.suspenso_em`, `usuarios.motivo_suspensao`, `usuarios.bloqueado_ate`, `usuarios.senha_alterada_em`, `redes.exigir_2fa_exportar_modo`, `redes.troca_senha_*` (ADR-0034), `redes.computador_autorizado*` (ADR-0037). Limites e modos em `config/seguranca.php`.
+- `Services/BloqueioDeConta` (ADR-0031), `Services/PoliticaDeConfirmacao` (ADR-0038), `Support/PasseDeDownload`, enums
+  `OrigemDoBloqueio`, `ModoExportacao`, `ParteDaConfirmacao` e `MetodoDeConfirmacao`.
+- Colunas: `usuarios.suspenso_em`, `usuarios.motivo_suspensao`, `usuarios.bloqueado_ate`, `usuarios.senha_alterada_em`, `redes.confirmacao_*` (ADR-0038), `redes.troca_senha_*` (ADR-0034), `redes.computador_autorizado*` (ADR-0037). Limites e modos em `config/seguranca.php`.
 
 ## Configuracoes da rede (ADR-0030)
 - Tela `seguranca.configuracoes` + `PATCH seguranca.configuracoes.alterar` (so Admin da rede). Catalogo
   em `Configuracoes/`: interface `ItemDeSeguranca` (chave estavel, peso, textos, `ativo`/`definir`),
   `CatalogoDeSeguranca` (nota = `round(100 x pesos ativos / pesos totais)`), `NivelDeSeguranca`
   (Basica < 40 <= Boa < 70 <= Forte < 100 = Excelente) e `Itens/` (`SenhaForte` 20, sempre ativo e sem
-  chave; `DoisFatoresObrigatorio` 50; `DoisFatoresParaExportar` 20; `TrocaDeSenhaPeriodica` 10;
+  chave; `DoisFatoresObrigatorio` 50; `ConfirmacaoDaRede` 20 ("Confirmacao de identidade", chave
+  `dois_fatores_exportar`); `TrocaDeSenhaPeriodica` 10;
   `ComputadorAutorizado` 0, opcional). **Os pesos devem somar 100**: a nota
   e normalizada, mas a tela mostra o peso cru ("+N pts"); ao adicionar item, rebalanceie
   (`test_pesos_do_catalogo_somam_100` barra) — ou marque-o `ItemOpcional` (peso 0, fora da nota e do
   "O que falta", "Opcional: nao muda a nota" na tela, fora do contador "X de N ativas"; ADR-0037).
 - Interfaces opcionais do catalogo: `ItemComAlertaDosModos` (aviso fixo sob as opcoes + alerta vermelho
   na janela ANTES do efeito + texto do botao; `data-alerta`/`data-botao` nos radios) e
-  `ItemComConfirmacaoPropria` (a frase de ligar/desligar, quando "<nome> ativada" nao concorda).
+  `ItemComConfirmacaoPropria` (a frase de ligar/desligar, quando "<nome> ativada" nao concorda) e
+  `ItemComAjustes` (varias escolhas por item, cada uma um `AjusteDoItem` de radios ou caixas, gravada
+  por `PATCH seguranca.configuracoes.ajuste` — `ConfiguracoesDeSeguranca::alterarAjuste`: recusas que
+  nao dependem do codigo vem antes dele e nao contam; balde proprio `throttle:10,1,configuracoes-ajustes`).
 - **Item novo:** classe em `Itens/` implementando `ItemDeSeguranca` + uma linha no
   `singleton(CatalogoDeSeguranca)` do `AppServiceProvider` (+ coluna em `redes`, se o estado for
   novo) + teste de nota e de mudanca. Chave publicada nunca muda.
@@ -50,17 +55,39 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   `ResultadoCodigo`): sem senha, sem codigo de recuperacao, **fora** do `confirmar.identidade`, throttle
   5/min. Quem nao tem 2FA ve a tela e nao altera.
 - **Barreira de exportacao:** `exportar.exige.2fa` (`ExigirDoisFatoresParaExportar`) antes do
-  `confirmar.identidade` nas 4 rotas de exportacao. Sem 2FA: tela `seguranca.exportacao-exige-2fa`
-  (JSON 403). Com 2FA: exige janela aberta por segundo fator
-  (`ConfirmacaoDeIdentidade::CHAVE_CONFIRMADA_POR`, `validaPorSegundoFator`; senha nao vale). **Ignora
-  `CONFIRMACAO_IDENTIDADE_MODO`** (politica da rede, nao do ambiente).
+  `confirmar.identidade:exportacoes` nas rotas de exportacao; so age com Exportacoes marcada e "so o
+  codigo do app" (ADR-0038) e cuida do "um codigo a cada arquivo" (`PasseDeDownload`). Sem 2FA: tela
+  `seguranca.exige-2fa` (JSON 403 `{exige_2fa: true}`). **Ignora `CONFIRMACAO_IDENTIDADE_MODO`**
+  (politica da rede, nao do ambiente).
 - JS da tela: `resources/js/seguranca-configuracoes.js` (entrada no `vite.config.js`); SweetAlert 9.7.1
   = `result.value`.
+
+## Confirmacao de identidade escolhida pela rede (ADR-0038, altera 0028/0030/0031)
+- **Padrao: nao pede.** Sempre pedem so tres excecoes: trocar o e-mail (`confirmar.identidade:email`),
+  a suspeita do anti-robo (`CHAVE_EXIGIDA`, `VerificarSituacaoDaConta`) e aprovar computador
+  (`confirmar.identidade:computador`). `CONFIRMACAO_IDENTIDADE_MODO=desligado` solta so e-mail e computador.
+- **Partes** (`ParteDaConfirmacao`, colunas `redes.confirmacao_<parte>`): `exportacoes`, `contas_admin`,
+  `usuarios`, `perfis`. Rota com parte: `confirmar.identidade:<parte>` -> `PoliticaDeConfirmacao::exige`;
+  `partesDaAcao` troca `usuarios` por `contas_admin` quando o alvo e Admin de sistema e soma quando o
+  `papel` enviado e o Admin. Parte marcada vale mesmo com o ambiente `desligado`.
+- **Metodo** (`confirmacao_metodo`): `senha_ou_codigo` | `so_codigo` (sem 2FA ->
+  `ConfirmacaoDeIdentidade::explicarQueFaltaO2fa`; so vale janela por segundo fator). **Validade:** senha 5
+  min sempre; codigo `confirmacao_minutos` (15/30/60; 15 com o item desligado) — `minutosDaJanela`.
+- **So ao gravar**, nunca ao abrir. Form marcado `data-confirmar-identidade="<partes>"` (+
+  `data-confirmar-se-admin` le o `select[name=papel]`) abre a janela de `resources/js/confirmar-identidade.js`
+  (`GET identidade.situacao` -> `POST identidade.confirmar.enviar` em JSON: 200 `confirmada`, 422
+  `errors.valor`/`restantes`, 401 `encerrada`). `MN.confirmarIdentidade(partes)` para acao sem form.
+- **Meu Perfil:** `perfil.senha` sem confirmacao (senha atual errada conta no bloqueio, origem
+  `TrocaDeSenha`); codigos e desligar o 2FA pedem o codigo do app (`CodigoDoisFatoresRequest`; desligar
+  aceita recuperacao com `origem=recuperacao`); ligar segue com senha + codigo.
+- Trilha: `ConfirmacaoDaRedeLigada`/`Desligada`, `AjusteDaConfirmacaoAlterado`; aviso
+  `TipoAviso::ConfirmacaoDaRedeAlterada` (valor gravado antigo). Colunas fora da trilha generica.
 
 ## Bloqueio por erros de codigo (ADR-0031, altera o 0028)
 - **5 erros de codigo na confirmacao, em qualquer lugar (login, "Confirme que e voce", janela das
   Configuracoes), encerram a sessao e bloqueiam a conta por 10 min.** Porta unica:
-  `BloqueioDeConta` (`OrigemDoBloqueio`: Login/Confirmacao/Configuracoes). Estado em
+  `BloqueioDeConta` (`OrigemDoBloqueio`: Login/Confirmacao/Configuracoes/TrocaDeSenha — esta tambem
+  para a senha atual do Meu Perfil; o 2FA do Meu Perfil conta como Confirmacao). Estado em
   `usuarios.bloqueado_ate` (sobrevive a cache limpo); fora do `$fillable` (`forceFill`).
 - **Contador compartilhado**: `ConfirmacaoDeIdentidade::chaveDasTentativas` (`confirmacao-identidade:{id}`,
   5 erros em 10 min, zera no acerto). A janela das Configuracoes soma nele via `registrarErroDeCodigo`;
@@ -90,9 +117,10 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   `ContaBloqueadaPorErrosDeCodigo` (ponto de atencao); log `seguranca` so com ids e o lugar.
 
 ## Modos da exportacao (ADR-0031)
-- `redes.exigir_2fa_exportar_modo` (`ModoExportacao`: `janela` padrao | `cada_download`), fora do
-  `$fillable`. Trocar o modo = so o codigo do app (`alterarModo`, mesmas recusas e mesmo contador), com
-  trilha e aviso aos Admins. A nota nao muda com o modo.
+- `redes.confirmacao_exportacao_modo` (`ModoExportacao`: `janela` padrao | `cada_download`), fora do
+  `$fillable`. Desde o ADR-0038 e o ajuste `exportacao` do item Confirmacao de identidade (codigo do app,
+  `alterarAjuste`, trilha e aviso aos Admins); `cada_download` so com "so o codigo" e Exportacoes
+  marcada — mudar o metodo ou desmarcar a parte o devolve a `janela`. A nota nao muda com o modo.
 - `cada_download` cobre `PasseDeDownload::ROTAS` (`contas.exportacoes.baixar`, `auditoria.exportar`,
   `auditoria.pdf`): um codigo (app ou recuperacao, nunca senha) por arquivo; a janela de 15 min e
   **ignorada** neles. `contas.exportar` (pedir o extrato) segue a confirmacao normal.
@@ -109,7 +137,7 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
 - **Janela de ligar o item com modos**: mostra `ItemComModos::oQueMudaAoLigar` (so o modo gravado +
   "Da para mudar em..."); os tres estados ficam no (i). A tela entrega `data-restantes`/
   `data-limite-tentativas` (contador da conta) para a janela abrir dizendo quanto resta.
-- `Rede` tem `$attributes` com `exigir_2fa_exportar_modo = janela` (instancia nova nunca tem modo nulo).
+- `Rede` tem `$attributes` com os padroes de `confirmacao_*` (instancia nova nunca tem escolha nula).
 - **`ItemComModos` carrega os textos do item** (legenda, explicacao, efeito, pergunta da janela,
   confirmacao, aviso de desligado e as duas recusas): a tela, o JS (`data-pergunta`/`data-efeito`) e o
   service so os leem. Opcoes sem explicacao ficam lado a lado (`.seg-modos-em-linha`).
