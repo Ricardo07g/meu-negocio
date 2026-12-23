@@ -57,22 +57,6 @@
 .modal-backdrop ~ .nxl-container,
 body.modal-open .nxl-container { filter: none !important; -webkit-filter: none !important; }
 
-/* ── Sidebar minimenu: empurra conteudo ao expandir no hover ────────────── */
-html.minimenu .nxl-container,
-html.minimenu .nxl-header,
-html.minimenu .page-header { transition: all .3s ease; }
-html.minimenu:has(.nxl-navigation:hover) .nxl-container { margin-left: 280px !important; }
-html.minimenu:has(.nxl-navigation:hover) .nxl-header { left: 280px !important; }
-html.minimenu:has(.nxl-navigation:hover) .page-header { left: 280px !important; }
-html.minimenu-hover .nxl-container { margin-left: 280px !important; }
-html.minimenu-hover .nxl-header { left: 280px !important; }
-html.minimenu-hover .page-header { left: 280px !important; }
-html.minimenu .nxl-navigation .navbar-content,
-html.minimenu .nxl-navigation .navbar-wrapper,
-html.minimenu .nxl-navigation .m-header { transition: width .3s ease !important; }
-html.minimenu .nxl-navigation:hover .m-header,
-html.minimenu .nxl-navigation:hover .navbar-wrapper { width: 280px !important; }
-
 /* ── Botoes — cor primaria customizavel via variavel ────────────────────── */
 .btn-primary,
 .btn-primary:hover,
@@ -84,20 +68,6 @@ html.minimenu .nxl-navigation:hover .navbar-wrapper { width: 280px !important; }
 .btn.w-100,
 .btn.flex-fill,
 .d-flex.gap-2 > .btn { min-height: calc(3rem + 2px); }
-
-/* ── Botao de abrir o menu no celular: alvo de toque de 44px ─────────────── */
-/* O icone do tema tem 20px de area clicavel; o dedo (e o publico mais velho) erra. */
-/* Ate 1024px, a mesma faixa em que o tema mostra o botao (e o JS dele trata como celular). */
-@media (max-width: 1024px) {
-    .nxl-header .nxl-head-mobile-toggler {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-width: 44px;
-        min-height: 44px;
-        margin-left: -12px;
-    }
-}
 
 /* ── Tipografia legivel ─────────────────────────────────────────────────── */
 /* Mora em public/css/mn-tipografia.css, carregado pelos dois layouts (admin e telas de entrada). */
@@ -121,11 +91,6 @@ html.minimenu .nxl-navigation:hover .navbar-wrapper { width: 280px !important; }
     .mn-titulo-valores { padding-top: .15rem !important; }
     .mn-titulo-situacao { flex: none !important; }
 }
-
-/* ── Titulo da pagina sem breadcrumb ────────────────────────────────────── */
-/* O layout omite o breadcrumb que so repetia o titulo; sem ele, a barra a direita do titulo     */
-/* (borda do `.page-header h5` do tema) ficava apontando para o nada.                            */
-.page-header h5.mn-titulo-sem-trilha { border-right: 0; padding-right: 0; margin-right: 0; }
 
 /* ── Botao de acao do tamanho do texto ──────────────────────────────────── */
 /* O .btn do tema e `display:flex` (dentro de uma celula estica ate a largura dela) e usa caixa  */
@@ -218,34 +183,6 @@ html.minimenu .nxl-navigation:hover .navbar-wrapper { width: 280px !important; }
 .tooltip.tooltip-label-info.bs-tooltip-bottom .tooltip-arrow::before { border-bottom-color: #1f2a3d; }
 .tooltip.tooltip-label-info.bs-tooltip-start .tooltip-arrow::before { border-left-color: #1f2a3d; }
 .tooltip.tooltip-label-info.bs-tooltip-end .tooltip-arrow::before { border-right-color: #1f2a3d; }
-
-/* ── Marca / logo (monograma MN + wordmark) ─────────────────────────────── */
-.b-brand.mn-brand-link { text-decoration: none; }
-.b-brand .mn-brand { display: inline-flex; align-items: center; gap: 10px; }
-.mn-logo-mark { display: block; flex: 0 0 auto; }
-.mn-wordmark {
-    font-size: 19px;
-    font-weight: 800;
-    letter-spacing: -.02em;
-    line-height: 1;
-    color: var(--cor-texto);
-    white-space: nowrap;
-}
-
-/* ── Menu do usuario no header ──────────────────────────────────────────── */
-/* O tema monta o gatilho como um <a> colado no avatar de 30px — alvo pequeno
-   demais para mouse tambem, nao so para o dedo. A area clicavel vai a 44px em
-   QUALQUER largura (cabe de sobra no header de 80px); o avatar continua 30px,
-   so a area ao redor cresce. As acoes de linha (`.avatar-text[data-bs-toggle]`)
-   ficam de fora: 44px no desktop engordaria as tabelas densas — ver o bloco
-   mobile abaixo. */
-.nxl-header .nxl-h-item > a {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
-}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    MOBILE
@@ -374,31 +311,6 @@ html.minimenu .nxl-navigation:hover .navbar-wrapper { width: 280px !important; }
     .tabela-empilha tr.sem-registros td::before { content: none; }
 }
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   TEMA ESCURO — overrides das variaveis customizadas
-   O CSS dark do tema (theme.min.css -> html.app-skin-dark) cobre os
-   componentes Duralux; aqui ajustamos so as vars custom usadas nas telas
-   proprias para acompanharem a troca.
-   ═══════════════════════════════════════════════════════════════════════════ */
-html.app-skin-dark {
-    --cor-fundo: #1b2333;
-    --cor-fundo-escuro: #151c29;
-    --cor-fundo-hover: #243044;
-    --cor-borda: #2a3550;
-    --cor-texto: #e6ebf4;
-    --cor-texto-claro: #9aa7bd;
-    --cor-icone: #6b7a93;
-    --cor-texto-muted: #9aa7bd;
-    --cor-texto-sutil: #6b7a93;
-    /* --cor-destaque permanece o azul da marca */
-}
-html.app-skin-dark .label-info-icon { color: #7c89a0; }
-/* O tema dark do Duralux faz filter:invert(1) no logo (esperando um PNG
-   monocromatico). Nosso logo e um SVG colorido proprio — desfaz o invert. */
-html.app-skin-dark .nxl-navigation .m-header .logo-lg,
-html.app-skin-dark .nxl-navigation .m-header .logo-sm { filter: none; }
-.theme-toggle { cursor: pointer; }
-
 /* Detalhe da venda: quem pediu e quem aprovou o desconto acima do limite (ADR-0040) */
 .mn-desconto-aprovado {
     padding: 12px 14px;
@@ -408,20 +320,4 @@ html.app-skin-dark .nxl-navigation .m-header .logo-sm { filter: none; }
     color: #1d4d2e;
     font-size: 14px;
     line-height: 1.5;
-}
-
-/* Contador num item do menu (ex.: "Aprovações de desconto 2"): fica a direita, sem quebrar para a
-   linha de baixo quando o rotulo ocupa a largura toda. */
-.nxl-navigation .nxl-item > .nxl-link:has([data-contador-menu]) {
-    display: flex;
-    align-items: center;
-}
-
-.nxl-navigation .nxl-item > .nxl-link:has([data-contador-menu]) .nxl-mtext {
-    min-width: 0;
-    white-space: normal;
-}
-
-.nxl-navigation .nxl-link [data-contador-menu] {
-    flex-shrink: 0;
 }

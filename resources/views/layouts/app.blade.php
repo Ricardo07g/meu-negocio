@@ -16,10 +16,6 @@
     @if(session('download_automatico'))
     <meta name="download-automatico" content="{{ session('download_automatico') }}">
     @endif
-    {{-- Tema escuro temporariamente DESATIVADO (deixar claro por padrao ate ajustar).
-         Guard anti-flash original — reativar junto com o botao e o JS do toggle:
-         <script @nonce>(function(){try{if(localStorage.getItem('app-skin-dark')==='app-skin-dark'){document.documentElement.classList.add('app-skin-dark');}}catch(e){}})();</script>
-    --}}
     <title>@yield('titulo', 'Meu Negócio')</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link rel="shortcut icon" type="image/x-icon" href="{{ asset('assets/images/favicon.ico') }}">
@@ -72,110 +68,74 @@
         @include('partials.menu-lateral', ['secoes' => $secoesDoMenu])
     </nav>
 
-    {{-- Header --}}
-    <header class="nxl-header">
-        <div class="header-wrapper">
-            <div class="header-left d-flex align-items-center gap-4">
-                <a href="#" role="button" class="nxl-head-mobile-toggler" id="mobile-collapse" aria-label="Abrir o menu">
-                    <div class="hamburger hamburger--arrowturn">
-                        <div class="hamburger-box">
-                            <div class="hamburger-inner"></div>
-                        </div>
-                    </div>
-                </a>
-                <div class="nxl-navigation-toggle">
-                    <a href="#" role="button" id="menu-mini-button" aria-label="Recolher o menu" title="Recolher o menu">
-                        <i class="feather-align-left"></i>
-                    </a>
-                    <a href="#" role="button" id="menu-expend-button" style="display: none;" aria-label="Expandir o menu" title="Expandir o menu">
-                        <i class="feather-arrow-right"></i>
-                    </a>
-                </div>
+    {{-- Conteudo: a faixa de cima (titulo, trilha, unidade, sino e pessoa), sem fundo proprio e
+         rolando com a pagina, e o miolo da tela. `.nxl-container`/`.nxl-content`/`.main-content`
+         continuam: o miolo das telas usa os espacamentos do tema. --}}
+    <div class="nxl-container">
+        @php
+            // Trilha de um item so e sem link e so a pagina atual: repetia o titulo ("Caixa > Caixa").
+            $trilha = trim(\Illuminate\Support\Facades\View::yieldContent('breadcrumb'));
+            $temTrilha = $trilha !== '' && (substr_count($trilha, '<li') > 1 || str_contains($trilha, '<a '));
+            $pessoa = auth()->user();
+            $fotoTopo = $pessoa->imagem_thumb_url;
+            $perfilDaPessoa = $pessoa->getRoleNames()->first();
+        @endphp
+        <header class="mn-topo">
+            <a href="{{ route('dashboard') }}" class="mn-topo-marca">
+                @include('partials.logo-mark', ['size' => 36])
+                <span class="visually-hidden">Meu Negócio — Início</span>
+            </a>
+            <div class="mn-topo-texto">
+                <h1 class="mn-topo-titulo">@yield('titulo-pagina', 'Início')</h1>
+                @if(\Illuminate\Support\Facades\View::hasSection('subtitulo-pagina'))
+                <p class="mn-topo-subtitulo">@yield('subtitulo-pagina')</p>
+                @endif
+                @if($temTrilha)
+                <ol class="mn-trilha" aria-label="Você está em">
+                    {!! $trilha !!}
+                </ol>
+                @endif
             </div>
-            <div class="header-right ms-auto">
-                <div class="d-flex align-items-center">
-                    {{-- Tema escuro temporariamente DESATIVADO — botao oculto ate ajustar:
-                    <div class="nxl-h-item">
-                        <a href="javascript:void(0);" class="nxl-head-link theme-toggle" id="themeToggle" title="Alternar tema claro/escuro" aria-label="Alternar tema claro/escuro">
-                            <i class="feather-moon"></i>
-                        </a>
-                    </div>
-                    --}}
-                    @include('partials.sino')
-                    @php $fotoTopo = auth()->user()->imagem_thumb_url; @endphp
-                    {{-- Sem a classe `dropdown`: o common-init.min.js do Duralux varre
-                         `.nxl-header .header-wrapper .dropdown` no DOMContentLoaded (so acima de
-                         992px) e liga mouseover/mouseleave que abrem o menu no hover e o fecham ao
-                         sair — e, como mexem na classe `show` por fora da API, dessincronizam o
-                         Bootstrap e fazem o CLIQUE fechar o menu. Sem casar com o seletor, os
-                         listeners nunca sao registrados e sobra o dropdown padrao do Bootstrap,
-                         igual ao que ja acontece no mobile. Nao devolva a classe `dropdown` aqui. --}}
-                    <div class="nxl-h-item nxl-user-menu">
-                        <a href="#" data-bs-toggle="dropdown" role="button" data-bs-auto-close="outside" aria-label="Menu da conta">
-                            @if($fotoTopo)
-                                <img src="{{ $fotoTopo }}" alt="{{ auth()->user()->nome }}" class="avatar-md rounded-circle" style="object-fit:cover;">
-                            @else
-                                <div class="avatar-text avatar-md bg-primary text-white">
-                                    {{ mb_substr(auth()->user()->nome, 0, 1) }}
-                                </div>
-                            @endif
-                        </a>
-                        <div class="dropdown-menu dropdown-menu-end nxl-h-dropdown nxl-user-dropdown">
-                            <div class="dropdown-header">
-                                <div class="d-flex align-items-center">
-                                    @if($fotoTopo)
-                                        <img src="{{ $fotoTopo }}" alt="{{ auth()->user()->nome }}" class="avatar-md rounded-circle me-3" style="object-fit:cover;">
-                                    @else
-                                        <div class="avatar-text avatar-md bg-primary text-white me-3">
-                                            {{ mb_substr(auth()->user()->nome, 0, 1) }}
-                                        </div>
-                                    @endif
-                                    <div>
-                                        <h6 class="text-dark mb-0">{{ auth()->user()->nome }}</h6>
-                                        <span class="fs-12 fw-medium text-muted">{{ auth()->user()->email }}</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <a href="{{ route('perfil.index') }}" class="dropdown-item">
-                                <i class="feather-user"></i>
-                                <span>Meu Perfil</span>
-                            </a>
-                            <div class="dropdown-divider"></div>
-                            <form method="POST" action="{{ route('logout') }}">
-                                @csrf
-                                <button type="submit" class="dropdown-item">
-                                    <i class="feather-log-out"></i>
-                                    <span>Sair</span>
-                                </button>
-                            </form>
+            <div class="mn-topo-acoes">
+                <div class="mn-topo-unidade"></div>
+                @include('partials.sino')
+                {{-- Sem a classe `dropdown` no wrapper: o common-init.min.js do Duralux liga hover nos
+                     `.dropdown` do cabecalho e dessincroniza o Bootstrap (o clique fechava o menu). --}}
+                <div class="mn-pessoa">
+                    <button type="button" class="mn-pessoa-botao" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                        @if($fotoTopo)
+                            <img src="{{ $fotoTopo }}" alt="" class="mn-pessoa-foto">
+                        @else
+                            <span class="mn-pessoa-foto" aria-hidden="true">{{ mb_substr($pessoa->nome, 0, 1) }}</span>
+                        @endif
+                        <span class="mn-pessoa-texto">
+                            <span class="mn-pessoa-nome">{{ $pessoa->nome }}</span>
+                            @if($perfilDaPessoa)<span class="mn-pessoa-perfil">{{ $perfilDaPessoa }}</span>@endif
+                        </span>
+                        <i class="feather-chevron-down mn-pessoa-seta" aria-hidden="true"></i>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end mn-pessoa-menu">
+                        <div class="mn-pessoa-menu-cabeca">
+                            <strong>{{ $pessoa->nome }}</strong>
+                            <span>{{ $pessoa->email }}</span>
                         </div>
+                        <a href="{{ route('perfil.index') }}" class="dropdown-item">
+                            <i class="feather-user" aria-hidden="true"></i>
+                            <span>Meu perfil</span>
+                        </a>
+                        <form method="POST" action="{{ route('logout') }}">
+                            @csrf
+                            <button type="submit" class="dropdown-item">
+                                <i class="feather-log-out" aria-hidden="true"></i>
+                                <span>Sair</span>
+                            </button>
+                        </form>
                     </div>
                 </div>
             </div>
-        </div>
-    </header>
+        </header>
 
-    {{-- Main Content --}}
-    <main class="nxl-container">
-        <div class="nxl-content">
-            <div class="page-header">
-                @php
-                    // Breadcrumb de um item so e sem link e so a pagina atual: repetia o titulo
-                    // ("Caixa | Caixa"). Nesse caso some, e o titulo fica sem a barra divisoria.
-                    $trilha = trim(\Illuminate\Support\Facades\View::yieldContent('breadcrumb'));
-                    $temTrilha = $trilha !== '' && (substr_count($trilha, '<li') > 1 || str_contains($trilha, '<a '));
-                @endphp
-                <div class="page-header-left d-flex align-items-center">
-                    <div class="page-header-title">
-                        <h5 class="m-b-10 {{ $temTrilha ? '' : 'mn-titulo-sem-trilha' }}">@yield('titulo-pagina', 'Início')</h5>
-                    </div>
-                    @if($temTrilha)
-                    <ul class="breadcrumb">
-                        {!! $trilha !!}
-                    </ul>
-                    @endif
-                </div>
-            </div>
+        <main class="nxl-content">
             <div class="main-content">
                 {{-- Teste gratuito da unidade: ao vencer, a licenca cai para o Gratis.
                      So o Admin ve — assinatura e assunto do dono da conta. Dentro da propria
@@ -184,9 +144,9 @@
                 @unless(request()->routeIs('assinatura.index'))
                 @if($empresaVigente?->emTrial())
                 @php $diasDeTeste = $empresaVigente->diasRestantesTrial(); @endphp
-                <div class="alert alert-info d-flex align-items-center" role="alert">
-                    <i class="feather-clock me-2"></i>
-                    <div class="flex-grow-1">
+                <div class="mn-aviso mn-aviso-azul" role="alert">
+                    <i class="feather-clock" aria-hidden="true"></i>
+                    <div class="mn-aviso-texto">
                         <strong>Teste grátis do plano Pro.</strong>
                         @if($diasDeTeste === 0)
                             Último dia — depois esta unidade passa para o plano Grátis.
@@ -195,12 +155,12 @@
                             depois esta unidade passa para o plano Grátis.
                         @endif
                     </div>
-                    <a href="{{ route('assinatura.index') }}" class="btn btn-sm btn-primary ms-2">Ver assinatura</a>
+                    <a href="{{ route('assinatura.index') }}" class="mn-pilula mn-pilula-secundaria">Ver assinatura</a>
                 </div>
                 @elseif($empresaVigente?->podeRenovarTrial())
-                <div class="alert alert-warning d-flex align-items-center" role="alert">
-                    <i class="feather-alert-circle me-2"></i>
-                    <div class="flex-grow-1">
+                <div class="mn-aviso mn-aviso-amarelo" role="alert">
+                    <i class="feather-alert-circle" aria-hidden="true"></i>
+                    <div class="mn-aviso-texto">
                         @if($empresaVigente->trialVencido())
                             <strong>Seu teste do plano Pro terminou.</strong>
                         @else
@@ -209,7 +169,7 @@
                         Estoque e financeiro estão fora — teste o Pro por
                         {{ \App\Modules\Tenant\Models\Empresa::DIAS_DE_TRIAL }} dias ou contrate o plano.
                     </div>
-                    <a href="{{ route('assinatura.index') }}" class="btn btn-sm btn-warning ms-2">Ver opções</a>
+                    <a href="{{ route('assinatura.index') }}" class="mn-pilula mn-pilula-secundaria">Ver opções</a>
                 </div>
                 @endif
                 @endunless
@@ -220,58 +180,62 @@
                 @auth
                 @php $avisoDeTrocaDeSenha = app(\App\Modules\Seguranca\Services\TrocaDeSenha::class)->aviso(auth()->user()); @endphp
                 @if($avisoDeTrocaDeSenha !== null)
-                <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2" role="status">
-                    <i class="feather-clock me-1" aria-hidden="true"></i>
-                    <div class="flex-grow-1">{{ $avisoDeTrocaDeSenha }}</div>
-                    <a href="{{ route('senha.trocar') }}" class="btn btn-sm btn-warning">Trocar agora</a>
+                <div class="mn-aviso mn-aviso-amarelo" role="status">
+                    <i class="feather-clock" aria-hidden="true"></i>
+                    <div class="mn-aviso-texto">{{ $avisoDeTrocaDeSenha }}</div>
+                    <a href="{{ route('senha.trocar') }}" class="mn-pilula mn-pilula-secundaria">Trocar agora</a>
                 </div>
                 @endif
                 @endauth
 
                 {{-- Flash messages --}}
                 @if(session('sucesso'))
-                <div class="alert alert-success alert-dismissible fade show" role="alert">
-                    {{ session('sucesso') }}
+                <div class="alert mn-aviso mn-aviso-verde fade show" role="alert">
+                    <i class="feather-check-circle" aria-hidden="true"></i>
+                    <div class="mn-aviso-texto">{{ session('sucesso') }}</div>
                     @if(session('download_automatico'))
                     {{-- Sem JS, ou se o download nao comecar sozinho: o mesmo arquivo pelo botao. Quando o
                          mn-admin.js baixa sozinho, troca o botao pelo aviso (a passagem ja foi usada). --}}
-                    <div class="mt-2" data-download-automatico-botao>
-                        <a href="{{ session('download_automatico') }}" class="btn btn-primary"><i class="feather-download me-2"></i>Baixar o arquivo</a>
+                    <div data-download-automatico-botao>
+                        <a href="{{ session('download_automatico') }}" class="mn-pilula mn-pilula-primaria"><i class="feather-download" aria-hidden="true"></i>Baixar o arquivo</a>
                     </div>
                     @endif
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    <button type="button" class="mn-pilula mn-pilula-secundaria mn-aviso-fechar" data-bs-dismiss="alert">Fechar</button>
                 </div>
                 @endif
 
                 @if(session('erro'))
-                <div class="alert alert-warning alert-dismissible fade show" role="alert">
-                    {{ session('erro') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                <div class="alert mn-aviso mn-aviso-vermelho fade show" role="alert">
+                    <i class="feather-alert-triangle" aria-hidden="true"></i>
+                    <div class="mn-aviso-texto">{{ session('erro') }}</div>
+                    <button type="button" class="mn-pilula mn-pilula-secundaria mn-aviso-fechar" data-bs-dismiss="alert">Fechar</button>
                 </div>
                 @endif
 
                 @if(session('info'))
-                <div class="alert alert-info alert-dismissible fade show" role="alert">
-                    {{ session('info') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                <div class="alert mn-aviso mn-aviso-azul fade show" role="alert">
+                    <i class="feather-info" aria-hidden="true"></i>
+                    <div class="mn-aviso-texto">{{ session('info') }}</div>
+                    <button type="button" class="mn-pilula mn-pilula-secundaria mn-aviso-fechar" data-bs-dismiss="alert">Fechar</button>
                 </div>
                 @endif
 
                 @if($mostrarErrosDoLayout)
-                <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                    <ul class="mb-0">
+                <div class="alert mn-aviso mn-aviso-vermelho fade show" role="alert">
+                    <i class="feather-alert-triangle" aria-hidden="true"></i>
+                    <ul class="mn-aviso-texto mb-0">
                         @foreach($errors->all() as $error)
                         <li>{{ $error }}</li>
                         @endforeach
                     </ul>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    <button type="button" class="mn-pilula mn-pilula-secundaria mn-aviso-fechar" data-bs-dismiss="alert">Fechar</button>
                 </div>
                 @endif
 
                 @yield('content')
             </div>
-        </div>
-    </main>
+        </main>
+    </div>
 
     <script src="{{ asset('assets/vendors/js/vendors.min.js') }}"></script>
     <script src="{{ asset('assets/js/common-init.min.js') }}"></script>
@@ -290,17 +254,6 @@
     @vite('resources/js/confirmar-identidade.js')
     <script @nonce>
         document.addEventListener('DOMContentLoaded', function() {
-            // Sidebar minimenu: empurra conteúdo ao hover
-            document.addEventListener('mouseover', function(e) {
-                if (!document.documentElement.classList.contains('minimenu')) return;
-                var nav = e.target.closest('.nxl-navigation');
-                if (nav) {
-                    document.documentElement.classList.add('minimenu-hover');
-                } else {
-                    document.documentElement.classList.remove('minimenu-hover');
-                }
-            });
-
             // Dropdown fix: ao abrir, libera overflow do table-responsive
             document.querySelectorAll('.table-responsive').forEach(function(container) {
                 container.addEventListener('show.bs.dropdown', function() {
@@ -590,25 +543,6 @@
     });
     </script>
 
-    {{-- Tema escuro temporariamente DESATIVADO — JS do toggle (reativar com o botao e o guard no head):
-    <script @nonce>
-    (function () {
-        var KEY = 'app-skin-dark';
-        var btn = document.getElementById('themeToggle');
-        if (!btn) return;
-        var icon = btn.querySelector('i');
-        function isDark() { return document.documentElement.classList.contains('app-skin-dark'); }
-        function syncIcon() { if (icon) { icon.className = isDark() ? 'feather-sun' : 'feather-moon'; } }
-        syncIcon();
-        btn.addEventListener('click', function (e) {
-            e.preventDefault();
-            var dark = document.documentElement.classList.toggle('app-skin-dark');
-            try { localStorage.setItem(KEY, dark ? 'app-skin-dark' : 'app-skin-light'); } catch (_) {}
-            syncIcon();
-        });
-    })();
-    </script>
-    --}}
 
     @include('partials.modal-recibo')
 

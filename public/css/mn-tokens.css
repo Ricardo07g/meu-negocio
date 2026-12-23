@@ -113,6 +113,9 @@
     --mn-folga-menu: 12px;                 /* menu solto das bordas no computador */
     --mn-icone-menu: 18px;                 /* icone dos itens do menu e da barra do celular */
     --mn-marca-menu: 36px;                 /* monograma no alto do menu */
+    --mn-foto-pessoa: 34px;                /* foto ou inicial na pilula da pessoa, no alto */
+    --mn-texto-titulo-painel: 26px;        /* titulo da tela na faixa de cima */
+    --mn-texto-titulo-painel-celular: 22px;
     --mn-altura-barra-celular: 68px;
     --mn-folga-barra: 10px;                /* barra solta das bordas no celular */
     --mn-largura-gaveta: 88%;              /* menu aberto no celular */

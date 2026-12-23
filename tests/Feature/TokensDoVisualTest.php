@@ -52,7 +52,8 @@ class TokensDoVisualTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/#[0-9a-f]{3,8}\b/i', $css, 'Cor solta: use var(--mn-*).');
         $this->assertDoesNotMatchRegularExpression('/\brgba?\(\s*\d/i', $css, 'Cor solta: use var(--mn-*-rgb).');
         $this->assertDoesNotMatchRegularExpression('/border-radius:\s*\d+px/', $css, 'Canto solto: use var(--mn-raio-*).');
-        $this->assertDoesNotMatchRegularExpression('/(min-)?height:\s*\d+px/', $css, 'Altura solta: use var(--mn-altura-*).');
+        // 1px e o "so para leitor de tela" (some da vista, continua lido), nao uma medida do visual.
+        $this->assertDoesNotMatchRegularExpression('/(min-)?height:\s*(?!1px\b)\d+px/', $css, 'Altura solta: use var(--mn-altura-*).');
         $this->assertDoesNotMatchRegularExpression('/font-size:\s*1[2-7]px/', $css, 'Tamanho de texto solto: use var(--mn-texto-*).');
     }
 

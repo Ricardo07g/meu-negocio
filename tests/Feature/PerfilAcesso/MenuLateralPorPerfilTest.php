@@ -134,17 +134,6 @@ class MenuLateralPorPerfilTest extends TestCase
         $this->assertSame(1, substr_count($menu, 'aria-current="page"'));
     }
 
-    public function test_botao_de_expandir_o_menu_recolhido_usa_o_id_que_o_tema_procura(): void
-    {
-        // O tema mostra `#menu-expend-button` ao recolher; com outro id, quem recolhia o menu ficava
-        // sem botao para abri-lo de novo.
-        $contexto = $this->criarRedeAutenticada();
-
-        $this->get(route('dashboard'))->assertOk()
-            ->assertSee('id="menu-expend-button"', false)
-            ->assertDontSee('javascript:void(0);" id="menu-mini-button"', false);
-    }
-
     // ── Aprovacoes de desconto (ADR-0040) ─────────────────────────────────
 
     public function test_aprovacoes_de_desconto_so_para_quem_aprova(): void

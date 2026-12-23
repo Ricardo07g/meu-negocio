@@ -17,6 +17,9 @@ body.mn-painel {
     font-family: var(--mn-fonte-texto);
 }
 
+/* Monograma da marca (partials.logo-mark), no menu e no alto do celular. */
+.mn-painel .mn-logo-mark { display: block; flex: none; }
+
 /* ── Cartao ──────────────────────────────────────────────────────────────────── */
 .mn-painel .mn-cartao {
     background: var(--mn-branco);
@@ -92,6 +95,13 @@ body.mn-painel {
 .mn-painel .mn-aviso-verde { background: var(--mn-verde-50); border-color: rgb(var(--mn-verde-500-rgb) / 0.25); color: var(--mn-verde-800); }
 .mn-painel .mn-aviso-vermelho { background: var(--mn-vermelho-50); border-color: rgb(var(--mn-vermelho-500-rgb) / 0.2); color: var(--mn-vermelho-800); }
 .mn-painel .mn-aviso-azul { background: var(--mn-azul-50); border-color: var(--mn-azul-100); color: var(--mn-azul-700); }
+.mn-painel .mn-aviso > i { flex: none; font-size: var(--mn-icone-menu); }
+.mn-painel .mn-aviso-texto { flex: 1 1 12rem; min-width: 0; }
+.mn-painel ul.mn-aviso-texto { padding-left: 1.1rem; }
+.mn-painel .mn-aviso strong { color: inherit; }
+.mn-painel .mn-aviso .mn-pilula-secundaria { border-color: currentColor; color: inherit; }
+.mn-painel .mn-aviso .mn-pilula-secundaria:hover,
+.mn-painel .mn-aviso .mn-pilula-secundaria:focus { background: var(--mn-branco); color: inherit; }
 
 /* ── Contador (selo vermelho com numero branco) ──────────────────────────────── */
 .mn-painel .mn-contador {
@@ -223,7 +233,6 @@ body.mn-painel {
 /* ── Conteudo ao lado do menu ────────────────────────────────────────────────── */
 @media (min-width: 992px) {
     body.mn-painel .nxl-container { margin-left: calc(var(--mn-largura-menu) + 2 * var(--mn-folga-menu)) !important; }
-    body.mn-painel .nxl-header { left: calc(var(--mn-largura-menu) + 2 * var(--mn-folga-menu)) !important; }
 }
 
 /* Celular: o menu fica guardado fora da tela; a gaveta abre pelo botao "Menu" da barra. */
@@ -239,4 +248,166 @@ body.mn-painel {
         visibility: hidden;
     }
     body.mn-painel .nxl-container { margin-left: 0 !important; }
+}
+
+/* ── Faixa de cima: sem fundo proprio, rola com a pagina ─────────────────────── */
+body.mn-painel .nxl-container { top: 0 !important; }
+.mn-painel .mn-topo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "texto acoes";
+    align-items: center;
+    gap: 12px 20px;
+    padding: 22px 30px 6px;
+}
+.mn-painel .mn-topo-marca { display: none; }
+.mn-painel .mn-topo-texto { grid-area: texto; min-width: 0; }
+.mn-painel .mn-topo-titulo {
+    margin: 0;
+    color: var(--mn-tinta);
+    font-family: var(--mn-fonte-titulo);
+    font-size: var(--mn-texto-titulo-painel);
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+.mn-painel .mn-topo-subtitulo { margin: 4px 0 0; color: var(--mn-tinta-suave); font-size: var(--mn-texto-leitura); }
+.mn-painel .mn-trilha {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--mn-tinta-suave);
+    font-size: var(--mn-texto-rotulo);
+}
+.mn-painel .mn-trilha .breadcrumb-item { padding: 0; color: var(--mn-tinta-suave); font-size: inherit; }
+.mn-painel .mn-trilha .breadcrumb-item + .breadcrumb-item::before { content: "›"; float: none; padding: 0 8px; color: var(--mn-cinza); }
+.mn-painel .mn-trilha .breadcrumb-item.active { color: var(--mn-tinta); }
+.mn-painel .mn-trilha a { color: var(--mn-azul-600); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.mn-painel .mn-topo-acoes { grid-area: acoes; display: flex; align-items: center; gap: 10px; }
+
+/* Sino (partials.sino): botao redondo branco; o tema so o desenhava dentro do cabecalho antigo. */
+.mn-painel .mn-topo .nxl-h-item { position: relative; display: flex; }
+.mn-painel .mn-topo .nxl-head-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--mn-altura-alvo);
+    min-height: var(--mn-altura-alvo);
+    border: 1.5px solid var(--mn-borda) !important;
+    border-radius: var(--mn-raio-pilula);
+    background: var(--mn-branco) !important;
+    color: var(--mn-tinta);
+    font-size: var(--mn-icone-menu);
+}
+.mn-painel .mn-topo .nxl-head-link:hover { border-color: var(--mn-borda-forte) !important; }
+.mn-painel .mn-topo .nxl-head-link:focus-visible { outline: var(--mn-contorno-foco); outline-offset: 2px; }
+.mn-painel .mn-topo .nxl-notifications-menu {
+    padding: 0;
+    border: 0;
+    border-radius: var(--mn-raio-bloco);
+    box-shadow: var(--mn-sombra-cartao);
+    overflow: hidden;
+}
+.mn-painel .mn-topo .nxl-notifications-menu .notifications-head { padding: 16px 18px; border-bottom: 1px solid var(--mn-linha); }
+.mn-painel .mn-topo .nxl-notifications-menu .notifications-item { display: flex; padding: 12px 18px; }
+.mn-painel .mn-topo .nxl-notifications-menu .notifications-item + .notifications-item { border-top: 1px dashed var(--mn-linha); }
+.mn-painel .mn-topo .nxl-notifications-menu .notifications-desc { flex: 1; min-width: 0; }
+.mn-painel .mn-topo .nxl-notifications-menu .notifications-footer { padding: 12px 18px; border-top: 1px solid var(--mn-linha); }
+
+/* Pessoa: pilula com a foto (ou a inicial), o nome e o perfil; abre Meu perfil e Sair. */
+.mn-painel .mn-pessoa { position: relative; }
+.mn-painel .mn-pessoa-botao {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--mn-altura-alvo);
+    max-width: 17rem;
+    padding: 4px 14px 4px 4px;
+    border: 1.5px solid var(--mn-borda);
+    border-radius: var(--mn-raio-pilula);
+    background: var(--mn-branco);
+    color: var(--mn-tinta);
+    font-family: var(--mn-fonte-texto);
+    text-align: left;
+    cursor: pointer;
+}
+.mn-painel .mn-pessoa-botao:hover { border-color: var(--mn-borda-forte); }
+.mn-painel .mn-pessoa-botao:focus-visible { outline: var(--mn-contorno-foco); outline-offset: 2px; }
+.mn-painel .mn-pessoa-foto {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: var(--mn-foto-pessoa);
+    height: var(--mn-foto-pessoa);
+    border-radius: 50%;
+    background: var(--mn-azul-500);
+    color: var(--mn-branco);
+    font-size: var(--mn-texto-rotulo);
+    font-weight: 700;
+    object-fit: cover;
+}
+.mn-painel .mn-pessoa-texto { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.mn-painel .mn-pessoa-nome { overflow: hidden; font-size: var(--mn-texto-leitura); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.mn-painel .mn-pessoa-perfil { overflow: hidden; color: var(--mn-cinza); font-size: var(--mn-texto-mini); text-overflow: ellipsis; white-space: nowrap; }
+.mn-painel .mn-pessoa-seta { flex: none; color: var(--mn-cinza); }
+.mn-painel .mn-pessoa-menu {
+    min-width: 16rem;
+    padding: 8px;
+    border: 0;
+    border-radius: var(--mn-raio-bloco);
+    box-shadow: var(--mn-sombra-cartao);
+}
+.mn-painel .mn-pessoa-menu-cabeca {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 6px;
+    padding: 8px 12px 12px;
+    border-bottom: 1px solid var(--mn-linha);
+    font-size: var(--mn-texto-leitura);
+    line-height: 1.35;
+}
+.mn-painel .mn-pessoa-menu-cabeca span { color: var(--mn-tinta-suave); font-size: var(--mn-texto-rotulo); overflow-wrap: anywhere; }
+.mn-painel .mn-pessoa-menu .dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--mn-altura-alvo);
+    padding: 0 12px;
+    border-radius: var(--mn-raio-icone);
+    color: var(--mn-tinta);
+    font-size: var(--mn-texto-leitura);
+    font-weight: 600;
+}
+.mn-painel .mn-pessoa-menu .dropdown-item:hover,
+.mn-painel .mn-pessoa-menu .dropdown-item:focus { background: var(--mn-azul-50) !important; color: var(--mn-azul-700) !important; }
+
+/* Celular: marca + sino + pessoa em cima; o titulo na linha de baixo. */
+@media (max-width: 991.98px) {
+    .mn-painel .mn-topo {
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-areas: "marca acoes" "texto texto";
+        padding: 14px 30px 4px;
+    }
+    .mn-painel .mn-topo-marca { display: inline-flex; grid-area: marca; align-items: center; }
+    .mn-painel .mn-topo-acoes { justify-self: end; }
+    .mn-painel .mn-topo-titulo { font-size: var(--mn-texto-titulo-painel-celular); }
+    .mn-painel .mn-pessoa-botao { padding: 4px; }
+    /* So a foto aparece; nome e perfil continuam para o leitor de tela. */
+    .mn-painel .mn-pessoa-texto,
+    .mn-painel .mn-pessoa-seta {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+}
+
+/* Alinhado com o miolo: o tema passa o .main-content para 20px de lado abaixo de 576px. */
+@media (max-width: 575.98px) {
+    .mn-painel .mn-topo { padding-right: 20px; padding-left: 20px; }
 }
