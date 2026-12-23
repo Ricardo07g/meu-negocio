@@ -33,7 +33,7 @@ use App\Modules\PerfilAcesso\Policies\PerfilAcessoPolicy;
 use App\Modules\Produto\Models\{CategoriaProduto, Produto};
 use App\Modules\Produto\Policies\{CategoriaProdutoPolicy, ProdutoPolicy};
 use App\Modules\Seguranca\Configuracoes\CatalogoDeSeguranca;
-use App\Modules\Seguranca\Configuracoes\Itens\{ComputadorAutorizado, DoisFatoresObrigatorio, DoisFatoresParaExportar, SenhaForte, TrocaDeSenhaPeriodica};
+use App\Modules\Seguranca\Configuracoes\Itens\{ComputadorAutorizado, ConfirmacaoDaRede, DoisFatoresObrigatorio, SenhaForte, TrocaDeSenhaPeriodica};
 use App\Modules\Seguranca\Models\AutorizacaoDeComputador;
 use App\Modules\Seguranca\Policies\AutorizacaoDeComputadorPolicy;
 use App\Modules\Servico\Models\Servico;
@@ -93,7 +93,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(CatalogoDeSeguranca::class, fn ($app): CatalogoDeSeguranca => new CatalogoDeSeguranca([
             new SenhaForte,
             $app->make(DoisFatoresObrigatorio::class),
-            $app->make(DoisFatoresParaExportar::class),
+            $app->make(ConfirmacaoDaRede::class),
             $app->make(TrocaDeSenhaPeriodica::class),
             // Opcional, fora da nota (ADR-0037).
             $app->make(ComputadorAutorizado::class),

@@ -8,8 +8,9 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Hash;
 
 /**
- * Confirmar (ligar), desativar o 2FA ou gerar novos codigos exige a senha atual:
- * uma sessao esquecida aberta nao basta para mexer no segundo fator.
+ * Confirmar (ligar) o 2FA exige a senha atual: uma sessao esquecida aberta nao basta para amarrar
+ * a conta a outro celular. Gerar novos codigos e desligar pedem o codigo do app
+ * (`CodigoDoisFatoresRequest`, ADR-0038).
  *
  * O campo e `senha_2fa`, e nao `senha_atual`, para o erro abrir a aba
  * Seguranca e nao a aba Alterar senha do perfil. Cada acao tem o proprio
@@ -20,8 +21,6 @@ class SenhaDoisFatoresRequest extends FormRequest
     /** @var array<string, string> rota => error bag */
     private const BAGS = [
         'perfil.dois-fatores.confirmar' => 'confirmar',
-        'perfil.dois-fatores.codigos' => 'codigos',
-        'perfil.dois-fatores.desativar' => 'desativar',
     ];
 
     protected function prepareForValidation(): void

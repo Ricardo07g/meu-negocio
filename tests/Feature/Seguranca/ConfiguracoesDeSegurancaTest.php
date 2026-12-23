@@ -92,8 +92,8 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         return Activity::query()->whereIn('description', [
             DescricaoAtividade::RedePassouAExigirDoisFatores->value,
             DescricaoAtividade::RedeDeixouDeExigirDoisFatores->value,
-            DescricaoAtividade::RedePassouAExigirDoisFatoresParaExportar->value,
-            DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar->value,
+            DescricaoAtividade::ConfirmacaoDaRedeLigada->value,
+            DescricaoAtividade::ConfirmacaoDaRedeDesligada->value,
         ])->count();
     }
 
@@ -101,7 +101,7 @@ class ConfiguracoesDeSegurancaTest extends TestCase
     {
         $rede->refresh();
         $this->assertFalse($rede->exigir_2fa);
-        $this->assertFalse($rede->exigir_2fa_exportar);
+        $this->assertFalse($rede->confirmacao_ligada);
         $this->assertSame(0, $this->atividadesDaRede());
     }
 
@@ -125,7 +125,7 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         $resposta->assertSeeInOrder(['data-nivel="basica"', '>Básica<', '20 de 100 pontos'], false)
             ->assertSee('Senha forte')
             ->assertSee('Verificação em duas etapas obrigatória')
-            ->assertSee('Verificação em duas etapas para exportar')
+            ->assertSee('Confirmação de identidade')
             ->assertSee('Troca de senha periódica')
             ->assertSee('Sempre ativa')
             ->assertSee('1 de 4 ativas')
@@ -136,7 +136,7 @@ class ConfiguracoesDeSegurancaTest extends TestCase
             ->assertDontSee('Só leitura.');
 
         // O que falta: do maior peso para o menor.
-        $resposta->assertSeeInOrder(['O que falta', 'verificação em duas etapas obrigatória', '+50', 'verificação em duas etapas para exportar', '+20', 'troca de senha periódica', '+10']);
+        $resposta->assertSeeInOrder(['O que falta', 'verificação em duas etapas obrigatória', '+50', 'confirmação de identidade', '+20', 'troca de senha periódica', '+10']);
 
         // Ganchos do JS (Task 5): quatro chaves (a senha forte e cadeado; a quarta e o computador
         // autorizado, opcional), habilitadas, com o estado.
@@ -158,7 +158,7 @@ class ConfiguracoesDeSegurancaTest extends TestCase
     public function test_rede_com_tudo_ativo_mostra_o_nivel_maximo(): void
     {
         $contexto = $this->adminComDoisFatores();
-        $contexto['rede']->forceFill(['exigir_2fa' => true, 'exigir_2fa_exportar' => true, 'troca_senha_periodica' => true, 'troca_senha_desde' => now()])->save();
+        $contexto['rede']->forceFill(['exigir_2fa' => true, 'confirmacao_ligada' => true, 'troca_senha_periodica' => true, 'troca_senha_desde' => now()])->save();
 
         $resposta = $this->get(route('seguranca.configuracoes'))->assertOk()
             ->assertSeeInOrder(['data-nivel="excelente"', '>Excelente<', '100 de 100 pontos'], false)
@@ -264,28 +264,28 @@ class ConfiguracoesDeSegurancaTest extends TestCase
 
         $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $this->codigoAtual($admin)])
             ->assertOk()
-            ->assertExactJson(['mensagem' => 'Verificação em duas etapas para exportar ativada. Registrado na auditoria.'])
-            ->assertSessionHas('sucesso', 'Verificação em duas etapas para exportar ativada. Registrado na auditoria.');
+            ->assertExactJson(['mensagem' => 'Confirmação de identidade ativada. Registrado na auditoria.'])
+            ->assertSessionHas('sucesso', 'Confirmação de identidade ativada. Registrado na auditoria.');
 
-        $this->assertTrue($contexto['rede']->refresh()->exigir_2fa_exportar);
-        $ligou = Activity::query()->where('description', DescricaoAtividade::RedePassouAExigirDoisFatoresParaExportar->value)->sole();
+        $this->assertTrue($contexto['rede']->refresh()->confirmacao_ligada);
+        $ligou = Activity::query()->where('description', DescricaoAtividade::ConfirmacaoDaRedeLigada->value)->sole();
         $this->assertSame($admin->id, (int) $ligou->causer_id);
         $this->assertSame($contexto['rede']->id, (int) $ligou->subject_id);
-        $avisados = Mail::sent(AvisoDeSegurancaMailable::class, fn (AvisoDeSegurancaMailable $m) => $m->tipo === TipoAviso::ExigenciaDoisFatoresExportarAlterada)
+        $avisados = Mail::sent(AvisoDeSegurancaMailable::class, fn (AvisoDeSegurancaMailable $m) => $m->tipo === TipoAviso::ConfirmacaoDaRedeAlterada)
             ->flatMap(fn ($m) => collect($m->to)->pluck('address'))->all();
         $this->assertSame([$outroAdmin->email], $avisados);
 
         $this->liberarProximoCodigo($admin);
         $this->alterar('dois_fatores_exportar', ['ativa' => false, 'codigo' => $this->codigoAtual($admin)])
             ->assertOk()
-            ->assertExactJson(['mensagem' => 'Verificação em duas etapas para exportar desativada. Registrado na auditoria.']);
+            ->assertExactJson(['mensagem' => 'Confirmação de identidade desativada. Registrado na auditoria.']);
 
-        $this->assertFalse($contexto['rede']->refresh()->exigir_2fa_exportar);
-        $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar->value)->count());
+        $this->assertFalse($contexto['rede']->refresh()->confirmacao_ligada);
+        $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::ConfirmacaoDaRedeDesligada->value)->count());
 
         // O aviso de sucesso aparece na tela recarregada.
         $this->get(route('seguranca.configuracoes'))->assertOk()
-            ->assertSee('Verificação em duas etapas para exportar desativada. Registrado na auditoria.');
+            ->assertSee('Confirmação de identidade desativada. Registrado na auditoria.');
     }
 
     public function test_admin_desliga_a_exigencia_obrigatoria(): void
@@ -318,15 +318,15 @@ class ConfiguracoesDeSegurancaTest extends TestCase
 
         $this->alterar('dois_fatores_exportar', ['ativa' => false, 'codigo' => $this->codigoAtual($contexto['usuario'])])
             ->assertOk()
-            ->assertExactJson(['mensagem' => 'Verificação em duas etapas para exportar já estava desativada.'])
-            ->assertSessionHas('sucesso', 'Verificação em duas etapas para exportar já estava desativada.');
+            ->assertExactJson(['mensagem' => 'Confirmação de identidade já estava desativada.'])
+            ->assertSessionHas('sucesso', 'Confirmação de identidade já estava desativada.');
 
-        $contexto['rede']->forceFill(['exigir_2fa_exportar' => true])->save();
+        $contexto['rede']->forceFill(['confirmacao_ligada' => true])->save();
         $this->liberarProximoCodigo($contexto['usuario']);
 
         $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $this->codigoAtual($contexto['usuario'])])
             ->assertOk()
-            ->assertExactJson(['mensagem' => 'Verificação em duas etapas para exportar já estava ativada.']);
+            ->assertExactJson(['mensagem' => 'Confirmação de identidade já estava ativada.']);
 
         $this->assertSame(0, $this->atividadesDaRede());
     }
@@ -375,7 +375,7 @@ class ConfiguracoesDeSegurancaTest extends TestCase
             ->assertExactJson(['mensagem' => 'Verificação em duas etapas obrigatória ativada. Registrado na auditoria.']);
 
         $this->assertTrue($contexto['rede']->refresh()->exigir_2fa);
-        $this->assertFalse($contexto['rede']->exigir_2fa_exportar);
+        $this->assertFalse($contexto['rede']->confirmacao_ligada);
         $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::RedePassouAExigirDoisFatores->value)->count());
 
         $this->get(route('seguranca.configuracoes'))->assertOk()->assertSeeInOrder(['data-nivel="forte"', '>Forte<', '70 de 100 pontos'], false);
@@ -411,15 +411,15 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         $codigo = $this->codigoAtual($contexto['usuario']);
 
         $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $codigo])->assertOk();
-        $this->assertTrue($contexto['rede']->refresh()->exigir_2fa_exportar);
+        $this->assertTrue($contexto['rede']->refresh()->confirmacao_ligada);
 
         $this->alterar('dois_fatores_exportar', ['ativa' => false, 'codigo' => $codigo])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['codigo' => self::MSG_JA_USADO])
             ->assertJsonPath('restantes', null);
 
-        $this->assertTrue($contexto['rede']->refresh()->exigir_2fa_exportar);
-        $this->assertSame(0, Activity::query()->where('description', DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar->value)->count());
+        $this->assertTrue($contexto['rede']->refresh()->confirmacao_ligada);
+        $this->assertSame(0, Activity::query()->where('description', DescricaoAtividade::ConfirmacaoDaRedeDesligada->value)->count());
     }
 
     /**
@@ -448,7 +448,7 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         $this->assertFalse($usuario->refresh()->estaBloqueado());
         $this->assertSame(4, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($usuario));
         $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::IdentidadeRecusada->value)->count());
-        $this->assertTrue($contexto['rede']->refresh()->exigir_2fa_exportar);
+        $this->assertTrue($contexto['rede']->refresh()->confirmacao_ligada);
     }
 
     public function test_recusa_codigo_de_recuperacao(): void
@@ -664,7 +664,7 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => substr($codigo, 0, 3).' '.substr($codigo, 3)])
             ->assertOk();
 
-        $this->assertTrue($contexto['rede']->refresh()->exigir_2fa_exportar);
+        $this->assertTrue($contexto['rede']->refresh()->confirmacao_ligada);
     }
 
     // ── Trilha e avisos (spec 8.8) ────────────────────────────────────────
@@ -733,10 +733,10 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         $this->alterar('dois_fatores_exportar', ['ativa' => true, 'codigo' => $this->codigoAtual($a['usuario'])])->assertOk();
 
         $this->assertTrue($a['rede']->refresh()->exigir_2fa);
-        $this->assertTrue($a['rede']->exigir_2fa_exportar);
+        $this->assertTrue($a['rede']->confirmacao_ligada);
         $b['rede']->refresh();
         $this->assertFalse($b['rede']->exigir_2fa);
-        $this->assertFalse($b['rede']->exigir_2fa_exportar);
+        $this->assertFalse($b['rede']->confirmacao_ligada);
         // Nenhum aviso cruza a rede.
         Mail::assertNotSent(AvisoDeSegurancaMailable::class, fn (AvisoDeSegurancaMailable $m) => $m->hasTo($adminB->email));
 

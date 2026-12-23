@@ -200,12 +200,23 @@ class DoisFatoresService
         return $codigos;
     }
 
-    /** Desligar pelo proprio usuario: proibido quando a rede exige o 2FA. */
-    public function desativar(Usuario $usuario): void
+    /**
+     * Desligar pelo proprio usuario e proibido quando a rede exige o 2FA. Publico para a tela
+     * recusar ANTES de conferir o codigo (nem gasta o passo, nem conta erro).
+     *
+     * @throws NegocioException
+     */
+    public function garantirQuePodeDesativar(Usuario $usuario): void
     {
         if ($usuario->rede?->exigir_2fa) {
             throw new NegocioException('Sua rede exige a verificação em duas etapas: ela não pode ser desativada.');
         }
+    }
+
+    /** Desligar pelo proprio usuario: proibido quando a rede exige o 2FA. */
+    public function desativar(Usuario $usuario): void
+    {
+        $this->garantirQuePodeDesativar($usuario);
 
         $this->limpar($usuario);
         $this->registrar($usuario, DescricaoAtividade::DoisFatoresDesativado);

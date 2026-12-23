@@ -54,13 +54,13 @@ class AgendaController extends Controller
             $podeEditar = (bool) $request->user()?->can('agendamento.editar');
 
             $empresaId = ContextoEmpresa::resolver();
-            $atendentesLista = ($empresaId
-                ? Usuario::atendentesDaEmpresa($empresaId)
-                : Usuario::where('atende', true))
+            // O calendario mostra tambem quem foi inativado: os agendamentos dele seguem na agenda
+            // para serem remarcados (ADR-0038).
+            $atendentesLista = Usuario::atendentesDoContexto($empresaId, incluirInativos: true)
                 ->orderBy('nome')->get();
             $calendars = $atendentesLista->values()->map(fn ($u, $i) => [
                 'id' => (string) $u->id,
-                'name' => $u->nome,
+                'name' => $u->nomeNaLista(),
                 'backgroundColor' => $this->coresAtendente[$i % count($this->coresAtendente)],
                 'borderColor' => $this->coresAtendente[$i % count($this->coresAtendente)],
             ]);
@@ -247,10 +247,8 @@ class AgendaController extends Controller
             $this->authorize('viewAny', Agendamento::class);
 
             $empresaId = ContextoEmpresa::resolver();
-            $atendentes = ($empresaId
-                ? Usuario::atendentesDaEmpresa($empresaId)
-                : Usuario::where('atende', true))
-                ->orderBy('nome')->get();
+            // Lista do agendamento NOVO: so quem esta ativo.
+            $atendentes = Usuario::atendentesDoContexto($empresaId)->orderBy('nome')->get();
             $cores = $this->coresAtendente;
 
             // Desfechos possiveis de "finalizar sem cobrar" — o calendario monta
@@ -326,10 +324,15 @@ class AgendaController extends Controller
             $clientes = Cliente::all();
             $servicos = Servico::all();
             $empresaId = ContextoEmpresa::resolver();
-            $atendentes = ($empresaId
-                ? Usuario::atendentesDaEmpresa($empresaId)
-                : Usuario::where('atende', true))
-                ->orderBy('nome')->get();
+            $atendentes = Usuario::atendentesDoContexto($empresaId)->orderBy('nome')->get();
+            // Quem atendia continua na lista mesmo inativo: remarcar nao obriga a trocar (ADR-0038).
+            // So se ainda atende a unidade — a mesma regra da validacao (RegrasDeVinculo): quem saiu
+            // dela ou deixou de atender nao vem escolhido para ser recusado no salvar.
+            if (! $atendentes->contains('id', $agendamento->atendente_id)
+                && ($atual = Usuario::atendentesDoContexto($empresaId, incluirInativos: true)
+                    ->whereKey($agendamento->atendente_id)->first()) !== null) {
+                $atendentes->push($atual);
+            }
 
             return view('agenda::edit', compact('agendamento', 'clientes', 'servicos', 'atendentes'));
         } catch (\Throwable $e) {

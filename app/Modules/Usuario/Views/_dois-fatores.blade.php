@@ -56,11 +56,14 @@
             <form action="{{ route('perfil.dois-fatores.codigos') }}" method="POST" class="border rounded p-3 h-100" data-form-2fa="codigos">
                 @csrf
                 <p class="fw-semibold mb-1">Gerar novos códigos</p>
-                <p class="fs-12 text-muted">Os códigos atuais deixam de valer.</p>
-                <input type="password" name="senha_2fa" class="form-control mb-3 @error('senha_2fa', 'codigos') is-invalid @enderror"
-                       placeholder="Sua senha" autocomplete="current-password" required>
-                @error('senha_2fa', 'codigos') <div class="invalid-feedback mb-3">{{ $message }}</div> @enderror
-                <button type="submit" class="btn btn-light w-100"><i class="feather-refresh-cw me-2"></i>Gerar novos códigos</button>
+                <p class="fs-12 text-muted">Os códigos atuais deixam de valer. Digite o código do aplicativo para confirmar.</p>
+                {{-- Codigo do app, nao a senha (ADR-0038): quem tem o 2FA prova que tem o celular. --}}
+                <div class="mb-3">
+                    <x-codigo-verificacao name="codigo_2fa" id="codigo-2fa-codigos" rotulo="Código do aplicativo para gerar novos códigos"
+                                          :erro="$errors->codigos->first('codigo_2fa') ?: null"
+                                          :restantes="$errors->codigos->has('codigo_2fa') ? session('restantes_2fa') : null" />
+                </div>
+                <button type="submit" class="btn btn-light w-100" data-codigo-enviar><i class="feather-refresh-cw me-2"></i>Gerar novos códigos</button>
             </form>
         </div>
         <div class="col-md-6">
@@ -70,24 +73,43 @@
                     <p class="fs-12 text-muted mb-0">Sua rede exige a verificação em duas etapas, então ela não pode ser desativada.</p>
                 </div>
             @else
-                <form action="{{ route('perfil.dois-fatores.desativar') }}" method="POST" class="border rounded p-3 h-100" data-form-2fa="desativar"
-                      data-confirm="Desativar a verificação em duas etapas? Sua conta volta a depender só da senha.">
+                {{-- Sem "Tem certeza?": o 6o digito envia sozinho e trava as caixas em "verificando" — cancelar a
+                     pergunta deixaria a tela presa. Digitar o codigo do celular ja e o gesto deliberado, e o que
+                     se perde esta escrito logo abaixo (ADR-0038). --}}
+                <form action="{{ route('perfil.dois-fatores.desativar') }}" method="POST" class="border rounded p-3 h-100" data-form-2fa="desativar">
                     @csrf @method('DELETE')
                     <p class="fw-semibold mb-1">Desativar</p>
                     <p class="fs-12 text-muted">O login volta a pedir só a senha.</p>
                     {{-- O que se perde ao desativar (ADR-0030): a barreira de exportacao e, para o Admin,
                          a tela Seguranca > Configuracoes, que so muda com o codigo do app. --}}
-                    @if($usuario->rede?->exigir_2fa_exportar)
+                    @if(app(\App\Modules\Seguranca\Services\PoliticaDeConfirmacao::class)->soCodigoEm($usuario->rede, \App\Modules\Seguranca\Enums\ParteDaConfirmacao::Exportacoes))
                         <p class="fs-12 text-warning">Sem ela, você não consegue exportar extratos nem relatórios.</p>
                     @endif
                     @can('configurarSeguranca', $usuario->rede)
                         <p class="fs-12 text-warning">Sem ela, você não consegue mudar as configurações de segurança da rede.</p>
                     @endcan
-                    <input type="password" name="senha_2fa" class="form-control mb-3 @error('senha_2fa', 'desativar') is-invalid @enderror"
-                           placeholder="Sua senha" autocomplete="current-password" required>
-                    @error('senha_2fa', 'desativar') <div class="invalid-feedback mb-3">{{ $message }}</div> @enderror
-                    <button type="submit" class="btn btn-outline-danger w-100"><i class="feather-shield-off me-2"></i>Desativar</button>
+                    <p class="fs-12 text-muted">Digite o código do aplicativo para desativar. Sua conta volta a depender só da senha.</p>
+                    <div class="mb-3">
+                        <x-codigo-verificacao name="codigo_2fa" id="codigo-2fa-desativar" rotulo="Código do aplicativo para desativar"
+                                              :erro="$errors->desativar->first('codigo_2fa') ?: null"
+                                              :restantes="$errors->desativar->has('codigo_2fa') ? session('restantes_2fa') : null" />
+                    </div>
+                    <button type="submit" class="btn btn-outline-danger w-100" data-codigo-enviar><i class="feather-shield-off me-2"></i>Desativar</button>
                 </form>
+                {{-- Perdeu o celular: o "Precisa de ajuda?" do sistema (ADR-0031) desliga com um codigo de
+                     recuperacao (form proprio, mesmo DELETE), perguntando antes. --}}
+                @php
+                    $erroRecuperacao = $errors->desativar->first('codigo_recuperacao') ?: null;
+                @endphp
+                <div class="mt-3">
+                    <x-ajuda-codigo :admin="$usuario->ehAdminDoSistema()" :acao="route('perfil.dois-fatores.desativar')" campo="codigo_2fa"
+                                    rotulo-botao="Desativar com o código de recuperação"
+                                    confirmacao="Desativar a verificação em duas etapas? Sua conta volta a depender só da senha."
+                                    :erro="$erroRecuperacao ? trim($erroRecuperacao.' '.\App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade::textoDasTentativasRestantes(session('restantes_2fa'))) : null">
+                        @method('DELETE')
+                        <input type="hidden" name="origem" value="recuperacao">
+                    </x-ajuda-codigo>
+                </div>
             @endif
         </div>
     </div>

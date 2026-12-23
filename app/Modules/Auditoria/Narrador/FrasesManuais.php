@@ -10,7 +10,8 @@ use App\Modules\Auditoria\Enums\{CategoriaAuditoria, DescricaoAtividade, ModuloA
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Conta\Models\Conta;
-use App\Modules\Seguranca\Enums\{FormaDeAprovacao, ModoExportacao, MotivoTrocaDeSenha, OrigemDoBloqueio, QuandoTrocarSenha};
+use App\Modules\Seguranca\Enums\{FormaDeAprovacao, MetodoDeConfirmacao, ModoExportacao, MotivoTrocaDeSenha, OrigemDoBloqueio, ParteDaConfirmacao, QuandoTrocarSenha};
+use App\Modules\Seguranca\Services\PoliticaDeConfirmacao;
 use App\Modules\Seguranca\Support\RotulosDeSeguranca;
 use App\Modules\Tenant\Models\Empresa;
 use App\Modules\Usuario\Models\Usuario;
@@ -81,6 +82,23 @@ final class FrasesManuais
                     $this->so('Para', ModoExportacao::tryFrom((string) ($p['para'] ?? ''))?->rotulo()),
                 ),
             ],
+            DescricaoAtividade::ConfirmacaoDaRedeLigada => [
+                "{$quem} ligou a confirmação de identidade",
+                array_merge(
+                    $this->so('Onde', $this->valorDaConfirmacao('partes', $p['partes'] ?? null)),
+                    $this->so('Como', $this->valorDaConfirmacao('metodo', $p['metodo'] ?? null)),
+                    $this->so('Validade do código', $this->valorDaConfirmacao('minutos', $p['minutos'] ?? null)),
+                ),
+            ],
+            DescricaoAtividade::ConfirmacaoDaRedeDesligada => ["{$quem} desligou a confirmação de identidade", []],
+            DescricaoAtividade::AjusteDaConfirmacaoAlterado => [
+                "{$quem} mudou a confirmação de identidade",
+                array_merge(
+                    $this->so('Escolha', self::ESCOLHAS_DA_CONFIRMACAO[(string) ($p['ajuste'] ?? '')] ?? null),
+                    $this->so('De', $this->valorDaConfirmacao((string) ($p['ajuste'] ?? ''), $p['de'] ?? null)),
+                    $this->so('Para', $this->valorDaConfirmacao((string) ($p['ajuste'] ?? ''), $p['para'] ?? null)),
+                ),
+            ],
             DescricaoAtividade::RedePassouAExigirTrocaDeSenhaPeriodica => [
                 "{$quem} ligou a troca de senha periódica",
                 $this->so('Período', $this->dias($p['dias'] ?? null)),
@@ -141,6 +159,8 @@ final class FrasesManuais
                     .' para '.($this->texto($p['perfil']['depois'] ?? null) ?? '(nenhum)'),
                 [new Mudanca('Perfil', $this->texto($p['perfil']['antes'] ?? null), $this->texto($p['perfil']['depois'] ?? null))],
             ],
+            DescricaoAtividade::InativouUsuario => ["{$quem} inativou a conta de '{$alvo}'", []],
+            DescricaoAtividade::AtivouUsuario => ["{$quem} ativou de novo a conta de '{$alvo}'", []],
             DescricaoAtividade::ExportouExtrato => $this->extrato('exportou', $quem, $p, $referencias),
             DescricaoAtividade::BaixouExtrato => $this->extrato('baixou', $quem, $p, $referencias),
             DescricaoAtividade::ExportouAuditoria => $this->auditoria($quem, $p, $this->filtrosExportados($atividade), $referencias),
@@ -390,6 +410,32 @@ final class FrasesManuais
     }
 
     /** "45 dias" a partir do numero gravado nas propriedades (ou null, se nao for um numero). */
+    /** As escolhas do item "Confirmacao de identidade" (ADR-0038), como a tela as chama. */
+    private const ESCOLHAS_DA_CONFIRMACAO = [
+        'partes' => 'Onde pedir',
+        'metodo' => 'Como confirmar',
+        'minutos' => 'Quanto tempo o código vale',
+        'exportacao' => 'Exportações',
+    ];
+
+    /** O valor gravado de uma escolha da confirmacao, como a tela o mostra (nunca o valor cru). */
+    private function valorDaConfirmacao(string $ajuste, mixed $valor): ?string
+    {
+        return match ($ajuste) {
+            'partes' => is_array($valor)
+                ? implode(', ', array_filter(array_map(fn ($v) => ParteDaConfirmacao::tryFrom((string) $v)?->rotulo(), $valor))) ?: 'nenhuma'
+                : null,
+            'metodo' => MetodoDeConfirmacao::tryFrom((string) $valor)?->rotulo(),
+            'minutos' => is_numeric($valor) ? PoliticaDeConfirmacao::rotuloDosMinutos((int) $valor) : null,
+            'exportacao' => match (ModoExportacao::tryFrom((string) $valor)) {
+                ModoExportacao::Janela => 'Uma confirmação vale pelo tempo escolhido',
+                ModoExportacao::CadaDownload => 'Um código a cada arquivo',
+                null => null,
+            },
+            default => null,
+        };
+    }
+
     private function dias(mixed $valor): ?string
     {
         return is_numeric($valor) ? ((int) $valor).' dias' : null;

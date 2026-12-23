@@ -15,6 +15,7 @@ use App\Modules\Caixa\Services\CaixaService;
 use App\Modules\Conta\Models\Exportacao;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\PerfilAcesso\Services\PerfilAcessoService;
+use App\Modules\Seguranca\Configuracoes\Itens\ConfirmacaoDaRede;
 use App\Modules\Tenant\Models\{Empresa, Rede};
 use App\Modules\Usuario\Actions\CriarUsuarioAction;
 use App\Modules\Usuario\DTOs\UsuarioData;
@@ -713,6 +714,27 @@ class RelatorioAuditoriaTest extends TestCase
 
         $resumo = $this->resumo($a['rede']);
         $this->assertSame(2, $resumo->pontosPorTipo[TipoPontoDeAtencao::DoisFatoresDesligado->value], 'desativar e deixar de exigir; passar a exigir nao');
+    }
+
+    public function test_confirmacao_que_deixa_de_pedir_o_codigo_e_ponto_de_atencao(): void
+    {
+        $a = $this->criarRedeAutenticada();
+        $a['rede']->forceFill([
+            'confirmacao_ligada' => true, 'confirmacao_metodo' => 'so_codigo',
+            'confirmacao_exportacoes' => true, 'confirmacao_contas_admin' => false, 'confirmacao_usuarios' => true,
+        ])->save();
+        $this->ontemAs('10:00');
+        $item = app(ConfirmacaoDaRede::class);
+
+        $item->definirAjuste($a['rede'], ConfirmacaoDaRede::MINUTOS, '30');                          // nao
+        $item->definirAjuste($a['rede'], ConfirmacaoDaRede::PARTES, ['exportacoes']);                 // Usuarios sem o codigo
+        $item->definirAjuste($a['rede'], ConfirmacaoDaRede::PARTES, ['exportacoes', 'perfis']);       // nao
+        $item->definirAjuste($a['rede'], ConfirmacaoDaRede::METODO, 'senha_ou_codigo');               // a senha volta a valer
+        $item->definirAjuste($a['rede'], ConfirmacaoDaRede::PARTES, ['exportacoes']);                 // nao: ja aceitava a senha
+
+        $resumo = $this->resumo($a['rede']);
+        $this->assertSame(2, $resumo->pontosPorTipo[TipoPontoDeAtencao::DoisFatoresDesligado->value] ?? 0,
+            'so o que deixa de pedir o codigo do app conta');
     }
 
     public function test_dois_fatores_redefinido_pelo_administrador_e_ponto_de_atencao(): void

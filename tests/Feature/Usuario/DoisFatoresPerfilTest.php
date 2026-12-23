@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Tests\Feature\Usuario;
 
 use App\Modules\Auth\Services\DoisFatoresService;
+use App\Modules\Seguranca\Enums\OrigemDoBloqueio;
+use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade};
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\{DB, Hash};
+use Illuminate\Support\Facades\{DB, Hash, RateLimiter};
 use Tests\Concerns\DoisFatores;
 use Tests\TestCase;
 
@@ -31,7 +33,7 @@ class DoisFatoresPerfilTest extends TestCase
     public function test_desativar_avisa_que_sem_2fa_nao_exporta_quando_a_rede_exige(): void
     {
         $contexto = $this->criarRede();
-        $contexto['rede']->forceFill(['exigir_2fa_exportar' => true])->save();
+        $contexto['rede']->forceFill(['confirmacao_ligada' => true, 'confirmacao_metodo' => 'so_codigo'])->save();
         $funcionario = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa']);
         $this->ativarDoisFatores($funcionario);
 
@@ -146,43 +148,61 @@ class DoisFatoresPerfilTest extends TestCase
         $this->assertArrayNotHasKey('two_factor_recovery_codes', $array);
     }
 
-    public function test_gerar_novos_codigos_exige_a_senha(): void
-    {
-        $usuario = $this->criarRedeAutenticada()['usuario'];
-        $this->ativarDoisFatores($usuario);
-        $antes = $usuario->refresh()->two_factor_recovery_codes;
-
-        $this->post(route('perfil.dois-fatores.codigos'), ['senha_2fa' => 'errada'])->assertSessionHasErrorsIn('codigos', 'senha_2fa');
-        $this->assertSame($antes, $usuario->refresh()->two_factor_recovery_codes);
-    }
-
-    public function test_gerar_novos_codigos_invalida_os_anteriores(): void
+    public function test_novos_codigos_pedem_o_codigo_do_app(): void
     {
         $usuario = $this->criarRedeAutenticada()['usuario'];
         $antigos = $this->ativarDoisFatores($usuario);
 
-        $this->post(route('perfil.dois-fatores.codigos'), ['senha_2fa' => 'password'])
+        $this->post(route('perfil.dois-fatores.codigos'), ['codigo_2fa' => $this->codigoAtual($usuario)])
+            ->assertRedirect(route('perfil.index', ['aba' => 'seguranca']))
             ->assertSessionHas('codigos_recuperacao');
 
         $this->assertFalse(app(DoisFatoresService::class)->usarCodigoRecuperacao($usuario->refresh(), $antigos[0]));
     }
 
-    public function test_desativar_exige_a_senha(): void
+    public function test_novos_codigos_recusam_a_senha(): void
     {
         $usuario = $this->criarRedeAutenticada()['usuario'];
         $this->ativarDoisFatores($usuario);
+        $antes = $usuario->refresh()->two_factor_recovery_codes;
 
-        $this->delete(route('perfil.dois-fatores.desativar'), ['senha_2fa' => 'errada'])->assertSessionHasErrorsIn('desativar', 'senha_2fa');
+        $this->post(route('perfil.dois-fatores.codigos'), ['codigo_2fa' => 'password'])
+            ->assertSessionHasErrorsIn('codigos', 'codigo_2fa');
 
-        $this->assertTrue($usuario->refresh()->temDoisFatoresAtivo());
+        $this->assertSame($antes, $usuario->refresh()->two_factor_recovery_codes);
+        $this->assertSame(4, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($usuario));
     }
 
-    public function test_desativar_com_a_senha_desliga(): void
+    public function test_novos_codigos_nao_aceitam_codigo_de_recuperacao(): void
+    {
+        $usuario = $this->criarRedeAutenticada()['usuario'];
+        $codigos = $this->ativarDoisFatores($usuario);
+
+        $this->post(route('perfil.dois-fatores.codigos'), ['codigo_2fa' => $codigos[0], 'origem' => 'recuperacao'])
+            ->assertSessionHasErrorsIn('codigos', 'codigo_2fa');
+
+        // O codigo de recuperacao nao foi gasto.
+        $this->assertTrue(app(DoisFatoresService::class)->usarCodigoRecuperacao($usuario->refresh(), $codigos[0]));
+    }
+
+    public function test_desativar_exige_o_codigo(): void
     {
         $usuario = $this->criarRedeAutenticada()['usuario'];
         $this->ativarDoisFatores($usuario);
 
-        $this->delete(route('perfil.dois-fatores.desativar'), ['senha_2fa' => 'password'])
+        $this->delete(route('perfil.dois-fatores.desativar'), ['codigo_2fa' => '000000'])->assertSessionHasErrorsIn('desativar', 'codigo_2fa');
+        $this->delete(route('perfil.dois-fatores.desativar'), ['codigo_2fa' => 'password'])->assertSessionHasErrorsIn('desativar', 'codigo_2fa');
+
+        $this->assertTrue($usuario->refresh()->temDoisFatoresAtivo());
+        $this->assertSame(3, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($usuario));
+    }
+
+    public function test_desativar_com_o_codigo_desliga(): void
+    {
+        $usuario = $this->criarRedeAutenticada()['usuario'];
+        $this->ativarDoisFatores($usuario);
+
+        $this->delete(route('perfil.dois-fatores.desativar'), ['codigo_2fa' => $this->codigoAtual($usuario)])
             ->assertRedirect(route('perfil.index', ['aba' => 'seguranca']));
 
         $usuario->refresh();
@@ -190,15 +210,71 @@ class DoisFatoresPerfilTest extends TestCase
         $this->assertNull($usuario->two_factor_secret);
     }
 
-    public function test_desativar_e_recusado_quando_a_rede_exige(): void
+    public function test_desligar_aceita_codigo_de_recuperacao(): void
+    {
+        $usuario = $this->criarRedeAutenticada()['usuario'];
+        $codigos = $this->ativarDoisFatores($usuario);
+
+        $this->delete(route('perfil.dois-fatores.desativar'), ['codigo_2fa' => $codigos[1], 'origem' => 'recuperacao'])
+            ->assertRedirect(route('perfil.index', ['aba' => 'seguranca']))
+            ->assertSessionHas('sucesso');
+
+        $this->assertFalse($usuario->refresh()->temDoisFatoresAtivo());
+    }
+
+    public function test_codigo_de_recuperacao_errado_no_desligar_aparece_no_campo_proprio(): void
+    {
+        $usuario = $this->criarRedeAutenticada()['usuario'];
+        $this->ativarDoisFatores($usuario);
+
+        $this->delete(route('perfil.dois-fatores.desativar'), ['codigo_2fa' => 'AAAA-BBBB', 'origem' => 'recuperacao'])
+            ->assertSessionHasErrorsIn('desativar', 'codigo_recuperacao');
+
+        $this->assertTrue($usuario->refresh()->temDoisFatoresAtivo());
+        $this->assertSame(4, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($usuario));
+    }
+
+    public function test_desligar_com_a_rede_exigindo_continua_recusado(): void
     {
         $contexto = $this->criarRedeAutenticada();
         $this->ativarDoisFatores($contexto['usuario']);
         $contexto['rede']->forceFill(['exigir_2fa' => true])->save();
 
-        $this->delete(route('perfil.dois-fatores.desativar'), ['senha_2fa' => 'password'])->assertSessionHas('erro');
+        // Recusa antes de olhar o codigo: nem gasta o passo, nem conta erro.
+        $this->delete(route('perfil.dois-fatores.desativar'), ['codigo_2fa' => '000000'])->assertSessionHas('erro');
 
         $this->assertTrue($contexto['usuario']->refresh()->temDoisFatoresAtivo());
+        $this->assertSame(5, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($contexto['usuario']));
+    }
+
+    public function test_codigo_ja_usado_nao_conta(): void
+    {
+        $usuario = $this->criarRedeAutenticada()['usuario'];
+        $this->ativarDoisFatores($usuario);
+        $codigo = $this->codigoAtual($usuario);
+
+        $this->post(route('perfil.dois-fatores.codigos'), ['codigo_2fa' => $codigo])->assertSessionHas('codigos_recuperacao');
+        $this->post(route('perfil.dois-fatores.codigos'), ['codigo_2fa' => $codigo])
+            ->assertSessionHasErrorsIn('codigos', ['codigo_2fa' => ConfiguracoesDeSeguranca::MSG_CODIGO_JA_USADO]);
+
+        $this->assertSame(5, app(ConfirmacaoDeIdentidade::class)->tentativasRestantes($usuario));
+    }
+
+    public function test_quinto_codigo_errado_encerra_a_sessao_e_bloqueia(): void
+    {
+        $usuario = $this->criarRedeAutenticada()['usuario'];
+        $this->ativarDoisFatores($usuario);
+        for ($i = 0; $i < 4; $i++) {
+            RateLimiter::hit(ConfirmacaoDeIdentidade::chaveDasTentativas($usuario), 600);
+        }
+
+        $this->delete(route('perfil.dois-fatores.desativar'), ['codigo_2fa' => '000000'])
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('erro', app(BloqueioDeConta::class)->mensagem($usuario->refresh(), OrigemDoBloqueio::Confirmacao));
+
+        $this->assertGuest();
+        $this->assertTrue($usuario->refresh()->estaBloqueado());
+        $this->assertTrue($usuario->temDoisFatoresAtivo());
     }
 
     // ---------------------------------------------------------------------
@@ -211,52 +287,52 @@ class DoisFatoresPerfilTest extends TestCase
         $dom = new \DOMDocument;
         @$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);
         $no = (new \DOMXPath($dom))
-            ->query("//form[@data-form-2fa='{$acao}']//*[contains(concat(' ', @class, ' '), ' invalid-feedback ')]")
+            ->query("//form[@data-form-2fa='{$acao}']//*[contains(concat(' ', @class, ' '), ' invalid-feedback ') or contains(concat(' ', @class, ' '), ' codigo-aviso ')][normalize-space()]")
             ->item(0);
 
         return $no !== null ? trim($no->textContent) : null;
     }
 
-    public function test_senha_errada_no_desativar_aparece_no_form_de_desativar(): void
+    public function test_codigo_errado_no_desativar_aparece_no_form_de_desativar(): void
     {
         $usuario = $this->criarRedeAutenticada()['usuario'];
         $this->ativarDoisFatores($usuario);
 
         $html = $this->followingRedirects()
             ->from(route('perfil.index', ['aba' => 'seguranca']))
-            ->delete(route('perfil.dois-fatores.desativar'), ['senha_2fa' => 'errada'])
+            ->delete(route('perfil.dois-fatores.desativar'), ['codigo_2fa' => '000000'])
             ->assertOk()
             ->getContent();
 
-        $this->assertSame('A senha informada está incorreta.', $this->erroNoForm($html, 'desativar'));
+        $this->assertSame(ConfiguracoesDeSeguranca::MSG_CODIGO_INVALIDO, $this->erroNoForm($html, 'desativar'));
         $this->assertNull($this->erroNoForm($html, 'codigos'), 'O erro do desativar nao pode aparecer no form de gerar codigos.');
     }
 
-    public function test_senha_errada_ao_gerar_codigos_aparece_no_form_de_codigos(): void
+    public function test_codigo_errado_ao_gerar_codigos_aparece_no_form_de_codigos(): void
     {
         $usuario = $this->criarRedeAutenticada()['usuario'];
         $this->ativarDoisFatores($usuario);
 
         $html = $this->followingRedirects()
             ->from(route('perfil.index', ['aba' => 'seguranca']))
-            ->post(route('perfil.dois-fatores.codigos'), ['senha_2fa' => 'errada'])
+            ->post(route('perfil.dois-fatores.codigos'), ['codigo_2fa' => '000000'])
             ->assertOk()
             ->getContent();
 
-        $this->assertSame('A senha informada está incorreta.', $this->erroNoForm($html, 'codigos'));
+        $this->assertSame(ConfiguracoesDeSeguranca::MSG_CODIGO_INVALIDO, $this->erroNoForm($html, 'codigos'));
         $this->assertNull($this->erroNoForm($html, 'desativar'));
     }
 
     /** tratarErro devolvia TODO o input com withInput(): a senha ia parar na sessao. */
-    public function test_senha_nao_fica_guardada_na_sessao_quando_a_acao_e_recusada(): void
+    public function test_codigo_nao_fica_guardado_na_sessao_quando_a_acao_e_recusada(): void
     {
         $contexto = $this->criarRedeAutenticada();
         $this->ativarDoisFatores($contexto['usuario']);
         $contexto['rede']->forceFill(['exigir_2fa' => true])->save();
 
-        $this->delete(route('perfil.dois-fatores.desativar'), ['senha_2fa' => 'password'])
+        $this->delete(route('perfil.dois-fatores.desativar'), ['codigo_2fa' => $this->codigoAtual($contexto['usuario'])])
             ->assertSessionHas('erro')
-            ->assertSessionMissing('_old_input.senha_2fa');
+            ->assertSessionMissing('_old_input.codigo_2fa');
     }
 
     /**
@@ -307,20 +383,6 @@ class DoisFatoresPerfilTest extends TestCase
         $this->assertTrue(Hash::check('password', $usuario->refresh()->password));
     }
 
-    /** Senha conferida por formulario precisa de limite, senao vira oraculo de forca bruta. */
-    public function test_acoes_com_senha_respeitam_limite_por_minuto(): void
-    {
-        $usuario = $this->criarRedeAutenticada()['usuario'];
-        $this->ativarDoisFatores($usuario);
-
-        for ($i = 0; $i < 5; $i++) {
-            $this->delete(route('perfil.dois-fatores.desativar'), ['senha_2fa' => 'errada']);
-        }
-
-        $this->delete(route('perfil.dois-fatores.desativar'), ['senha_2fa' => 'password'])->assertStatus(429);
-        $this->assertTrue($usuario->refresh()->temDoisFatoresAtivo());
-    }
-
     /**
      * O `throttle:N,1` numerico usa como chave so o usuario: configurar, confirmar
      * e gerar codigos dividiam o mesmo balde, e um erro de digitacao no caminho
@@ -335,9 +397,9 @@ class DoisFatoresPerfilTest extends TestCase
         $this->post(route('perfil.dois-fatores.confirmar'), ['codigo' => $this->codigoAtual($usuario), 'senha_2fa' => 'password'])->assertRedirect();
         $usuario->refresh()->forceFill(['two_factor_ultimo_passo' => null])->save();
 
-        $this->post(route('perfil.dois-fatores.codigos'), ['senha_2fa' => 'errada'])->assertRedirect();
-        $this->post(route('perfil.dois-fatores.codigos'), ['senha_2fa' => 'errada'])->assertRedirect();
-        $this->post(route('perfil.dois-fatores.codigos'), ['senha_2fa' => 'password'])
+        $this->post(route('perfil.dois-fatores.codigos'), ['codigo_2fa' => '000001'])->assertRedirect();
+        $this->post(route('perfil.dois-fatores.codigos'), ['codigo_2fa' => '000002'])->assertRedirect();
+        $this->post(route('perfil.dois-fatores.codigos'), ['codigo_2fa' => $this->codigoAtual($usuario)])
             ->assertRedirect(route('perfil.index', ['aba' => 'seguranca']))
             ->assertSessionHas('codigos_recuperacao');
     }

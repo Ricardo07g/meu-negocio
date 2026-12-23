@@ -6,9 +6,11 @@ namespace Tests\Feature\Seguranca;
 
 use App\Enums\{FormatoExportacao, StatusExportacao};
 use App\Modules\Conta\Models\{Conta, Exportacao};
+use App\Modules\Seguranca\Enums\ParteDaConfirmacao;
 use App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Route, Storage};
+use Tests\Concerns\LigaConfirmacao;
 use Tests\TestCase;
 
 /**
@@ -21,7 +23,7 @@ use Tests\TestCase;
  */
 class RotasProtegidasTest extends TestCase
 {
-    use RefreshDatabase;
+    use LigaConfirmacao, RefreshDatabase;
 
     private const VOLUME_CLIENTES = 'guarda-bot.volume:clientes,150,500,600';
 
@@ -109,23 +111,23 @@ class RotasProtegidasTest extends TestCase
 
     public function test_exportacoes_pedem_confirmacao_e_contam_volume(): void
     {
-        // `exportar.exige.2fa` antes da confirmacao: a rede pode exigir o 2FA para exportar
-        // (comportamento no ExportacaoExigeDoisFatoresTest).
+        // `exportar.exige.2fa` antes da confirmacao da parte Exportacoes ("so o codigo" e "um codigo
+        // a cada arquivo"; comportamento no ExportacaoExigeDoisFatoresTest e ConfirmacaoPorParteTest).
         $this->assertMiddlewaresEmOrdem(
             ['contas.exportar'],
-            ['verificar.plano:financeiro', 'exportar.exige.2fa', 'confirmar.identidade', 'guarda-bot.sessao', self::VOLUME_EXPORTACOES],
+            ['verificar.plano:financeiro', 'exportar.exige.2fa', 'confirmar.identidade:exportacoes', 'guarda-bot.sessao', self::VOLUME_EXPORTACOES],
         );
 
         // Downloads (GET que devolve anexo): `:voltar` — depois de confirmar, a pessoa volta para
         // a pagina de onde clicou, nunca para a URL do arquivo.
         $this->assertMiddlewaresEmOrdem(
             ['contas.exportacoes.baixar'],
-            ['verificar.plano:financeiro', 'exportar.exige.2fa', 'confirmar.identidade:voltar', 'guarda-bot.sessao', self::VOLUME_EXPORTACOES],
+            ['verificar.plano:financeiro', 'exportar.exige.2fa', 'confirmar.identidade:exportacoes,voltar', 'guarda-bot.sessao', self::VOLUME_EXPORTACOES],
         );
 
         $this->assertMiddlewaresEmOrdem(
             ['auditoria.exportar', 'auditoria.pdf'],
-            ['exportar.exige.2fa', 'confirmar.identidade:voltar', self::VOLUME_EXPORTACOES],
+            ['exportar.exige.2fa', 'confirmar.identidade:exportacoes,voltar', self::VOLUME_EXPORTACOES],
         );
 
         // A barreira e so das exportacoes: consultar o status ou o extrato nao passa por ela.
@@ -142,34 +144,43 @@ class RotasProtegidasTest extends TestCase
         $this->assertSemMiddleware(['contas.exportacoes.status', 'contas.extrato'], self::VOLUME_EXPORTACOES);
     }
 
-    public function test_acoes_criticas_pedem_confirmacao(): void
+    /** Nenhum `confirmar.identidade`, com ou sem parametro. */
+    private function assertSemConfirmacao(array $rotas): void
     {
+        foreach ($rotas as $rota) {
+            $confirmacoes = array_filter($this->middlewares($rota), fn ($m) => is_string($m) && str_starts_with($m, 'confirmar.identidade'));
+            $this->assertSame([], array_values($confirmacoes), "{$rota} nao deveria pedir confirmacao.");
+        }
+    }
+
+    public function test_acoes_criticas_pedem_confirmacao_pela_parte(): void
+    {
+        // Gravar pede pela parte (a rede escolhe se pede, ADR-0038); abrir o cadastro nunca pede.
         $this->assertMiddlewaresEmOrdem([
-            'usuarios.create', 'usuarios.store', 'usuarios.edit', 'usuarios.update', 'usuarios.destroy',
-            'usuarios.redefinir-2fa', 'usuarios.reativar',
-            'perfis-acesso.create', 'perfis-acesso.store', 'perfis-acesso.edit', 'perfis-acesso.update', 'perfis-acesso.destroy',
-            'perfil.senha',
-        ], ['confirmar.identidade']);
+            'usuarios.store', 'usuarios.update', 'usuarios.destroy', 'usuarios.redefinir-2fa', 'usuarios.reativar',
+        ], ['confirmar.identidade:usuarios']);
+        $this->assertMiddlewaresEmOrdem(['perfis-acesso.store', 'perfis-acesso.update', 'perfis-acesso.destroy'], ['confirmar.identidade:perfis']);
+        $this->assertSemConfirmacao(['usuarios.create', 'usuarios.edit', 'perfis-acesso.create', 'perfis-acesso.edit']);
 
-        // Meu Perfil: so pergunta quando o e-mail muda.
+        // As excecoes sempre ligadas por rota: trocar o e-mail e aprovar computador.
         $this->assertMiddlewaresEmOrdem(['perfil.atualizar'], ['confirmar.identidade:email']);
-        $this->assertSemMiddleware(['perfil.atualizar'], 'confirmar.identidade');
+        $this->assertMiddlewaresEmOrdem(['seguranca.computadores.aprovar'], ['confirmar.identidade:computador']);
 
-        // Listar e abrir usuario conta volume; abrir para editar tambem confirma.
-        $this->assertMiddlewaresEmOrdem(['usuarios.index'], [self::VOLUME_USUARIOS]);
-        $this->assertMiddlewaresEmOrdem(['usuarios.edit'], ['confirmar.identidade', self::VOLUME_USUARIOS]);
+        // Listar e abrir usuario contam volume.
+        $this->assertMiddlewaresEmOrdem(['usuarios.index', 'usuarios.edit'], [self::VOLUME_USUARIOS]);
 
-        // Consultar nao pede confirmacao.
-        $this->assertSemMiddleware(['usuarios.index', 'perfis-acesso.index', 'perfis-acesso.show', 'perfil.index'], 'confirmar.identidade');
+        // Consultar nao pede; trocar a propria senha pede so a senha atual; desligar o 2FA e gerar
+        // codigos novos conferem o codigo na propria acao.
+        $this->assertSemConfirmacao([
+            'usuarios.index', 'perfis-acesso.index', 'perfis-acesso.show', 'perfil.index', 'perfil.senha',
+            'perfil.dois-fatores.desativar', 'perfil.dois-fatores.codigos',
+        ]);
 
-        // Desligar o 2FA e gerar codigos novos ja conferem a senha na propria acao.
-        $this->assertSemMiddleware(['perfil.dois-fatores.desativar', 'perfil.dois-fatores.codigos'], 'confirmar.identidade');
-
-        // Sem laco: a propria tela, o logout e a verificacao de e-mail nunca pedem confirmacao.
-        $this->assertSemMiddleware(
-            ['identidade.confirmar', 'identidade.confirmar.enviar', 'logout', 'verificacao.aviso', 'verificacao.verificar', 'verificacao.reenviar'],
-            'confirmar.identidade',
-        );
+        // Sem laco: a propria tela, a explicacao do 2FA, o logout e a verificacao de e-mail nunca pedem.
+        $this->assertSemConfirmacao([
+            'identidade.confirmar', 'identidade.confirmar.enviar', 'seguranca.exige-2fa', 'logout',
+            'verificacao.aviso', 'verificacao.verificar', 'verificacao.reenviar',
+        ]);
     }
 
     // ---------------------------------------------------------------- comportamento
@@ -213,17 +224,23 @@ class RotasProtegidasTest extends TestCase
         $this->assertSame('Nome Novo', $admin->refresh()->nome);
         $this->assertNotSame('trocado@teste.com', $admin->email);
 
-        // Gestao de usuarios: listar segue; abrir o cadastro ja pede.
+        // Gestao de usuarios com o item desligado (padrao): listar, abrir e gravar seguem sem pedir.
         $this->get(route('usuarios.index'))->assertOk();
-        $this->get(route('usuarios.create'))->assertRedirect(route('identidade.confirmar'));
-        $this->get(route('perfis-acesso.create'))->assertRedirect(route('identidade.confirmar'));
+        $this->get(route('usuarios.create'))->assertOk();
+        $this->get(route('perfis-acesso.create'))->assertOk();
+        $this->post(route('perfis-acesso.store'), ['name' => 'Caixa'])->assertRedirect(route('perfis-acesso.index'));
+
+        // Com a parte marcada: abrir segue, gravar pede.
+        $this->ligarConfirmacao($admin->rede, [ParteDaConfirmacao::PerfisDeAcesso]);
+        $admin->unsetRelation('rede');
+        $this->get(route('perfis-acesso.create'))->assertOk();
+        $this->post(route('perfis-acesso.store'), ['name' => 'Estoque'])->assertRedirect(route('identidade.confirmar'));
     }
 
     public function test_download_da_auditoria_confirmado_volta_para_a_pagina_de_onde_clicou(): void
     {
-        config(['seguranca.confirmacao_identidade.modo' => 'ativo']);
         $this->irParaAs22h30EmSaoPaulo();
-        $this->criarRedeAutenticada();
+        $this->ligarConfirmacao($this->criarRedeAutenticada()['rede'], [ParteDaConfirmacao::Exportacoes]);
         $hoje = $this->hojeNaAuditoria();
 
         foreach ([
@@ -247,9 +264,9 @@ class RotasProtegidasTest extends TestCase
 
     public function test_download_do_extrato_confirmado_volta_para_o_extrato(): void
     {
-        config(['seguranca.confirmacao_identidade.modo' => 'ativo']);
         Storage::fake('r2');
         $ctx = $this->criarRedeAutenticada();
+        $this->ligarConfirmacao($ctx['rede'], [ParteDaConfirmacao::Exportacoes]);
         $conta = Conta::where('empresa_id', $ctx['empresa']->id)->where('eh_caixa_padrao', true)->firstOrFail();
         Storage::disk('r2')->put('exportacoes/teste.csv', "Data;Tipo\n");
         $exportacao = Exportacao::create([
@@ -295,8 +312,7 @@ class RotasProtegidasTest extends TestCase
 
     public function test_download_sem_pagina_anterior_confirma_e_vai_para_o_painel(): void
     {
-        config(['seguranca.confirmacao_identidade.modo' => 'ativo']);
-        $this->criarRedeAutenticada();
+        $this->ligarConfirmacao($this->criarRedeAutenticada()['rede'], [ParteDaConfirmacao::Exportacoes]);
         // Parametros em ordem alfabetica: e assim que a sessao guarda a ultima URL (fullUrl).
         $download = route('auditoria.pdf', ['dia' => $this->hojeNaAuditoria()]);
 

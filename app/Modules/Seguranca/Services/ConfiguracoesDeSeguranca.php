@@ -7,7 +7,7 @@ namespace App\Modules\Seguranca\Services;
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Auth\Enums\ResultadoCodigo;
 use App\Modules\Auth\Services\DoisFatoresService;
-use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemComModos, ItemDeSeguranca};
+use App\Modules\Seguranca\Configuracoes\{AjusteDoItem, CatalogoDeSeguranca, ItemComAjustes, ItemComModos, ItemDeSeguranca};
 use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, QuandoTrocarSenha, ResultadoConfirmacao, TipoAviso};
 use App\Modules\Seguranca\Exceptions\{CodigoRecusadoNasConfiguracoes, ContaBloqueadaNasConfiguracoes};
 use App\Modules\Usuario\Models\Usuario;
@@ -127,6 +127,50 @@ class ConfiguracoesDeSeguranca
         DB::transaction(fn () => $item->definirModo($rede, $modo));
 
         return ['item' => $item, 'mudou' => true];
+    }
+
+    /**
+     * Muda uma escolha de um item ligado com varias (ADR-0038: partes, metodo, validade e modo da
+     * exportacao da Confirmacao de identidade). Mesmas recusas, mesmo codigo e mesmo contador de
+     * `alterarModo`: o valor recusado e o item desligado vem antes do codigo e nao contam.
+     *
+     * @param  string|list<string>  $valor
+     * @return array{item: ItemDeSeguranca&ItemComAjustes, mudou: bool}
+     *
+     * @throws ValidationException autor sem 2FA, valor recusado ou item desligado
+     * @throws CodigoRecusadoNasConfiguracoes
+     * @throws ContaBloqueadaNasConfiguracoes
+     * @throws NotFoundHttpException chave fora do catalogo, item sem escolhas ou escolha desconhecida
+     */
+    public function alterarAjuste(Usuario $autor, string $chave, string $ajuste, string|array $valor, string $codigo): array
+    {
+        $this->exigirAlcada($autor);
+        $item = $this->catalogo->item($chave);
+        $rede = $autor->rede;
+
+        if (! $item instanceof ItemComAjustes
+            || ! in_array($ajuste, array_map(fn (AjusteDoItem $a): string => $a->chave, $item->ajustes($rede)), true)) {
+            abort(404);
+        }
+
+        if (! $autor->temDoisFatoresAtivo()) {
+            throw ValidationException::withMessages(['configuracao' => self::MSG_SEM_DOIS_FATORES]);
+        }
+
+        if (! $item->ativo($rede)) {
+            throw ValidationException::withMessages(['configuracao' => $item->recusaDoItemDesligado()]);
+        }
+
+        $recusa = $item->recusaDoAjuste($rede, $ajuste, $valor);
+        if ($recusa !== null) {
+            throw ValidationException::withMessages(['configuracao' => $recusa]);
+        }
+
+        $this->conferirCodigoOuRecusar($autor, $chave, $codigo);
+
+        $mudou = DB::transaction(fn (): bool => $item->definirAjuste($rede, $ajuste, $valor));
+
+        return ['item' => $item, 'mudou' => $mudou];
     }
 
     /**

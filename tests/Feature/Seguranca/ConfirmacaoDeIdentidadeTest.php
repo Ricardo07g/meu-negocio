@@ -298,11 +298,13 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
             ->assertRedirect(route('identidade.confirmar'));
     }
 
-    public function test_admin_sem_2fa_ve_o_convite(): void
+    public function test_sem_2fa_ve_o_incentivo_ao_codigo(): void
     {
+        // ADR-0038: quem confirma com a senha (vale 5 min) ve quanto o codigo do celular rende.
         $this->get(route('identidade.confirmar'))
             ->assertOk()
-            ->assertSee('Ligar o 2FA')
+            ->assertSee('Com o código do celular, você fica liberado por 15 minutos.')
+            ->assertSee('Configurar no Meu Perfil')
             ->assertSee(route('perfil.index', ['aba' => 'seguranca']), false);
     }
 
@@ -312,11 +314,11 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
 
         $this->get(route('identidade.confirmar'))
             ->assertOk()
-            ->assertDontSee('Ligar o 2FA')
+            ->assertDontSee('Configurar no Meu Perfil')
             ->assertSee('one-time-code', false);
     }
 
-    public function test_usuario_comum_sem_2fa_nao_ve_o_convite(): void
+    public function test_usuario_comum_sem_2fa_tambem_ve_o_incentivo(): void
     {
         // A rede B nasce sem ninguem logado: com o Admin da rede A logado, criar o perfil da
         // rede B e recusado (PerfilAcesso, ADR-0025).
@@ -326,7 +328,7 @@ class ConfirmacaoDeIdentidadeTest extends TestCase
         $this->actingAs($comum);
         session(['empresas_atuais' => [$ctx['empresa']->id]]);
 
-        $this->get(route('identidade.confirmar'))->assertOk()->assertDontSee('Ligar o 2FA');
+        $this->get(route('identidade.confirmar'))->assertOk()->assertSee('Com o código do celular, você fica liberado por 15 minutos.');
     }
 
     public function test_exige_login(): void

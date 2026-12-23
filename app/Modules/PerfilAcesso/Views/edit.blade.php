@@ -8,7 +8,7 @@
 @endsection
 
 @section('content')
-    <form action="{{ route('perfis-acesso.update', $perfilAcesso) }}" method="POST">
+    <form action="{{ route('perfis-acesso.update', $perfilAcesso) }}" method="POST" data-confirmar-identidade="perfis">
         @csrf @method('PUT')
         @include('perfilacesso::_form')
     </form>

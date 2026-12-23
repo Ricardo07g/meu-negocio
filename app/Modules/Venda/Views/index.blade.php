@@ -92,7 +92,7 @@
             <select name="atendente_id" class="form-select">
                 <option value="">Todos</option>
                 @foreach($atendentes as $at)
-                    <option value="{{ $at->id }}" @selected((int) request('atendente_id') === $at->id)>{{ $at->nome }}</option>
+                    <option value="{{ $at->id }}" @selected((int) request('atendente_id') === $at->id)>{{ $at->nomeNaLista() }}</option>
                 @endforeach
             </select>
         </div>

@@ -11,9 +11,9 @@ use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, ResultadoConfirmacao};
 use App\Modules\Seguranca\Eventos\ConfirmacaoDeIdentidadeEstourada;
 use App\Modules\Seguranca\Support\PasseDeDownload;
 use App\Modules\Usuario\Models\Usuario;
-use Illuminate\Http\Request;
+use Illuminate\Http\{RedirectResponse, Request};
 use Illuminate\Routing\Route;
-use Illuminate\Support\Facades\{Hash, Log, RateLimiter};
+use Illuminate\Support\Facades\{Auth, Hash, Log, RateLimiter};
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -53,10 +53,13 @@ class ConfirmacaoDeIdentidade
      */
     public const VOLTAR = 'voltar';
 
+    public const MENSAGEM_FALTA_2FA = 'Sua rede pede o código do celular para esta ação. Configure a verificação em duas etapas no Meu Perfil.';
+
     public function __construct(
         private DoisFatoresService $doisFatores,
         private BloqueioDeConta $bloqueio,
         private PasseDeDownload $passe,
+        private PoliticaDeConfirmacao $politica,
     ) {}
 
     /**
@@ -78,7 +81,7 @@ class ConfirmacaoDeIdentidade
 
         $em = $session->get(self::CHAVE_CONFIRMADA_EM);
 
-        return is_int($em) && now()->timestamp - $em <= $this->minutos() * 60;
+        return is_int($em) && now()->timestamp - $em <= $this->minutosDaJanela($request) * 60;
     }
 
     /**
@@ -142,6 +145,23 @@ class ConfirmacaoDeIdentidade
     }
 
     /**
+     * "So o codigo do app" e a pessoa sem 2FA (ADR-0038): nada a confirmar ainda — a tela explica e
+     * leva ao Meu Perfil; em JSON, 403 com o endereco para configurar.
+     */
+    public function explicarQueFaltaO2fa(Request $request): Response
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => self::MENSAGEM_FALTA_2FA,
+                'exige_2fa' => true,
+                'perfil_url' => route('perfil.index', ['aba' => 'seguranca']),
+            ], 403);
+        }
+
+        return redirect()->route('seguranca.exige-2fa');
+    }
+
+    /**
      * Em GET de tela guarda a URL atual; em GET por AJAX/JSON, em download (rota com
      * `confirmar.identidade:voltar`) e nos demais metodos, a pagina anterior (a tela que fez a
      * chamada ou onde o formulario estava), com o aviso para repetir — voltar para a URL de uma
@@ -176,8 +196,23 @@ class ConfirmacaoDeIdentidade
     {
         $rota = $request->route();
 
-        return $rota instanceof Route
-            && in_array('confirmar.identidade:'.self::VOLTAR, $rota->gatherMiddleware(), true);
+        return $rota instanceof Route && self::ehRotaDeDownload($rota);
+    }
+
+    /**
+     * A rota e um download: algum `confirmar.identidade:...` dela leva o marcador `voltar`
+     * (ex.: `confirmar.identidade:exportacoes,voltar`). ADR-0038.
+     */
+    public static function ehRotaDeDownload(Route $rota): bool
+    {
+        foreach ($rota->gatherMiddleware() as $middleware) {
+            if (is_string($middleware) && str_starts_with($middleware, 'confirmar.identidade:')
+                && in_array(self::VOLTAR, explode(',', substr($middleware, strlen('confirmar.identidade:'))), true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** So devolve destino do proprio site (nunca um endereco externo). */
@@ -297,6 +332,23 @@ class ConfirmacaoDeIdentidade
         return $restantes === 1 ? "Resta 1 tentativa. {$depois}" : "Restam {$restantes} tentativas. {$depois}";
     }
 
+    /**
+     * O 5o erro (`registrarErroDeCodigo` estourou) num formulario comum: encerra a sessao e leva ao
+     * login com a mensagem do bloqueio (ou da suspensao, se uma veio por outro caminho ao mesmo
+     * tempo). O banco e relido so por defesa.
+     */
+    public function encerrarPorBloqueio(Request $request, Usuario $usuario, OrigemDoBloqueio $origem): RedirectResponse
+    {
+        $usuario->refresh();
+        $mensagem = $usuario->estaSuspenso() ? SuspensaoDeConta::MENSAGEM : $this->bloqueio->mensagem($usuario, $origem);
+
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login')->with('erro', $mensagem);
+    }
+
     /** Quantas tentativas erradas ainda cabem antes de a sessao ser encerrada. */
     public function tentativasRestantes(Usuario $usuario): int
     {
@@ -376,8 +428,18 @@ class ConfirmacaoDeIdentidade
         return ResultadoConfirmacao::Estourada;
     }
 
-    private function minutos(): int
+    /**
+     * Quanto a janela aberta vale: com a senha, 5 minutos; com o codigo do app ou de recuperacao, a
+     * validade escolhida pela rede de quem confirmou (15 com o item desligado). ADR-0038.
+     */
+    public function minutosDaJanela(Request $request): int
     {
-        return (int) config('seguranca.confirmacao_identidade.minutos', 15);
+        if ($request->session()->get(self::CHAVE_CONFIRMADA_POR) === 'senha') {
+            return PoliticaDeConfirmacao::MINUTOS_DA_SENHA;
+        }
+
+        $usuario = $request->user();
+
+        return $this->politica->minutosDoCodigo($usuario instanceof Usuario ? $usuario->rede : null);
     }
 }

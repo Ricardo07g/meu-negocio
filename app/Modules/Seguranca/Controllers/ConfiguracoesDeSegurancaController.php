@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Seguranca\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemComAlertaDosModos, ItemComConfirmacaoPropria, ItemComModos, ItemDeSeguranca, ItemOpcional, NivelDeSeguranca};
+use App\Modules\Seguranca\Configuracoes\{CatalogoDeSeguranca, ItemComAjustes, ItemComAlertaDosModos, ItemComConfirmacaoPropria, ItemComModos, ItemDeSeguranca, ItemOpcional, NivelDeSeguranca};
 use App\Modules\Seguranca\Enums\QuandoTrocarSenha;
 use App\Modules\Seguranca\Exceptions\{CodigoRecusadoNasConfiguracoes, ContaBloqueadaNasConfiguracoes};
-use App\Modules\Seguranca\Requests\{AlterarConfiguracaoRequest, AlterarModoRequest, PedirTrocaDeSenhaRequest};
+use App\Modules\Seguranca\Requests\{AlterarAjusteRequest, AlterarConfiguracaoRequest, AlterarModoRequest, PedirTrocaDeSenhaRequest};
 use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade, TrocaDeSenha};
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Models\Usuario;
@@ -56,8 +56,8 @@ class ConfiguracoesDeSegurancaController extends Controller
                     'sempreAtivo' => $item->sempreAtivo(),
                     'ativo' => $item->ativo($rede),
                     'oQueMuda' => $item->oQueMuda(),
-                    // A janela de ligar: so o modo gravado, num item com modos; os outros, o (i).
-                    'oQueMudaAoLigar' => $item instanceof ItemComModos ? $item->oQueMudaAoLigar($rede) : $item->oQueMuda(),
+                    // A janela de ligar: so o gravado, num item com modos ou escolhas; os outros, o (i).
+                    'oQueMudaAoLigar' => $item instanceof ItemComModos || $item instanceof ItemComAjustes ? $item->oQueMudaAoLigar($rede) : $item->oQueMuda(),
                     'semIsso' => $item->semIsso(),
                     'comoFunciona' => $item->comoFunciona(),
                     'modos' => $item instanceof ItemComModos ? $this->opcoes($item, $rede) : null,
@@ -65,6 +65,9 @@ class ConfiguracoesDeSegurancaController extends Controller
                     'modo' => $item instanceof ItemComModos ? $item->modo($rede) : null,
                     'legendaDosModos' => $item instanceof ItemComModos ? $item->legendaDosModos() : null,
                     'avisoDosModosDesligados' => $item instanceof ItemComModos ? $item->avisoDosModosDesligados() : null,
+                    // Varias escolhas (ADR-0038): um grupo por escolha.
+                    'ajustes' => $item instanceof ItemComAjustes ? $item->ajustes($rede) : null,
+                    'avisoDosAjustesDesligados' => $item instanceof ItemComAjustes ? $item->avisoDosAjustesDesligados() : null,
                 ], $this->catalogo->itens()),
                 'nota' => $nota,
                 'nivel' => NivelDeSeguranca::daNota($nota),
@@ -127,6 +130,27 @@ class ConfiguracoesDeSegurancaController extends Controller
             $mensagem = $mudou
                 ? $item->confirmacaoDoModo($modo).' Registrado na auditoria.'
                 : sprintf('%s já estava assim: %s.', $item->nome(), mb_strtolower($rotulo));
+            session()->flash('sucesso', $mensagem);
+
+            return response()->json(['mensagem' => $mensagem]);
+        });
+    }
+
+    /** Mudar uma escolha de um item ligado (ADR-0038): mesmo codigo, mesmo contador e mesmos contratos 422/401. */
+    public function alterarAjuste(AlterarAjusteRequest $request, string $chave, string $ajuste): JsonResponse|RedirectResponse
+    {
+        return $this->responder($request, 'Erro ao alterar a configuração de segurança', function (Usuario $usuario) use ($request, $chave, $ajuste): JsonResponse {
+            ['item' => $item, 'mudou' => $mudou] = $this->configuracoes->alterarAjuste(
+                $usuario,
+                $chave,
+                $ajuste,
+                $request->valor(),
+                $request->string('codigo')->toString(),
+            );
+
+            $mensagem = $mudou
+                ? $item->confirmacaoDoAjuste($ajuste).' Registrado na auditoria.'
+                : sprintf('%s já estava assim.', $item->nome());
             session()->flash('sucesso', $mensagem);
 
             return response()->json(['mensagem' => $mensagem]);

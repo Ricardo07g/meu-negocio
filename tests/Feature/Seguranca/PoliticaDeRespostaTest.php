@@ -621,7 +621,7 @@ class PoliticaDeRespostaTest extends TestCase
         $this->assertTrue($falso->hasRole(PerfilAcesso::ADMIN), 'pelo nome, o perfil de rede passaria por Admin');
 
         $this->actingAs($falso);
-        $this->get(route('identidade.confirmar'))->assertOk()->assertDontSee('Ligar o 2FA');
+        $this->get(route('identidade.confirmar'))->assertOk();
         $this->disparar();
 
         // Suspenso como qualquer usuario comum, e o aviso vai so para o Admin de verdade.

@@ -4,7 +4,8 @@
     (resources/js/codigo-verificacao.js) so alterna `hidden` e `aria-expanded`.
 
     @props: admin (Admin so tem o suporte do sistema), chamando (a partir do 2o erro, o botao chama
-    a atencao), erro (?string: erro do codigo de recuperacao; abre o painel ja com a mensagem), acao (POST do codigo de recuperacao), campo (nome do campo), rotuloBotao.
+    a atencao), erro (?string: erro do codigo de recuperacao; abre o painel ja com a mensagem), acao (POST do codigo de recuperacao), campo (nome do campo), rotuloBotao,
+    confirmacao (?string: pergunta do "Tem certeza?" antes de enviar, para acao que desliga algo).
 --}}
 @props([
     'admin' => false,
@@ -13,6 +14,7 @@
     'campo' => 'codigo_recuperacao',
     'rotuloBotao' => 'Entrar com o código de recuperação',
     'erro' => null,
+    'confirmacao' => null,
 ])
 
 @php $idCampoRec = 'ajuda-'.$campo; @endphp
@@ -34,7 +36,7 @@
             <summary class="fw-semibold">Perdi ou troquei de celular</summary>
             <div class="fs-13 mt-2">
                 Use um dos <strong>códigos de recuperação</strong> que você guardou ao ativar a verificação.
-                <form method="POST" action="{{ $acao }}" class="mt-2" data-sem-loading>
+                <form method="POST" action="{{ $acao }}" class="mt-2" data-sem-loading @if($confirmacao) data-confirm="{{ $confirmacao }}" @endif>
                     @csrf
                     {{ $slot }}
                     <label for="{{ $idCampoRec }}" class="visually-hidden">Código de recuperação</label>

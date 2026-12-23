@@ -236,11 +236,20 @@ function iniciar() {
     const campoComErro = document.querySelector('[data-ajuda-erro]');
     let focou = campoComErro !== null;
     campoComErro?.focus();
-    document.querySelectorAll('[data-codigo-verificacao]').forEach((raiz) => {
+
+    // Quem recebe o foco: o codigo que voltou com erro do servidor; sem erro, o unico da pagina.
+    // Com dois codigos que enviam sozinhos (Meu Perfil: gerar codigos e desativar), nao adivinha:
+    // o proximo codigo digitado iria para o formulario errado e o enviaria no 6o digito.
+    const raizes = Array.from(document.querySelectorAll('[data-codigo-verificacao]'));
+    const candidatos = raizes.filter((raiz) => !raiz.dataset.exigeCampo && !raiz.closest('[data-ajuda-codigo]'));
+    const alvo = candidatos.find((raiz) => raiz.querySelector('.codigo-campo[aria-invalid="true"]'))
+        ?? (candidatos.length === 1 ? candidatos[0] : null);
+
+    raizes.forEach((raiz) => {
         if (raiz.dataset.codigoMontado) return;
         raiz.dataset.codigoMontado = '1';
         const painel = ligarEnvioAutomatico(raiz);
-        if (painel && !raiz.dataset.exigeCampo && !raiz.closest('[data-ajuda-codigo]') && !focou) {
+        if (painel && raiz === alvo && !focou) {
             focou = true;
             painel.focar();
         }

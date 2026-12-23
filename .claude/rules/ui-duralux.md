@@ -73,4 +73,7 @@ O tema usa Feather como **fonte CSS**: use a classe `feather-nome` (ex.: `<i cla
   principais). Guia completo e fontes: `docs/GUIA_DE_INTERFACE.md`.
 - **Confirmacao destrutiva**: SweetAlert2 via `data-confirm`.
 - **Layout admin** usa `asset()` (assets pre-compilados do Duralux em `public/assets/`), **nao** Vite;
-  a landing publica e telas novas com Vite usam entries dedicados.
+  a landing publica e telas novas com Vite usam entries dedicados. **Excecao unica:**
+  `@vite('resources/js/confirmar-identidade.js')` no layout (a janela "Confirme que e voce" sobre
+  qualquer formulario, ADR-0038). Toda pagina admin depende dessa entry: o
+  `ConfirmacaoNaPaginaTest` vigia que ela continua no `vite.config.js` (a suite roda com `withoutVite()`).
