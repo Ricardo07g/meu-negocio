@@ -26,8 +26,8 @@ Depois: `Auth::login($usuario)` -> redirect `dashboard`. (Usuario seedado NAO re
 ve tudo via Role.)
 
 ## Venda (entrada unica: `POST vendas`)
-`VendaController::store` envolve tudo em `comEmpresaDeCriacao($empresaId, ...)`; `processarVenda`
-resolve `CondicaoPagamento`/`FormaPagamento`/parcelas e **pre-valida caixa aberto SE a vista E a forma
+`VendaController::store` envolve tudo em `naUnidade($empresaId, ...)`; o `LeitorDaVenda` resolve
+`CondicaoPagamento`/`FormaPagamento`/parcelas e, com `exigirCaixaAberto`, **pre-valida caixa aberto SE a vista E a forma
 exige caixa** (`CaixaService::exigeCaixaAberto` = forma imediata cuja conta destino e do tipo caixa —
 i.e. dinheiro; pix-direto e cartao NAO exigem caixa; caixa fechado -> erro, sem persistir). Cada tipo
 cria o titulo `Pagamento` via `CriarPagamentoComParcelasAction` e, se a vista, baixa a parcela unica em

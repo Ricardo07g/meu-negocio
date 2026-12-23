@@ -51,7 +51,7 @@ CRUD de usuarios da rede (admin) + "Meu Perfil" self-service. Usuario e a entida
   acessiveis (relacao `empresas()`). `empresa_id` na tabela e so a empresa default ao logar (preferencia, NAO barreira de tenancy).
   O form **nao tem** campo de empresa default — `CriarUsuarioAction`/`UsuarioService` preenchem com a
   primeira empresa do pivot (antes nascia nulo, e o usuario ficava sem unidade para abrir no login).
-- `SalvarUsuarioRequest`: nao-admin exige `empresas` array com `min:1`; Admin nao precisa de pivot (acessa tudo). `empresa_id` e `empresas.*` validados como pertencentes a propria `rede_id` (sem rede, nenhuma e aceita).
+- `SalvarUsuarioRequest`: nao-admin exige `empresas` array com `min:1`; Admin nao precisa de pivot (acessa tudo). `empresa_id` e `empresas.*` validados como pertencentes a propria `rede_id` (sem rede, nenhuma e aceita) e, para quem nao e Admin, as unidades que ele acessa ou que o alvo ja tem.
 - Ao sincronizar pivot (Action e Service): o `sync` precisa preencher `rede_id` no pivot — `mapWithKeys(fn($id) => [(int)$id => ['rede_id' => $usuario->rede_id]])`.
 - `CriarUsuarioAction`: `atende` default = `($papel === 'Admin')` quando nao informado; `ativo` sempre true na criacao.
 - `Service::atualizar`: password so atualiza se informado; `syncRoles([PerfilAcesso::atribuivelNaRede(...)])` so se papel presente (perfil de outra rede e recusado); `empresas` so sincroniza se `!== null`.
@@ -66,12 +66,19 @@ CRUD de usuarios da rede (admin) + "Meu Perfil" self-service. Usuario e a entida
 
 - **Perfil com poder de desconto so o Admin da, troca ou tira** (ADR-0039/0040: limite > 0 ou `desconto.aprovar`). `UsuarioPolicy::create` e
   `alterarPapel` passam por `podeMexerNoDesconto`: quem nao e Admin nao atribui perfil com
-  poder sobre desconto nem tira um que o colega ja tem ("Somente um administrador da ou tira perfil com
-  limite de desconto."). `UsuarioController::papeisAtribuiveis` nao oferece esses perfis (nem o Admin) a
+  poder sobre desconto nem tira um que o colega ja tem ("Somente um administrador dá ou tira perfil que dá
+  ou aprova desconto."). `UsuarioController::papeisAtribuiveis` nao oferece esses perfis (nem o Admin) a
   quem nao e Admin, e o `_form` trava o select com o motivo da Policy (`Gate::inspect`) e manda o perfil
   atual num hidden. `Usuario::limiteDeDesconto()` = maior limite entre os perfis; `null` para o Admin.
   `Usuario::tetoDeAprovacaoDeDesconto()` = maior limite entre os perfis **com** `desconto.aprovar`; `null` = Admin
   (sem teto), `0.0` = nao aprova.
+- **Senha e e-mail de quem da ou aprova desconto** (ADR-0040): so o Admin ou a propria pessoa troca
+  (`UsuarioPolicy::trocarAcesso`, checada no `update` quando vem senha ou o e-mail muda); o `_form` trava os
+  dois campos com `data-acesso-travado`. O resto do cadastro segue em `update`.
+- **Unidades**: quem nao e Admin so da ou tira acesso as que ele acessa (`Usuario::unidadesAcessiveis()`;
+  `SalvarUsuarioRequest::empresaAlcancada` vale para `empresas.*` e `empresa_id`). As outras do alvo nao
+  aparecem como caixa ("Também acessa: X") e o `UsuarioService` as preserva no `sync`
+  (`unidadesForaDoAlcanceDe`).
 
 ## Veja tambem
 - `.claude/rules/multi-tenant-seguranca.md` — RedeTrait, pivot `empresa_usuario`, `podeAcessarEmpresa`, camadas de autorizacao, Policies.

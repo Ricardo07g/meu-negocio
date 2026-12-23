@@ -32,7 +32,7 @@ CRUD de perfis de acesso (papeis) e suas permissoes, sobre o `spatie/laravel-per
 - **Limite de desconto** (ADR-0039): `roles.limite_desconto decimal(5,2)` padrao **0** (cast `float`).
   `temPoderSobreDesconto()` (= limite > 0 **ou** `desconto.aprovar`), `temLimiteDeDesconto()`, `limiteDeDescontoTexto()` ("7,5%", via
   `App\Support\Percentual`) e `temPoderSobreDescontoNaRede($redeId, $nome)`. **So o Admin muda**
-  (`PerfilAcessoPolicy::alterarLimiteDeDesconto`): o controller so autoriza quando o valor muda (o
+  (`PerfilAcessoPolicy::alterarPoderSobreDesconto`): o controller so autoriza quando o valor muda (o
   `_form` de quem nao e Admin mostra o campo travado, sem `name`, e reenviar o mesmo valor passa). O
   perfil `Admin` nao tem o campo: nao tem limite. A lista mostra a etiqueta "Desconto ate X%" e o
   detalhe o limite. Quem **da ou tira** perfil com poder sobre desconto de um usuario e so o Admin: ver

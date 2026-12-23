@@ -43,7 +43,7 @@ Frente de venda transacional (com `empresa_id`). **Tres tipos**: servico unico, 
   sessao** e acumula em `ConflitoAgendamentoException` com lista de datas) e
   `CriarVendaProdutoAction` (cria venda + itens, baixa estoque, cria Pagamento).
 - **DTOs/Requests**: `VenderEtapasData` (cliente/servico/atendente, `valor_total`, `horario`,
-  `datas[]`, `horarios[]?`). `CriarVendaRequest` — **o unico Request do modulo** (ramifica por
+  `datas[]`, `horarios[]?`). `CriarVendaRequest` — o Request da venda; `PedirAprovacaoRequest` o estende (ramifica por
   `tipo_venda` produto/servico e por `isEtapas`). `RecebimentoData` = 1 linha do split de formas
   (`forma`, `valor`, `parcelas_cartao`).
 - **`VendaEtapasPolicy`**: usa permissoes do **agendamento** (`agendamento.ver|criar|cancelar`), nao
@@ -81,7 +81,11 @@ Frente de venda transacional (com `empresa_id`). **Tres tipos**: servico unico, 
 - **Um leitor so do formulario**: `Support/LeitorDaVenda::ler(CriarVendaRequest, empresaId): VendaLida` serve
   a gravar e a pedir. Campo novo que mude valor, quem, o que ou como paga entra na **`FotoDaVenda`** (dados
   canonicos em centavos; `impressao()` = sha256 sem as chaves `nome_*`); senao a aprovacao deixa passar a
-  mudanca. Fora da foto: observacao, data da venda de produto, competencia.
+  mudanca. A data da venda de produto entra. Fora da foto: observacao, competencia. O inicio de cada sessao
+  das etapas sai so de `VenderEtapasData::sessoes()` (foto e agenda); `datas` e `horarios` sao `list`.
+- **Unidade da venda**: gravar e pedir rodam em `naUnidade($empresaId, ...)` (`DefineEmpresaDeCriacao`), que
+  fixa tambem o contexto; o filtro da listagem pode estar em outra. No Request, use `empresaDaVenda()`, nunca
+  `ContextoEmpresa::resolver()`.
 - **`AprovacaoDeDesconto`** (`aprovacoes_desconto`, `$fillable` vazio): situacoes em
   `App\Enums\SituacaoAprovacaoDesconto` (vivas = Pendente e Aprovado; indice unico parcial = um vivo por
   vendedor). **Nunca `save()` de situacao**: tudo passa por `AprovacoesDeDesconto::mudar()` (UPDATE
@@ -90,16 +94,22 @@ Frente de venda transacional (com `empresa_id`). **Tres tipos**: servico unico, 
   consulta nova do pedido chama isso antes. Consultas sem o escopo `empresa` (ele segue o filtro da
   listagem), com `rede_id` explicito e a unidade pela pessoa (`dasUnidadesDe`).
 - **Gravar com aprovacao** (`VendaService`): `liberarDesconto` -> `conferir()` **antes** da transacao (foto
-  diferente cancela de verdade) -> `usar()` no comeco da transacao -> `vincular()` ao titulo. Dentro do
-  limite, a aprovacao informada e ignorada.
+  diferente cancela de verdade) -> `usar()` no comeco da transacao -> `vincular()` ao titulo. **Dentro do
+  limite** (`dentroDoLimite()`): a aprovacao informada que e desta venda se encerra junto — gasta se a foto e
+  identica, `dispensar()` se so a tabela mudou —, senao a proxima tela reabriria a venda ja gravada; de outra
+  venda, e ignorada. Passe adiante como `AprovacaoLiberada`.
+- **Quem pediu saiu** (inativo, suspenso, excluido): o pedido some de `pendentesPara` e `decidir` recusa.
 - **Rotas**: de quem vende `vendas.aprovacao.{pedir,situacao,cancelar}` (JSON; so os proprios, 404 no resto;
   recusa de regra = 422 com `message`, pois o `tratarErro` responderia 500); de quem aprova
   `aprovacoes-desconto.{index,show,aprovar,recusar}` (`AprovacaoDeDescontoPolicy`: 404 fora da unidade ou
-  rede; 403 sem permissao, acima do teto ou no proprio pedido). Throttle sempre **com prefixo**.
+  rede; 403 sem permissao, acima do teto ou no proprio pedido). Throttle sempre **com prefixo**. `situacao`
+  leva `sessao.leitura`. `cancelar` recebe a `situacao` que a tela mostrava: se mudou, nao cancela e devolve
+  a decisao. Dentro do limite, `pedir` responde 422 com `codigo: dentro_do_limite` e o `limite` atual.
 - **Tela**: `resources/js/venda-aprovacao.js` (`montarAprovacao`) cuida da janela, da espera (5 s) e dos
   estados em `form[data-aprovacao]` (`''`, `pendente`, `aprovado`); a coluna `#vendaCampos` fica `inert` (nao
   `disabled`, que tiraria os campos do envio). `VendaController::retomarPedido` poe o formulario guardado
-  como `old()` so naquela requisicao; na cobranca nada muda; outra unidade ou erro de outra venda = so aviso.
+  como `old()` so naquela requisicao; na cobranca nada muda; outra unidade, erro de outra venda ou `?nova=1`
+  (o botao "Nova Venda") = so aviso, com "Abrir o pedido".
 
 ## Regras de negocio / gotchas
 - A vista pode exigir caixa aberto: `processarVenda` checa `caixaService->exigeCaixaAberto($forma)`

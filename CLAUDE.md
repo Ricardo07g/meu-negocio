@@ -88,7 +88,9 @@ Tudo em portugues: tabelas, models, controllers, campos, permissoes, rotas.
   Admin ou quem tem `desconto.aprovar` ate o proprio limite e na unidade, **nunca o proprio pedido**. O
   servidor guarda a **foto** da venda (`FotoDaVenda`): vale uma vez, 15 min, so para a venda identica —
   campo novo que mude valor, quem, o que ou como paga entra na foto. Situacao so muda por UPDATE
-  condicional em `Venda/Services/AprovacoesDeDesconto`. Aviso so pelo sino (`App\Support\Sino`).
+  condicional em `Venda/Services/AprovacoesDeDesconto`. Aviso so pelo sino (`App\Support\Sino`). Senha e
+  e-mail de quem da ou aprova desconto so o Admin (ou a propria pessoa) troca; quem nao e Admin so da acesso
+  as unidades que ele acessa. Consulta de fundo (sino, espera) leva `sessao.leitura`: nao regrava a sessao.
 - **Relogio do negocio (ADR-0036)**: o app roda em UTC, mas o "hoje"/"agora" do negocio vem de
   `App\Support\Relogio` (fuso `app.fuso_local`, padrao Sao Paulo) — nunca `today()` para dia de
   caixa, vencimento, painel ou filtro. Coluna `date` compara com `Relogio::hoje()`; instante UTC
@@ -154,7 +156,7 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
 | EmpresaTrait | Global scope empresa_id (Admin ve tudo) |
 | RegistraAtividade | Spatie ActivityLog |
 | TratamentoErros | Error handling controllers (`tratarErro`) |
-| DefineEmpresaDeCriacao | Helper `comEmpresaDeCriacao` (contexto ME-010 em escrita) |
+| DefineEmpresaDeCriacao | Helper `comEmpresaDeCriacao` (contexto ME-010 em escrita); `naUnidade` fixa tambem o contexto da listagem (venda) |
 | TemArquivos | Anexos polimorficos (imagens/PDFs) via tabela `arquivos` + colecoes |
 | ResolveIdNumericoNaRota | Id nao numerico na URL = 404 sem consultar o banco (BaseModel + models de rota fora dele) |
 
@@ -292,7 +294,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **3109 testes** (12723 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **3173 testes** (13179 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de

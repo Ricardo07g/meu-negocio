@@ -16,7 +16,8 @@ periodo (1 a 31 dias). Sobre o `spatie/laravel-activitylog` — ADR-0026.
 - Model `Atividade` (extende o `Activity` do Spatie; `activity_model` em `config/activitylog.php`) sobre
   a tabela `activity_log`, que tem `rede_id`, `empresa_id`, `ip`, `navegador` e `causer_nome`. O tenant e
   a origem sao preenchidos no `creating` do model, nao no codigo de quem registra (e ficam fora da
-  atribuicao em massa — `$guarded`).
+  atribuicao em massa — `$guarded`). O que o sistema so percebeu na requisicao de alguem (prazo vencido)
+  nao leva origem: `->tap(fn (Atividade $a) => $a->semOrigem())`.
   - Rede: registro afetado > quem fez > usuario logado > Context. **Registro afetado de nivel de rede**
     (sem `empresa_id`: Cliente, Servico, Produto, categorias, Rede, PerfilAcesso, Usuario) **nunca herda
     a unidade do Context** — a linha fica sem empresa; o filtro por unidade nao a mostra.

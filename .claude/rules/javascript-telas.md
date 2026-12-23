@@ -128,8 +128,9 @@ operacao nao aconteceu. Se a tela mostrar alguma mensagem nesse instante, escolh
 cabecalho** — "confirme sua identidade" e **so do 423**, e os dois 403 se distinguem pelo cabecalho (o
 `seguranca-configuracoes.js` e o `produto-imagens.js` ja mostraram o texto errado nos dois casos).
 A espera da aprovacao de desconto (`venda-aprovacao.js`) usa o helper: a pessoa esta parada naquela tela.
-Consulta **de fundo** (polling sem acao da pessoa, como o sino) nao passa pelo helper: resposta que nao
-seja 200 so a interrompe — tirar a pessoa da pagina no meio da digitacao e pior. So o 401 e os dois 403
+Consulta **de fundo** (polling sem acao da pessoa, como o sino) nao passa pelo helper: 401, 403 e 423 so a
+interrompem — tirar a pessoa da pagina no meio da digitacao e pior — e qualquer outro erro (502, 429) espera a
+proxima volta. A rota dela leva `sessao.leitura`, para nao regravar a sessao por cima de um envio. So o 401 e os dois 403
 **sempre** saem da pagina; no 423 sem destino valido (corpo ilegivel, `confirmar_url` de outra origem) a pessoa fica onde
 esta — entao nunca trave a tela no 423. Quem trava a tela ate a pagina sair (`esperar()`) tambem cuida
 do Voltar: a pagina volta do cache do navegador (`pageshow` com `persisted`) ainda travada, e o certo e
