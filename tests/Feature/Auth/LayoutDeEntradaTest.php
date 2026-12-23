@@ -19,7 +19,7 @@ class LayoutDeEntradaTest extends TestCase
     {
         $this->get(route('login'))->assertOk()
             ->assertSee('class="mn-entrada"', false)
-            ->assertSee('css/mn-entrada.css', false)
+            ->assertSeeInOrder(['css/mn-tokens.css', 'css/mn-entrada.css'], false)
             ->assertSee('js/mn-entrada.js', false)
             ->assertSee('fonts.googleapis.com/css2?family=Bricolage+Grotesque', false)
             ->assertDontSee('auth-minimal-wrapper', false);
@@ -44,5 +44,15 @@ class LayoutDeEntradaTest extends TestCase
         $this->withSession(['sucesso' => 'Tudo certo por aqui.'])
             ->get(route('login'))
             ->assertSeeInOrder(['class="mn-entrada-cartao', 'role="alert"', 'Tudo certo por aqui.'], false);
+    }
+
+    public function test_camada_das_telas_de_entrada_usa_so_as_variaveis_do_visual(): void
+    {
+        // Cor nova entra em public/css/mn-tokens.css; a camada so usa var(--mn-*). Trocar uma cor
+        // nao pode exigir cacar valores espalhados.
+        $css = (string) file_get_contents(public_path('css/mn-entrada.css'));
+
+        $this->assertDoesNotMatchRegularExpression('/#[0-9a-f]{3,8}\b|rgba?\(\s*\d/i', $css);
+        $this->assertStringContainsString('--mn-azul-500:', (string) file_get_contents(public_path('css/mn-tokens.css')));
     }
 }

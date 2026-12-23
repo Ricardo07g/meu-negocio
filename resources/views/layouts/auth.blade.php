@@ -24,6 +24,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+    {{-- Cores, fontes e medidas do visual novo moram SO em mn-tokens.css; a camada usa var(--mn-*). --}}
+    <link rel="stylesheet" type="text/css" href="{{ asset('css/mn-tokens.css') }}?v={{ filemtime(public_path('css/mn-tokens.css')) }}">
     <link rel="stylesheet" type="text/css" href="{{ asset('css/mn-entrada.css') }}?v={{ filemtime(public_path('css/mn-entrada.css')) }}">
 </head>
 
@@ -41,8 +43,8 @@
             <span class="mn-entrada-marca">
             @endif
                 <svg width="34" height="34" viewBox="0 0 48 48" fill="none" aria-hidden="true" focusable="false">
-                    <rect width="48" height="48" rx="13" fill="rgba(255,255,255,.16)"/>
-                    <g stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="48" height="48" rx="13" fill="currentColor" fill-opacity=".16"/>
+                    <g stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M9 34 L9 14 L16 26 L23 14 L23 34"/>
                         <path d="M27 34 L27 14 L39 34 L39 14"/>
                     </g>

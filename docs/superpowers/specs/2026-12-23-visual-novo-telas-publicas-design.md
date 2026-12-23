@@ -63,6 +63,11 @@ de entrada ficam mais claras para quem lê de óculos; nada do que protege essas
 Os mesmos valores servem à página inicial (Tailwind, `resources/css/landing.css`, que já tem a
 paleta da marca em `@theme`) e às telas de entrada.
 
+**Onde os valores moram (pedido do dono durante a construção):** num arquivo só,
+`public/css/mn-tokens.css` (`:root { --mn-* }`). A camada das telas de entrada só usa `var(--mn-*)`,
+o `@theme` da página inicial aponta para as mesmas variáveis e o painel (etapa 2) também partirá
+dele. Cor nova entra primeiro nesse arquivo; trocar uma cor não pode exigir caçar valores espalhados.
+
 **Cores**
 | Papel | Valor |
 |---|---|
