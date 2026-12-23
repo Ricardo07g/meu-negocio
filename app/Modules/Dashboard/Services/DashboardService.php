@@ -7,12 +7,11 @@ namespace App\Modules\Dashboard\Services;
 use App\Enums\{StatusAgendamento, StatusCaixa, StatusParcela};
 use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Caixa\Models\{BaixaDespesa, BaixaPagamento, Caixa};
-use App\Modules\Cliente\Models\Cliente;
 use App\Modules\Conta\Models\Conta;
 use App\Modules\Dashboard\Support\BlocosDoPainel;
 use App\Modules\Pagamento\Models\ParcelaPagamento;
-use App\Modules\Servico\Models\Servico;
-use App\Support\Relogio;
+use App\Modules\Tenant\Models\Empresa;
+use App\Support\{ContextoEmpresa, Relogio};
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\{Builder, Collection};
 use Illuminate\Support\Facades\DB;
@@ -29,16 +28,9 @@ class DashboardService
 
         if ($blocos->agenda) {
             $dados['agendamentosHoje'] = $this->agendamentosHoje();
-            $dados['proximosAgendamentos'] = $this->proximosAgendamentos();
+            $dados['aindaPorVir'] = $this->agendamentosAindaPorVir();
+            $dados['agendaDeHoje'] = $this->agendaDeHoje();
             $dados['agendamentosPorStatusMes'] = $this->agendamentosPorStatusMes();
-        }
-
-        if ($blocos->clientes) {
-            $dados['totalClientes'] = $this->totalClientes();
-        }
-
-        if ($blocos->servicos) {
-            $dados['servicosAtivos'] = $this->servicosAtivos();
         }
 
         if ($blocos->resultado) {
@@ -51,6 +43,7 @@ class DashboardService
 
         if ($blocos->caixa) {
             $dados['caixasAbertos'] = $this->caixasAbertosHoje();
+            $dados['unidadesNoFiltro'] = $this->unidadesNoFiltro();
         }
 
         if ($blocos->aReceber) {
@@ -88,15 +81,6 @@ class DashboardService
     {
         // `inicio` e relogio de parede (gravado como digitado): compara com o dia local.
         return Agendamento::whereDate('inicio', Relogio::hoje())->count();
-    }
-
-    /**
-     * Intencionalmente por rede: Cliente e catalogo da rede (nao ha empresa_id).
-     * O EmpresaTrait nao e aplicado a Cliente, RedeTrait limita a rede do usuario.
-     */
-    public function totalClientes(): int
-    {
-        return Cliente::count();
     }
 
     /**
@@ -169,14 +153,6 @@ class DashboardService
         return round((float) $query->sum(DB::raw('valor + multa + juros - desconto')), 2);
     }
 
-    /**
-     * Intencionalmente por rede: Servico e catalogo da rede (sem empresa_id).
-     */
-    public function servicosAtivos(): int
-    {
-        return Servico::count();
-    }
-
     public function contasReceberQuantidade(): int
     {
         return ParcelaPagamento::where('status', StatusParcela::Pendente)->count();
@@ -206,22 +182,58 @@ class DashboardService
     }
 
     /**
-     * Proximos agendamentos do dia (a partir de agora) que ainda
-     * estao em andamento — Agendado ou Confirmado. Limitado a 5.
-     *
-     * Respeita EmpresaTrait automaticamente (filtro pelas empresas
-     * atualmente selecionadas na sessao).
+     * Quantas unidades o aviso do caixa considera: uma com unidade escolhida, senao as do filtro
+     * cuja licenca tem o financeiro — a do Gratis nao abre caixa e deixaria o aviso amarelo para
+     * sempre. Com "Todas" e so parte delas aberta, o aviso diz "N de M caixas abertos".
      */
-    public function proximosAgendamentos(int $limite = 5): Collection
+    public function unidadesNoFiltro(): int
     {
-        return Agendamento::with(['cliente:id,nome', 'servico:id,nome'])
-            ->whereIn('status', [StatusAgendamento::Agendado, StatusAgendamento::Confirmado])
-            // Relogio de parede, como o horario foi digitado: "agora" e "amanha" no fuso local.
+        if (ContextoEmpresa::resolver() !== null) {
+            return 1;
+        }
+
+        $selecionadas = array_map('intval', (array) session('empresas_atuais', []));
+
+        return max(1, Empresa::whereIn('id', $selecionadas)
+            ->whereHas('plano', fn (Builder $plano) => $plano->where('tem_financeiro', true))
+            ->count());
+    }
+
+    /**
+     * Os de hoje que ainda estao por vir: horario a partir de agora (relogio de parede do negocio),
+     * so Agendado ou Confirmado — o cancelado nao vem e o finalizado ja foi atendido.
+     */
+    public function agendamentosAindaPorVir(): int
+    {
+        return Agendamento::whereIn('status', [StatusAgendamento::Agendado, StatusAgendamento::Confirmado])
             ->where('inicio', '>=', Relogio::parede())
             ->where('inicio', '<', Relogio::agora()->addDay()->startOfDay()->format('Y-m-d H:i:s'))
-            ->orderBy('inicio')
-            ->limit($limite)
-            ->get();
+            ->count();
+    }
+
+    /**
+     * A agenda do dia inteiro do negocio (o prototipo mostra tambem quem ja esta em atendimento),
+     * em ordem de horario e sem os cancelados, ate `$limite` linhas. `total` diz quantos ha, para a
+     * lista terminar em "e mais N na agenda".
+     *
+     * Respeita o EmpresaTrait (as unidades do filtro).
+     *
+     * @return array{itens: Collection<int, Agendamento>, total: int}
+     */
+    public function agendaDeHoje(int $limite = 8): array
+    {
+        $doDia = fn () => Agendamento::whereDate('inicio', Relogio::hoje())
+            ->where('status', '!=', StatusAgendamento::Cancelado);
+
+        return [
+            'itens' => $doDia()
+                ->with(['cliente:id,nome', 'servico:id,nome', 'atendente:id,nome'])
+                ->orderBy('inicio')
+                ->orderBy('id')
+                ->limit($limite)
+                ->get(),
+            'total' => $doDia()->count(),
+        ];
     }
 
     /**

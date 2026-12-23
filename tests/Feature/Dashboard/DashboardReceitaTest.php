@@ -69,8 +69,8 @@ class DashboardReceitaTest extends TestCase
         $this->get(route('dashboard'))
             ->assertOk()
             ->assertSee('R$ 500,00')
-            ->assertSee('sem dados do mês anterior')
-            ->assertDontSee('100,0% vs. mês anterior');
+            ->assertSee('para comparar')
+            ->assertDontSee('100,0%');
     }
 
     public function test_receita_soma_apenas_as_baixas_vivas(): void

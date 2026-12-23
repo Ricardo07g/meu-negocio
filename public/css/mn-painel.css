@@ -536,3 +536,178 @@ body.mn-painel .nxl-container { top: 0 !important; }
 @media (max-width: 575.98px) {
     .mn-painel .mn-topo { padding-right: 20px; padding-left: 20px; }
 }
+
+/* ══ Painel inicial (Dashboard/Views/dashboard) ═══════════════════════════════
+   De cima para baixo: aviso do caixa, os numeros do dia, a agenda de hoje com a
+   rosca do mes e, abaixo da dobra, o financeiro (spec secao 7). */
+.mn-painel .mn-inicio { display: flex; flex-direction: column; gap: 16px; }
+.mn-painel .mn-inicio > .mn-aviso { margin: 0; }
+.mn-painel .mn-aviso-caixa .mn-aviso-texto { flex-basis: 8rem; font-weight: 600; }
+
+/* Os numeros do dia: uma familia so. 2 colunas ate 1200 px; acima, uma por numero. */
+.mn-painel .mn-numeros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.mn-painel .mn-numeros[data-quantos="1"] { grid-template-columns: minmax(0, 24rem); }
+@media (max-width: 1199.98px) {
+    /* Numero impar na grade de 2: o ultimo ocupa a linha inteira, sem buraco. */
+    .mn-painel .mn-numeros[data-quantos="3"] .mn-numero:last-child { grid-column: 1 / -1; }
+}
+@media (min-width: 1200px) {
+    .mn-painel .mn-numeros[data-quantos="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .mn-painel .mn-numeros[data-quantos="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.mn-painel .mn-numero { min-width: 0; padding: 18px 18px 16px; }
+.mn-painel .mn-numero-icone {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--mn-icone-numero);
+    height: var(--mn-icone-numero);
+    margin-bottom: 12px;
+    border-radius: var(--mn-raio-bloco);
+    font-size: var(--mn-icone-menu);
+}
+.mn-painel .mn-numero-icone.mn-tom-azul { background: var(--mn-azul-50); color: var(--mn-azul-500); }
+.mn-painel .mn-numero-icone.mn-tom-verde { background: var(--mn-verde-50); color: var(--mn-verde-700); }
+.mn-painel .mn-numero-icone.mn-tom-vermelho { background: var(--mn-vermelho-50); color: var(--mn-vermelho-500); }
+.mn-painel .mn-numero-icone.mn-tom-amarelo { background: var(--mn-amarelo-100); color: var(--mn-amarelo-700); }
+.mn-painel .mn-numero-rotulo { margin: 0; color: var(--mn-tinta-suave); font-size: var(--mn-texto-leitura); font-weight: 600; line-height: 1.3; }
+.mn-painel .mn-numero-valor {
+    margin: 2px 0 6px;
+    color: var(--mn-tinta);
+    font-family: var(--mn-fonte-titulo);
+    font-size: var(--mn-texto-numero);
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+}
+.mn-painel .mn-numero-pe { display: flex; align-items: center; gap: 5px; margin: 0; color: var(--mn-cinza); font-size: var(--mn-texto-rotulo); line-height: 1.35; }
+.mn-painel .mn-numero-pe i { flex: none; }
+.mn-painel .mn-numero-pe-bom { color: var(--mn-verde-700); font-weight: 600; }
+.mn-painel .mn-numero-pe-ruim { color: var(--mn-vermelho-800); font-weight: 600; }
+.mn-painel .mn-numero-pe-atencao { color: var(--mn-amarelo-700); font-weight: 600; }
+
+/* Sem nenhum numero para o perfil: so as boas-vindas. */
+.mn-painel .mn-boas-vindas { display: flex; align-items: flex-start; gap: 16px; padding: 22px; color: var(--mn-tinta-suave); font-size: var(--mn-texto-leitura); }
+.mn-painel .mn-boas-vindas .mn-numero-icone { margin-bottom: 0; }
+
+/* Cartao com titulo e botao no alto (agenda, rosca, grafico, a receber, contas). */
+.mn-painel .mn-painel-duas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.mn-painel .mn-painel-duas > :only-child { grid-column: 1 / -1; }
+@media (min-width: 1200px) {
+    .mn-painel .mn-painel-duas { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+    .mn-painel .mn-painel-duas-iguais { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.mn-painel .mn-painel-financeiro { display: flex; flex-direction: column; gap: 16px; }
+.mn-painel .mn-bloco { min-width: 0; padding: 18px 20px; }
+.mn-painel .mn-bloco-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-bottom: 10px; }
+.mn-painel .mn-bloco-titulo { margin: 0; color: var(--mn-tinta); font-family: var(--mn-fonte-titulo); font-size: var(--mn-texto-destaque); font-weight: 800; line-height: 1.25; }
+.mn-painel .mn-bloco-sub { margin: 2px 0 0; color: var(--mn-cinza); font-size: var(--mn-texto-rotulo); }
+/* A rosca fica no meio do cartao quando ele cresce junto com a agenda. */
+.mn-painel .mn-bloco { display: flex; flex-direction: column; }
+.mn-painel .mn-bloco-corpo { display: flex; flex: 1 1 auto; flex-direction: column; justify-content: center; }
+.mn-painel .mn-bloco-vazio { margin: 0; padding: 14px 0 6px; color: var(--mn-cinza); font-size: var(--mn-texto-leitura); }
+
+/* Agenda de hoje: hora, barrinha da situacao, cliente e "servico · profissional", etiqueta. */
+.mn-painel .mn-agenda { margin: 0; padding: 0; list-style: none; }
+.mn-painel .mn-agenda-linha {
+    display: grid;
+    grid-template-columns: 52px 4px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 6px;
+    border-top: 1px solid var(--mn-linha);
+}
+.mn-painel .mn-agenda-linha:first-child { border-top: 0; }
+.mn-painel .mn-agenda-hora { color: var(--mn-tinta); font-size: var(--mn-texto-leitura); font-variant-numeric: tabular-nums; font-weight: 800; }
+.mn-painel .mn-agenda-barra { align-self: stretch; border-radius: var(--mn-raio-pilula); }
+.mn-painel .mn-agenda-quem,
+.mn-painel .mn-conta-quem { display: flex; flex-direction: column; min-width: 0; }
+.mn-painel .mn-agenda-nome,
+.mn-painel .mn-conta-nome { overflow: hidden; color: var(--mn-tinta); font-size: var(--mn-texto-leitura); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.mn-painel .mn-agenda-servico { overflow: hidden; color: var(--mn-cinza); font-size: var(--mn-texto-rotulo); text-overflow: ellipsis; white-space: nowrap; }
+.mn-painel .mn-agenda-mais { margin: 0; padding: 10px 6px 2px; border-top: 1px solid var(--mn-linha); color: var(--mn-tinta-suave); font-size: var(--mn-texto-leitura); font-weight: 600; }
+@media (max-width: 575.98px) {
+    /* No celular a etiqueta desce para baixo do nome: o nome nao fica espremido. */
+    .mn-painel .mn-agenda-linha { grid-template-columns: 46px 4px minmax(0, 1fr); gap: 4px 10px; }
+    .mn-painel .mn-agenda-hora,
+    .mn-painel .mn-agenda-barra { grid-row: 1 / span 2; }
+    .mn-painel .mn-agenda-linha .mn-etiqueta { grid-column: 3; justify-self: start; }
+}
+
+/* Cores das situacoes (barra da agenda, pontos da rosca e da legenda do grafico). */
+.mn-painel .mn-agenda-barra.mn-tom-azul,
+.mn-painel .mn-rosca-ponto.mn-tom-azul { background: var(--mn-azul-500); }
+.mn-painel .mn-agenda-barra.mn-tom-verde,
+.mn-painel .mn-rosca-ponto.mn-tom-verde { background: var(--mn-verde-500); }
+.mn-painel .mn-agenda-barra.mn-tom-amarelo,
+.mn-painel .mn-rosca-ponto.mn-tom-amarelo { background: var(--mn-amarelo-400); }
+.mn-painel .mn-agenda-barra.mn-tom-vermelho,
+.mn-painel .mn-rosca-ponto.mn-tom-vermelho { background: var(--mn-vermelho-500); }
+
+/* Agendamentos do mes: rosca desenhada pelo CSS (as fatias vem da view), com a legenda em lista. */
+.mn-painel .mn-rosca-area { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 22px; padding: 6px 0 4px; }
+.mn-painel .mn-rosca { display: grid; flex: none; place-items: center; width: var(--mn-rosca); height: var(--mn-rosca); border-radius: 50%; }
+.mn-painel .mn-rosca-furo {
+    display: grid;
+    place-items: center;
+    width: var(--mn-rosca-furo);
+    height: var(--mn-rosca-furo);
+    border-radius: 50%;
+    background: var(--mn-branco);
+    color: var(--mn-cinza);
+    font-size: var(--mn-texto-mini);
+    line-height: 1.1;
+    text-align: center;
+}
+.mn-painel .mn-rosca-furo b { display: block; color: var(--mn-tinta); font-family: var(--mn-fonte-titulo); font-size: var(--mn-texto-numero); }
+.mn-painel .mn-rosca-legenda { display: grid; flex: 1 1 10rem; gap: 8px; margin: 0; padding: 0; color: var(--mn-tinta-suave); font-size: var(--mn-texto-leitura); list-style: none; }
+.mn-painel .mn-rosca-legenda li { display: flex; align-items: center; gap: 8px; }
+.mn-painel .mn-rosca-legenda b { margin-left: auto; padding-left: 10px; color: var(--mn-tinta); }
+.mn-painel .mn-rosca-ponto { display: inline-block; flex: none; width: 0.7em; height: 0.7em; border-radius: 50%; }
+.mn-painel .mn-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--mn-tinta-suave); font-size: var(--mn-texto-rotulo); }
+.mn-painel .mn-legenda > span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* A receber nos proximos 7 dias: vencimento, cliente, valor e situacao. */
+.mn-painel .mn-parcelas { margin: 0; padding: 0; list-style: none; }
+.mn-painel .mn-parcela {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 10px 4px;
+    border-top: 1px solid var(--mn-linha);
+    font-size: var(--mn-texto-leitura);
+}
+.mn-painel .mn-parcela:first-child { border-top: 0; }
+.mn-painel .mn-parcela-data { color: var(--mn-tinta-suave); font-variant-numeric: tabular-nums; font-weight: 700; }
+.mn-painel .mn-parcela-cliente { overflow: hidden; color: var(--mn-tinta); text-overflow: ellipsis; white-space: nowrap; }
+.mn-painel .mn-parcela-valor { color: var(--mn-tinta); font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+
+/* Contas: nome e tipo, saldo e o botao do extrato. */
+.mn-painel .mn-contas { margin: 0; padding: 0; list-style: none; }
+.mn-painel .mn-conta {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 4px;
+    border-top: 1px solid var(--mn-linha);
+}
+.mn-painel .mn-conta:first-child { border-top: 0; }
+.mn-painel .mn-conta-icone { color: var(--mn-cinza); font-size: var(--mn-icone-menu); }
+.mn-painel .mn-conta-meta { color: var(--mn-cinza); font-size: var(--mn-texto-rotulo); }
+.mn-painel .mn-conta-saldo { color: var(--mn-tinta); font-size: var(--mn-texto-leitura); font-variant-numeric: tabular-nums; font-weight: 700; text-align: right; white-space: nowrap; }
+.mn-painel .mn-conta-sem-saldo { color: var(--mn-cinza); font-size: var(--mn-texto-rotulo); font-weight: 400; }
+
+@media (max-width: 575.98px) {
+    .mn-painel .mn-numeros { gap: 10px; }
+    .mn-painel .mn-numero { padding: 13px 13px 12px; }
+    .mn-painel .mn-numero-icone { width: var(--mn-icone-numero-celular); height: var(--mn-icone-numero-celular); margin-bottom: 8px; }
+    .mn-painel .mn-numero-valor { font-size: var(--mn-texto-numero-celular); }
+    .mn-painel .mn-bloco { padding: 16px; }
+    .mn-painel .mn-conta { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .mn-painel .mn-parcela { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .mn-painel .mn-parcela .mn-etiqueta { grid-column: 2 / -1; justify-self: start; }
+    .mn-painel .mn-conta-extrato { grid-column: 2 / -1; justify-self: start; }
+}

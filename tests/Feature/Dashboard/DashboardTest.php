@@ -6,6 +6,7 @@ namespace Tests\Feature\Dashboard;
 
 use App\Enums\{StatusAgendamento, StatusParcela};
 use App\Modules\Dashboard\Services\DashboardService;
+use Carbon\Carbon;
 use Database\Factories\{AgendamentoFactory, ClienteFactory, PagamentoFactory, ParcelaPagamentoFactory, ServicoFactory};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -34,8 +35,11 @@ class DashboardTest extends TestCase
         $response->assertOk();
         $response->assertViewIs('dashboard::dashboard');
         $response->assertViewHas('agendamentosHoje');
-        $response->assertViewHas('totalClientes');
-        $response->assertViewHas('proximosAgendamentos');
+        $response->assertViewHas('aindaPorVir');
+        $response->assertViewHas('agendaDeHoje');
+        // O painel nao conta mais cadastro de clientes e servicos (visual novo, spec secao 7.2).
+        $response->assertViewMissing('totalClientes');
+        $response->assertViewMissing('servicosAtivos');
         $response->assertViewHas('parcelasVencendo');
     }
 
@@ -65,15 +69,6 @@ class DashboardTest extends TestCase
         ]);
 
         $this->assertSame(2, app(DashboardService::class)->agendamentosHoje());
-    }
-
-    public function test_total_clientes_reflete_cadastro_da_rede(): void
-    {
-        $contexto = $this->criarRedeAutenticada();
-
-        ClienteFactory::new()->count(3)->create(['rede_id' => $contexto['rede']->id]);
-
-        $this->assertSame(3, app(DashboardService::class)->totalClientes());
     }
 
     public function test_contas_a_receber_soma_apenas_parcelas_pendentes(): void
@@ -115,42 +110,80 @@ class DashboardTest extends TestCase
         $this->assertSame(150.0, $service->contasReceberTotal());
     }
 
-    public function test_proximos_agendamentos_traz_apenas_futuros_do_dia_em_andamento(): void
+    /** @param array<string, mixed> $contexto */
+    private function agendamento(array $contexto, string $inicio, StatusAgendamento $status): void
     {
-        // Ancora o "agora" cedo no dia: a janela e "hoje a partir de agora ate o fim
-        // do dia", entao +1..4h precisam caber no mesmo dia (evita flaky proximo da meia-noite).
-        $this->travelTo(today()->setTime(9, 0));
+        AgendamentoFactory::new()->create([
+            'rede_id' => $contexto['rede']->id,
+            'empresa_id' => $contexto['empresa']->id,
+            'atendente_id' => $contexto['usuario']->id,
+            'inicio' => $inicio,
+            'fim' => Carbon::parse($inicio)->addMinutes(30)->format('Y-m-d H:i:s'),
+            'status' => $status,
+        ]);
+    }
 
+    public function test_ainda_por_vir_conta_so_os_de_hoje_a_partir_de_agora(): void
+    {
+        // A suite roda com APP_FUSO_LOCAL=UTC: o relogio de parede e o proprio "agora".
+        $this->travelTo(Carbon::parse('2026-12-23 12:00:00'));
         $contexto = $this->criarRedeAutenticada();
 
-        // Futuro hoje, em andamento -> deve aparecer.
-        $futuro = AgendamentoFactory::new()->confirmado()->create([
-            'rede_id' => $contexto['rede']->id,
-            'empresa_id' => $contexto['empresa']->id,
-            'inicio' => now()->copy()->addHours(1),
-            'fim' => now()->copy()->addHours(2),
-        ]);
+        $this->agendamento($contexto, '2026-12-23 09:00:00', StatusAgendamento::Confirmado); // ja passou
+        $this->agendamento($contexto, '2026-12-23 15:00:00', StatusAgendamento::Agendado);   // conta
+        $this->agendamento($contexto, '2026-12-23 15:30:00', StatusAgendamento::Confirmado); // conta
+        $this->agendamento($contexto, '2026-12-23 16:00:00', StatusAgendamento::Cancelado);  // nao conta
+        $this->agendamento($contexto, '2026-12-23 17:00:00', StatusAgendamento::Finalizado); // nao conta
+        $this->agendamento($contexto, '2026-12-24 10:00:00', StatusAgendamento::Agendado);   // amanha
 
-        // Cancelado -> fora.
-        AgendamentoFactory::new()->cancelado()->create([
-            'rede_id' => $contexto['rede']->id,
-            'empresa_id' => $contexto['empresa']->id,
-            'inicio' => now()->copy()->addHours(3),
-            'fim' => now()->copy()->addHours(4),
-        ]);
+        $this->assertSame(2, app(DashboardService::class)->agendamentosAindaPorVir());
+        $this->get(route('dashboard'))->assertOk()->assertSee('2 ainda por vir');
+    }
 
-        // Amanha -> fora (so o dia corrente).
-        AgendamentoFactory::new()->confirmado()->create([
-            'rede_id' => $contexto['rede']->id,
-            'empresa_id' => $contexto['empresa']->id,
-            'inicio' => now()->copy()->addDay(),
-            'fim' => now()->copy()->addDay()->addHour(),
-        ]);
+    public function test_sem_nenhum_ainda_por_vir_o_cartao_diz_isso(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-23 12:00:00'));
+        $contexto = $this->criarRedeAutenticada();
+        $this->agendamento($contexto, '2026-12-23 09:00:00', StatusAgendamento::Finalizado);
 
-        $proximos = app(DashboardService::class)->proximosAgendamentos();
+        $this->get(route('dashboard'))->assertOk()->assertSee('Nenhum ainda por vir');
+    }
 
-        $this->assertCount(1, $proximos);
-        $this->assertSame($futuro->id, $proximos->first()->id);
+    public function test_agenda_de_hoje_e_o_dia_inteiro_sem_cancelados_ate_8(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-23 12:00:00'));
+        $contexto = $this->criarRedeAutenticada();
+
+        // 10 de hoje, de 08:00 a 17:00 de hora em hora: o das 08:00 ja atendido, o resto confirmado.
+        foreach (range(8, 17) as $hora) {
+            $status = $hora === 8 ? StatusAgendamento::Finalizado : StatusAgendamento::Confirmado;
+            $this->agendamento($contexto, sprintf('2026-12-23 %02d:00:00', $hora), $status);
+        }
+        $this->agendamento($contexto, '2026-12-23 12:30:00', StatusAgendamento::Cancelado);
+        $this->agendamento($contexto, '2026-12-24 09:00:00', StatusAgendamento::Agendado);
+
+        $agenda = app(DashboardService::class)->agendaDeHoje();
+
+        $this->assertSame(10, $agenda['total']);
+        $this->assertCount(8, $agenda['itens']);
+        $this->assertSame('08:00', $agenda['itens']->first()->inicio->format('H:i'));
+        $this->assertSame('15:00', $agenda['itens']->last()->inicio->format('H:i'));
+        $this->assertNotContains(StatusAgendamento::Cancelado, $agenda['itens']->pluck('status')->all());
+        $this->assertTrue($agenda['itens']->first()->relationLoaded('atendente'), 'A linha mostra quem atende.');
+
+        $html = (string) $this->get(route('dashboard'))->assertOk()->getContent();
+        $this->assertStringContainsString('e mais 2 na agenda', $html);
+        $this->assertSame(8, substr_count($html, 'data-agenda-linha'));
+    }
+
+    public function test_agenda_de_hoje_vazia_diz_isso_e_leva_a_agenda(): void
+    {
+        $this->criarRedeAutenticada();
+
+        $html = (string) $this->get(route('dashboard'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#data-painel-bloco="agenda".*?Nenhum agendamento para hoje.*?#s', $html);
+        $this->assertMatchesRegularExpression('#data-painel-bloco="agenda".*?href="'.preg_quote(route('agenda.index'), '#').'"[^>]*>.*?Abrir a agenda#s', $html);
+        $this->assertStringNotContainsString('na agenda</', $html);
     }
 
     public function test_parcelas_vencendo_traz_apenas_pendentes_no_intervalo(): void
@@ -254,15 +287,16 @@ class DashboardTest extends TestCase
         session(['empresas_atuais' => [$redeA['empresa']->id]]);
 
         $service = app(DashboardService::class);
-        $this->assertSame(2, $service->totalClientes());
         $this->assertSame(1, $service->agendamentosHoje());
+        $this->assertSame(1, $service->agendaDeHoje()['total']);
+        $this->assertSame([$clientesA->first()->id], $service->agendaDeHoje()['itens']->pluck('cliente_id')->all());
 
         // Logado na rede B: ve apenas os proprios numeros.
         $this->actingAs($redeB['usuario']);
         session(['empresas_atuais' => [$redeB['empresa']->id]]);
 
         $service = app(DashboardService::class);
-        $this->assertSame(5, $service->totalClientes());
         $this->assertSame(4, $service->agendamentosHoje());
+        $this->assertSame(4, $service->agendaDeHoje()['total']);
     }
 }

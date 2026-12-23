@@ -20,8 +20,7 @@ use Illuminate\Support\Collection;
  *
  * Tenancy assimetrica (nao e descuido): `Cliente` e rede-level (sem `empresa_id`) enquanto
  * as vendas sao por empresa. As agregacoes saem de VendaProduto/VendaEtapas — logo, ja
- * filtradas pelo `EmpresaTrait` — e os clientes vem pela rede, mesma assimetria que o
- * `DashboardService` documenta em `totalClientes()`.
+ * filtradas pelo `EmpresaTrait` — e os clientes vem pela rede (catalogo da rede).
  *
  * A empresa vem por PARAMETRO, nao do ambiente. Confiar so no global scope produzia um
  * resultado que dependia do estado da sessao: com duas unidades no header e nenhuma

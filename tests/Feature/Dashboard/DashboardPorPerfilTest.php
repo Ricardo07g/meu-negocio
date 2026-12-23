@@ -47,12 +47,14 @@ class DashboardPorPerfilTest extends TestCase
 
         $this->painel($recepcao)
             ->assertSee('Agendamentos hoje')
-            ->assertSee('Clientes cadastrados')
-            ->assertSee('Serviços cadastrados')
+            // Cadastro nao e numero do dia: os dois cartoes sairam do painel (spec secao 7.2).
+            ->assertDontSee('Clientes cadastrados')
+            ->assertDontSee('Serviços cadastrados')
             ->assertSee('data-painel-bloco="agenda"', false)
             ->assertDontSee('Receita do mês')
             ->assertDontSee('Despesas do mês')
             ->assertDontSee('Caixa de hoje')
+            ->assertDontSee('data-painel-bloco="caixa"', false)
             ->assertDontSee('A receber')
             ->assertDontSee('data-painel-bloco="financeiro"', false)
             ->assertDontSee('id="chart-fluxo"', false)
@@ -125,7 +127,8 @@ class DashboardPorPerfilTest extends TestCase
         $this->painel($usuario)
             ->assertSee('data-painel-bloco="boas-vindas"', false)
             ->assertSee('fale com o administrador da conta')
-            ->assertDontSee('class="card stretch stretch-full kpi-card"', false)
+            ->assertDontSee('data-painel-numero', false)
+            ->assertDontSee('data-painel-bloco="caixa"', false)
             ->assertDontSee('data-painel-bloco="atalhos"', false)
             ->assertDontSee('apexcharts', false);
     }
@@ -135,46 +138,60 @@ class DashboardPorPerfilTest extends TestCase
         $this->criarRedeAutenticada();
 
         $dados = app(DashboardService::class)->indicadores(new BlocosDoPainel(
-            agenda: true, clientes: false, servicos: false, resultado: false, caixa: false, aReceber: false, contas: false,
+            agenda: true, resultado: false, caixa: false, aReceber: false, contas: false,
         ));
 
-        $this->assertArrayHasKey('agendamentosHoje', $dados);
-        foreach (['receitaMes', 'despesaMes', 'fluxoUltimos6Meses', 'caixasAbertos', 'totalContasReceber', 'parcelasVencendo', 'saldoPorConta', 'totalClientes'] as $chave) {
+        foreach (['agendamentosHoje', 'aindaPorVir', 'agendaDeHoje', 'agendamentosPorStatusMes'] as $chave) {
+            $this->assertArrayHasKey($chave, $dados);
+        }
+        foreach (['receitaMes', 'despesaMes', 'fluxoUltimos6Meses', 'caixasAbertos', 'unidadesNoFiltro', 'totalContasReceber', 'parcelasVencendo', 'saldoPorConta', 'totalClientes', 'servicosAtivos'] as $chave) {
             $this->assertArrayNotHasKey($chave, $dados, "{$chave} nao pode ser calculado para quem nao ve o bloco.");
+        }
+
+        $soCaixa = app(DashboardService::class)->indicadores(new BlocosDoPainel(
+            agenda: false, resultado: false, caixa: true, aReceber: false, contas: false,
+        ));
+        $this->assertArrayHasKey('unidadesNoFiltro', $soCaixa);
+        foreach (['agendamentosHoje', 'aindaPorVir', 'agendaDeHoje', 'agendamentosPorStatusMes'] as $chave) {
+            $this->assertArrayNotHasKey($chave, $soCaixa, "{$chave} nao pode ser calculado para quem nao ve a agenda.");
         }
     }
 
-    public function test_atalhos_seguem_a_permissao_da_tela_de_destino(): void
+    public function test_painel_nao_tem_mais_atalhos(): void
     {
-        // Os dois antes do primeiro login: perfil de rede so se cria sem ninguem de outra rede logado.
-        ['usuario' => $recepcao] = $this->funcionario(['agendamento.ver', 'agendamento.criar', 'cliente.ver', 'cliente.criar']);
-        ['usuario' => $financeiro] = $this->funcionario(['financeiro.ver', 'despesa.ver', 'despesa.criar']);
+        // Decisao do dono: os atalhos repetiam o menu. No celular, a barra azul faz esse papel.
+        $this->criarRedeAutenticada();
 
-        $this->painel($recepcao)
-            ->assertSee('data-painel-bloco="atalhos"', false)
-            ->assertSee(route('vendas.create'), false)
-            ->assertSee(route('clientes.create'), false)
-            ->assertDontSee(route('despesas.create'), false)
-            ->assertDontSee('Caixa do dia');
-
-        $this->painel($financeiro)
-            ->assertSee(route('despesas.create'), false)
-            ->assertSee('Caixa do dia')
-            ->assertDontSee(route('vendas.create'), false)
-            ->assertDontSee(route('clientes.create'), false);
+        $html = (string) $this->get(route('dashboard'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-painel-bloco="atalhos"', $html);
+        preg_match('#<main class="nxl-content">.*</main>#s', $html, $miolo);
+        foreach (['vendas.create', 'clientes.create', 'despesas.create'] as $rota) {
+            $this->assertStringNotContainsString(route($rota), $miolo[0], $rota);
+        }
     }
 
-    public function test_atalho_de_criar_exige_poder_listar(): void
+    public function test_aviso_do_caixa_fechado_leva_ao_caixa_e_some_para_quem_nao_ve_o_caixa(): void
     {
-        // Depois de salvar, a tela volta para a listagem: quem cria sem listar gravaria e cairia
-        // em "sem permissao". O atalho so aparece com as duas.
-        ['usuario' => $usuario] = $this->funcionario(['agendamento.criar', 'cliente.criar', 'financeiro.ver', 'despesa.criar']);
+        // Antes do primeiro login: perfil de rede so se cria sem ninguem de outra rede logado.
+        ['usuario' => $recepcao] = $this->funcionario(['agendamento.ver', 'cliente.ver']);
+        $this->criarRedeAutenticada();
 
-        $this->painel($usuario)
-            ->assertDontSee(route('vendas.create'), false)
-            ->assertDontSee(route('clientes.create'), false)
-            ->assertDontSee(route('despesas.create'), false)
-            ->assertSee('Caixa do dia');
+        $html = (string) $this->get(route('dashboard'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#data-painel-bloco="caixa".*?Caixa de hoje fechado.*?href="'.preg_quote(route('caixas.index'), '#').'"[^>]*>\s*Abrir caixa#s', $html);
+
+        $this->actingAs($recepcao)->get(route('dashboard'))->assertOk()
+            ->assertDontSee('data-painel-bloco="caixa"', false)
+            ->assertDontSee('Abrir caixa');
+    }
+
+    public function test_quem_ve_o_caixa_mas_nao_abre_ve_o_aviso_com_ver_caixa(): void
+    {
+        // O botao promete o que a tela deixa fazer: abrir o caixa pede `financeiro.criar`.
+        ['usuario' => $usuario] = $this->funcionario(['financeiro.ver']);
+
+        $html = (string) $this->painel($usuario)->getContent();
+        $this->assertMatchesRegularExpression('#data-painel-bloco="caixa".*?Caixa de hoje fechado.*?href="'.preg_quote(route('caixas.index'), '#').'"[^>]*>\s*Ver caixa#s', $html);
+        $this->assertStringNotContainsString('Abrir caixa', $html);
     }
 
     public function test_caixa_de_hoje_soma_as_unidades_do_filtro_e_respeita_a_unidade_escolhida(): void
@@ -193,15 +210,35 @@ class DashboardPorPerfilTest extends TestCase
         }
         session(['empresas_atuais' => [$contexto['empresa']->id, $filial->id]]);
 
-        $this->get(route('dashboard', ['empresa_id' => 'todas']))->assertOk()
-            ->assertSee('R$ 150,00')
-            ->assertSee('2 caixas abertos hoje');
+        $html = (string) $this->get(route('dashboard', ['empresa_id' => 'todas']))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#<div class="mn-aviso mn-aviso-verde[^"]*" data-painel-bloco="caixa"#', $html);
+        $this->assertStringContainsString('Caixas de hoje abertos · R$ 150,00 na gaveta', $html);
 
         // Escolhendo a filial, so o caixa dela: o da unidade central nao entra na soma.
         $this->get(route('dashboard', ['empresa_id' => $filial->id]))->assertOk()
-            ->assertSee('Aberto hoje com R$ 50,00')
+            ->assertSee('Caixa de hoje aberto · R$ 50,00 na gaveta')
+            ->assertSee('Ver caixa')
             ->assertDontSee('R$ 150,00')
-            ->assertDontSee('caixas abertos hoje');
+            ->assertDontSee('caixas abertos');
+    }
+
+    public function test_com_todas_as_unidades_e_so_parte_aberta_o_aviso_fica_amarelo(): void
+    {
+        $contexto = $this->criarRedeAutenticada();
+        $filial = $this->criarEmpresaExtra($contexto['rede']->id, 'Filial Norte');
+        app(ContaService::class)->semearPadrao($contexto['rede']->id, $filial->id);
+        CaixaFactory::new()->aberto()->create([
+            'rede_id' => $contexto['rede']->id,
+            'empresa_id' => $filial->id,
+            'usuario_id' => $contexto['usuario']->id,
+            'saldo_abertura' => 50.00,
+        ]);
+        session(['empresas_atuais' => [$contexto['empresa']->id, $filial->id]]);
+
+        $html = (string) $this->get(route('dashboard', ['empresa_id' => 'todas']))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#<div class="mn-aviso mn-aviso-amarelo[^"]*" data-painel-bloco="caixa"#', $html);
+        $this->assertStringContainsString('1 de 2 caixas abertos · R$ 50,00 na gaveta', $html);
+        $this->assertMatchesRegularExpression('#data-painel-bloco="caixa".*?Ver caixa#s', $html);
     }
 
     public function test_grafico_de_6_meses_no_dia_31_nao_pula_mes(): void
@@ -217,6 +254,25 @@ class DashboardPorPerfilTest extends TestCase
         $this->assertSame('Jul/26', $meses[5]['label']);
     }
 
+    public function test_unidade_sem_financeiro_nao_conta_como_caixa_fechado(): void
+    {
+        // No Gratis a unidade nao tem caixa: com "Todas", ela nao pode deixar o aviso amarelo para sempre.
+        $contexto = $this->criarRedeAutenticada();
+        $filial = $this->criarEmpresaExtra($contexto['rede']->id, 'Filial Gratis');
+        $filial->update(['plano_id' => Plano::where('slug', Plano::GRATIS)->value('id')]);
+        CaixaFactory::new()->aberto()->create([
+            'rede_id' => $contexto['rede']->id,
+            'empresa_id' => $contexto['empresa']->id,
+            'usuario_id' => $contexto['usuario']->id,
+            'saldo_abertura' => 80.00,
+        ]);
+        session(['empresas_atuais' => [$contexto['empresa']->id, $filial->id]]);
+
+        $html = (string) $this->get(route('dashboard', ['empresa_id' => 'todas']))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#<div class="mn-aviso mn-aviso-verde[^"]*" data-painel-bloco="caixa"#', $html);
+        $this->assertStringContainsString('Caixa de hoje aberto · R$ 80,00 na gaveta', $html);
+    }
+
     public function test_caixa_de_hoje_mostra_o_que_ha_na_gaveta_e_nao_so_a_abertura(): void
     {
         $contexto = $this->criarRedeAutenticada();
@@ -230,9 +286,7 @@ class DashboardPorPerfilTest extends TestCase
         LancamentoFactory::new()->debito()->create(['conta_id' => $caixa->conta_id, 'caixa_id' => $caixa->id, 'valor' => 20.00]);
 
         $this->get(route('dashboard'))->assertOk()
-            ->assertSee('Na gaveta agora')
-            ->assertSee('R$ 130,00')
-            ->assertSee('Aberto hoje com R$ 100,00');
+            ->assertSee('Caixa de hoje aberto · R$ 130,00 na gaveta');
     }
 
     public function test_contas_dizem_a_unidade_quando_o_filtro_tem_varias(): void
