@@ -26,7 +26,7 @@ class EsqueciSenhaController extends Controller
     public function sendResetLinkEmail(Request $request): RedirectResponse
     {
         try {
-            $request->validate([
+            $dados = $request->validate([
                 'email' => ['required', 'email'],
             ]);
 
@@ -51,10 +51,13 @@ class EsqueciSenhaController extends Controller
                 ]);
             }
 
-            return back()->with(
-                'sucesso',
-                'Se o email informado estiver cadastrado, enviaremos um link de recuperação em instantes.'
-            );
+            // A tela "Confira seu e-mail" sai do envio do formulario, nunca do retorno acima: o
+            // mesmo texto para quem existe, quem nao existe e quem teve o envio falhando. O e-mail
+            // digitado fica na sessao (nao na URL) para a confirmacao e para o "Enviar o link de
+            // novo" voltar ao formulario ja preenchido.
+            $request->session()->put('esqueci_senha.email', $dados['email']);
+
+            return back()->with('link_enviado', true);
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao processar pedido de recuperação de senha');
         }

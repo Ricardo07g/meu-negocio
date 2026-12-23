@@ -383,6 +383,8 @@
 .mn-entrada-bloco { margin-bottom: 18px; }
 .mn-entrada form .cf-turnstile { margin: 2px 0 14px; }
 .mn-entrada form > .btn-primary { margin-top: 4px; }
+/* Aviso do anti-robo (pacote GuardaBot: `text-danger small text-center`): no tamanho de leitura. */
+.mn-entrada form .text-danger.small { font-size: 15px; color: var(--mn-vermelho-500); margin: -4px 0 14px !important; }
 
 /* ── Avisos ─────────────────────────────────────────────────────────────── */
 .mn-entrada .alert {
