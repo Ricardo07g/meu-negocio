@@ -283,7 +283,8 @@ class UsuarioService
             ->when($todaARede, fn ($q) => $q->withoutGlobalScope('empresa'))
             ->whereIn('atendente_id', $ids)
             ->whereIn('status', [StatusAgendamento::Agendado, StatusAgendamento::Confirmado])
-            ->where('inicio', '>=', Relogio::parede())
+            // "A partir de hoje": o atendimento de mais cedo, ainda marcado, tambem fica para remarcar.
+            ->where('inicio', '>=', Relogio::hoje().' 00:00:00')
             ->groupBy('atendente_id')
             ->selectRaw('atendente_id, count(*) as total')
             ->pluck('total', 'atendente_id')

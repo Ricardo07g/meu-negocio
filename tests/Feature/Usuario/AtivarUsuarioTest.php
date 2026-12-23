@@ -242,6 +242,17 @@ class AtivarUsuarioTest extends TestCase
         $this->assertMatchesRegularExpression('#data-ativo-usuario="'.$alvo->id.'"[^>]*data-futuros="1"#', $html);
     }
 
+    public function test_contagem_comeca_no_inicio_de_hoje(): void
+    {
+        // As 15h, o atendimento das 9h de hoje ainda marcado conta ("a partir de hoje"); o de ontem, nao.
+        $this->travelTo(now()->startOfDay()->setTime(15, 0));
+        $base = ['empresa_id' => $this->empresa->id, 'rede_id' => $this->rede->id, 'atendente_id' => $this->comum->id];
+        AgendamentoFactory::new()->create($base + ['inicio' => now()->setTime(9, 0), 'fim' => now()->setTime(10, 0)]);
+        AgendamentoFactory::new()->create($base + ['inicio' => now()->subDay()->setTime(9, 0), 'fim' => now()->subDay()->setTime(10, 0)]);
+
+        $this->assertSame(1, $this->service()->agendamentosFuturos($this->comum));
+    }
+
     public function test_inativar_mantem_os_agendamentos_futuros(): void
     {
         $agendamento = AgendamentoFactory::new()->create([
