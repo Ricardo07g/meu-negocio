@@ -2,6 +2,7 @@
 
 @section('titulo', 'Formas de Pagamento - Meu Negócio')
 @section('titulo-pagina', 'Formas de Pagamento')
+@section('unidade-no-topo', '1')
 @section('breadcrumb')
     <li class="breadcrumb-item active">Formas de Pagamento</li>
 @endsection
@@ -17,7 +18,6 @@
             <label class="form-label">Buscar</label>
             <input type="text" name="q" class="form-control" placeholder="Nome da forma..." value="{{ request('q') }}">
         </div>
-        @include('partials.filtro-empresa-listagem', ['modo' => 'embed', 'colunaCss' => 'col-12 col-sm-6 col-md-3'])
         <div class="col-12 col-sm-6 col-md-3">
             <label class="form-label">Tipo</label>
             <select name="tipo" class="form-select">

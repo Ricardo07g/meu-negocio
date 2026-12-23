@@ -7,6 +7,12 @@
 (function () {
     'use strict';
 
+    // ── O que so serve sem JS ─────────────────────────────────────────────────
+    // O "Trocar" da unidade: com JS, escolher ja envia (data-submeter-ao-mudar, mn-admin.js).
+    document.querySelectorAll('[data-so-sem-js]').forEach(function (elemento) {
+        elemento.hidden = true;
+    });
+
     // ── "Ajustes" do menu ─────────────────────────────────────────────────────
     function alternarAjustes(botao, abrir) {
         var conteudo = document.getElementById(botao.getAttribute('aria-controls'));

@@ -2,6 +2,7 @@
 
 @section('titulo', 'Início - Meu Negócio')
 @section('titulo-pagina', 'Início')
+@section('unidade-no-topo', '1')
 
 @php
     /** @var \App\Modules\Dashboard\Support\BlocosDoPainel $blocos */
@@ -128,7 +129,6 @@
 
 @section('content')
     {{-- Filtro de empresa --}}
-    @include('partials.filtro-empresa-listagem')
 
     {{-- Saudacao + data --}}
     <div class="dash-saudacao mb-3">

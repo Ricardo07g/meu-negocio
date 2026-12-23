@@ -329,12 +329,13 @@ body.mn-painel {
 body.mn-painel .nxl-container { top: 0 !important; }
 .mn-painel .mn-topo {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "texto acoes";
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "texto unidade acoes";
     align-items: center;
-    gap: 12px 20px;
+    gap: 12px 10px;
     padding: 22px 30px 6px;
 }
+.mn-painel .mn-topo-texto { margin-right: 10px; }
 .mn-painel .mn-topo-marca { display: none; }
 .mn-painel .mn-topo-texto { grid-area: texto; min-width: 0; }
 .mn-painel .mn-topo-titulo {
@@ -362,6 +363,53 @@ body.mn-painel .nxl-container { top: 0 !important; }
 .mn-painel .mn-trilha .breadcrumb-item.active { color: var(--mn-tinta); }
 .mn-painel .mn-trilha a { color: var(--mn-azul-600); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .mn-painel .mn-topo-acoes { grid-area: acoes; display: flex; align-items: center; gap: 10px; }
+
+/* Unidade (partials.filtro-empresa-listagem, modo topo): pilula "Unidade: <escolha>". Nome longo
+   corta com reticencias dentro da pilula, sem empurrar o sino e a pessoa. */
+.mn-painel .mn-topo-unidade { grid-area: unidade; min-width: 0; }
+.mn-painel .mn-unidade {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--mn-altura-alvo);
+    max-width: 22rem;
+    margin: 0;
+    padding: 0 6px 0 14px;
+    border: 1.5px solid var(--mn-borda);
+    border-radius: var(--mn-raio-pilula);
+    background: var(--mn-branco);
+}
+.mn-painel .mn-unidade:focus-within { border-color: var(--mn-azul-500); box-shadow: var(--mn-anel-foco); }
+.mn-painel .mn-unidade-rotulo {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    color: var(--mn-tinta-suave);
+    font-size: var(--mn-texto-leitura);
+    font-weight: 600;
+}
+.mn-painel .mn-unidade-rotulo i { color: var(--mn-cinza); }
+.mn-painel .mn-unidade-rotulo span::after { content: ":"; }
+.mn-painel .mn-unidade-campo {
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 auto;
+    padding: 6px 24px 6px 2px;
+    border: 0;
+    background-color: transparent;
+    color: var(--mn-tinta);
+    font-family: var(--mn-fonte-texto);
+    font-size: var(--mn-texto-leitura);
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.mn-painel .mn-unidade-campo:focus { outline: none; }
+.mn-painel .mn-unidade-trocar { flex: none; min-height: calc(var(--mn-altura-alvo) - 10px); padding: 0 12px; font-size: var(--mn-texto-rotulo); }
+.mn-painel [data-so-sem-js][hidden] { display: none; }
 
 /* Sino (partials.sino): botao redondo branco; o tema so o desenhava dentro do cabecalho antigo. */
 .mn-painel .mn-topo .nxl-h-item { position: relative; display: flex; }
@@ -463,12 +511,14 @@ body.mn-painel .nxl-container { top: 0 !important; }
 @media (max-width: 991.98px) {
     .mn-painel .mn-topo {
         grid-template-columns: auto minmax(0, 1fr);
-        grid-template-areas: "marca acoes" "texto texto";
+        grid-template-areas: "marca acoes" "texto texto" "unidade unidade";
         padding: 14px 30px 4px;
     }
     .mn-painel .mn-topo-marca { display: inline-flex; grid-area: marca; align-items: center; }
     .mn-painel .mn-topo-acoes { justify-self: end; }
     .mn-painel .mn-topo-titulo { font-size: var(--mn-texto-titulo-painel-celular); }
+    .mn-painel .mn-topo-texto { margin-right: 0; }
+    .mn-painel .mn-unidade { max-width: none; }
     .mn-painel .mn-pessoa-botao { padding: 4px; }
     /* So a foto aparece; nome e perfil continuam para o leitor de tela. */
     .mn-painel .mn-pessoa-texto,

@@ -101,8 +101,14 @@
                 </ol>
                 @endif
             </div>
+            {{-- So nas telas que mostram dados por unidade e ja tinham o filtro (spec secao 6): a tela
+                 pede com @section('unidade-no-topo', '1'). O partial nao desenha nada com uma unidade so. --}}
+            @if(\Illuminate\Support\Facades\View::hasSection('unidade-no-topo'))
+            <div class="mn-topo-unidade">
+                @include('partials.filtro-empresa-listagem', ['modo' => 'topo'])
+            </div>
+            @endif
             <div class="mn-topo-acoes">
-                <div class="mn-topo-unidade"></div>
                 @include('partials.sino')
                 {{-- Sem a classe `dropdown` no wrapper: o common-init.min.js do Duralux liga hover nos
                      `.dropdown` do cabecalho e dessincroniza o Bootstrap (o clique fechava o menu). --}}
