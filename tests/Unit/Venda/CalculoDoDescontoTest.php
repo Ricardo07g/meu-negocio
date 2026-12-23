@@ -71,7 +71,7 @@ class CalculoDoDescontoTest extends TestCase
             $this->fail('Deveria recusar acima do limite.');
         } catch (NegocioException $e) {
             $this->assertSame(
-                'O desconto desta venda é de R$ 20,00 (8,7%) e passa do seu limite de 5% (até R$ 11,50). Ajuste os valores ou peça a um administrador para registrar a venda.',
+                'O desconto desta venda é de R$ 20,00 (8,7%) e passa do seu limite de 5% (até R$ 11,50). Ajuste os valores ou peça a aprovação do desconto.',
                 $e->getMessage(),
             );
         }
@@ -93,7 +93,7 @@ class CalculoDoDescontoTest extends TestCase
         $calculo = CalculoDoDesconto::deLinhasEmCentavos([['tabela' => 10000, 'cobrado' => 9900]]);
 
         $this->expectException(NegocioException::class);
-        $this->expectExceptionMessage('Seu perfil não permite dar desconto. Ajuste os valores ou peça a um administrador para registrar a venda.');
+        $this->expectExceptionMessage('Qualquer desconto precisa de aprovação. Ajuste os valores ou peça a aprovação do desconto.');
 
         $calculo->exigirDentroDoLimite(0.0);
     }

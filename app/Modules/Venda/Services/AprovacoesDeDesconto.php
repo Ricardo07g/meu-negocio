@@ -8,11 +8,13 @@ use App\Enums\SituacaoAprovacaoDesconto as Situacao;
 use App\Exceptions\NegocioException;
 use App\Modules\Agenda\Actions\VerificarDisponibilidadeAction;
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Pagamento\Models\Pagamento;
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Usuario\Models\Usuario;
 use App\Modules\Venda\Actions\VenderEtapasAction;
+use App\Modules\Venda\DTOs\AprovacaoInformada;
 use App\Modules\Venda\Models\AprovacaoDeDesconto;
-use App\Modules\Venda\Support\{LeitorDaVenda, VendaLida};
+use App\Modules\Venda\Support\{FotoDaVenda, LeitorDaVenda, VendaLida};
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\{DB, Gate};
 
@@ -95,11 +97,11 @@ class AprovacoesDeDesconto
     }
 
     /** O vendedor desiste (ou vai editar a venda). Pedido que ja nao vive fica como esta. */
-    public function cancelar(AprovacaoDeDesconto $pedido, Usuario $vendedor): void
+    public function cancelar(AprovacaoDeDesconto $pedido, Usuario $vendedor, ?string $motivo = null): void
     {
-        DB::transaction(function () use ($pedido, $vendedor): void {
+        DB::transaction(function () use ($pedido, $vendedor, $motivo): void {
             if ($this->mudar($pedido, Situacao::vivas(), ['situacao' => Situacao::Cancelado])) {
-                $this->registrar(DescricaoAtividade::CancelouPedidoDeDesconto, $pedido, $vendedor);
+                $this->registrar(DescricaoAtividade::CancelouPedidoDeDesconto, $pedido, $vendedor, array_filter(['motivo' => $motivo]));
             }
         });
     }
@@ -120,6 +122,90 @@ class AprovacoesDeDesconto
         $this->registrarVencimentos($doPedido());
 
         return $doPedido()->with('aprovador')->firstOrFail();
+    }
+
+    // ── Ao gravar a venda ─────────────────────────────────────────────────
+
+    /**
+     * A aprovacao informada libera ESTA venda? Roda ANTES da transacao da venda: assim a venda
+     * diferente derruba a aprovacao de verdade (dentro dela, o rollback a devolveria).
+     *
+     * @throws NegocioException
+     */
+    public function conferir(AprovacaoInformada $informada, FotoDaVenda $foto, Usuario $vendedor): AprovacaoDeDesconto
+    {
+        $dela = fn (): Builder => $this->daRede((int) $vendedor->rede_id)
+            ->where('solicitante_id', $vendedor->getKey())
+            ->where('empresa_id', $informada->empresaId)
+            ->whereKey($informada->id);
+
+        $this->registrarVencimentos($dela());
+        $pedido = $dela()->first();
+
+        if ($pedido === null) {
+            throw new NegocioException('Aprovação não encontrada para esta venda.');
+        }
+
+        if ($pedido->situacao !== Situacao::Aprovado) {
+            throw new NegocioException($this->porQueNaoVale($pedido));
+        }
+
+        if (! hash_equals($pedido->impressao, $foto->impressao())) {
+            $mensagem = $foto->soMudouATabela($pedido->foto)
+                ? 'Os preços do cadastro mudaram depois do pedido. Peça a aprovação de novo.'
+                : 'A venda mudou depois da aprovação. Peça a aprovação de novo.';
+
+            $this->cancelar($pedido, $vendedor, $mensagem);
+
+            throw new NegocioException($mensagem);
+        }
+
+        return $pedido;
+    }
+
+    /**
+     * Gasta a aprovacao, DENTRO da transacao da venda e antes de criar qualquer coisa: de dois envios
+     * ao mesmo tempo, o segundo espera este UPDATE e e recusado; se a venda falhar, o rollback devolve
+     * a aprovacao.
+     *
+     * @throws NegocioException
+     */
+    public function usar(AprovacaoDeDesconto $pedido): void
+    {
+        $impressao = $pedido->impressao;
+
+        $usou = $this->mudar(
+            $pedido,
+            [Situacao::Aprovado],
+            ['situacao' => Situacao::Usado, 'usado_em' => now()],
+            fn (Builder $q) => $q->whereNull('usado_em')->where('expira_em', '>', now())->where('impressao', $impressao),
+        );
+
+        if (! $usou) {
+            throw new NegocioException($this->porQueNaoVale($pedido));
+        }
+    }
+
+    /** Liga a aprovacao gasta ao titulo que nasceu dela, na mesma transacao. */
+    public function vincular(AprovacaoDeDesconto $pedido, Pagamento $titulo): void
+    {
+        if ((int) $titulo->empresa_id !== (int) $pedido->empresa_id) {
+            throw new NegocioException('Aprovação não encontrada para esta venda.');
+        }
+
+        $this->daRede((int) $pedido->rede_id)->whereKey($pedido->getKey())->update(['pagamento_id' => $titulo->getKey()]);
+        $pedido->refresh();
+        $this->registrar(DescricaoAtividade::UsouAprovacaoDeDesconto, $pedido, $pedido->solicitante, ['pagamento_id' => $titulo->getKey()]);
+    }
+
+    private function porQueNaoVale(AprovacaoDeDesconto $pedido): string
+    {
+        return match (true) {
+            $pedido->situacao === Situacao::Usado => 'Esta aprovação já foi usada em outra venda.',
+            $pedido->situacao === Situacao::Vencido,
+            $pedido->situacao === Situacao::Aprovado && ! $pedido->viva() => 'A aprovação venceu. Peça de novo.',
+            default => 'Este desconto não está aprovado.',
+        };
     }
 
     // ── De quem aprova ────────────────────────────────────────────────────

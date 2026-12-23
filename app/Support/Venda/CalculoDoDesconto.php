@@ -146,8 +146,8 @@ final class CalculoDoDesconto
     }
 
     /**
-     * Recusa a venda cujo desconto passa do limite de quem vende. Na etapa 1 nao ha pedido de
-     * aprovacao: a saida e ajustar os valores ou um administrador registrar a venda.
+     * Recusa a venda cujo desconto passa do limite de quem vende e que veio sem aprovacao: a saida
+     * e ajustar os valores ou pedir (ADR-0040).
      *
      * @throws NegocioException
      */
@@ -157,10 +157,10 @@ final class CalculoDoDesconto
             return;
         }
 
-        $saida = 'Ajuste os valores ou peça a um administrador para registrar a venda.';
+        $saida = 'Ajuste os valores ou peça a aprovação do desconto.';
 
         if ((float) $limite <= 0) {
-            throw new NegocioException("Seu perfil não permite dar desconto. {$saida}");
+            throw new NegocioException("Qualquer desconto precisa de aprovação. {$saida}");
         }
 
         // Percentual no formato da tela ("8,7%", "5%") e os reais junto: 5,001% arredonda para

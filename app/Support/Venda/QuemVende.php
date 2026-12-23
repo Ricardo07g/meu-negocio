@@ -20,11 +20,16 @@ final class QuemVende
         return $id === null ? null : (int) $id;
     }
 
-    /** `null` = sem limite (Admin de sistema, ou ninguem logado). */
-    public static function limite(): ?float
+    public static function pessoa(): ?Usuario
     {
         $usuario = auth()->user();
 
-        return $usuario instanceof Usuario ? $usuario->limiteDeDesconto() : null;
+        return $usuario instanceof Usuario ? $usuario : null;
+    }
+
+    /** `null` = sem limite (Admin de sistema, ou ninguem logado). */
+    public static function limite(): ?float
+    {
+        return self::pessoa()?->limiteDeDesconto();
     }
 }

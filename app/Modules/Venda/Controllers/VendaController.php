@@ -11,6 +11,7 @@ use App\Modules\FormaPagamento\Models\FormaPagamento;
 use App\Modules\Produto\Models\Produto;
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Usuario\Models\Usuario;
+use App\Modules\Venda\DTOs\AprovacaoInformada;
 use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
 use App\Modules\Venda\Requests\CriarVendaRequest;
 use App\Modules\Venda\Services\VendaService;
@@ -158,6 +159,9 @@ class VendaController extends Controller
         $this->leitor->exigirCaixaAberto($venda);
 
         $pagamento = $venda->pagamento;
+        $aprovacao = $request->filled('aprovacao_id')
+            ? new AprovacaoInformada((int) $request->validated('aprovacao_id'), $empresaId)
+            : null;
 
         if ($venda->tipo === VendaLida::PRODUTO) {
             $this->service->criarVendaProduto(
@@ -172,6 +176,7 @@ class VendaController extends Controller
                 observacao: $venda->observacao,
                 parcelasPersonalizadas: $pagamento->parcelasPersonalizadas,
                 formaRecebimentoPrazo: $pagamento->formaRecebimentoPrazo,
+                aprovacao: $aprovacao,
             );
 
             return redirect()->route('vendas.index')->with('sucesso', 'Venda de produto registrada com sucesso.');
@@ -213,6 +218,7 @@ class VendaController extends Controller
                 parcelasPersonalizadas: $pagamento->parcelasPersonalizadas,
                 formaRecebimentoPrazo: $pagamento->formaRecebimentoPrazo,
                 forcarHorario: $encaixe,
+                aprovacao: $aprovacao,
             );
 
             return redirect()->route('vendas.index')->with('sucesso', 'Serviço em etapas vendido com sucesso! Agendamentos criados.');
@@ -229,6 +235,7 @@ class VendaController extends Controller
             formaRecebimentoPrazo: $pagamento->formaRecebimentoPrazo,
             forcarHorario: $encaixe,
             valorCobrado: $venda->valorCobrado,
+            aprovacao: $aprovacao,
         );
 
         return redirect()->route('vendas.index')->with('sucesso', 'Agendamento criado com sucesso.');

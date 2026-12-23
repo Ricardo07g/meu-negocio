@@ -17,8 +17,9 @@ use App\Modules\Pagamento\Models\Pagamento;
 use App\Modules\Produto\Models\Produto;
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Venda\Actions\{CriarVendaProdutoAction, VenderEtapasAction};
-use App\Modules\Venda\DTOs\{RecebimentoData, VenderEtapasData};
-use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
+use App\Modules\Venda\DTOs\{AprovacaoInformada, RecebimentoData, VenderEtapasData};
+use App\Modules\Venda\Models\{AprovacaoDeDesconto, VendaEtapas, VendaProduto};
+use App\Modules\Venda\Support\{FotoDaVenda, PagamentoDaVenda};
 use App\Support\{Busca, Relogio};
 use App\Support\Venda\{CalculoDoDesconto, QuemVende};
 use Carbon\{Carbon, CarbonImmutable};
@@ -35,6 +36,7 @@ class VendaService
         private CaixaService $caixaService,
         private CriarPagamentoComParcelasAction $criarPagamento,
         private CriarVendaProdutoAction $criarVendaProdutoAction,
+        private AprovacoesDeDesconto $aprovacoes,
     ) {}
 
     public function listar(array $filtros = [], int $perPage = 20): LengthAwarePaginator
@@ -368,17 +370,21 @@ class VendaService
         ?FormaRecebimentoPrazo $formaRecebimentoPrazo = null,
         bool $forcarHorario = false,
         ?float $valorCobrado = null,
+        ?AprovacaoInformada $aprovacao = null,
     ): Agendamento {
         $calculo = CalculoDoDesconto::deServicoUnico(Servico::findOrFail($data->servico_id), $valorCobrado);
-        $this->exigirDentroDoLimiteDeQuemVende($calculo);
+        $pago = new PagamentoDaVenda($condicao, $recebimentos, $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo);
+        $liberada = $this->liberarDesconto($calculo, $aprovacao, fn (int $empresaId): FotoDaVenda => FotoDaVenda::deServicoUnico($empresaId, $data, $calculo, $pago));
 
-        return DB::transaction(function () use ($data, $condicao, $mesReferencia, $recebimentos, $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo, $forcarHorario, $calculo) {
+        return DB::transaction(function () use ($data, $condicao, $mesReferencia, $recebimentos, $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo, $forcarHorario, $calculo, $liberada) {
+            $this->gastarAprovacao($liberada);
             $agendamento = $this->criarAgendamento->executar($data, $forcarHorario);
 
             $pagamento = $this->criarTituloDoAgendamento(
                 $agendamento, $calculo, $condicao, $mesReferencia, $recebimentos,
                 $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo,
             );
+            $this->vincularAprovacao($liberada, $pagamento);
 
             $this->baixarAVistaSeAplicavel($pagamento, $condicao, $recebimentos);
 
@@ -484,11 +490,14 @@ class VendaService
         ?array $parcelasPersonalizadas = null,
         ?FormaRecebimentoPrazo $formaRecebimentoPrazo = null,
         bool $forcarHorario = false,
+        ?AprovacaoInformada $aprovacao = null,
     ): VendaEtapas {
         $calculo = CalculoDoDesconto::deEtapas(Servico::findOrFail($data->servico_id), count($data->datas), (float) $data->valor_total);
-        $this->exigirDentroDoLimiteDeQuemVende($calculo);
+        $pago = new PagamentoDaVenda($condicao, $recebimentos, $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo);
+        $liberada = $this->liberarDesconto($calculo, $aprovacao, fn (int $empresaId): FotoDaVenda => FotoDaVenda::deEtapas($empresaId, $data, $calculo, $pago));
 
-        return DB::transaction(function () use ($data, $condicao, $mesReferencia, $recebimentos, $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo, $forcarHorario, $calculo) {
+        return DB::transaction(function () use ($data, $condicao, $mesReferencia, $recebimentos, $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo, $forcarHorario, $calculo, $liberada) {
+            $this->gastarAprovacao($liberada);
             $etapas = $this->venderEtapas->executar($data, $forcarHorario, $calculo);
 
             $pagamento = $this->criarPagamento->executar(new CriarPagamentoData(
@@ -506,6 +515,7 @@ class VendaService
                 vendedor_id: QuemVende::id(),
                 limite_desconto_vendedor: QuemVende::limite(),
             ));
+            $this->vincularAprovacao($liberada, $pagamento);
 
             $this->baixarAVistaSeAplicavel($pagamento, $condicao, $recebimentos);
 
@@ -525,11 +535,15 @@ class VendaService
         ?string $observacao = null,
         ?array $parcelasPersonalizadas = null,
         ?FormaRecebimentoPrazo $formaRecebimentoPrazo = null,
+        ?AprovacaoInformada $aprovacao = null,
     ): VendaProduto {
         $calculo = CalculoDoDesconto::deProdutos($itens);
-        $this->exigirDentroDoLimiteDeQuemVende($calculo);
+        $pago = new PagamentoDaVenda($condicao, $recebimentos, $numeroParcelas, $primeiroVencimento, $parcelasPersonalizadas, $formaRecebimentoPrazo);
+        $liberada = $this->liberarDesconto($calculo, $aprovacao, fn (int $empresaId): FotoDaVenda => FotoDaVenda::deProdutos($empresaId, $cliente_id, $calculo, $pago, $data));
 
-        return DB::transaction(function () use ($cliente_id, $calculo, $condicao, $mesReferencia, $recebimentos, $numeroParcelas, $primeiroVencimento, $data, $observacao, $parcelasPersonalizadas, $formaRecebimentoPrazo) {
+        return DB::transaction(function () use ($cliente_id, $calculo, $condicao, $mesReferencia, $recebimentos, $numeroParcelas, $primeiroVencimento, $data, $observacao, $parcelasPersonalizadas, $formaRecebimentoPrazo, $liberada) {
+            $this->gastarAprovacao($liberada);
+
             ['venda' => $venda, 'pagamento' => $pagamento] = $this->criarVendaProdutoAction->executar(
                 cliente_id: $cliente_id,
                 calculo: $calculo,
@@ -543,6 +557,7 @@ class VendaService
                 parcelasPersonalizadas: $parcelasPersonalizadas,
                 formaRecebimentoPrazo: $formaRecebimentoPrazo,
             );
+            $this->vincularAprovacao($liberada, $pagamento);
 
             $this->baixarAVistaSeAplicavel($pagamento, $condicao, $recebimentos);
 
@@ -551,15 +566,46 @@ class VendaService
     }
 
     /**
-     * O desconto da venda cabe no limite de quem esta vendendo (spec 2026-12-22, secao 9)?
-     * Conferido antes de gravar qualquer coisa: acima do limite, nada nasce (agendamento,
-     * estoque, titulo). Sem usuario logado (seeder, comando) nao ha limite a aplicar.
+     * O desconto da venda cabe no limite de quem esta vendendo (spec 2026-12-22, secao 9)? Conferido
+     * antes de gravar qualquer coisa: acima do limite, so com a aprovacao desta mesma venda (ADR-0040),
+     * senao nada nasce (agendamento, estoque, titulo). Dentro do limite, a aprovacao informada nem e
+     * olhada — ela pode ser de outra venda. Sem usuario logado (seeder, comando) nao ha limite.
+     *
+     * @param  \Closure(int): FotoDaVenda  $foto  recebe a unidade da venda
+     * @return AprovacaoDeDesconto|null a que sera gasta por esta venda
      *
      * @throws NegocioException
      */
-    private function exigirDentroDoLimiteDeQuemVende(CalculoDoDesconto $calculo): void
+    private function liberarDesconto(CalculoDoDesconto $calculo, ?AprovacaoInformada $aprovacao, \Closure $foto): ?AprovacaoDeDesconto
     {
-        $calculo->exigirDentroDoLimite(QuemVende::limite());
+        $limite = QuemVende::limite();
+        $vendedor = QuemVende::pessoa();
+
+        if ($vendedor === null || ! $calculo->excede($limite)) {
+            return null;
+        }
+
+        if ($aprovacao === null) {
+            $calculo->exigirDentroDoLimite($limite);
+
+            return null;
+        }
+
+        return $this->aprovacoes->conferir($aprovacao, $foto($aprovacao->empresaId), $vendedor);
+    }
+
+    private function gastarAprovacao(?AprovacaoDeDesconto $aprovacao): void
+    {
+        if ($aprovacao !== null) {
+            $this->aprovacoes->usar($aprovacao);
+        }
+    }
+
+    private function vincularAprovacao(?AprovacaoDeDesconto $aprovacao, Pagamento $titulo): void
+    {
+        if ($aprovacao !== null) {
+            $this->aprovacoes->vincular($aprovacao, $titulo);
+        }
     }
 
     /**

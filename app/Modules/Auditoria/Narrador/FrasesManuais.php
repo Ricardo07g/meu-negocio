@@ -149,7 +149,10 @@ final class FrasesManuais
                 "{$quem} pediu aprovação de {$this->desconto($p)} numa venda",
                 array_merge($this->valoresDoDesconto($p), $this->so('Limite de quem vende', $this->percentual($p['limite'] ?? null)), $this->so('Motivo', $p['motivo'] ?? null)),
             ],
-            DescricaoAtividade::CancelouPedidoDeDesconto => ["{$quem} cancelou o próprio pedido de desconto", $this->valoresDoDesconto($p)],
+            DescricaoAtividade::CancelouPedidoDeDesconto => [
+                "{$quem} cancelou o próprio pedido de desconto",
+                array_merge($this->valoresDoDesconto($p), $this->so('Motivo', $p['motivo'] ?? null)),
+            ],
             DescricaoAtividade::PedidoDeDescontoVenceu => [
                 ($p['aprovado'] ?? false)
                     ? "A aprovação de desconto{$this->deQuemPediu($registro)} venceu sem ser usada"

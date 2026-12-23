@@ -38,6 +38,9 @@ class CriarVendaRequest extends FormRequest
                 'integer',
                 $empresasAtuais !== [] ? 'in:'.implode(',', $empresasAtuais) : null,
             ]),
+            // Aprovacao do desconto acima do limite (ADR-0040). De quem e, para qual venda e se ainda
+            // vale, quem confere e o AprovacoesDeDesconto.
+            'aprovacao_id' => ['nullable', 'integer', 'min:1'],
         ];
 
         // Forma e empresa-level: aceita so formas de rede + empresa acessivel.
