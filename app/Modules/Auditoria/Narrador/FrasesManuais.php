@@ -11,6 +11,7 @@ use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Conta\Models\Conta;
 use App\Modules\Seguranca\Enums\{FormaDeAprovacao, MetodoDeConfirmacao, ModoExportacao, MotivoTrocaDeSenha, OrigemDoBloqueio, ParteDaConfirmacao, QuandoTrocarSenha};
+use App\Modules\Seguranca\Services\PoliticaDeConfirmacao;
 use App\Modules\Seguranca\Support\RotulosDeSeguranca;
 use App\Modules\Tenant\Models\Empresa;
 use App\Modules\Usuario\Models\Usuario;
@@ -423,7 +424,7 @@ final class FrasesManuais
                 ? implode(', ', array_filter(array_map(fn ($v) => ParteDaConfirmacao::tryFrom((string) $v)?->rotulo(), $valor))) ?: 'nenhuma'
                 : null,
             'metodo' => MetodoDeConfirmacao::tryFrom((string) $valor)?->rotulo(),
-            'minutos' => is_numeric($valor) ? ((int) $valor === 60 ? '1 hora' : ((int) $valor).' minutos') : null,
+            'minutos' => is_numeric($valor) ? PoliticaDeConfirmacao::rotuloDosMinutos((int) $valor) : null,
             'exportacao' => match (ModoExportacao::tryFrom((string) $valor)) {
                 ModoExportacao::Janela => 'Uma confirmação vale pelo tempo escolhido',
                 ModoExportacao::CadaDownload => 'Um código a cada arquivo',

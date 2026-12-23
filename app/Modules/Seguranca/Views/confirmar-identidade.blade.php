@@ -63,10 +63,13 @@
                         <a href="{{ $voltar }}" class="btn btn-light w-100"><i class="feather-arrow-left me-2" aria-hidden="true"></i>Voltar</a>
                     </div>
 
-                    @if($convidarParaDoisFatores)
-                        <div class="alert alert-info mt-4 mb-0 fs-12 text-start" role="alert">
-                            Proteja a conta de administrador com a verificação em duas etapas.
-                            <a href="{{ route('perfil.index', ['aba' => 'seguranca']) }}" class="alert-link">Ligar o 2FA</a>
+                    {{-- Quem confirma com a senha (vale 5 min): o codigo do celular rende mais (ADR-0038). --}}
+                    @if($incentivoAoCodigo !== null)
+                        <div class="alert alert-info mt-4 mb-0 fs-12 text-start" role="note">
+                            <p class="mb-2">Com o código do celular, você fica liberado por {{ $incentivoAoCodigo }}.</p>
+                            <a href="{{ route('perfil.index', ['aba' => 'seguranca']) }}" class="btn btn-sm btn-outline-primary">
+                                <i class="feather-smartphone me-1" aria-hidden="true"></i>Configurar no Meu Perfil
+                            </a>
                         </div>
                     @endif
                 </div>

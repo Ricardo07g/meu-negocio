@@ -58,7 +58,7 @@
                                             @can('delete', $perfil)
                                             <li class="dropdown-divider"></li>
                                             <li>
-                                                <form action="{{ route('perfis-acesso.destroy', $perfil) }}" method="POST" data-confirm="Excluir este perfil de acesso?">
+                                                <form action="{{ route('perfis-acesso.destroy', $perfil) }}" method="POST" data-confirm="Excluir este perfil de acesso?" data-confirmar-identidade="perfis">
                                                     @csrf @method('DELETE')
                                                     <button type="submit" class="dropdown-item text-danger">
                                                         <i class="feather-trash-2 me-3"></i>

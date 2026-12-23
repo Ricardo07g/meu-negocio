@@ -83,7 +83,8 @@
                                                permissaoEditar="usuario.editar"
                                                :excluir="route('usuarios.destroy', $usuario)"
                                                permissaoExcluir="usuario.excluir"
-                                               confirmacao="Excluir este usuário?" />
+                                               confirmacao="Excluir este usuário?"
+                                               :confirmarIdentidade="$usuario->ehAdminDoSistema() ? 'contas_admin' : 'usuarios'" />
                             </td>
                             @endif
                         </tr>

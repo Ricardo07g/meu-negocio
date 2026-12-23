@@ -1,0 +1,11 @@
+/* Janela "Confirme que e voce" sobre o formulario (ADR-0038, resources/js/confirmar-identidade.js).
+   O codigo usa o componente de 6 caixas (codigo-verificacao.css), centralizado. */
+.ci-janela .ci-janela-corpo { text-align: left; font-size: 14px; }
+.ci-janela .ci-janela-texto { margin: 0 0 1rem; color: var(--cor-texto, #283c50); text-align: center; }
+.ci-janela .ci-janela-rotulo { display: block; margin-bottom: .375rem; font-size: 13px; font-weight: 600; color: var(--cor-texto, #283c50); }
+.ci-janela .ci-janela-erro { min-height: 1.25rem; margin: .5rem 0 0; font-size: 13px; color: #b42318; }
+.ci-janela .ci-janela-erro:empty { display: none; }
+.ci-janela .ci-janela-alternar { display: block; margin: .75rem auto 0; }
+.ci-janela .ci-janela-recuperacao { margin-top: .25rem; }
+.ci-janela .ci-janela-incentivo { margin-top: 1rem; padding: .625rem .75rem; border-radius: 8px; background: var(--cor-fundo-escuro, #f1f3f8); font-size: 13px; line-height: 1.5; }
+html.app-skin-dark .ci-janela .ci-janela-erro { color: #f97066; }

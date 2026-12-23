@@ -8,7 +8,8 @@
 @endsection
 
 @section('content')
-    <form action="{{ route('usuarios.store') }}" method="POST" enctype="multipart/form-data">
+    {{-- "Confirme que e voce" ao salvar (ADR-0038): a pagina pergunta antes, numa janela sobre o formulario. --}}
+    <form action="{{ route('usuarios.store') }}" method="POST" enctype="multipart/form-data" data-confirmar-identidade="usuarios" data-confirmar-se-admin>
         @csrf
 
         @include('usuario::_form')

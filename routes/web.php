@@ -136,6 +136,10 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
     // Confirmacao de identidade (GuardaBot fase B): fora do verificar.empresa e sem o middleware
     // confirmar.identidade — a propria tela nao pode exigir confirmacao (laco).
     Route::get('confirmar-identidade', [ConfirmacaoDeIdentidadeController::class, 'mostrar'])->name('identidade.confirmar');
+    // A pagina pergunta antes de enviar o formulario se precisa confirmar (ADR-0038).
+    Route::get('confirmar-identidade/situacao', [ConfirmacaoDeIdentidadeController::class, 'situacao'])
+        ->middleware('throttle:30,1,identidade-situacao')
+        ->name('identidade.situacao');
     Route::post('confirmar-identidade', [ConfirmacaoDeIdentidadeController::class, 'confirmar'])
         ->middleware('throttle:10,1,confirmar-identidade')
         ->name('identidade.confirmar.enviar');

@@ -286,10 +286,9 @@ final class ConfirmacaoDaRede implements ItemComAjustes, ItemDeSeguranca
         return 'Ligue o item para escolher onde e como pedir.';
     }
 
-    /** O rotulo da validade (as frases da trilha tambem usam). */
-    public function rotuloDosMinutos(int $minutos): string
+    private function rotuloDosMinutos(int $minutos): string
     {
-        return $minutos === 60 ? '1 hora' : "{$minutos} minutos";
+        return PoliticaDeConfirmacao::rotuloDosMinutos($minutos);
     }
 
     // ── Apoio ──────────────────────────────────────────────────────────────

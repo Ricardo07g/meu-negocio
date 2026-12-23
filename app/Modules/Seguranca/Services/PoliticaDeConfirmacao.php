@@ -55,6 +55,12 @@ final class PoliticaDeConfirmacao
         return MetodoDeConfirmacao::tryFrom((string) $rede->confirmacao_metodo) ?? MetodoDeConfirmacao::SenhaOuCodigo;
     }
 
+    /** "15 minutos", "30 minutos", "1 hora": como a tela, a janela e a trilha dizem a validade. */
+    public static function rotuloDosMinutos(int $minutos): string
+    {
+        return $minutos === 60 ? '1 hora' : "{$minutos} minutos";
+    }
+
     /** A parte esta marcada com "so o codigo do app": sem 2FA, a pessoa nao faz a acao. */
     public function soCodigoEm(?Rede $rede, ParteDaConfirmacao $parte): bool
     {

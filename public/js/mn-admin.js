@@ -131,14 +131,15 @@
             return;
         }
 
-        // Fase de bolha, depois dos listeners do proprio form: um submit barrado
-        // (por exemplo o `data-confirm` do SweetAlert, que cancela para perguntar
-        // antes) nao pode acender o spinner — a confirmacao dispara outro submit.
-        if (evento.defaultPrevented) {
-            return;
-        }
-
-        acender(evento.submitter || form.querySelector(SELETOR_SUBMIT));
+        // Depois de TODOS os listeners (os do proprio form e os do document, como a
+        // "Confirme que e voce" sobre o formulario — ADR-0038): um submit barrado (o
+        // `data-confirm` do SweetAlert, que cancela para perguntar antes) nao pode
+        // acender o spinner — a confirmacao dispara outro submit.
+        setTimeout(() => {
+            if (!evento.defaultPrevented) {
+                acender(evento.submitter || form.querySelector(SELETOR_SUBMIT));
+            }
+        }, 0);
     });
 
     // `submit()`, nao `requestSubmit()`: e o que o `onchange` inline fazia — sem
