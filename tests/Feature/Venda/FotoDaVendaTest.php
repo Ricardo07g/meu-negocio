@@ -190,6 +190,15 @@ class FotoDaVendaTest extends TestCase
         $this->assertSame($original->impressao(), $this->produtos(pagamento: $this->carne(parcelas: $outraCompetencia))->impressao());
     }
 
+    /** Por onde o carne sera cobrado faz parte do combinado. */
+    public function test_mudar_o_canal_do_carne_muda_a_impressao(): void
+    {
+        $com = $this->carne();
+        $sem = new PagamentoDaVenda($com->condicao, $com->recebimentos, $com->numeroParcelas, $com->primeiroVencimento, $com->parcelasPersonalizadas);
+
+        $this->assertNotSame($this->produtos(pagamento: $com)->impressao(), $this->produtos(pagamento: $sem)->impressao());
+    }
+
     public function test_servico_unico_muda_com_profissional_horario_e_valor_mas_nao_com_a_observacao(): void
     {
         $servico = $this->servico(TipoServico::Unico);
@@ -209,6 +218,39 @@ class FotoDaVendaTest extends TestCase
         $this->assertNotSame($foto(), $foto(['inicio' => Carbon::parse('2026-12-28 10:30')]));
         $this->assertNotSame($foto(), $foto(cobrado: 89));
         $this->assertNotSame($foto(), $foto(['servico_id' => $this->servico(TipoServico::Unico)->id]));
+        $this->assertNotSame($foto(), $foto(['cliente_id' => ClienteFactory::new()->create(['rede_id' => $this->ctx['rede']->id])->id]));
+        $filial = $this->criarEmpresaExtra($this->ctx['rede']->id, 'Filial');
+        $this->assertNotSame($foto(), FotoDaVenda::deServicoUnico(
+            $filial->id,
+            new AgendamentoData(cliente_id: $this->cliente->id, servico_id: $servico->id, atendente_id: $this->ctx['usuario']->id, inicio: Carbon::parse('2026-12-28 10:00')),
+            CalculoDoDesconto::deServicoUnico($servico, 90),
+            $this->aVista(),
+        )->impressao());
+    }
+
+    /** Uma mudanca de cada vez no pacote: cliente, profissional, servico, unidade e cobrado. */
+    public function test_etapas_muda_com_cliente_profissional_servico_unidade_e_valor(): void
+    {
+        $servico = $this->servico(TipoServico::Etapas, 2);
+        $gemeo = $this->servico(TipoServico::Etapas, 2);
+        $outroCliente = ClienteFactory::new()->create(['rede_id' => $this->ctx['rede']->id]);
+        $outroProfissional = $this->criarUsuarioComum($this->ctx['rede'], $this->ctx['empresa']);
+        $filial = $this->criarEmpresaExtra($this->ctx['rede']->id, 'Filial');
+        $foto = fn (?int $cliente = null, ?int $profissional = null, ?Servico $qual = null, ?int $unidade = null, float $cobrado = 90): string => FotoDaVenda::deEtapas(
+            $unidade ?? $this->ctx['empresa']->id,
+            new VenderEtapasData($cliente ?? $this->cliente->id, ($qual ?? $servico)->id, $profissional ?? $this->ctx['usuario']->id, $cobrado, '10:00', ['2026-12-28', '2027-01-04']),
+            CalculoDoDesconto::deEtapas($qual ?? $servico, 2, $cobrado),
+            $this->aVista(),
+        )->impressao();
+
+        $mudancas = [
+            'cliente' => $foto(cliente: $outroCliente->id), 'profissional' => $foto(profissional: $outroProfissional->id),
+            'servico' => $foto(qual: $gemeo), 'unidade' => $foto(unidade: $filial->id), 'cobrado' => $foto(cobrado: 89.99),
+        ];
+
+        foreach ($mudancas as $qual => $impressao) {
+            $this->assertNotSame($foto(), $impressao, "Mudar {$qual} tem de mudar a impressao.");
+        }
     }
 
     public function test_etapas_muda_com_a_quantidade_e_o_horario_de_uma_sessao(): void

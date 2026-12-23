@@ -85,8 +85,11 @@ class AprovacaoDeDescontoIsolamentoTest extends TestCase
     public function test_perder_a_unidade_tira_o_pedido(): void
     {
         $this->gerente->empresas()->attach($this->filial->id, ['rede_id' => $this->loja['rede']->id]);
+        $this->entrarComo($this->gerente, [$this->loja['empresa']->id, $this->filial->id]);
+        $this->get(route('aprovacoes-desconto.show', $this->daFilial->id))->assertOk();
+
         $this->gerente->empresas()->detach($this->filial->id);
-        $this->entrarComo($this->gerente);
+        $this->entrarComo($this->gerente, [$this->loja['empresa']->id, $this->filial->id]);
 
         $this->assertNaoExistePara($this->gerente);
     }

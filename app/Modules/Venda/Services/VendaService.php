@@ -18,8 +18,8 @@ use App\Modules\Produto\Models\Produto;
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Venda\Actions\{CriarVendaProdutoAction, VenderEtapasAction};
 use App\Modules\Venda\DTOs\{AprovacaoInformada, RecebimentoData, VenderEtapasData};
-use App\Modules\Venda\Models\{AprovacaoDeDesconto, VendaEtapas, VendaProduto};
-use App\Modules\Venda\Support\{FotoDaVenda, PagamentoDaVenda};
+use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
+use App\Modules\Venda\Support\{AprovacaoLiberada, FotoDaVenda, PagamentoDaVenda};
 use App\Support\{Busca, Relogio};
 use App\Support\Venda\{CalculoDoDesconto, QuemVende};
 use Carbon\{Carbon, CarbonImmutable};
@@ -574,20 +574,20 @@ class VendaService
     /**
      * O desconto da venda cabe no limite de quem esta vendendo (spec 2026-12-22, secao 9)? Conferido
      * antes de gravar qualquer coisa: acima do limite, so com a aprovacao desta mesma venda (ADR-0040),
-     * senao nada nasce (agendamento, estoque, titulo). Dentro do limite, a aprovacao informada nem e
-     * olhada — ela pode ser de outra venda. Sem usuario logado (seeder, comando) nao ha limite.
+     * senao nada nasce (agendamento, estoque, titulo). Dentro do limite, a aprovacao informada so conta
+     * se for desta venda: ela se encerra junto. Sem usuario logado (seeder, comando) nao ha limite.
      *
      * @param  \Closure(int): FotoDaVenda  $foto  recebe a unidade da venda
-     * @return AprovacaoDeDesconto|null a que sera gasta por esta venda
+     * @return AprovacaoLiberada|null a que esta venda gasta (ou encerra) ao gravar
      *
      * @throws NegocioException
      */
-    private function liberarDesconto(CalculoDoDesconto $calculo, ?AprovacaoInformada $aprovacao, \Closure $foto): ?AprovacaoDeDesconto
+    private function liberarDesconto(CalculoDoDesconto $calculo, ?AprovacaoInformada $aprovacao, \Closure $foto): ?AprovacaoLiberada
     {
         $limite = QuemVende::limite();
         $vendedor = QuemVende::pessoa();
 
-        if ($vendedor === null || ! $calculo->excede($limite)) {
+        if ($vendedor === null) {
             return null;
         }
 
@@ -597,20 +597,22 @@ class VendaService
             return null;
         }
 
-        return $this->aprovacoes->conferir($aprovacao, $foto($aprovacao->empresaId), $vendedor);
+        return $calculo->excede($limite)
+            ? $this->aprovacoes->conferir($aprovacao, $foto($aprovacao->empresaId), $vendedor)
+            : $this->aprovacoes->dentroDoLimite($aprovacao, $foto($aprovacao->empresaId), $vendedor);
     }
 
-    private function gastarAprovacao(?AprovacaoDeDesconto $aprovacao): void
+    private function gastarAprovacao(?AprovacaoLiberada $liberada): void
     {
-        if ($aprovacao !== null) {
-            $this->aprovacoes->usar($aprovacao);
+        if ($liberada !== null) {
+            $liberada->gasta ? $this->aprovacoes->usar($liberada->pedido) : $this->aprovacoes->dispensar($liberada->pedido);
         }
     }
 
-    private function vincularAprovacao(?AprovacaoDeDesconto $aprovacao, Pagamento $titulo): void
+    private function vincularAprovacao(?AprovacaoLiberada $liberada, Pagamento $titulo): void
     {
-        if ($aprovacao !== null) {
-            $this->aprovacoes->vincular($aprovacao, $titulo);
+        if ($liberada?->gasta) {
+            $this->aprovacoes->vincular($liberada->pedido, $titulo);
         }
     }
 

@@ -60,15 +60,17 @@ class DescontoAprovadoNaListagemTest extends TestCase
 
     public function test_detalhe_conta_quem_pediu_quem_aprovou_e_por_que(): void
     {
-        $pedido = $this->vendaAprovada();
+        // O Admin le a venda: nenhum dos dois nomes vem do cabecalho da pagina.
+        $pedido = $this->pedidoDoVendedor();
+        $this->travel(3)->minutes();
+        $this->entrarComo($this->gerente);
+        $this->post(route('aprovacoes-desconto.aprovar', $pedido->id))->assertSessionHas('sucesso');
+        $this->entrarComo($this->vendedor);
+        $this->post(route('vendas.store'), $this->vendaDeProduto() + ['aprovacao_id' => $pedido->id])->assertSessionHas('sucesso');
+        $this->entrarComo($this->loja['usuario']);
 
-        $this->get(route('vendas.show', ['produto', $pedido->pagamento->venda_produto_id]))->assertOk()
-            ->assertSee('Desconto aprovado')
-            ->assertSee('Joana Vendas')
-            ->assertSee('Cliente antiga, compra todo mes')
-            ->assertSee('Carlos Gerente')
-            ->assertSee('a distância')
-            ->assertSee('23/12/2026 às 14:30');
+        $this->get(route('vendas.show', ['produto', $pedido->refresh()->pagamento->venda_produto_id]))->assertOk()
+            ->assertSeeInOrder(['Desconto aprovado', 'Joana Vendas', '23/12/2026 às 14:30', 'Cliente antiga, compra todo mes', 'Carlos Gerente', '23/12/2026 às 14:33', 'a distância']);
     }
 
     public function test_motivo_com_html_sai_como_texto(): void

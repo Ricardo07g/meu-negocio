@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Modules\Venda\Requests;
 
+use App\Modules\Venda\Requests\Concerns\NormalizaMotivo;
 use App\Modules\Venda\Services\AprovacoesDeDesconto;
 
 /** O formulario de venda (mesmas regras de gravar) mais o motivo do desconto. */
 class PedirAprovacaoRequest extends CriarVendaRequest
 {
+    use NormalizaMotivo;
+
     public function rules(): array
     {
         return array_merge(parent::rules(), [

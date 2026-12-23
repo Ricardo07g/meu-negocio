@@ -368,7 +368,8 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // ===== RESUMO DA VENDA (tabela x cobrado x limite) =====
-    const LIMITE = (cfg.limiteDesconto === null || cfg.limiteDesconto === undefined) ? null : parseFloat(cfg.limiteDesconto);
+    // Muda se o servidor disser outro (o Admin subiu o limite com esta tela aberta).
+    let limite = (cfg.limiteDesconto === null || cfg.limiteDesconto === undefined) ? null : parseFloat(cfg.limiteDesconto);
     const MODO_COBRANCA = !!cfg.agendamento;
     const resumoQtd = document.getElementById('resumoQtd');
     const resumoTabela = document.getElementById('resumoTabela');
@@ -447,18 +448,18 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Mesma conta exata do servidor (CalculoDoDesconto::excede): 5,00% com limite de 5% cabe.
     function passaDoLimite(descontoC, tabelaC) {
-        if (LIMITE === null || descontoC <= 0) return false;
-        return descontoC * 10000 > Math.round(LIMITE * 100) * tabelaC;
+        if (limite === null || descontoC <= 0) return false;
+        return descontoC * 10000 > Math.round(limite * 100) * tabelaC;
     }
 
     function pintarBarra(barra, pct) {
         if (!barra) return;
-        const mostrar = LIMITE !== null && LIMITE > 0 && pct > 0;
+        const mostrar = limite !== null && limite > 0 && pct > 0;
         barra.classList.toggle('d-none', !mostrar);
         if (!mostrar) return;
-        const escala = Math.max(LIMITE * 2, pct);
+        const escala = Math.max(limite * 2, pct);
         barra.querySelector('i').style.width = Math.min(100, pct / escala * 100) + '%';
-        barra.querySelector('b').style.left = Math.min(100, LIMITE / escala * 100) + '%';
+        barra.querySelector('b').style.left = Math.min(100, limite / escala * 100) + '%';
     }
 
     function atualizarResumoVenda() {
@@ -491,17 +492,17 @@ document.addEventListener('DOMContentLoaded', function() {
         let estado = 'neutro';
         let texto = '';
         let rodapeTexto = '';
-        const limiteTexto = LIMITE === null ? '' : formatarPercentual(LIMITE);
+        const limiteTexto = limite === null ? '' : formatarPercentual(limite);
 
         if (MODO_COBRANCA || tabelaC === 0) {
             texto = '';
-        } else if (LIMITE === null) {
+        } else if (limite === null) {
             texto = descontoC > 0 ? 'Desconto de ' + formatarPercentual(pct) + '. Administrador: sem limite de desconto.' : 'Administrador: sem limite de desconto.';
             rodapeTexto = descontoC > 0 ? '−' + formatarPercentual(pct) : '';
         } else if (excedeLimite) {
             estado = 'acima';
-            const maximoC = Math.floor(tabelaC * Math.round(LIMITE * 100) / 10000);
-            texto = LIMITE > 0
+            const maximoC = Math.floor(tabelaC * Math.round(limite * 100) / 10000);
+            texto = limite > 0
                 ? '<b>Acima do seu limite.</b> Você pode dar até <b>' + limiteTexto + ' (' + formatarMoedaCarrinho(reais(maximoC)) + ')</b>; esta venda tem <b>' + formatarPercentual(pct) + ' (' + formatarMoedaCarrinho(reais(descontoC)) + ')</b>. Para salvar, peça a aprovação do desconto ou ajuste os valores.'
                 : '<b>Qualquer desconto precisa de aprovação.</b> Esta venda tem <b>' + formatarPercentual(pct) + ' (' + formatarMoedaCarrinho(reais(descontoC)) + ')</b>. Peça a aprovação ou cobre o preço de tabela.';
             rodapeTexto = '−' + formatarPercentual(pct) + ' · seu limite ' + limiteTexto;
@@ -510,7 +511,7 @@ document.addEventListener('DOMContentLoaded', function() {
             texto = 'Dentro do seu limite de ' + limiteTexto + '.';
             rodapeTexto = '−' + formatarPercentual(pct) + ' · seu limite ' + limiteTexto;
         } else {
-            texto = LIMITE > 0 ? 'Você pode dar até ' + limiteTexto + ' de desconto.' : 'Qualquer desconto precisa de aprovação.';
+            texto = limite > 0 ? 'Você pode dar até ' + limiteTexto + ' de desconto.' : 'Qualquer desconto precisa de aprovação.';
         }
 
         resumoLimite.dataset.estado = estado;
@@ -551,7 +552,7 @@ document.addEventListener('DOMContentLoaded', function() {
             tabela: moeda(tabelaC),
             cobrado: moeda(cobradoC),
             desconto: moeda(descontoC) + ' (' + formatarPercentual(percentualDe(descontoC, tabelaC)) + ')',
-            limite: formatarPercentual(LIMITE || 0),
+            limite: formatarPercentual(limite || 0),
         };
     }
 
@@ -824,9 +825,12 @@ document.addEventListener('DOMContentLoaded', function() {
         (function() {
             const oldDatas = cfg.oldDatas;
             const oldHorarios = cfg.oldHorarios || [];
+            // Sessao sem horario proprio usa o da venda, como no servidor: outro aqui mudaria a venda
+            // que ja foi aprovada (ADR-0040).
+            const horarioDaVenda = document.getElementById('horario').value || '09:00';
             sessoesTbody.innerHTML = '';
             oldDatas.forEach(function(dataStr, i) {
-                sessoesTbody.appendChild(renderLinhaSessao(i, dataStr, oldHorarios[i] || '09:00'));
+                sessoesTbody.appendChild(renderLinhaSessao(i, dataStr, oldHorarios[i] || horarioDaVenda));
             });
             document.getElementById('qtdEtapasBadge').textContent = oldDatas.length + (oldDatas.length === 1 ? ' etapa' : ' etapas');
             previewCard.style.display = 'block';
@@ -1000,7 +1004,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // A forma é de parcelamento no cartão? (cartão de crédito parcelável)
     // `permite_parcelas` é derivado do tipo e só o crédito o tem — é o eixo único.
-    // Espelha a guarda do VendaController::extrairRecebimentos.
+    // Espelha a guarda do LeitorDaVenda::recebimentos.
     function formaParcelavel(forma) {
         return !!(forma && forma.permite_parcelas);
     }
@@ -1546,6 +1550,10 @@ document.addEventListener('DOMContentLoaded', function() {
             pedido: cfg.pedido || null,
             resumo: resumoDoDesconto,
             aoMudar: pintarBotoes,
+            aoMudarLimite: function(novo) {
+                limite = novo === null || novo === undefined ? null : parseFloat(novo);
+                atualizarResumoVenda();
+            },
         });
         aprovacao.retomar();
     }

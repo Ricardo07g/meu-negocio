@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Venda;
 
-use App\Enums\TipoFormaPagamento;
+use App\Enums\{StatusCaixa, TipoFormaPagamento};
+use App\Modules\Caixa\Services\CaixaService;
+use App\Modules\Venda\Services\AprovacoesDeDesconto;
+use App\Support\Relogio;
 use Database\Factories\{AgendamentoFactory, ServicoFactory};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\PedeDesconto;
@@ -93,10 +96,31 @@ class TelaDeVendaComPedidoTest extends TestCase
             ->assertSee('value="180"', false);
     }
 
+    public function test_servico_unico_volta_com_dia_horario_e_valor(): void
+    {
+        $venda = $this->vendaDeServicoUnico(['horario' => '15:30']);
+        $this->pedidoDoVendedor($venda);
+
+        $this->get(route('vendas.create'))->assertOk()
+            ->assertViewHas('servicoOld', fn ($s) => $s?->id === $venda['servico_id'])
+            ->assertSee('value="'.$venda['data'].'"', false)
+            ->assertSee('id="horarioUnico" class="form-control " value="15:30"', false)
+            ->assertSee('value="90"', false);
+    }
+
+    public function test_horario_de_cada_sessao_volta_como_foi_enviado(): void
+    {
+        $this->pedidoDoVendedor($this->vendaDeEtapas(['horario' => '14:00', 'horarios' => ['16:00', '']]));
+
+        $this->get(route('vendas.create'))->assertOk()
+            ->assertSee('oldHorarios: ["16:00",null]', false)
+            ->assertSee('id="horario" class="form-control " value="14:00"', false);
+    }
+
     public function test_a_venda_restaurada_nao_vaza_para_a_tela_seguinte(): void
     {
         $pedido = $this->pedidoDoVendedor();
-        $this->get(route('vendas.create'))->assertOk();
+        $this->get(route('vendas.create'))->assertOk()->assertSessionMissing('_old_input');
         $this->postJson(route('vendas.aprovacao.cancelar', $pedido->id))->assertOk();
 
         $this->get(route('vendas.create'))->assertOk()
@@ -123,6 +147,40 @@ class TelaDeVendaComPedidoTest extends TestCase
             $this->get(route('vendas.create'))->assertOk()
                 ->assertViewHas('pedido', null)->assertViewHas('itensOld', [])->assertViewHas('clienteSelecionado', null)->assertDontSee(self::AVISO);
         }
+    }
+
+    /** "Nova Venda" com um pedido esperando: venda em branco para o proximo cliente, e o caminho de volta. */
+    public function test_nova_venda_abre_em_branco_com_o_caminho_do_pedido(): void
+    {
+        $this->pedidoDoVendedor();
+        $matriz = $this->loja['empresa']->id;
+
+        $this->get(route('vendas.index'))->assertOk()->assertSee('href="'.route('vendas.create', ['nova' => 1]).'"', false);
+        $this->get(route('dashboard'))->assertOk()->assertSee('href="'.route('vendas.create', ['nova' => 1]).'"', false);
+
+        $this->get(route('vendas.create', ['nova' => 1]))->assertOk()
+            ->assertViewHas('pedido', null)->assertViewHas('itensOld', [])->assertViewHas('clienteSelecionado', null)
+            ->assertSee(self::AVISO)->assertSee('href="'.route('vendas.create', ['empresa_id' => $matriz]).'"', false);
+
+        $this->get(route('vendas.create', ['empresa_id' => $matriz]))->assertOk()->assertViewHas('pedido', fn (?array $p) => $p !== null);
+    }
+
+    /** A aprovada que nao gravou volta aprovada, mesmo que a tela tenha sido aberta por "Nova Venda". */
+    public function test_erro_ao_salvar_a_aprovada_volta_aprovada_mesmo_aberta_por_nova_venda(): void
+    {
+        $venda = $this->vendaDeProduto(['recebimentos' => [['forma_pagamento_id' => $this->forma(TipoFormaPagamento::Dinheiro), 'valor' => 210]]]);
+        $this->entrarComo($this->vendedor);
+        $caixa = app(CaixaService::class)->abrir(0, Relogio::hoje());
+        $pedido = $this->pedidoDoVendedor($venda);
+        app(AprovacoesDeDesconto::class)->aprovar($pedido, $this->loja['usuario']);
+        $caixa->forceFill(['status' => StatusCaixa::Fechado])->save();
+
+        $this->from(route('vendas.create', ['nova' => 1]))->followingRedirects()
+            ->post(route('vendas.store'), $venda + ['aprovacao_id' => $pedido->id])->assertOk()
+            ->assertSee('É necessário abrir o caixa de hoje')
+            ->assertViewHas('pedido', fn (?array $p) => $p !== null && $p['situacao'] === 'aprovado')
+            ->assertViewHas('itensOld', fn (array $itens) => count($itens) === 2)
+            ->assertDontSee(self::AVISO);
     }
 
     public function test_na_cobranca_nada_muda(): void

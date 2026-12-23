@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature\Venda;
 
 use App\Enums\SituacaoAprovacaoDesconto as Situacao;
+use App\Exceptions\NegocioException;
 use App\Modules\Auditoria\Enums\{DescricaoAtividade, TipoPontoDeAtencao};
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Narrador;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Usuario\Models\Usuario;
 use App\Modules\Venda\Models\AprovacaoDeDesconto;
+use App\Modules\Venda\Services\AprovacoesDeDesconto;
 use Carbon\CarbonImmutable;
 use Database\Factories\AprovacaoDeDescontoFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -234,6 +236,62 @@ class AprovarDescontoTest extends TestCase
         $this->assertNull($pedido->motivo_recusa);
     }
 
+    /** Os dois leram o pedido ainda pendente: quem decide e o UPDATE condicional, nao o que cada um leu. */
+    public function test_decisao_com_o_pedido_lido_antes_nao_desfaz_a_primeira(): void
+    {
+        $pedido = $this->novoPedido();
+        $lidoAntes = $this->pedido($pedido->id);
+        $servico = app(AprovacoesDeDesconto::class);
+        $servico->aprovar($pedido, $this->gerente);
+
+        try {
+            $servico->recusar($lidoAntes, $this->loja['usuario'], 'Nao');
+            $this->fail('A segunda decisao tinha de ser recusada.');
+        } catch (NegocioException $e) {
+            $this->assertSame(self::JA_DECIDIDO, $e->getMessage());
+        }
+
+        $pedido->refresh();
+        $this->assertSame(Situacao::Aprovado, $pedido->situacao);
+        $this->assertSame($this->gerente->id, $pedido->aprovador_id);
+        $this->assertNull($pedido->motivo_recusa);
+    }
+
+    public function test_pedido_que_venceu_depois_de_lido_nao_se_decide(): void
+    {
+        $pedido = $this->novoPedido();
+        $this->travel(15)->minutes();
+
+        $this->expectExceptionMessage(self::JA_DECIDIDO);
+
+        app(AprovacoesDeDesconto::class)->aprovar($pedido, $this->gerente);
+    }
+
+    /** Quem pediu nao entra mais no sistema: o pedido sai da fila e nao se decide. */
+    public function test_pedido_de_quem_foi_inativado_suspenso_ou_excluido_sai_da_fila(): void
+    {
+        $casos = [
+            'inativo' => fn (Usuario $u) => $u->forceFill(['ativo' => false])->saveQuietly(),
+            'suspenso' => fn (Usuario $u) => $u->forceFill(['suspenso_em' => now()])->saveQuietly(),
+            'excluido' => fn (Usuario $u) => $u->delete(),
+        ];
+
+        foreach ($casos as $qual => $sair) {
+            $quem = $this->criarUsuarioComum($this->loja['rede'], $this->loja['empresa'], 'Vendedor');
+            $pedido = $this->novoPedido(de: $quem);
+            $this->entrarComo($this->gerente);
+            $this->assertSame(1, app(AprovacoesDeDesconto::class)->pendentesPara($this->gerente)->count(), $qual);
+
+            $sair($quem);
+
+            $this->assertSame(0, app(AprovacoesDeDesconto::class)->pendentesPara($this->gerente)->count(), $qual);
+            $this->get(route('aprovacoes-desconto.show', $pedido->id))->assertOk()->assertDontSee(route('aprovacoes-desconto.aprovar', $pedido->id), false);
+            $this->post(route('aprovacoes-desconto.aprovar', $pedido->id));
+            $this->assertSame('Quem pediu este desconto não usa mais o sistema. O pedido vence sozinho.', session('erro'), $qual);
+            $this->assertSame(Situacao::Pendente, $pedido->fresh()->situacao, $qual);
+        }
+    }
+
     // ── Telas ─────────────────────────────────────────────────────────────
 
     public function test_lista_separa_o_que_espera_do_historico(): void
@@ -292,7 +350,18 @@ class AprovarDescontoTest extends TestCase
             ->assertSee('5%')
             ->assertSee('Pix')
             ->assertSee(route('aprovacoes-desconto.aprovar', $pedido->id), false)
-            ->assertSee(route('aprovacoes-desconto.recusar', $pedido->id), false);
+            ->assertSee(route('aprovacoes-desconto.recusar', $pedido->id), false)
+            ->assertSee('Data da venda')->assertSee('23/12/2026')->assertDontSee('data-venda-retroativa', false);
+    }
+
+    /** A data faz parte do que se aprova: venda lancada para outro dia aparece em destaque. */
+    public function test_detalhe_destaca_a_venda_com_data_de_outro_dia(): void
+    {
+        $pedido = $this->pedidoDoVendedor($this->vendaDeProduto(['data' => '2026-11-05']));
+        $this->entrarComo($this->gerente);
+
+        $this->get(route('aprovacoes-desconto.show', $pedido->id))->assertOk()
+            ->assertSee('data-venda-retroativa', false)->assertSee('05/11/2026')->assertSee('diferente do dia do pedido');
     }
 
     public function test_detalhe_de_servico_mostra_as_sessoes(): void
@@ -310,8 +379,47 @@ class AprovarDescontoTest extends TestCase
         $this->entrarComo($this->gerente);
 
         $this->get(route('aprovacoes-desconto.show', $pedido->id))
-            ->assertOk()->assertSee('Margem apertada')->assertSee($this->gerente->nome)
+            ->assertOk()->assertSee('Margem apertada')->assertSee("Recusado por {$this->gerente->nome}")
             ->assertDontSee(route('aprovacoes-desconto.aprovar', $pedido->id), false);
+    }
+
+    public function test_recusa_com_motivo_zero_continua_sendo_recusa(): void
+    {
+        $pedido = AprovacaoDeDescontoFactory::new()->decidida(Situacao::Recusado, $this->gerente, '0')->create(['solicitante_id' => $this->vendedor->id]);
+        $this->entrarComo($this->gerente);
+
+        $this->get(route('aprovacoes-desconto.show', $pedido->id))->assertOk()
+            ->assertSee("Recusado por {$this->gerente->nome}")->assertDontSee("Aprovado por {$this->gerente->nome}")
+            ->assertSee('<div class="text-break mt-1">0</div>', false);
+    }
+
+    /** "por" e de quem decidiu: cancelar e vencer nao foram obra de quem aprovou. */
+    public function test_historico_diz_o_que_cada_um_fez(): void
+    {
+        $this->gerente->forceFill(['nome' => 'Ana'])->saveQuietly();
+        $frases = [
+            [Situacao::Aprovado, 'por Ana'], [Situacao::Recusado, 'por Ana'], [Situacao::Usado, 'aprovado por Ana'],
+            [Situacao::Cancelado, 'tinha sido aprovado por Ana'], [Situacao::Vencido, 'tinha sido aprovado por Ana'],
+        ];
+        $this->entrarComo($this->gerente);
+
+        foreach ($frases as [$situacao, $frase]) {
+            $pedido = AprovacaoDeDescontoFactory::new()->decidida($situacao, $this->gerente)->create(['solicitante_id' => $this->vendedor->id]);
+            $html = (string) $this->get(route('aprovacoes-desconto.index'))->assertOk()->getContent();
+            preg_match('#<span class="fs-12 text-muted" data-quem-decidiu>([^<]*)</span>#', $html, $achado);
+            $this->assertSame($frase, trim($achado[1] ?? ''), $situacao->value);
+            $pedido->delete();
+        }
+    }
+
+    public function test_quebra_de_linha_no_motivo_da_recusa_conta_como_um_caractere(): void
+    {
+        $pedido = $this->novoPedido();
+        $this->entrarComo($this->gerente);
+
+        $this->post(route('aprovacoes-desconto.recusar', $pedido->id), ['motivo' => str_repeat('a', 149)."\r\n".str_repeat('b', 150)])->assertSessionHas('sucesso');
+
+        $this->assertSame(300, mb_strlen((string) $pedido->fresh()->motivo_recusa));
     }
 
     /** Quem decidiu continua vendo o que decidiu, mesmo que o limite dele diminua depois. */

@@ -23,23 +23,31 @@ class AprovacoesDeDescontoController extends Controller
 
     public function __construct(private AprovacoesDeDesconto $aprovacoes) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse|JsonResponse
     {
-        $this->authorize('viewAny', AprovacaoDeDesconto::class);
-        $pessoa = $this->pessoa($request);
+        try {
+            $this->authorize('viewAny', AprovacaoDeDesconto::class);
+            $pessoa = $this->pessoa($request);
 
-        return view('venda::aprovacoes.index', [
-            'pendentes' => $this->aprovacoes->pendentesPara($pessoa)->with(['solicitante', 'empresa'])->oldest('expira_em')->oldest('id')->get(),
-            'historico' => $this->aprovacoes->historicoPara($pessoa)->with(['solicitante', 'aprovador', 'empresa'])->latest('id')->paginate(20),
-        ]);
+            return view('venda::aprovacoes.index', [
+                'pendentes' => $this->aprovacoes->pendentesPara($pessoa)->with(['solicitante', 'empresa'])->oldest('expira_em')->oldest('id')->get(),
+                'historico' => $this->aprovacoes->historicoPara($pessoa)->with(['solicitante', 'aprovador', 'empresa'])->latest('id')->paginate(20),
+            ]);
+        } catch (\Throwable $e) {
+            return $this->tratarErro($e, 'Erro ao listar aprovações de desconto');
+        }
     }
 
-    public function show(Request $request, int $aprovacao): View
+    public function show(Request $request, int $aprovacao): View|RedirectResponse|JsonResponse
     {
-        $pedido = $this->pedido($request, $aprovacao);
-        $this->authorize('view', $pedido);
+        try {
+            $pedido = $this->pedido($request, $aprovacao);
+            $this->authorize('view', $pedido);
 
-        return view('venda::aprovacoes.show', ['pedido' => $pedido->load(['solicitante', 'aprovador', 'empresa'])]);
+            return view('venda::aprovacoes.show', ['pedido' => $pedido->load(['solicitante', 'aprovador', 'empresa'])]);
+        } catch (\Throwable $e) {
+            return $this->tratarErro($e, 'Erro ao abrir pedido de desconto');
+        }
     }
 
     public function aprovar(Request $request, int $aprovacao): RedirectResponse|JsonResponse

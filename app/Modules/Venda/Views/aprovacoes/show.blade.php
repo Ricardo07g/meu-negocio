@@ -21,6 +21,10 @@
     $servico = $foto['servico'] ?? null;
     $quemPediu = $pedido->solicitante?->nome ?? 'Pessoa excluída';
     $pendente = $pedido->situacao === \App\Enums\SituacaoAprovacaoDesconto::Pendente;
+    $recusado = $pedido->situacao === \App\Enums\SituacaoAprovacaoDesconto::Recusado;
+    // Sem data propria, a venda de produto sai com a do dia em que for salva.
+    $diaDoPedido = \App\Support\Relogio::local($pedido->pedido_em)->toDateString();
+    $dataDaVenda = $servico ? null : ($foto['data'] ?? $diaDoPedido);
 @endphp
 
 @section('content')
@@ -45,9 +49,9 @@
             </div>
 
             @if($pedido->decidido_em)
-                <div class="alert alert-{{ $pedido->motivo_recusa ? 'danger' : 'success' }} mt-3 mb-0">
-                    <div class="fw-semibold">{{ $pedido->motivo_recusa ? 'Recusado' : 'Aprovado' }} por {{ $pedido->aprovador?->nome ?? 'pessoa excluída' }} em {{ $hora($pedido->decidido_em) }}</div>
-                    @if($pedido->motivo_recusa)<div class="text-break mt-1">{{ $pedido->motivo_recusa }}</div>@endif
+                <div class="alert alert-{{ $recusado ? 'danger' : 'success' }} mt-3 mb-0">
+                    <div class="fw-semibold">{{ $recusado ? 'Recusado' : 'Aprovado' }} por {{ $pedido->aprovador?->nome ?? 'pessoa excluída' }} em {{ $hora($pedido->decidido_em) }}</div>
+                    @if($recusado)<div class="text-break mt-1">{{ $pedido->motivo_recusa }}</div>@endif
                 </div>
             @endif
         </div>
@@ -117,6 +121,15 @@
                     <div class="fs-12 text-muted">Cliente</div>
                     <div class="fw-semibold text-break">{{ $foto['nome_cliente'] ?? 'Sem cliente (venda de balcão)' }}</div>
                 </div>
+                @if($dataDaVenda)
+                    <div class="col-md-6">
+                        <div class="fs-12 text-muted">Data da venda</div>
+                        <div class="fw-semibold">{{ \Carbon\Carbon::parse($dataDaVenda)->format('d/m/Y') }}</div>
+                        @if($dataDaVenda !== $diaDoPedido)
+                            <div class="text-danger fw-semibold" data-venda-retroativa><i class="feather-alert-triangle me-1" aria-hidden="true"></i>É diferente do dia do pedido.</div>
+                        @endif
+                    </div>
+                @endif
                 @if($servico)
                     <div class="col-md-6">
                         <div class="fs-12 text-muted">Profissional</div>
@@ -149,7 +162,9 @@
         </div>
     </div>
 
-    @if($pendente && auth()->user()->can('aprovar', $pedido))
+    @if($pendente && ! $pedido->solicitantePodeVender())
+        <div class="alert alert-warning" role="status">{{ $quemPediu }} não usa mais o sistema: não há o que decidir, e o pedido vence sozinho.</div>
+    @elseif($pendente && auth()->user()->can('aprovar', $pedido))
         <div class="card">
             <div class="card-body">
                 <p class="mb-3">A aprovação vale só para esta venda, por {{ \App\Modules\Venda\Services\AprovacoesDeDesconto::MINUTOS }} minutos. Se algo mudar na venda, {{ $quemPediu }} precisa pedir de novo.</p>

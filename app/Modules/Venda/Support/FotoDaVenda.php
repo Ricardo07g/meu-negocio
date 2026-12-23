@@ -54,13 +54,7 @@ final class FotoDaVenda
 
     public static function deEtapas(int $empresaId, VenderEtapasData $venda, CalculoDoDesconto $calculo, PagamentoDaVenda $pagamento): self
     {
-        $sessoes = [];
-
-        foreach (array_values($venda->datas) as $i => $data) {
-            // A mesma regra da VenderEtapasAction: sem horario proprio, vale o horario da venda.
-            $sessoes[] = Carbon::parse($data.' '.($venda->horarios[$i] ?? $venda->horario))->format('Y-m-d H:i');
-        }
-
+        $sessoes = array_map(fn (Carbon $inicio): string => $inicio->format('Y-m-d H:i'), $venda->sessoes());
         sort($sessoes);
 
         return self::deServico('etapas', $empresaId, $venda->cliente_id, $venda->servico_id, $venda->atendente_id, $sessoes, $calculo, $pagamento);

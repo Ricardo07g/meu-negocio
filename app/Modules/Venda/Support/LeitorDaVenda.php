@@ -137,10 +137,11 @@ class LeitorDaVenda
     private function recebimentos(CriarVendaRequest $request, int $empresaId): array
     {
         return array_map(function (array $linha) use ($empresaId) {
-            $forma = FormaPagamento::findOrFail((int) $linha['forma_pagamento_id']);
+            // Sem o escopo de unidade: ele segue o filtro da listagem, que pode estar em outra. Quem
+            // decide e a linha de baixo: a forma tem de ser da MESMA empresa da venda (um Admin
+            // multi-empresa não pode injetar forma de outra empresa numa baixa).
+            $forma = FormaPagamento::withoutGlobalScope('empresa')->findOrFail((int) $linha['forma_pagamento_id']);
 
-            // Defesa em profundidade: a forma tem de ser da MESMA empresa da venda
-            // (um Admin multi-empresa não pode injetar forma de outra empresa numa baixa).
             abort_unless($forma->empresa_id === $empresaId, 422, 'Forma de pagamento inválida para esta empresa.');
 
             // `permite_parcelas` e o eixo correto de "esta forma parcela?". Antes a

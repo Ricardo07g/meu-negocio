@@ -7,7 +7,7 @@
 @endsection
 
 @section('content')
-    <x-botao-novo :rota="route('vendas.create')" label="Nova Venda" permissao="agendamento.criar" />
+    <x-botao-novo :rota="route('vendas.create', ['nova' => 1])" label="Nova Venda" permissao="agendamento.criar" />
 
     {{-- Filtros --}}
     <x-filtros-listagem :action="route('vendas.index')">

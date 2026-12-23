@@ -20,7 +20,8 @@ return new class extends Migration
             $table->id();
             $table->foreignId('rede_id')->constrained('redes')->cascadeOnDelete();
             $table->foreignId('empresa_id')->constrained('empresas')->cascadeOnDelete();
-            $table->foreignId('solicitante_id')->constrained('usuarios')->cascadeOnDelete();
+            // Sem cascata (ADR-0006): o historico do desconto nao some junto com a pessoa.
+            $table->foreignId('solicitante_id')->constrained('usuarios');
             $table->foreignId('aprovador_id')->nullable()->constrained('usuarios')->nullOnDelete();
             $table->foreignId('pagamento_id')->nullable()->unique()->constrained('pagamentos')->nullOnDelete();
 

@@ -5,16 +5,17 @@ declare(strict_types=1);
 namespace App\Modules\Venda\Services;
 
 use App\Enums\SituacaoAprovacaoDesconto as Situacao;
-use App\Exceptions\NegocioException;
+use App\Exceptions\{DescontoDentroDoLimiteException, NegocioException};
 use App\Modules\Agenda\Actions\VerificarDisponibilidadeAction;
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Pagamento\Models\Pagamento;
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Usuario\Models\Usuario;
 use App\Modules\Venda\Actions\VenderEtapasAction;
 use App\Modules\Venda\DTOs\AprovacaoInformada;
 use App\Modules\Venda\Models\AprovacaoDeDesconto;
-use App\Modules\Venda\Support\{FotoDaVenda, LeitorDaVenda, VendaLida};
+use App\Modules\Venda\Support\{AprovacaoLiberada, FotoDaVenda, LeitorDaVenda, VendaLida};
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\{DB, Gate};
 
@@ -52,7 +53,7 @@ class AprovacoesDeDesconto
         $calculo = $venda->calculo();
 
         if ($limite === null || ! $calculo->excede($limite)) {
-            throw new NegocioException('Esta venda está dentro do seu limite. Salve sem pedir aprovação.');
+            throw new DescontoDentroDoLimiteException($limite);
         }
 
         $this->leitor->exigirCaixaAberto($venda);
@@ -96,13 +97,21 @@ class AprovacoesDeDesconto
         });
     }
 
-    /** O vendedor desiste (ou vai editar a venda). Pedido que ja nao vive fica como esta. */
-    public function cancelar(AprovacaoDeDesconto $pedido, Usuario $vendedor, ?string $motivo = null): void
+    /**
+     * O vendedor desiste (ou vai editar a venda); devolve se cancelou. Pedido que ja nao vive fica como
+     * esta. Com `$seAinda`, so cancela o que a tela dele mostrava: decidido nesse meio tempo, a resposta
+     * nao se perde — quem chama le a situacao nova no proprio pedido.
+     */
+    public function cancelar(AprovacaoDeDesconto $pedido, Usuario $vendedor, ?string $motivo = null, ?Situacao $seAinda = null): bool
     {
-        DB::transaction(function () use ($pedido, $vendedor, $motivo): void {
-            if ($this->mudar($pedido, Situacao::vivas(), ['situacao' => Situacao::Cancelado])) {
+        return DB::transaction(function () use ($pedido, $vendedor, $motivo, $seAinda): bool {
+            $cancelou = $this->mudar($pedido, $seAinda === null ? Situacao::vivas() : [$seAinda], ['situacao' => Situacao::Cancelado]);
+
+            if ($cancelou) {
                 $this->registrar(DescricaoAtividade::CancelouPedidoDeDesconto, $pedido, $vendedor, array_filter(['motivo' => $motivo]));
             }
+
+            return $cancelou;
         });
     }
 
@@ -132,15 +141,9 @@ class AprovacoesDeDesconto
      *
      * @throws NegocioException
      */
-    public function conferir(AprovacaoInformada $informada, FotoDaVenda $foto, Usuario $vendedor): AprovacaoDeDesconto
+    public function conferir(AprovacaoInformada $informada, FotoDaVenda $foto, Usuario $vendedor): AprovacaoLiberada
     {
-        $dela = fn (): Builder => $this->daRede((int) $vendedor->rede_id)
-            ->where('solicitante_id', $vendedor->getKey())
-            ->where('empresa_id', $informada->empresaId)
-            ->whereKey($informada->id);
-
-        $this->registrarVencimentos($dela());
-        $pedido = $dela()->first();
+        $pedido = $this->informada($informada, $vendedor);
 
         if ($pedido === null) {
             throw new NegocioException('Aprovação não encontrada para esta venda.');
@@ -160,7 +163,49 @@ class AprovacoesDeDesconto
             throw new NegocioException($mensagem);
         }
 
-        return $pedido;
+        return new AprovacaoLiberada($pedido);
+    }
+
+    /**
+     * A venda cabe no limite de quem vende, mas o formulario traz uma aprovacao. Se ela e DESTA venda (o
+     * limite subiu, ou o preco do cadastro caiu, depois do pedido), encerra-se junto com ela: viva, a
+     * proxima tela reabriria a mesma venda, pronta para gravar de novo. De outra venda, `null`: segue
+     * valendo para a dela.
+     *
+     * @throws NegocioException a aprovacao desta venda ja foi usada (o mesmo formulario, enviado de novo)
+     */
+    public function dentroDoLimite(AprovacaoInformada $informada, FotoDaVenda $foto, Usuario $vendedor): ?AprovacaoLiberada
+    {
+        $pedido = $this->informada($informada, $vendedor);
+
+        if ($pedido === null) {
+            return null;
+        }
+
+        $identica = hash_equals($pedido->impressao, $foto->impressao());
+
+        if ($identica && $pedido->situacao === Situacao::Usado) {
+            throw new NegocioException($this->porQueNaoVale($pedido));
+        }
+
+        if ($pedido->situacao !== Situacao::Aprovado || (! $identica && ! $foto->soMudouATabela($pedido->foto))) {
+            return null;
+        }
+
+        return new AprovacaoLiberada($pedido, gasta: $identica);
+    }
+
+    /** O pedido que o formulario diz ter: desta pessoa e desta unidade, com o vencimento em dia. */
+    private function informada(AprovacaoInformada $informada, Usuario $vendedor): ?AprovacaoDeDesconto
+    {
+        $dela = fn (): Builder => $this->daRede((int) $vendedor->rede_id)
+            ->where('solicitante_id', $vendedor->getKey())
+            ->where('empresa_id', $informada->empresaId)
+            ->whereKey($informada->id);
+
+        $this->registrarVencimentos($dela());
+
+        return $dela()->first();
     }
 
     /**
@@ -182,6 +227,19 @@ class AprovacoesDeDesconto
         );
 
         if (! $usou) {
+            throw new NegocioException($this->porQueNaoVale($pedido));
+        }
+    }
+
+    /**
+     * Encerra, DENTRO da transacao da venda, a aprovacao que ela deixou de precisar. Como em `usar()`,
+     * de dois envios ao mesmo tempo o segundo e recusado.
+     *
+     * @throws NegocioException
+     */
+    public function dispensar(AprovacaoDeDesconto $pedido): void
+    {
+        if (! $this->cancelar($pedido, $pedido->solicitante, 'A venda foi salva dentro do limite, sem precisar da aprovação.', Situacao::Aprovado)) {
             throw new NegocioException($this->porQueNaoVale($pedido));
         }
     }
@@ -241,7 +299,11 @@ class AprovacoesDeDesconto
     {
         $this->registrarVencimentos($this->daRede((int) $usuario->rede_id));
 
-        return $this->alcancadasPor($usuario)->where('situacao', Situacao::Pendente->value);
+        // Quem saiu do sistema depois de pedir nao vai salvar a venda: o pedido nao ocupa ninguem.
+        return $this->alcancadasPor($usuario)
+            ->where('situacao', Situacao::Pendente->value)
+            ->whereHas('solicitante', fn (Builder $q) => $q->withoutGlobalScopes()
+                ->where('ativo', true)->whereNull('suspenso_em')->whereNull('deleted_at'));
     }
 
     /** @return Builder<AprovacaoDeDesconto> */
@@ -287,6 +349,10 @@ class AprovacoesDeDesconto
      */
     private function decidir(AprovacaoDeDesconto $pedido, Usuario $quem, DescricaoAtividade $descricao, array $para, array $naTrilha = []): void
     {
+        if (! $pedido->solicitantePodeVender()) {
+            throw new NegocioException('Quem pediu este desconto não usa mais o sistema. O pedido vence sozinho.');
+        }
+
         DB::transaction(function () use ($pedido, $quem, $descricao, $para, $naTrilha): void {
             $decidiu = $this->mudar(
                 $pedido,
@@ -411,11 +477,18 @@ class AprovacoesDeDesconto
         return array_map(fn (Situacao $s): string => $s->value, $situacoes);
     }
 
-    /** @param  array<string, mixed>  $extras */
+    /**
+     * Sem autor (o vencimento), a linha tambem fica sem a origem: a requisicao e de quem so tinha uma
+     * pagina aberta na hora em que o prazo foi lido.
+     *
+     * @param  array<string, mixed>  $extras
+     */
     private function registrar(DescricaoAtividade $descricao, AprovacaoDeDesconto $pedido, ?Usuario $autor, array $extras = []): void
     {
         $registro = activity('alteracoes')->performedOn($pedido);
-        $autor === null ? $registro->causedByAnonymous() : $registro->causedBy($autor);
+        $autor === null
+            ? $registro->causedByAnonymous()->tap(fn (Atividade $linha) => $linha->semOrigem())
+            : $registro->causedBy($autor);
 
         $registro->withProperties([
             'valor_tabela' => (float) $pedido->valor_tabela,

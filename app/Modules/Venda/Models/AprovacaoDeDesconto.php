@@ -115,6 +115,14 @@ class AprovacaoDeDesconto extends BaseModel
         return $this->situacao->viva() && $this->expira_em->isFuture();
     }
 
+    /** Quem pediu ainda entra no sistema? Inativo, suspenso ou excluido nao salvaria a venda. */
+    public function solicitantePodeVender(): bool
+    {
+        $quem = $this->solicitante;
+
+        return $quem !== null && $quem->ativo && ! $quem->estaSuspenso() && ! $quem->trashed();
+    }
+
     public function segundosRestantes(): int
     {
         return $this->viva() ? max(0, (int) ceil(now()->diffInSeconds($this->expira_em))) : 0;
@@ -131,6 +139,18 @@ class AprovacaoDeDesconto extends BaseModel
         }
 
         return $teto > 0 && ! $this->calculo()->excede($teto);
+    }
+
+    /** Quem decidiu, ao lado da situacao no historico: cancelar e vencer nao foram obra de quem aprovou. */
+    public function fraseDeQuemDecidiu(): string
+    {
+        $por = 'por '.($this->aprovador->nome ?? 'pessoa excluída');
+
+        return match ($this->situacao) {
+            SituacaoAprovacaoDesconto::Aprovado, SituacaoAprovacaoDesconto::Recusado, SituacaoAprovacaoDesconto::Pendente => $por,
+            SituacaoAprovacaoDesconto::Usado => "aprovado {$por}",
+            SituacaoAprovacaoDesconto::Cancelado, SituacaoAprovacaoDesconto::Vencido => "tinha sido aprovado {$por}",
+        };
     }
 
     /** "8,7%", como na tela de venda. */

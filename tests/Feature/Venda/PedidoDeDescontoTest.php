@@ -11,11 +11,13 @@ use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Auditoria\Narrador\Narrador;
 use App\Modules\Caixa\Services\CaixaService;
 use App\Modules\Pagamento\Models\Pagamento;
+use App\Modules\Tenant\Models\HorarioAtendimento;
 use App\Modules\Venda\Models\{AprovacaoDeDesconto, VendaProduto};
 use App\Modules\Venda\Services\AprovacoesDeDesconto;
 use App\Support\Relogio;
 use Carbon\CarbonImmutable;
-use Database\Factories\AgendamentoFactory;
+use Database\Factories\{AgendamentoFactory, AprovacaoDeDescontoFactory};
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\PedeDesconto;
 use Tests\TestCase;
@@ -141,6 +143,30 @@ class PedidoDeDescontoTest extends TestCase
         $this->assertSame(SituacaoAprovacaoDesconto::Cancelado, $primeiro->fresh()->situacao);
     }
 
+    /** O pedido novo nem chegou a valer: o que ja esperava continua esperando. */
+    public function test_pedido_novo_recusado_mantem_o_anterior(): void
+    {
+        $primeiro = $this->pedidoDoVendedor();
+        $this->ocupar('2026-12-25 10:00');
+
+        $this->pedirAprovacao($this->vendaDeServicoUnico())->assertUnprocessable();
+
+        $this->assertSame(SituacaoAprovacaoDesconto::Pendente, $primeiro->fresh()->situacao);
+    }
+
+    /** A regra "um vivo por vendedor" e do banco: nem dois processos ao mesmo tempo criam dois. */
+    public function test_o_banco_recusa_dois_pedidos_vivos_da_mesma_pessoa(): void
+    {
+        $novo = fn (SituacaoAprovacaoDesconto $situacao) => AprovacaoDeDescontoFactory::new()->create(['solicitante_id' => $this->vendedor->id, 'situacao' => $situacao]);
+        $novo(SituacaoAprovacaoDesconto::Recusado);
+        $novo(SituacaoAprovacaoDesconto::Usado);
+        $novo(SituacaoAprovacaoDesconto::Pendente);
+
+        $this->expectException(UniqueConstraintViolationException::class);
+
+        $novo(SituacaoAprovacaoDesconto::Aprovado);
+    }
+
     public function test_vendedores_diferentes_podem_ter_pedidos_ao_mesmo_tempo(): void
     {
         $outro = $this->criarUsuarioComum($this->loja['rede'], $this->loja['empresa'], 'Vendedor');
@@ -178,6 +204,29 @@ class PedidoDeDescontoTest extends TestCase
         $this->assertSame("{$this->vendedor->nome} cancelou o próprio pedido de desconto", $this->frase(DescricaoAtividade::CancelouPedidoDeDesconto));
     }
 
+    /** A tela ainda dizia "aguardando": cancelar no escuro jogaria fora a resposta que acabou de chegar. */
+    public function test_editar_com_a_tela_atrasada_nao_cancela_o_que_ja_foi_decidido(): void
+    {
+        $pedido = $this->pedidoDoVendedor();
+        app(AprovacoesDeDesconto::class)->aprovar($pedido, $this->loja['usuario']);
+
+        $this->postJson(route('vendas.aprovacao.cancelar', $pedido->id), ['situacao' => 'pendente'])
+            ->assertOk()->assertJson(['situacao' => 'aprovado', 'aprovador' => $this->loja['usuario']->nome]);
+        $this->assertSame(SituacaoAprovacaoDesconto::Aprovado, $pedido->fresh()->situacao);
+
+        $this->postJson(route('vendas.aprovacao.cancelar', $pedido->id), ['situacao' => 'aprovado'])->assertOk()->assertJson(['situacao' => 'cancelado']);
+        $this->assertSame(SituacaoAprovacaoDesconto::Cancelado, $pedido->fresh()->situacao);
+    }
+
+    public function test_cancelar_com_situacao_desconhecida_e_recusado(): void
+    {
+        $pedido = $this->pedidoDoVendedor();
+
+        $this->postJson(route('vendas.aprovacao.cancelar', $pedido->id), ['situacao' => 'usado'])->assertUnprocessable()->assertJsonValidationErrors('situacao');
+
+        $this->assertSame(SituacaoAprovacaoDesconto::Pendente, $pedido->fresh()->situacao);
+    }
+
     public function test_cancelar_nao_mexe_em_pedido_ja_recusado(): void
     {
         $pedido = $this->pedidoDoVendedor();
@@ -203,6 +252,38 @@ class PedidoDeDescontoTest extends TestCase
         $this->assertNull($pedido->fresh()->formulario);
         $this->assertSame(1, $this->naTrilha(DescricaoAtividade::PedidoDeDescontoVenceu));
         $this->assertSame("O pedido de desconto de {$this->vendedor->nome} venceu", $this->frase(DescricaoAtividade::PedidoDeDescontoVenceu));
+    }
+
+    /** Quem leu primeiro so estava com a pagina aberta: o vencimento nao leva o computador dessa pessoa. */
+    public function test_o_vencimento_na_trilha_nao_tem_a_origem_de_quem_leu(): void
+    {
+        $pedido = $this->pedidoDoVendedor();
+        $this->travel(15)->minutes();
+
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Macintosh)')->getJson(route('vendas.aprovacao.situacao', $pedido->id))->assertOk()->assertJson(['situacao' => 'vencido']);
+
+        $linha = Atividade::withoutGlobalScopes()->where('description', DescricaoAtividade::PedidoDeDescontoVenceu->value)->sole();
+        $this->assertNull($linha->causer_id);
+        $this->assertNull($linha->ip);
+        $this->assertNull($linha->navegador);
+        $this->assertFalse($linha->properties->has('request_id'));
+        $this->assertSame($this->loja['rede']->id, $linha->rede_id);
+
+        $pediu = Atividade::withoutGlobalScopes()->where('description', DescricaoAtividade::PediuAprovacaoDeDesconto->value)->sole();
+        $this->assertNotNull($pediu->ip, 'Quem age de verdade continua com a origem.');
+        $this->assertSame('Cliente antiga, compra todo mes', $pediu->properties['motivo']);
+    }
+
+    public function test_aprovacao_que_vence_sem_uso_diz_isso_na_trilha(): void
+    {
+        $pedido = $this->pedidoDoVendedor();
+        app(AprovacoesDeDesconto::class)->aprovar($pedido, $this->loja['usuario']);
+        $this->travel(15)->minutes();
+
+        $this->getJson(route('vendas.aprovacao.situacao', $pedido->id))->assertOk()
+            ->assertJson(['situacao' => 'vencido', 'aprovador' => $this->loja['usuario']->nome]);
+
+        $this->assertStringContainsString('venceu sem ser usada', $this->frase(DescricaoAtividade::PedidoDeDescontoVenceu));
     }
 
     public function test_pedido_vencido_nao_impede_um_novo(): void
@@ -239,6 +320,37 @@ class PedidoDeDescontoTest extends TestCase
     {
         $this->pedirAprovacao(motivo: str_repeat('a', 301))->assertUnprocessable()->assertJsonValidationErrors('motivo');
         $this->pedirAprovacao(motivo: str_repeat('a', 300))->assertCreated();
+    }
+
+    /** O navegador conta a quebra de linha como 1 caractere e a envia como 2 (CRLF). */
+    public function test_quebra_de_linha_no_motivo_conta_como_um_caractere(): void
+    {
+        $motivo = str_repeat('a', 149)."\r\n".str_repeat('b', 150);
+
+        $id = (int) $this->pedirAprovacao(motivo: $motivo)->assertCreated()->json('id');
+
+        $this->assertSame(str_replace("\r\n", "\n", $motivo), $this->pedido($id)->motivo);
+    }
+
+    /** O limite subiu com a tela aberta: a recusa leva o limite de agora, para a tela voltar a "Salvar venda". */
+    public function test_dentro_do_limite_a_recusa_devolve_o_limite_atual(): void
+    {
+        $this->garantirRole('Vendedor', $this->loja['rede'])->forceFill(['limite_desconto' => 15])->save();
+        $this->entrarComo($this->vendedor);
+        $this->pedirAprovacao()->assertUnprocessable()->assertJson(['codigo' => 'dentro_do_limite', 'limite' => 15]);
+
+        $this->entrarComo($this->loja['usuario']);
+        $this->pedirAprovacao()->assertUnprocessable()->assertJson(['codigo' => 'dentro_do_limite'])->assertJsonPath('limite', null);
+    }
+
+    public function test_recusa_quantidade_ou_valor_que_nao_cabe_no_banco(): void
+    {
+        $item = fn (array $mudou): array => ['itens' => [$mudou + ['produto_id' => $this->shampoo->id, 'quantidade' => 1, 'valor_cobrado' => 90]]];
+
+        $this->pedirAprovacao($this->vendaDeProduto($item(['quantidade' => 100001])))->assertUnprocessable()->assertJsonValidationErrors('itens.0.quantidade');
+        $this->pedirAprovacao($this->vendaDeProduto($item(['valor_cobrado' => 100000000])))->assertUnprocessable()->assertJsonValidationErrors('itens.0.valor_cobrado');
+        $this->pedirAprovacao($this->vendaDeEtapas(['valor_total' => 100000000]))->assertUnprocessable()->assertJsonValidationErrors('valor_total');
+        $this->pedirAprovacao($this->vendaDeServicoUnico(['valor_cobrado' => 100000000]))->assertUnprocessable()->assertJsonValidationErrors('valor_cobrado');
     }
 
     public function test_recusa_pedido_dentro_do_limite(): void
@@ -306,6 +418,40 @@ class PedidoDeDescontoTest extends TestCase
         $this->assertSame(0, AprovacaoDeDesconto::count());
     }
 
+    /** Duas sessoes da propria venda no mesmo horario: a agenda ainda nao as tem para a consulta achar. */
+    public function test_recusa_sessoes_da_mesma_venda_que_se_sobrepoem(): void
+    {
+        $dia = now()->addDays(2)->format('Y-m-d');
+
+        $mensagem = (string) $this->pedirAprovacao($this->vendaDeEtapas(['datas' => [$dia, $dia], 'horarios' => ['10:00', '10:15']]))
+            ->assertUnprocessable()->json('message');
+        $this->assertStringContainsString('25/12/2026 às 10:15', $mensagem);
+
+        $this->pedirAprovacao($this->vendaDeEtapas(['datas' => [$dia, $dia], 'horarios' => ['10:00', '10:30']]))->assertCreated();
+    }
+
+    public function test_recusa_pedido_fora_do_expediente(): void
+    {
+        $this->expedienteAte('18:00');
+
+        $unico = (string) $this->pedirAprovacao($this->vendaDeServicoUnico(['horario' => '20:00']))->assertUnprocessable()->json('message');
+        $etapas = (string) $this->pedirAprovacao($this->vendaDeEtapas(['horarios' => ['10:00', '20:00']]))->assertUnprocessable()->json('message');
+
+        $this->assertStringContainsStringIgnoringCase('expediente', $unico);
+        $this->assertStringContainsString('01/01/2027 às 20:00', $etapas);
+        $this->assertStringNotContainsString('25/12/2026', $etapas);
+        $this->assertSame(0, AprovacaoDeDesconto::count());
+    }
+
+    public function test_quem_pode_encaixar_pede_fora_do_expediente(): void
+    {
+        $this->expedienteAte('18:00');
+        $this->entrarComo($this->pessoa('Vendedor Lider', 5, ['agendamento.ver', 'agendamento.criar', 'agendamento.forcar_horario']));
+
+        $this->pedirAprovacao($this->vendaDeServicoUnico(['horario' => '20:00']))->assertCreated();
+        $this->pedirAprovacao($this->vendaDeEtapas(['horario' => '20:00']))->assertCreated();
+    }
+
     public function test_sem_permissao_de_vender_nao_pede(): void
     {
         $this->entrarComo($this->pessoa('Estoquista', 5, ['produto.ver']));
@@ -348,6 +494,16 @@ class PedidoDeDescontoTest extends TestCase
         session(['empresa_contexto_atual' => $filial->id]);
 
         $this->getJson(route('vendas.aprovacao.situacao', $pedido->id))->assertOk()->assertJson(['situacao' => 'pendente']);
+    }
+
+    private function expedienteAte(string $fim): void
+    {
+        foreach (range(0, 6) as $dia) {
+            HorarioAtendimento::create([
+                'rede_id' => $this->loja['rede']->id, 'empresa_id' => $this->loja['empresa']->id,
+                'dia_semana' => $dia, 'hora_inicio' => '08:00', 'hora_fim' => $fim, 'ativo' => true,
+            ]);
+        }
     }
 
     private function ocupar(string $inicio): void

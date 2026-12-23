@@ -4,20 +4,23 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Venda;
 
-use App\Enums\{SituacaoAprovacaoDesconto as Situacao, StatusPagamento, TipoFormaPagamento};
+use App\Enums\{SituacaoAprovacaoDesconto as Situacao, StatusCaixa, StatusPagamento, TipoFormaPagamento};
 use App\Exceptions\NegocioException;
 use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Caixa\Models\BaixaPagamento;
+use App\Modules\Caixa\Services\CaixaService;
 use App\Modules\Estoque\Models\MovimentoEstoque;
 use App\Modules\Pagamento\Models\{Pagamento, ParcelaPagamento};
 use App\Modules\Venda\Models\{AprovacaoDeDesconto, VendaEtapas, VendaProduto};
 use App\Modules\Venda\Services\AprovacoesDeDesconto;
+use App\Support\Relogio;
 use Carbon\CarbonImmutable;
 use Database\Factories\{AgendamentoFactory, ClienteFactory};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\PedeDesconto;
 use Tests\TestCase;
 
@@ -177,6 +180,7 @@ class VendaComAprovacaoTest extends TestCase
             'preco' => ['itens' => [$shampoo(2, 85), $mascara(30)]] + $pix(200),
             'cliente' => ['cliente_id' => $outroCliente],
             'sem cliente' => ['cliente_id' => null],
+            'data' => ['data' => '2026-12-20'],
             'forma de pagamento' => ['recebimentos' => [['forma_pagamento_id' => $this->forma(TipoFormaPagamento::CartaoDebito), 'valor' => 210]]],
         ];
 
@@ -198,6 +202,55 @@ class VendaComAprovacaoTest extends TestCase
         $this->vender($pedido, ['horario' => '11:00'] + $venda)->assertSessionHas('erro', self::MUDOU);
 
         $this->assertNadaNasceu();
+    }
+
+    public function test_trocar_o_cliente_ou_o_profissional_do_servico_aprovado_e_recusado(): void
+    {
+        $this->vendedor->forceFill(['atende' => true])->save();
+        $mudancas = [
+            'cliente' => ['cliente_id' => ClienteFactory::new()->create(['rede_id' => $this->loja['rede']->id])->id],
+            'profissional' => ['atendente_id' => $this->vendedor->id],
+        ];
+
+        foreach (['vendaDeServicoUnico', 'vendaDeEtapas'] as $tipo) {
+            foreach ($mudancas as $qual => $mudanca) {
+                $venda = $this->{$tipo}();
+                $pedido = $this->aprovado($venda);
+
+                $this->vender($pedido, $mudanca + $venda);
+
+                $this->assertSame(self::MUDOU, session('erro'), "{$tipo}: {$qual}");
+                $this->assertSame(Situacao::Cancelado, $pedido->fresh()->situacao, "{$tipo}: {$qual}");
+                $this->assertNadaNasceu();
+            }
+        }
+    }
+
+    /** O que se aprova e o que se agenda: as sessoes e os horarios vem em lista, um para cada data. */
+    public function test_sessoes_fora_de_ordem_no_formulario_sao_recusadas(): void
+    {
+        $venda = $this->vendaDeEtapas();
+        [$primeira, $segunda] = $venda['datas'];
+        $this->entrarComo($this->vendedor);
+
+        $this->pedirAprovacao(['datas' => [0 => $primeira, 7 => $segunda], 'horarios' => [0 => '10:00', 1 => '10:00', 7 => '16:00']] + $venda)
+            ->assertUnprocessable()->assertJsonValidationErrors(['datas', 'horarios']);
+        $this->post(route('vendas.store'), ['datas' => [0 => $primeira, 7 => $segunda]] + $venda)->assertSessionHasErrors('datas');
+
+        $this->assertSame(0, AprovacaoDeDesconto::count());
+        $this->assertNadaNasceu();
+    }
+
+    /** O horario que cada sessao ganha na agenda e o mesmo que quem aprovou leu. */
+    public function test_etapas_com_horario_por_sessao_gravam_como_aprovadas(): void
+    {
+        $venda = $this->vendaDeEtapas(['horarios' => ['16:00', null]]);
+        $pedido = $this->aprovado($venda);
+
+        $this->assertVendeuCom($this->vender($pedido, $venda), $pedido, 180);
+
+        $this->assertSame(['2026-12-25 16:00', '2027-01-01 10:00'], $pedido->foto['servico']['sessoes']);
+        $this->assertSame($pedido->foto['servico']['sessoes'], Agendamento::orderBy('inicio')->get()->map(fn (Agendamento $a): string => $a->inicio->format('Y-m-d H:i'))->all());
     }
 
     /** Depois da tentativa adulterada, nem a venda original passa. */
@@ -343,8 +396,89 @@ class VendaComAprovacaoTest extends TestCase
 
         $this->vender($pedido, $semDesconto)->assertSessionHas('sucesso');
 
+        // Outra venda, que nem tem o que aprovar: a aprovada continua esperando ser salva.
         $this->assertSame(Situacao::Aprovado, $pedido->fresh()->situacao);
         $this->assertNull($pedido->fresh()->pagamento_id);
+    }
+
+    /** O limite subiu depois do pedido: a venda cabe nele, mas e a mesma que foi aprovada. */
+    public function test_limite_maior_depois_da_aprovacao_grava_e_gasta_a_aprovacao(): void
+    {
+        $pedido = $this->aprovado();
+        $this->garantirRole('Vendedor', $this->loja['rede'])->forceFill(['limite_desconto' => 15])->save();
+        $this->entrarComo($this->vendedor);
+
+        $this->assertVendeuCom($this->vender($pedido), $pedido, 210);
+
+        $this->get(route('vendas.create'))->assertOk()->assertViewHas('pedido', null)->assertViewHas('itensOld', []);
+        $this->vender($pedido)->assertSessionHas('erro', 'Esta aprovação já foi usada em outra venda.');
+        $this->assertSame(1, VendaProduto::count());
+    }
+
+    /** O preco do cadastro caiu e a venda cabe no limite: grava sem a aprovacao, que se encerra junto. */
+    public function test_preco_menor_no_cadastro_grava_dentro_do_limite_e_encerra_a_aprovacao(): void
+    {
+        $pedido = $this->aprovado();
+        $this->shampoo->update(['valor_venda' => 92]);
+
+        $this->vender($pedido)->assertSessionHas('sucesso');
+
+        $pedido->refresh();
+        $this->assertSame(Situacao::Cancelado, $pedido->situacao);
+        $this->assertNull($pedido->pagamento_id);
+        $this->assertNull(Pagamento::sole()->aprovacaoDeDesconto);
+        $this->get(route('vendas.create'))->assertOk()->assertViewHas('pedido', null)->assertViewHas('itensOld', []);
+        $this->vender($pedido)->assertSessionHas('sucesso');
+    }
+
+    /** A baixa falha depois de gastar a aprovacao e criar o titulo: tudo volta, e a venda grava depois. */
+    #[DataProvider('tipos')]
+    public function test_falha_ao_dar_baixa_devolve_a_aprovacao(string $tipo, float $cobrado): void
+    {
+        $venda = $this->{$tipo}();
+        $pedido = $this->aprovado($venda);
+        $falhar = true;
+        BaixaPagamento::creating(function () use (&$falhar): void {
+            if ($falhar) {
+                throw new NegocioException('Falhou na baixa.');
+            }
+        });
+
+        $this->vender($pedido, $venda)->assertSessionHas('erro', 'Falhou na baixa.');
+
+        $pedido->refresh();
+        $this->assertSame(Situacao::Aprovado, $pedido->situacao);
+        $this->assertNull($pedido->usado_em);
+        $this->assertNull($pedido->pagamento_id);
+        $this->assertNotNull($pedido->formulario);
+        $this->assertSame(0, Atividade::withoutGlobalScopes()->where('description', DescricaoAtividade::UsouAprovacaoDeDesconto->value)->count());
+        $this->assertNadaNasceu();
+
+        $falhar = false;
+        $this->assertVendeuCom($this->vender($pedido, $venda), $pedido, $cobrado);
+    }
+
+    /** @return array<string, array{string, float}> */
+    public static function tipos(): array
+    {
+        return ['produto' => ['vendaDeProduto', 210], 'servico unico' => ['vendaDeServicoUnico', 90], 'etapas' => ['vendaDeEtapas', 180]];
+    }
+
+    /** O caixa fechou entre a aprovacao e o salvar: a venda nao grava e a aprovacao continua valendo. */
+    public function test_caixa_fechado_depois_da_aprovacao_nao_gasta(): void
+    {
+        $venda = $this->vendaDeProduto(['recebimentos' => [['forma_pagamento_id' => $this->forma(TipoFormaPagamento::Dinheiro), 'valor' => 210]]]);
+        $this->entrarComo($this->vendedor);
+        $caixa = app(CaixaService::class)->abrir(0, Relogio::hoje());
+        $pedido = $this->aprovado($venda);
+        $caixa->forceFill(['status' => StatusCaixa::Fechado])->save();
+
+        $this->vender($pedido, $venda)->assertSessionHas('erro', 'É necessário abrir o caixa de hoje desta empresa para registrar vendas à vista.');
+        $this->assertSame(Situacao::Aprovado, $pedido->fresh()->situacao);
+        $this->assertNadaNasceu();
+
+        $caixa->forceFill(['status' => StatusCaixa::Aberto])->save();
+        $this->assertVendeuCom($this->vender($pedido, $venda), $pedido, 210);
     }
 
     public function test_cancelar_venda_aprovada_estorna_o_cobrado_e_nao_libera_a_aprovacao(): void

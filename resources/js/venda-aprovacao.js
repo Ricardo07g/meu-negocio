@@ -22,8 +22,9 @@ const ERRO_GERAL = 'Não foi possível concluir. Tente de novo.';
  * @param {object|null} opcoes.pedido  o pedido em aberto ao abrir a tela
  * @param {() => {tabela: string, cobrado: string, desconto: string, limite: string}} opcoes.resumo
  * @param {() => void} opcoes.aoMudar  o estado mudou: repintar os botoes
+ * @param {(limite: number|null) => void} opcoes.aoMudarLimite  o servidor disse outro limite para quem vende
  */
-export function montarAprovacao({ form, campos, urls, pedido, resumo, aoMudar }) {
+export function montarAprovacao({ form, campos, urls, pedido, resumo, aoMudar, aoMudarLimite }) {
     const painel = document.getElementById('aprovacaoPainel');
     const parte = (nome) => document.querySelector('#resumoVenda [data-aprovacao="' + nome + '"]');
     const [titulo, texto, tempo, erro, acoes] = ['titulo', 'texto', 'tempo', 'erro', 'acoes'].map(parte);
@@ -160,7 +161,8 @@ export function montarAprovacao({ form, campos, urls, pedido, resumo, aoMudar })
             vencido: ['Ninguém aprovou a tempo', 'O pedido venceu. Você pode ajustar a venda ou pedir de novo.', 'warning'],
             aprovacaoVencida: ['A aprovação venceu', 'Ela valia por 15 minutos. Peça de novo para salvar com este desconto.', 'warning'],
         };
-        const aviso = avisos[dados.situacao === 'vencido' && dados.eraAprovado ? 'aprovacaoVencida' : dados.situacao]
+        // Quem diz se houve aprovacao e o servidor: esta aba pode ter dormido e nem visto.
+        const aviso = avisos[dados.situacao === 'vencido' && dados.aprovador ? 'aprovacaoVencida' : dados.situacao]
             || ['Pedido encerrado', 'Este pedido de desconto não vale mais. Você pode ajustar a venda ou pedir de novo.', 'info'];
 
         pintar('encerrado', aviso[0], aviso[1]);
@@ -176,10 +178,20 @@ export function montarAprovacao({ form, campos, urls, pedido, resumo, aoMudar })
         }).then(() => { window.location.href = urls.vendas; });
     }
 
+    // O servidor passou a barrar esta pessoa (a rede exigiu o 2FA, a permissao mudou): esperar aqui nao
+    // adianta, e e a barreira, ao recarregar, que leva ao lugar certo.
+    function barrado() {
+        parar();
+        window.Swal.fire({
+            icon: 'warning', titleText: 'Recarregue a página para continuar', text: 'O seu acesso mudou enquanto você esperava. O pedido continua valendo até o prazo dele.',
+            confirmButtonText: 'Recarregar', confirmButtonColor: '#3454d1', allowOutsideClick: false, allowEscapeKey: false,
+        }).then(() => { window.location.reload(); });
+    }
+
     function receber(dados) {
         if (dados.situacao === 'usado') { jaSalva(); return; }
         if (!VIVAS.includes(dados.situacao)) {
-            encerrar(Object.assign({ eraAprovado: atual !== null && atual.situacao === 'aprovado' }, dados));
+            encerrar(dados);
             return;
         }
         if (atual === null || dados.situacao !== atual.situacao) {
@@ -209,6 +221,7 @@ export function montarAprovacao({ form, campos, urls, pedido, resumo, aoMudar })
             if (ocupado || !atual || atual.id !== id) return;
             if (resposta && resposta.ok) { receber(resposta.dados); return; }
             if (resposta && resposta.status === 404) { encerrar({ situacao: 'encerrado' }); return; }
+            if (resposta && resposta.status === 403) { barrado(); return; }
         } catch (_) {
             // Sem conexao por um instante: tenta de novo na proxima volta.
         }
@@ -218,19 +231,25 @@ export function montarAprovacao({ form, campos, urls, pedido, resumo, aoMudar })
 
     // ── Acoes de quem vende ───────────────────────────────────────────────
 
-    async function cancelar() {
+    // Devolve se cancelou. Com `soSe`, o servidor so cancela se o pedido ainda estiver como a tela
+    // mostra: decidido nesse meio tempo, `receber` mostra a resposta em vez de joga-la fora.
+    async function cancelar(soSe) {
         if (!atual || ocupado) return false;
 
         ocupado = true;
         mostrarErro('');
 
         try {
-            const resposta = await chamar(urls.aprovacoes + '/' + atual.id + '/cancelar', { method: 'POST' });
+            const corpo = new FormData();
+            if (soSe) corpo.set('situacao', soSe);
+            const resposta = await chamar(urls.aprovacoes + '/' + atual.id + '/cancelar', { method: 'POST', body: corpo });
 
             if (resposta === null) return false;
             if (resposta.ok && resposta.dados.situacao === 'usado') { jaSalva(); return false; }
+            if (resposta.ok && soSe && resposta.dados.situacao !== 'cancelado') { receber(resposta.dados); return false; }
             // 404: o pedido ja nao existe para esta pessoa, o que da no mesmo que cancelado.
             if (resposta.ok || resposta.status === 404) return true;
+            if (resposta.status === 403) { barrado(); return false; }
             mostrarErro(mensagemDe(resposta));
         } catch (_) {
             mostrarErro(ERRO_DE_REDE);
@@ -252,14 +271,19 @@ export function montarAprovacao({ form, campos, urls, pedido, resumo, aoMudar })
     }
 
     async function editar() {
+        const situacao = atual ? atual.situacao : '';
+
         // Pendente cancela direto; ja aprovado, a pessoa perderia a aprovacao sem saber.
-        if (atual && atual.situacao === 'aprovado'
+        if (situacao === 'aprovado'
             && !await perguntar('Editar a venda?', 'O desconto já foi aprovado. Se editar, a aprovação é cancelada e será preciso pedir de novo.', 'Editar venda')) return;
 
-        if (await cancelar()) {
+        if (await cancelar(situacao)) {
             assumir(null);
             painel.hidden = true;
             campos.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else if (situacao === 'pendente' && atual && atual.situacao === 'aprovado') {
+            // Acabou de ser aprovado: agora a pergunta faz sentido.
+            await editar();
         }
     }
 
@@ -335,6 +359,8 @@ export function montarAprovacao({ form, campos, urls, pedido, resumo, aoMudar })
                     const resposta = await chamar(urls.aprovacoes, { method: 'POST', body: dados });
 
                     if (resposta === null) return recusar('Aguarde…');
+                    // O limite subiu com a tela aberta: a venda ja cabe nele e o botao volta a salvar.
+                    if (resposta.dados.codigo === 'dentro_do_limite') return { dentroDoLimite: true, limite: resposta.dados.limite };
 
                     return resposta.ok ? resposta.dados : recusar(mensagemDe(resposta));
                 } catch (_) {
@@ -342,7 +368,22 @@ export function montarAprovacao({ form, campos, urls, pedido, resumo, aoMudar })
                 }
             },
         }).then((resultado) => {
+            if (resultado && resultado.value && resultado.value.dentroDoLimite) {
+                aoMudarLimite(resultado.value.limite);
+                window.Swal.fire({
+                    icon: 'info', titleText: 'Não precisa de aprovação', text: 'Seu limite de desconto mudou e esta venda já cabe nele. É só salvar.',
+                    confirmButtonText: 'Entendi', confirmButtonColor: '#3454d1',
+                });
+                return;
+            }
             if (!resultado || !resultado.value || !resultado.value.id) return;
+
+            // Aberta por "Nova Venda" (`?nova=1`): daqui em diante, recarregar traz ESTA venda de volta.
+            const endereco = new URL(window.location.href);
+            if (endereco.searchParams.has('nova')) {
+                endereco.searchParams.delete('nova');
+                window.history.replaceState(window.history.state, '', endereco);
+            }
 
             assumir(resultado.value);
             // Depois que a janela devolve o foco ao botao (que acabou de sumir).

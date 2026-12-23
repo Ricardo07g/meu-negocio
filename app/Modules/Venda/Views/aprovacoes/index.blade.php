@@ -85,7 +85,7 @@
                             <td data-label="Situação">
                                 <span>
                                     <x-badge-status :cor="$pedido->situacao->cor()" :label="$pedido->situacao->label()" />
-                                    @if($pedido->aprovador)<span class="fs-12 text-muted">por {{ $pedido->aprovador->nome }}</span>@endif
+                                    @if($pedido->aprovador)<span class="fs-12 text-muted" data-quem-decidiu>{{ $pedido->fraseDeQuemDecidiu() }}</span>@endif
                                 </span>
                             </td>
                             <td class="text-end">

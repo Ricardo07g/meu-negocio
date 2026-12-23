@@ -75,8 +75,7 @@ class VenderEtapasAction
         $conflitos = [];
         $foraDoExpediente = [];
 
-        foreach ($data->datas as $index => $dataStr) {
-            $inicio = Carbon::parse($dataStr.' '.($data->horarios[$index] ?? $data->horario));
+        foreach ($data->sessoes() as $inicio) {
             $fim = $inicio->copy()->addMinutes($servico->duracao);
             $quando = $inicio->format('d/m/Y').' às '.$inicio->format('H:i');
 

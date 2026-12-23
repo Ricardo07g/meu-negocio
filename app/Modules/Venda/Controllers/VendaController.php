@@ -19,7 +19,7 @@ use App\Modules\Venda\Support\{LeitorDaVenda, VendaLida};
 use App\Support\{ContextoEmpresa, Relogio};
 use App\Traits\{DefineEmpresaDeCriacao, TratamentoErros};
 use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Http\{RedirectResponse, Request, Response};
+use Illuminate\Http\{JsonResponse, RedirectResponse, Request, Response};
 use Illuminate\View\View;
 use LogicException;
 
@@ -145,8 +145,9 @@ class VendaController extends Controller
 
     /**
      * O pedido de desconto em aberto desta pessoa: o formulario guardado vira `old()` so nesta
-     * requisicao. Se a tela e de outra unidade, ou voltou com o erro de OUTRA venda, nada e trocado:
-     * so a unidade do pedido, para o aviso com o caminho ate ele.
+     * requisicao. Se a tela e de outra unidade, voltou com o erro de OUTRA venda ou foi aberta por "Nova
+     * Venda" (`?nova=1`: chegou outro cliente), nada e trocado: so a unidade do pedido, para o aviso com
+     * o caminho ate ele.
      *
      * @return array{array{id: int, situacao: string, aprovador: string|null, motivo_recusa: string|null, segundos_restantes: int}|null, int|null}
      */
@@ -162,7 +163,7 @@ class VendaController extends Controller
         }
 
         $outraUnidade = $empresaId !== null && $empresaId !== $pedido->empresa_id;
-        $outraVenda = $request->session()->hasOldInput() && (int) old('aprovacao_id') !== $pedido->id;
+        $outraVenda = $request->session()->hasOldInput() ? (int) old('aprovacao_id') !== $pedido->id : $request->boolean('nova');
 
         if ($outraUnidade || $outraVenda) {
             return [null, $pedido->empresa_id];
@@ -173,12 +174,12 @@ class VendaController extends Controller
         return [$pedido->resumoParaQuemPediu(), null];
     }
 
-    public function store(CriarVendaRequest $request): RedirectResponse
+    public function store(CriarVendaRequest $request): RedirectResponse|JsonResponse
     {
         try {
             $empresaId = $request->empresaDaVenda();
 
-            return $this->comEmpresaDeCriacao($empresaId, fn () => $this->processarVenda($request, $empresaId));
+            return $this->naUnidade($empresaId, fn () => $this->processarVenda($request, $empresaId));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao registrar venda');
         }
