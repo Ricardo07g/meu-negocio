@@ -17,12 +17,12 @@ Vite, PHPUnit.
 
 **Spec:** `docs/superpowers/specs/2026-12-22-confirmacao-de-identidade-design.md`
 
-**Base:** a branch `feat/confirmacao-de-identidade` parte do PR #60 (`feat/computador-autorizado`):
-a aprovação de computador é uma das exceções. O PR desta branch aponta para ela até o #60 entrar.
+**Base:** a branch `feat/confirmacao-de-identidade` partiu do PR #60 (`feat/computador-autorizado`):
+a aprovação de computador é uma das exceções. Com o #60 na `main`, a branch foi rebaseada nela e o
+PR aponta para a `main`.
 
-**Como rodar** (worktree sem contêiner próprio; o 8081 é do PR #60):
-`bash /private/tmp/claude-501/s/646872775431/scratchpad/testar-confirmacao.sh php artisan test --filter=<X>`
-(Pint e PHPStan pelo mesmo script; `npm run build` no host, dentro do worktree.)
+**Como rodar:** `docker exec meu-negocio-app php artisan test --filter=<X>` (Pint e PHPStan também
+no contêiner; `npm run build` no host).
 
 ## Global Constraints
 
