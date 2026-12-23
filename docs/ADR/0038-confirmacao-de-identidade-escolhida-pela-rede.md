@@ -7,6 +7,9 @@
   parte, janela `resources/js/confirmar-identidade.js`, interruptor `usuarios.ativo`; **altera os
   ADR-0028, ADR-0030 e ADR-0031**. Spec: `docs/superpowers/specs/2026-12-22-confirmacao-de-identidade-design.md`
 
+> **Ampliado pelo ADR-0040** (2026-12-23): quinta parte, **Aprovação de desconto** (`descontos`),
+> desmarcada por padrão, inclusive nas redes que já usavam o item. Só aprovar pede; recusar nunca.
+
 ## Contexto
 
 O sistema pedia "Confirme que é você" em lugares fixos, inclusive ao **abrir** telas (novo usuário,

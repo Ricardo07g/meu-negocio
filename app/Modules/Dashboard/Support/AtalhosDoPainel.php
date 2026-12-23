@@ -32,7 +32,7 @@ final class AtalhosDoPainel
         $atalhos = [
             // Venda (servico ou produto) e agendamento compartilham a permissao de agendar.
             $criaELista(Agendamento::class)
-                ? ['rotulo' => 'Nova venda', 'icone' => 'feather-shopping-bag', 'url' => route('vendas.create'), 'principal' => true] : null,
+                ? ['rotulo' => 'Nova venda', 'icone' => 'feather-shopping-bag', 'url' => route('vendas.create', ['nova' => 1]), 'principal' => true] : null,
             $criaELista(Cliente::class)
                 ? ['rotulo' => 'Novo cliente', 'icone' => 'feather-user-plus', 'url' => route('clientes.create'), 'principal' => false] : null,
             $financeiro && $usuario->can('viewAny', Caixa::class)

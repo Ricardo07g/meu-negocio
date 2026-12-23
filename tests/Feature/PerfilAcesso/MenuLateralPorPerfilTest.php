@@ -6,6 +6,7 @@ namespace Tests\Feature\PerfilAcesso;
 
 use App\Modules\Tenant\Models\Plano;
 use App\Modules\Usuario\Models\Usuario;
+use Database\Factories\AprovacaoDeDescontoFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\CriaTenant;
@@ -139,5 +140,38 @@ class MenuLateralPorPerfilTest extends TestCase
         $this->get(route('dashboard'))->assertOk()
             ->assertSee('id="menu-expend-button"', false)
             ->assertDontSee('javascript:void(0);" id="menu-mini-button"', false);
+    }
+
+    // ── Aprovacoes de desconto (ADR-0040) ─────────────────────────────────
+
+    public function test_aprovacoes_de_desconto_so_para_quem_aprova(): void
+    {
+        $rota = route('aprovacoes-desconto.index');
+        $vende = $this->funcionario(['agendamento.ver', 'agendamento.criar']);
+        $aprova = $this->funcionario(['desconto.aprovar']);
+        $aprovaNoGratis = $this->funcionario(['desconto.aprovar'], Plano::GRATIS);
+        $admin = $this->criarRede()['usuario'];
+
+        $this->menuDe($vende)->assertDontSee($rota, false);
+        $this->menuDe($aprova)->assertSee('data-menu-secao="atendimento"', false)->assertSee($rota, false);
+        $this->menuDe($aprovaNoGratis)->assertSee($rota, false);
+        $this->menuDe($admin)->assertSee($rota, false);
+    }
+
+    public function test_menu_conta_so_os_pedidos_que_a_pessoa_pode_decidir(): void
+    {
+        $loja = $this->criarRede();
+        $perfil = $this->garantirRole('Gerente', $loja['rede']);
+        $perfil->syncPermissions(['desconto.aprovar']);
+        $perfil->forceFill(['limite_desconto' => 10])->save();
+        $gerente = $this->criarUsuarioComum($loja['rede'], $loja['empresa'], 'Gerente');
+
+        foreach ([[100, 95], [100, 91], [100, 50]] as [$tabela, $cobrado]) {
+            AprovacaoDeDescontoFactory::new()->valores($tabela, $cobrado)
+                ->create(['solicitante_id' => $this->criarUsuarioComum($loja['rede'], $loja['empresa'], 'Vendedor')->id]);
+        }
+
+        $this->menuDe($gerente)->assertSee('2<span class="visually-hidden"> descontos esperando', false);
+        $this->menuDe($loja['usuario'])->assertSee('3<span class="visually-hidden"> descontos esperando', false);
     }
 }

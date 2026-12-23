@@ -7,6 +7,10 @@
   `seguranca.computadores`; complementa as ADR-0030 e ADR-0034. Spec:
   `docs/superpowers/specs/2026-12-22-computador-autorizado-design.md`
 
+> **Alterado pelo ADR-0040** (2026-12-23): o sino deixa de ser só dos computadores. Ele reúne também os
+> descontos a aprovar, consulta a cada 15 s (era 60 s) pela rota `sino.pendencias` e continua sem aparecer
+> em navegador não autorizado e nas telas de identidade.
+
 ## Contexto
 
 Em muitos negócios pequenos a equipe só deveria usar o sistema no computador da empresa. Quem tem

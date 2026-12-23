@@ -398,3 +398,30 @@ html.app-skin-dark .label-info-icon { color: #7c89a0; }
 html.app-skin-dark .nxl-navigation .m-header .logo-lg,
 html.app-skin-dark .nxl-navigation .m-header .logo-sm { filter: none; }
 .theme-toggle { cursor: pointer; }
+
+/* Detalhe da venda: quem pediu e quem aprovou o desconto acima do limite (ADR-0040) */
+.mn-desconto-aprovado {
+    padding: 12px 14px;
+    border: 1px solid #9bd8b0;
+    border-radius: 6px;
+    background: #eafaf0;
+    color: #1d4d2e;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+/* Contador num item do menu (ex.: "Aprovações de desconto 2"): fica a direita, sem quebrar para a
+   linha de baixo quando o rotulo ocupa a largura toda. */
+.nxl-navigation .nxl-item > .nxl-link:has([data-contador-menu]) {
+    display: flex;
+    align-items: center;
+}
+
+.nxl-navigation .nxl-item > .nxl-link:has([data-contador-menu]) .nxl-mtext {
+    min-width: 0;
+    white-space: normal;
+}
+
+.nxl-navigation .nxl-link [data-contador-menu] {
+    flex-shrink: 0;
+}

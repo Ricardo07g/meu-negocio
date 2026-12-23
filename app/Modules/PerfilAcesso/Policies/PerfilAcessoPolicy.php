@@ -39,10 +39,11 @@ class PerfilAcessoPolicy
     }
 
     /**
-     * O limite de desconto da poder sobre dinheiro: so o Admin de sistema o define (spec
-     * 2026-12-22, secao 9). Quem tem `papel.editar` sem ser Admin segue com nome e permissoes.
+     * O limite de desconto e a permissao de aprovar o dos outros dao poder sobre dinheiro: so o
+     * Admin de sistema mexe nos dois (spec 2026-12-22, secao 9). Quem tem `papel.editar` sem ser
+     * Admin segue com o nome e as outras permissoes.
      */
-    public function alterarLimiteDeDesconto(Usuario $usuario): bool
+    public function alterarPoderSobreDesconto(Usuario $usuario): bool
     {
         return $usuario->ehAdminDoSistema();
     }

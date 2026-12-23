@@ -145,6 +145,26 @@ final class FrasesManuais
                     $this->so('Autorizações canceladas', $p['canceladas'] ?? null),
                 ),
             ],
+            DescricaoAtividade::PediuAprovacaoDeDesconto => [
+                "{$quem} pediu aprovação de {$this->desconto($p)} numa venda",
+                array_merge($this->valoresDoDesconto($p), $this->so('Limite de quem vende', $this->percentual($p['limite'] ?? null)), $this->so('Motivo', $p['motivo'] ?? null)),
+            ],
+            DescricaoAtividade::CancelouPedidoDeDesconto => [
+                "{$quem} cancelou o próprio pedido de desconto",
+                array_merge($this->valoresDoDesconto($p), $this->so('Motivo', $p['motivo'] ?? null)),
+            ],
+            DescricaoAtividade::PedidoDeDescontoVenceu => [
+                ($p['aprovado'] ?? false)
+                    ? "A aprovação de desconto{$this->deQuemPediu($registro)} venceu sem ser usada"
+                    : "O pedido de desconto{$this->deQuemPediu($registro)} venceu",
+                $this->valoresDoDesconto($p),
+            ],
+            DescricaoAtividade::AprovouDesconto => ["{$quem} aprovou {$this->desconto($p)}{$this->deQuemPediu($registro, ' pedido por')}", $this->valoresDoDesconto($p)],
+            DescricaoAtividade::RecusouDesconto => [
+                "{$quem} recusou {$this->desconto($p)}{$this->deQuemPediu($registro, ' pedido por')}",
+                array_merge($this->valoresDoDesconto($p), $this->so('Motivo', $p['motivo'] ?? null)),
+            ],
+            DescricaoAtividade::UsouAprovacaoDeDesconto => ["{$quem} registrou uma venda com {$this->desconto($p)} aprovado", $this->valoresDoDesconto($p)],
             DescricaoAtividade::CaixaReaberto => [
                 trim("{$quem} reabriu o caixa ".(($data = $registro->texto('data')) !== null ? "de {$data}" : '')),
                 $this->so('Motivo', $p['motivo'] ?? null),
@@ -192,10 +212,11 @@ final class FrasesManuais
     private const VERBOS_DA_ROTA = [
         'index' => 'abrir', 'show' => 'ver', 'create' => 'criar', 'store' => 'criar',
         'edit' => 'editar', 'update' => 'alterar', 'destroy' => 'excluir',
+        'aprovar' => 'aprovar', 'recusar' => 'recusar',
     ];
 
     /** Telas que se citam com artigo; as demais aparecem pelo nome da rota, humanizado. */
-    private const TELAS = ['auditoria' => 'a auditoria'];
+    private const TELAS = ['auditoria' => 'a auditoria', 'aprovacoes-desconto' => 'as aprovações de desconto'];
 
     /**
      * "Colega tentou excluir o produto 'X', sem permissao" / "tentou abrir a auditoria, sem permissao".
@@ -287,6 +308,39 @@ final class FrasesManuais
             ...$this->so('Permissões adicionadas', $p['permissoes_adicionadas'] ?? null),
             ...$this->so('Permissões removidas', $p['permissoes_removidas'] ?? null),
         ]))];
+    }
+
+    /**
+     * "8,7% de desconto".
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private function desconto(array $p): string
+    {
+        $percentual = $this->percentual($p['percentual'] ?? null);
+
+        return $percentual !== null ? "{$percentual} de desconto" : 'um desconto';
+    }
+
+    private function deQuemPediu(Registro $registro, string $ligacao = ' de'): string
+    {
+        $quem = $registro->texto('solicitante_id');
+
+        return $quem !== null ? "{$ligacao} {$quem}" : '';
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return list<Mudanca>
+     */
+    private function valoresDoDesconto(array $p): array
+    {
+        $reais = fn (string $campo): ?string => is_numeric($p[$campo] ?? null) ? Formatador::dinheiro($p[$campo]) : null;
+
+        return array_merge(
+            $this->so('Preço de tabela', $reais('valor_tabela')),
+            $this->so('Valor cobrado', $reais('valor_cobrado')),
+        );
     }
 
     /** Limite de desconto do perfil: "10%", "7,5%", "0%". */

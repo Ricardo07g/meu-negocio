@@ -146,6 +146,15 @@
                     </div>
                 @endif
             </div>
+
+            {{-- Desconto acima do limite de quem vendeu: quem pediu, por que, e quem aprovou (ADR-0040). --}}
+            @if($aprovacao = $pagamento?->aprovacaoDeDesconto)
+                <div class="mn-desconto-aprovado mt-4" data-desconto-aprovado>
+                    <div class="fw-semibold mb-1"><i class="feather-check-circle me-1" aria-hidden="true"></i>Desconto aprovado</div>
+                    <div><span class="fw-semibold">Pedido por</span> {{ $aprovacao->solicitante->nome ?? '—' }} em {{ \App\Support\Relogio::local($aprovacao->pedido_em)->format('d/m/Y \à\s H:i') }}, com o motivo: <span class="text-break">“{{ $aprovacao->motivo }}”</span></div>
+                    <div><span class="fw-semibold">Aprovado por</span> {{ $aprovacao->aprovador->nome ?? '—' }} em {{ $aprovacao->decidido_em ? \App\Support\Relogio::local($aprovacao->decidido_em)->format('d/m/Y \à\s H:i') : '—' }}, a distância.</div>
+                </div>
+            @endif
         </div>
 
         {{-- Aba Itens (produto) --}}

@@ -91,6 +91,14 @@ enum DescricaoAtividade: string
     case ContaBloqueadaPorErrosDeCodigo = 'Conta bloqueada por 10 minutos por erros no código';
 
     // ── Alteracoes com diff proprio (log `alteracoes`) ────────────────────
+    /** Aprovacao de desconto a distancia (ADR-0040): valores, percentual e motivo nas propriedades. */
+    case PediuAprovacaoDeDesconto = 'Pediu aprovação de desconto';
+    case CancelouPedidoDeDesconto = 'Cancelou o pedido de desconto';
+    case PedidoDeDescontoVenceu = 'Pedido de desconto venceu';
+    case AprovouDesconto = 'Aprovou um desconto';
+    case RecusouDesconto = 'Recusou um desconto';
+    case UsouAprovacaoDeDesconto = 'Usou a aprovação de desconto';
+
     case CaixaReaberto = 'Caixa reaberto';
     case CriouPerfilDeAcesso = 'Criou o perfil de acesso';
     case AlterouPerfilDeAcesso = 'Alterou o perfil de acesso';
@@ -167,7 +175,9 @@ enum DescricaoAtividade: string
 
             self::CaixaReaberto, self::CriouPerfilDeAcesso, self::AlterouPerfilDeAcesso,
             self::ExcluiuPerfilDeAcesso, self::AtribuiuPerfilAoUsuario, self::AlterouPerfilDoUsuario,
-            self::InativouUsuario, self::AtivouUsuario => CategoriaAuditoria::Alteracoes,
+            self::InativouUsuario, self::AtivouUsuario,
+            self::PediuAprovacaoDeDesconto, self::CancelouPedidoDeDesconto, self::PedidoDeDescontoVenceu,
+            self::AprovouDesconto, self::RecusouDesconto, self::UsouAprovacaoDeDesconto => CategoriaAuditoria::Alteracoes,
 
             self::ExportouExtrato, self::BaixouExtrato, self::ExportouAuditoria => CategoriaAuditoria::Exportacoes,
         };

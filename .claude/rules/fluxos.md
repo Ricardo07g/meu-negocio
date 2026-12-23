@@ -26,8 +26,8 @@ Depois: `Auth::login($usuario)` -> redirect `dashboard`. (Usuario seedado NAO re
 ve tudo via Role.)
 
 ## Venda (entrada unica: `POST vendas`)
-`VendaController::store` envolve tudo em `comEmpresaDeCriacao($empresaId, ...)`; `processarVenda`
-resolve `CondicaoPagamento`/`FormaPagamento`/parcelas e **pre-valida caixa aberto SE a vista E a forma
+`VendaController::store` envolve tudo em `naUnidade($empresaId, ...)`; o `LeitorDaVenda` resolve
+`CondicaoPagamento`/`FormaPagamento`/parcelas e, com `exigirCaixaAberto`, **pre-valida caixa aberto SE a vista E a forma
 exige caixa** (`CaixaService::exigeCaixaAberto` = forma imediata cuja conta destino e do tipo caixa —
 i.e. dinheiro; pix-direto e cartao NAO exigem caixa; caixa fechado -> erro, sem persistir). Cada tipo
 cria o titulo `Pagamento` via `CriarPagamentoComParcelasAction` e, se a vista, baixa a parcela unica em
@@ -42,12 +42,18 @@ seguida (`VendaService::baixarAVistaSeAplicavel` -> `CaixaService::darBaixaParce
   data; se QUALQUER data conflita -> `ConflitoAgendamentoException` listando as datas, rollback) +
   `Pagamento` (FK `venda_etapas_id`, valor = `valor_total`).
 - **Desconto (ADR-0039)**: nos tres tipos, `CalculoDoDesconto` compara o cobrado com a tabela do
-  cadastro e o `VendaService` recusa, **antes da transacao**, o desconto acima do limite do perfil de
+  cadastro e o `VendaService` recusa, **antes da transacao**, o desconto sem aprovacao acima do limite do perfil de
   quem vende. A cobranca de atendimento vai pelo valor do cadastro.
 - **Produto**: `criarVendaProduto` -> `CriarVendaProdutoAction` cria `VendaProduto`
   (`StatusVendaProduto::Ativa`) + N `VendaProdutoItem` (carrinho), e por item:
   `Produto::decrement('quantidade')` + `MovimentoEstoque` tipo `saida`. Depois `Pagamento`
   (FK `venda_produto_id`). Cliente opcional (venda balcao). Sem trava de estoque negativo.
+
+## Desconto acima do limite (ADR-0040)
+`POST vendas/aprovacoes` (mesmo formulario + motivo; confere caixa e horario) -> pedido `Pendente` (15 min) ->
+sino e tela de quem aprova -> `Aprovado` (mais 15 min) | `Recusado` (motivo) -> a tela do vendedor, que
+consulta a cada 5 s, libera "Salvar venda" -> `POST vendas` com `aprovacao_id`: foto igual -> `Usado` na mesma
+transacao da venda. Editar ou desistir = `Cancelado`; prazo = `Vencido`. Detalhe em `modulos/venda.md`.
 
 ## Cancelamento de venda (estorno)
 `VendaService::cancelar{Unico|Etapas|VendaProduto}` em transacao chama

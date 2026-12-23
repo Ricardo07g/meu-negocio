@@ -109,14 +109,6 @@ class ComputadoresController extends Controller
         }
     }
 
-    /** O total do sino (consulta leve, a cada 60 s). */
-    public function pendentes(Request $request): JsonResponse
-    {
-        $this->authorize('viewAny', AutorizacaoDeComputador::class);
-
-        return response()->json(['total' => $this->computador->pedidosPendentes((int) $this->autor($request)->rede_id)->count()]);
-    }
-
     private function autor(Request $request): Usuario
     {
         /** @var Usuario $usuario */

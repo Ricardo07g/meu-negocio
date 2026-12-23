@@ -172,7 +172,7 @@ class DescontoNaVendaTest extends TestCase
 
         $this->venderProdutos([
             ['produto_id' => $produto->id, 'quantidade' => 1, 'valor_cobrado' => 90.00],
-        ], 90.00)->assertSessionHas('erro', 'O desconto desta venda é de R$ 10,00 (10%) e passa do seu limite de 5% (até R$ 5,00). Ajuste os valores ou peça a um administrador para registrar a venda.');
+        ], 90.00)->assertSessionHas('erro', 'O desconto desta venda é de R$ 10,00 (10%) e passa do seu limite de 5% (até R$ 5,00). Ajuste os valores ou peça a aprovação do desconto.');
 
         $this->assertSame(0, VendaProduto::count());
         $this->assertSame(0, Pagamento::count());
@@ -197,7 +197,7 @@ class DescontoNaVendaTest extends TestCase
 
         $this->venderProdutos([
             ['produto_id' => $produto->id, 'quantidade' => 1, 'valor_cobrado' => 99.99],
-        ], 99.99)->assertSessionHas('erro', 'Seu perfil não permite dar desconto. Ajuste os valores ou peça a um administrador para registrar a venda.');
+        ], 99.99)->assertSessionHas('erro', 'Qualquer desconto precisa de aprovação. Ajuste os valores ou peça a aprovação do desconto.');
 
         $this->assertSame(0, VendaProduto::count());
     }

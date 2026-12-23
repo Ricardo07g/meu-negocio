@@ -175,7 +175,7 @@ class AtribuicaoDePerfilComDescontoTest extends TestCase
             ->assertOk()
             ->assertSee('data-papel-travado', false)
             ->assertSee('<input type="hidden" name="papel" value="Gerente">', false)
-            ->assertSee('Somente um administrador dá ou tira perfil com limite de desconto.');
+            ->assertSee('Somente um administrador dá ou tira perfil que dá ou aprova desconto.');
     }
 
     public function test_formulario_do_admin_oferece_perfil_com_limite(): void
@@ -185,5 +185,73 @@ class AtribuicaoDePerfilComDescontoTest extends TestCase
         $this->get(route('usuarios.create'))
             ->assertOk()
             ->assertSee('<option value="Gerente"', false);
+    }
+
+    // ── Perfil que so APROVA (limite 0% + desconto.aprovar) tambem da poder ──────
+
+    private function perfilQueSoAprova(): void
+    {
+        $this->garantirRole('Aprovador', $this->ctx['rede'])->syncPermissions(['desconto.aprovar']);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    public function test_nao_admin_nao_atribui_perfil_que_aprova_ao_criar(): void
+    {
+        $this->perfilQueSoAprova();
+        $this->logarComo($this->supervisor);
+
+        $this->post(route('usuarios.store'), $this->novoUsuario('Aprovador'))->assertForbidden();
+
+        $this->assertDatabaseMissing('usuarios', ['nome' => 'Funcionario Novo']);
+    }
+
+    public function test_nao_admin_nao_da_perfil_que_aprova_a_si_nem_a_colega(): void
+    {
+        $this->perfilQueSoAprova();
+        $colega = $this->criarUsuarioComum($this->ctx['rede'], $this->ctx['empresa'], 'Recepcao');
+        $this->logarComo($this->supervisor);
+
+        foreach ([$this->supervisor, $colega] as $alvo) {
+            $this->put(route('usuarios.update', $alvo), $this->dadosDe($alvo, ['papel' => 'Aprovador']))->assertForbidden();
+            $this->assertFalse($alvo->fresh()->hasRole('Aprovador'));
+        }
+    }
+
+    public function test_nao_admin_nao_tira_perfil_que_aprova_mas_edita_o_resto(): void
+    {
+        $this->perfilQueSoAprova();
+        $colega = $this->criarUsuarioComum($this->ctx['rede'], $this->ctx['empresa'], 'Aprovador');
+        $this->logarComo($this->supervisor);
+
+        $this->put(route('usuarios.update', $colega), $this->dadosDe($colega, ['papel' => 'Recepcao']))->assertForbidden();
+        $this->assertTrue($colega->fresh()->hasRole('Aprovador'));
+
+        $this->put(route('usuarios.update', $colega), $this->dadosDe($colega, ['papel' => 'Aprovador', 'nome' => 'Nome Novo']))
+            ->assertRedirect(route('usuarios.index'));
+        $this->assertSame('Nome Novo', $colega->fresh()->nome);
+        $this->assertTrue($colega->fresh()->hasRole('Aprovador'));
+    }
+
+    public function test_formulario_do_nao_admin_nao_oferece_perfil_que_aprova(): void
+    {
+        $this->perfilQueSoAprova();
+        $this->logarComo($this->supervisor);
+
+        $this->get(route('usuarios.create'))
+            ->assertOk()
+            ->assertSee('<option value="Recepcao"', false)
+            ->assertDontSee('<option value="Aprovador"', false);
+    }
+
+    public function test_admin_atribui_perfil_que_aprova(): void
+    {
+        $this->perfilQueSoAprova();
+        $colega = $this->criarUsuarioComum($this->ctx['rede'], $this->ctx['empresa'], 'Recepcao');
+        $this->logarComo($this->ctx['usuario']);
+
+        $this->put(route('usuarios.update', $colega), $this->dadosDe($colega, ['papel' => 'Aprovador']))
+            ->assertRedirect(route('usuarios.index'));
+
+        $this->assertTrue($colega->fresh()->hasRole('Aprovador'));
     }
 }

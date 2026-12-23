@@ -16,7 +16,7 @@ class UsuarioPolicy
     }
 
     /**
-     * `$papel`: o perfil escolhido no cadastro — o Admin, e perfil com limite de desconto, so
+     * `$papel`: o perfil escolhido no cadastro — o Admin, e perfil que da ou aprova desconto, so
      * um Admin atribui.
      */
     public function create(Usuario $usuario, ?string $papel = null): bool
@@ -105,7 +105,7 @@ class UsuarioPolicy
         }
 
         if (! $this->podeMexerNoDesconto($usuario, $alvo, $novoPapel)) {
-            return Response::deny('Somente um administrador dá ou tira perfil com limite de desconto.');
+            return Response::deny('Somente um administrador dá ou tira perfil que dá ou aprova desconto.');
         }
 
         $rebaixaAdminProtegido = $usuario->id !== $alvo->id
@@ -118,6 +118,19 @@ class UsuarioPolicy
             : Response::allow();
     }
 
+    /**
+     * Senha e e-mail de quem da ou aprova desconto: so um Admin ou a propria pessoa troca (ADR-0040), a
+     * mesma alcada do perfil dele (`alterarPapel`). O resto do cadastro segue em `update`.
+     */
+    public function trocarAcesso(Usuario $usuario, Usuario $alvo): Response
+    {
+        $protegido = $alvo->roles->contains(fn (mixed $perfil): bool => $perfil instanceof PerfilAcesso && $perfil->temPoderSobreDesconto());
+
+        return ! $protegido || $usuario->id === $alvo->id || $usuario->hasRole(PerfilAcesso::ADMIN)
+            ? Response::allow()
+            : Response::deny('Somente um administrador troca a senha ou o e-mail de quem dá ou aprova desconto.');
+    }
+
     /** Mesma alcada da edicao: so colegas de unidade, e um Admin so por outro Admin. */
     public function delete(Usuario $usuario, Usuario $alvo): bool
     {
@@ -128,10 +141,10 @@ class UsuarioPolicy
     }
 
     /**
-     * Perfil com limite de desconto da poder sobre dinheiro (spec 2026-12-22, secao 9): quem nao
+     * Perfil que da ou aprova desconto tem poder sobre dinheiro (spec 2026-12-22, secao 9): quem nao
      * e Admin nao o da (nem a si mesmo) nem o tira de alguem. Manter o perfil que o alvo ja tem
      * — editar nome, e-mail, unidades — segue permitido. O `syncRoles` da edicao troca TODOS os
-     * perfis pelo novo: qualquer perfil com limite do alvo que nao seja o novo sairia.
+     * perfis pelo novo: qualquer perfil com esse poder que o alvo tenha e nao seja o novo sairia.
      */
     private function podeMexerNoDesconto(Usuario $usuario, ?Usuario $alvo, string $novoPapel): bool
     {

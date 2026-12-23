@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Http\Controllers\PaginaInicialController;
+use App\Http\Controllers\{PaginaInicialController, SinoController};
 use App\Modules\Agenda\Controllers\AgendaController;
 use App\Modules\Auditoria\Controllers\AuditoriaController;
 use App\Modules\Auth\Controllers\{DesafioDoisFatoresController, EsqueciSenhaController, LoginController, RedefinirSenhaController, RegistrarController, VerificacaoEmailController};
@@ -21,7 +21,7 @@ use App\Modules\Seguranca\Support\LimitesDeVolume;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
 use App\Modules\Usuario\Controllers\{DoisFatoresController, PerfilController, UsuarioController};
-use App\Modules\Venda\Controllers\VendaController;
+use App\Modules\Venda\Controllers\{AprovacoesDeDescontoController, PedidoDeDescontoController, VendaController};
 use App\Support\IdDeRota;
 use Illuminate\Support\Facades\Route;
 
@@ -172,6 +172,9 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
 
         Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
+        // O sino do cabecalho (computadores e descontos), consultado a cada 15 s por aba aberta.
+        Route::get('sino', SinoController::class)->middleware(['sessao.leitura', 'throttle:30,1,sino'])->name('sino.pendencias');
+
         // Agenda
         Route::get('agenda', [AgendaController::class, 'index'])->name('agenda.index');
         Route::get('agenda/json', [AgendaController::class, 'json'])->name('agenda.json');
@@ -188,6 +191,23 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         Route::get('vendas', [VendaController::class, 'index'])->name('vendas.index');
         Route::get('vendas/nova', [VendaController::class, 'create'])->name('vendas.create');
         Route::post('vendas', [VendaController::class, 'store'])->name('vendas.store');
+        // Pedido de aprovacao de desconto (quem vende). Prefixo no throttle: sem ele o balde e um so
+        // por pessoa, e a consulta de 5 em 5 s gastaria o limite de pedidos.
+        Route::post('vendas/aprovacoes', [PedidoDeDescontoController::class, 'pedir'])->name('vendas.aprovacao.pedir')
+            ->middleware('throttle:10,1,desconto-pedir');
+        Route::get('vendas/aprovacoes/{aprovacao}/situacao', [PedidoDeDescontoController::class, 'situacao'])->name('vendas.aprovacao.situacao')
+            ->middleware(['sessao.leitura', 'throttle:30,1,desconto-situacao'])->where('aprovacao', IdDeRota::PADRAO);
+        Route::post('vendas/aprovacoes/{aprovacao}/cancelar', [PedidoDeDescontoController::class, 'cancelar'])->name('vendas.aprovacao.cancelar')
+            ->middleware('throttle:20,1,desconto-cancelar')->where('aprovacao', IdDeRota::PADRAO);
+        // O lado de quem aprova (`desconto.aprovar` ate o proprio limite, ou o Admin). O pedido e lido
+        // sem o filtro de unidade da listagem: o sino pode chamar para outra unidade da pessoa.
+        Route::prefix('aprovacoes-desconto')->name('aprovacoes-desconto.')->where(['aprovacao' => IdDeRota::PADRAO])->group(function () {
+            Route::get('/', [AprovacoesDeDescontoController::class, 'index'])->name('index');
+            Route::get('{aprovacao}', [AprovacoesDeDescontoController::class, 'show'])->name('show');
+            Route::post('{aprovacao}/aprovar', [AprovacoesDeDescontoController::class, 'aprovar'])->name('aprovar')
+                ->middleware('confirmar.identidade:descontos');
+            Route::post('{aprovacao}/recusar', [AprovacoesDeDescontoController::class, 'recusar'])->name('recusar');
+        });
         Route::patch('vendas/unico/{agendamento}/cancelar', [VendaController::class, 'cancelarUnico'])->name('vendas.cancelar-unico');
         Route::patch('vendas/etapas/{etapas}/cancelar', [VendaController::class, 'cancelarEtapas'])->name('vendas.cancelar-etapas');
         Route::patch('vendas/produto/{vendaProduto}/cancelar', [VendaController::class, 'cancelarProduto'])->name('vendas.cancelar-produto');
@@ -334,10 +354,6 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             ->name('seguranca.configuracoes.ajuste');
         // Seguranca > Computadores (ADR-0037): pedidos, autorizados e encerrados — so o Admin da rede.
         Route::get('seguranca/computadores', [ComputadoresController::class, 'index'])->name('seguranca.computadores');
-        // O total do sino (a cada 60 s).
-        Route::get('seguranca/computadores/pendentes', [ComputadoresController::class, 'pendentes'])
-            ->middleware('throttle:10,1,computadores-pendentes')
-            ->name('seguranca.computadores.pendentes');
         // Aprovar e dar acesso: "confirme que e voce" sempre (ADR-0038: com o item ligado, no metodo
         // e na validade dele). Recusar e revogar tiram acesso.
         Route::post('seguranca/computadores/{autorizacao}/aprovar', [ComputadoresController::class, 'aprovar'])

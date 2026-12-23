@@ -102,7 +102,7 @@
                         </a>
                     </div>
                     --}}
-                    @include('partials.sino-computadores')
+                    @include('partials.sino')
                     @php $fotoTopo = auth()->user()->imagem_thumb_url; @endphp
                     {{-- Sem a classe `dropdown`: o common-init.min.js do Duralux varre
                          `.nxl-header .header-wrapper .dropdown` no DOMContentLoaded (so acima de

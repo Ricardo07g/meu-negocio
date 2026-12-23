@@ -60,7 +60,11 @@ Single DB + colunas de tenant, em dois niveis:
 ## Defesa em profundidade na escrita
 - Escrita transacional multi-empresa: envolva em
   `$this->comEmpresaDeCriacao($empresaId, fn () => ...)` (trait `DefineEmpresaDeCriacao`). **Nunca**
-  mexa na chave de sessao `empresa_criacao_atual` na mao.
+  mexa na chave de sessao `empresa_criacao_atual` na mao. O EmpresaTrait le o **filtro da listagem** antes
+  dela: quando a unidade da operacao pode ser outra (a venda), use `naUnidade($empresaId, ...)`, que fixa
+  as duas e devolve o filtro no fim.
+- Consulta de fundo repetida pela pagina (sino, espera do desconto) leva `sessao.leitura`: le a sessao e nao
+  a regrava por cima de um envio da pessoa.
 - Baixa/renegociar/cancelar parcela (Pagamento/Despesa): o controller seta
   `session('empresa_criacao_atual', $parcela->empresa_id)` no try e `forget()` no finally — garante
   `empresa_id` correto em `BaixaPagamento`/`BaixaDespesa` (NOT NULL) mesmo via link direto.

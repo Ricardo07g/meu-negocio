@@ -17,7 +17,7 @@ use App\Modules\Produto\Models\{CategoriaProduto, Produto};
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Tenant\Models\{Empresa, HorarioAtendimento, Rede};
 use App\Modules\Usuario\Models\Usuario;
-use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
+use App\Modules\Venda\Models\{AprovacaoDeDesconto, VendaEtapas, VendaProduto};
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -93,7 +93,7 @@ enum ModuloAuditoria: string
     {
         return match ($this) {
             self::Agenda => [Agendamento::class],
-            self::Vendas => [VendaEtapas::class, VendaProduto::class],
+            self::Vendas => [VendaEtapas::class, VendaProduto::class, AprovacaoDeDesconto::class],
             self::Recebimentos => [Pagamento::class, ParcelaPagamento::class, BaixaPagamento::class],
             self::Despesas => [Despesa::class, ParcelaDespesa::class, BaixaDespesa::class, CategoriaDespesa::class],
             self::Caixa => [Caixa::class],

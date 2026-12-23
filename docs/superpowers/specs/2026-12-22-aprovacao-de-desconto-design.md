@@ -267,6 +267,8 @@ restaurar o carrinho — o servidor tem a foto).
   dos dois não vê sino de pendências.
 - Polling do sino: **15 s** (era 60 s), mantendo as regras atuais (só com interação nos últimos 15 min,
   nunca tirar a pessoa da página, resposta não-200 só interrompe).
+  > **Decidido depois (2026-12-23):** só 401, 403 e 423 interrompem. Um erro de passagem (502 durante um
+  > deploy) desligaria, sem sinal, o único aviso de um pedido que vence em 15 minutos.
 - Item do sino: "Joana pede 8% de desconto · Maria Souza · R$ 14.010,00 · há 2 min" → abre o pedido.
   Desconto **não** se aprova direto do sino: o aprovador vê os detalhes antes.
 - **Tela "Vendas › Aprovações de desconto"** (menu para Admin e `desconto.aprovar`): pendentes no topo,
@@ -275,6 +277,8 @@ restaurar o carrinho — o servidor tem a foto).
 - **Detalhe do pedido**: vendedor, cliente, unidade, itens com tabela/cobrado/desconto por linha, total de
   tabela, desconto (R$ e %), limite do vendedor, formas de pagamento, motivo, prazo restante. Botões
   **Aprovar** e **Recusar** (com motivo). Aprovar passa por **`confirmar.identidade`**.
+  > **Decidido depois (2026-12-23):** a confirmação virou parte opcional do item "Confirmação de
+  > identidade" (`descontos`), desmarcada por padrão. Ver ADR-0040.
 
 ## 12. Listagem e detalhe da venda
 

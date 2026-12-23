@@ -336,6 +336,9 @@
 .mn-resumo-venda .barra-acoes-form .btn {
     width: 100%;
     min-width: 0;
+    /* O `px-5` do componente quebrava "Pedir aprovação do desconto" em tres linhas */
+    padding-left: 12px !important;
+    padding-right: 12px !important;
     padding-top: 12px;
     padding-bottom: 12px;
 }
@@ -431,4 +434,138 @@
     .mn-pilula input[type="month"] {
         font-size: 16px;
     }
+}
+
+/* ── Pedido de aprovacao do desconto (ADR-0040, venda-aprovacao.js) ─────── */
+
+/* So leitura enquanto o pedido vive: os campos continuam no envio */
+#vendaCampos[inert] {
+    opacity: .7;
+    pointer-events: none;
+    user-select: none;
+}
+
+.mn-aprovacao {
+    margin-top: 14px;
+    padding: 14px;
+    border-radius: 6px;
+    border: 1px solid #a9b9ee;
+    background: #eef2fd;
+    color: #26397a;
+    font-size: 14px;
+    line-height: 1.45;
+    outline: none;
+}
+
+.mn-aprovacao[data-estado="aprovado"] {
+    background: #eafaf0;
+    border-color: #9bd8b0;
+    color: #1d6b3a;
+}
+
+.mn-aprovacao[data-estado="encerrado"] {
+    background: #fff4e5;
+    border-color: #f0b46a;
+    color: #8a5300;
+}
+
+.mn-aprovacao-titulo {
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 2px;
+}
+
+.mn-aprovacao-tempo {
+    margin-top: 6px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.mn-aprovacao-erro {
+    margin-top: 8px;
+    font-weight: 600;
+    color: #b42318;
+}
+
+.mn-aprovacao-acoes {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    margin-top: .5rem;
+}
+
+.mn-aprovacao[hidden],
+.mn-aprovacao-acoes[hidden] {
+    display: none;
+}
+
+.mn-aprovacao-acoes .btn {
+    width: 100%;
+    padding-top: 12px;
+    padding-bottom: 12px;
+}
+
+/* Com pedido vivo, o aviso do limite sai: o painel ja diz em que pe esta */
+.mn-venda-form[data-aprovacao="pendente"] #resumoLimite,
+.mn-venda-form[data-aprovacao="aprovado"] #resumoLimite,
+.mn-venda-form[data-aprovacao="pendente"] .barra-acoes-form,
+.mn-venda-form[data-aprovacao="aprovado"] .barra-acoes-form [data-voltar-form],
+.mn-venda-form[data-aprovacao="pendente"] #btnSalvarRodape,
+.mn-venda-form[data-aprovacao="pendente"] .mn-rodape-desconto,
+.mn-venda-form[data-aprovacao="aprovado"] .mn-rodape-desconto,
+.mn-venda-form[data-aprovacao="pendente"] #rodapeBarra,
+.mn-venda-form[data-aprovacao="aprovado"] #rodapeBarra {
+    display: none !important;
+}
+
+.mn-rodape-venda .mn-rodape-editar {
+    display: none;
+}
+
+.mn-rodape-aprovacao {
+    font-size: 13px;
+    font-weight: 600;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: #26397a;
+}
+
+.mn-venda-form[data-aprovacao="aprovado"] .mn-rodape-aprovacao {
+    color: #1d6b3a;
+}
+
+@media (max-width: 1199.98px) {
+    .mn-venda-form[data-aprovacao="pendente"] .mn-rodape-editar,
+    .mn-venda-form[data-aprovacao="aprovado"] .mn-rodape-editar {
+        display: block;
+        margin-top: 8px;
+    }
+
+    .mn-venda-form[data-aprovacao="aprovado"] {
+        padding-bottom: 205px;
+    }
+}
+
+/* A janela do pedido */
+.mn-pedido {
+    text-align: left;
+}
+
+.mn-pedido-linha {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid #eef0f4;
+    font-size: 15px;
+}
+
+.mn-pedido-linha span:last-child {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* 16 px: abaixo disso o iOS da zoom ao focar */
+.mn-pedido textarea {
+    font-size: 16px;
 }

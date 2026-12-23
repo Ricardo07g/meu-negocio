@@ -30,13 +30,16 @@ CRUD de perfis de acesso (papeis) e suas permissoes, sobre o `spatie/laravel-per
 - Perfil `Admin` e o unico de sistema (`rede_id` nulo), seedado com TODAS as permissoes (`$admin->syncPermissions($permissoes)`). Demais perfis sao criados pelo Admin da rede via `/perfis-acesso`. O nome "Admin" e reservado em qualquer grafia (caixa, acento, espacos, invisiveis): `PerfilAcesso::nomeReservado`.
 
 - **Limite de desconto** (ADR-0039): `roles.limite_desconto decimal(5,2)` padrao **0** (cast `float`).
-  `temPoderSobreDesconto()` (= limite > 0), `limiteDeDescontoTexto()` ("7,5%", via
+  `temPoderSobreDesconto()` (= limite > 0 **ou** `desconto.aprovar`), `temLimiteDeDesconto()`, `limiteDeDescontoTexto()` ("7,5%", via
   `App\Support\Percentual`) e `temPoderSobreDescontoNaRede($redeId, $nome)`. **So o Admin muda**
-  (`PerfilAcessoPolicy::alterarLimiteDeDesconto`): o controller so autoriza quando o valor muda (o
+  (`PerfilAcessoPolicy::alterarPoderSobreDesconto`): o controller so autoriza quando o valor muda (o
   `_form` de quem nao e Admin mostra o campo travado, sem `name`, e reenviar o mesmo valor passa). O
   perfil `Admin` nao tem o campo: nao tem limite. A lista mostra a etiqueta "Desconto ate X%" e o
-  detalhe o limite. Quem **da ou tira** perfil com limite > 0 de um usuario e so o Admin: ver
+  detalhe o limite. Quem **da ou tira** perfil com poder sobre desconto de um usuario e so o Admin: ver
   `rules/modulos/usuario.md`.
+- **`desconto.aprovar`** (ADR-0040, `PerfilAcesso::APROVAR_DESCONTO`): aprova pedidos dos outros ate o limite
+  do **mesmo** perfil (com limite 0% nao aprova nada; o formulario avisa). So o Admin concede ou tira
+  (`PerfilAcessoPolicy::alterarPoderSobreDesconto`); para quem nao e Admin a caixa aparece travada.
 
 ## Auditoria
 Mudanca de perfil entra na trilha (ADR-0026) com diff proprio e descricao constante de

@@ -153,8 +153,12 @@ class UsuarioService
             }
 
             if ($data->empresas !== null) {
+                // As unidades que quem edita nao acessa nem aparecem no formulario dele: ficam como estao.
+                $autor = auth()->user();
+                $fora = $autor instanceof Usuario ? $usuario->unidadesForaDoAlcanceDe($autor)->pluck('id')->all() : [];
+
                 // Pivot empresa_usuario tem rede_id obrigatorio.
-                $sync = collect($data->empresas)
+                $sync = collect([...$data->empresas, ...$fora])
                     ->mapWithKeys(fn ($id) => [(int) $id => ['rede_id' => $usuario->rede_id]])
                     ->all();
                 $usuario->empresas()->sync($sync);

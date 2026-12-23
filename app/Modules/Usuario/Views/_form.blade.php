@@ -3,6 +3,9 @@
     $empresasMarcadas = old('empresas', $empresasSelecionadas ?? []);
     $papelSelecionado = old('papel', $entidade?->getRoleNames()->first());
     $tituloCard = $entidade ? 'Editar Usuário' : 'Cadastrar Usuário';
+    // Senha e e-mail de quem da ou aprova desconto: so um Admin troca (UsuarioPolicy::trocarAcesso).
+    $inspecaoAcesso = $entidade ? \Illuminate\Support\Facades\Gate::inspect('trocarAcesso', $entidade) : null;
+    $acessoTravado = $inspecaoAcesso !== null && $inspecaoAcesso->denied();
 @endphp
 
 {{-- Foto --}}
@@ -28,12 +31,16 @@
             </div>
             <div class="col-md-6">
                 <label class="form-label">Email <span class="text-danger">*</span></label>
-                <input type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email', $entidade?->email) }}" required>
+                <input type="email" name="email" class="form-control @if($acessoTravado) bg-light @endif @error('email') is-invalid @enderror" value="{{ $acessoTravado ? $entidade->email : old('email', $entidade?->email) }}" @if($acessoTravado) readonly @endif required>
                 @error('email') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
         </div>
         <div class="row mb-4">
             <div class="col-md-6">
+                @if($acessoTravado)
+                    <label class="form-label">Senha e e-mail</label>
+                    <small class="text-muted d-block" data-acesso-travado><i class="feather-shield me-1"></i>{{ $inspecaoAcesso->message() }}</small>
+                @else
                 <label class="form-label">
                     Senha
                     @if($entidade)
@@ -45,6 +52,7 @@
                 <input type="password" name="password" class="form-control @error('password') is-invalid @enderror" minlength="10" {{ $entidade ? '' : 'required' }}>
                 <small class="text-muted">Mínimo 10 caracteres, com letras e números.</small>
                 @error('password') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                @endif
             </div>
             <div class="col-md-6">
                 <label class="form-label d-flex justify-content-between align-items-center">
@@ -57,7 +65,7 @@
                 </label>
                 @php
                     // Perfil que quem esta logado nao pode tirar (UsuarioPolicy::alterarPapel): Admin com
-                    // 2FA (so o suporte) ou perfil com limite de desconto (so um Admin). O perfil atual
+                    // 2FA (so o suporte) ou perfil que da ou aprova desconto (so um Admin). O perfil atual
                     // segue no hidden; o motivo e o da propria Policy.
                     $inspecaoPapel = $entidade ? \Illuminate\Support\Facades\Gate::inspect('alterarPapel', [$entidade, '']) : null;
                     $papelTravado = $inspecaoPapel !== null && $inspecaoPapel->denied();
@@ -114,6 +122,9 @@
                         </div>
                     @endforeach
                 </div>
+                @if(! empty($tambemAcessa))
+                    <small class="text-muted d-block mb-1" data-tambem-acessa>Também acessa: {{ implode(', ', $tambemAcessa) }}. Quem muda isso é quem tem acesso a {{ count($tambemAcessa) === 1 ? 'essa unidade' : 'essas unidades' }}.</small>
+                @endif
                 @error('empresas') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
                 @error('empresas.*') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
             </div>

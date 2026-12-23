@@ -7,7 +7,6 @@ namespace App\Modules\Usuario\Controllers;
 use App\Exceptions\NegocioException;
 use App\Http\Controllers\Controller;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
-use App\Modules\Tenant\Models\Empresa;
 use App\Modules\Usuario\DTOs\UsuarioData;
 use App\Modules\Usuario\Models\Usuario;
 use App\Modules\Usuario\Requests\SalvarUsuarioRequest;
@@ -62,7 +61,7 @@ class UsuarioController extends Controller
         try {
             $this->authorize('create', Usuario::class);
             $papeis = $this->papeisAtribuiveis();
-            $empresas = Empresa::orderBy('nome')->get(['id', 'nome']);
+            $empresas = $this->pessoa()->unidadesAcessiveis();
 
             return view('usuario::create', compact('papeis', 'empresas'));
         } catch (\Throwable $e) {
@@ -90,10 +89,11 @@ class UsuarioController extends Controller
         try {
             $this->authorize('update', $usuario);
             $papeis = $this->papeisAtribuiveis();
-            $empresas = Empresa::orderBy('nome')->get(['id', 'nome']);
+            $empresas = $this->pessoa()->unidadesAcessiveis();
             $empresasSelecionadas = $usuario->empresas()->pluck('empresas.id')->all();
+            $tambemAcessa = $usuario->unidadesForaDoAlcanceDe($this->pessoa())->pluck('nome')->all();
 
-            return view('usuario::edit', compact('usuario', 'papeis', 'empresas', 'empresasSelecionadas'));
+            return view('usuario::edit', compact('usuario', 'papeis', 'empresas', 'empresasSelecionadas', 'tambemAcessa'));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar edição de usuário');
         }
@@ -105,6 +105,9 @@ class UsuarioController extends Controller
             $this->authorize('update', $usuario);
             if ($request->filled('papel')) {
                 $this->authorize('alterarPapel', [$usuario, (string) $request->input('papel')]);
+            }
+            if ($request->filled('password') || $request->input('email') !== $usuario->email) {
+                $this->authorize('trocarAcesso', $usuario);
             }
             $usuario = $this->service->atualizar($usuario, UsuarioData::from($request->validated()));
             $this->sincronizarImagem($usuario, $request);
@@ -153,6 +156,14 @@ class UsuarioController extends Controller
         ]);
     }
 
+    private function pessoa(): Usuario
+    {
+        /** @var Usuario $pessoa */
+        $pessoa = auth()->user();
+
+        return $pessoa;
+    }
+
     /**
      * Perfis visiveis a rede (escopo) que quem esta logado pode entregar: sem ser Admin,
      * o Admin nao aparece (a policy recusaria).
@@ -161,9 +172,9 @@ class UsuarioController extends Controller
      */
     private function papeisAtribuiveis(): Collection
     {
-        $perfis = PerfilAcesso::orderBy('name')->get();
+        $perfis = PerfilAcesso::with('permissions')->orderBy('name')->get();
 
-        // Quem nao e Admin nao entrega o perfil Admin nem perfil com limite de desconto
+        // Quem nao e Admin nao entrega o perfil Admin nem perfil que da ou aprova desconto
         // (UsuarioPolicy): a lista nao oferece o que a rota recusaria.
         if (request()->user()->cannot('atribuirAdmin', Usuario::class)) {
             $perfis = $perfis->reject(fn (PerfilAcesso $perfil) => $perfil->name === PerfilAcesso::ADMIN || $perfil->temPoderSobreDesconto());

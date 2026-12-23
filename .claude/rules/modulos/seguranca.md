@@ -67,7 +67,7 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   a suspeita do anti-robo (`CHAVE_EXIGIDA`, `VerificarSituacaoDaConta`) e aprovar computador
   (`confirmar.identidade:computador`). `CONFIRMACAO_IDENTIDADE_MODO=desligado` solta so e-mail e computador.
 - **Partes** (`ParteDaConfirmacao`, colunas `redes.confirmacao_<parte>`): `exportacoes`, `contas_admin`,
-  `usuarios`, `perfis`. Rota com parte: `confirmar.identidade:<parte>` -> `PoliticaDeConfirmacao::exige`;
+  `usuarios`, `perfis`, `descontos` (aprovar desconto, ADR-0040; nasce desmarcada). Rota com parte: `confirmar.identidade:<parte>` -> `PoliticaDeConfirmacao::exige`;
   `partesDaAcao` troca `usuarios` por `contas_admin` quando o alvo e Admin de sistema e soma quando o
   `papel` enviado e o Admin. Parte marcada vale mesmo com o ambiente `desligado`.
 - **Metodo** (`confirmacao_metodo`): `senha_ou_codigo` | `so_codigo` (sem 2FA ->
@@ -213,8 +213,12 @@ suspensao de conta, confirmacao de identidade, avisos por e-mail e eventos na tr
   mudar o prazo autorizam o navegador de quem mudou (`autorizarNavegadorDoAdmin`, forma AoConfigurar).
 - **Gestao** em `seguranca.computadores` (`ComputadoresController` + `AutorizacaoDeComputadorPolicy`: Admin
   do sistema da mesma rede). Aprovar passa por `confirmar.identidade`; o Admin nao revoga o navegador que
-  esta usando. Sino no layout (`partials/sino-computadores`), total a cada 60 s pelo `public/js/mn-admin.js`
-  so com interacao nos ultimos 15 min, sem nunca navegar (nao-200 para o sino) e fora de `identidade.*`.
+  esta usando. **Sino** (ADR-0040): `App\Support\Sino\PendenciasDoSino::para()` reune computadores (so o
+  Admin) e descontos que a pessoa pode aprovar; `partials/sino`, consulta `sino.pendencias` a cada 15 s pelo
+  `public/js/mn-admin.js`, so com interacao nos ultimos 15 min, sem nunca navegar (nao-200 para o sino).
+  Nada em navegador nao liberado nem em `identidade.*`. Descontos sao so links, trocados inteiros
+  (`partials/sino-descontos`); computadores tem formularios com `data-confirm`, entao a lista so muda
+  recarregando. Pendencia nova de outro tipo: um grupo a mais ali, nunca outro sino.
   Pedido de pessoa desativada/suspensa/excluida e de Admin ficam fora da lista (`pedidosPendentes`).
 - **Mudar o prazo** = `encerrarTodasPorPrazo` (um UPDATE nas aprovadas valendo) + prazo novo + reautoriza
   quem mudou; pendentes ficam. **Desligar** (tela ou comando) encerra os pendentes

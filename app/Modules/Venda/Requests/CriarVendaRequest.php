@@ -19,6 +19,11 @@ use Illuminate\Validation\Rule;
 
 class CriarVendaRequest extends FormRequest
 {
+    /** O maior valor que as colunas de dinheiro guardam (`decimal(10,2)`). */
+    private const VALOR_MAX = 99999999.99;
+
+    private const QUANTIDADE_MAX = 100000;
+
     public function authorize(): bool
     {
         return $this->user()->can('agendamento.criar');
@@ -38,11 +43,14 @@ class CriarVendaRequest extends FormRequest
                 'integer',
                 $empresasAtuais !== [] ? 'in:'.implode(',', $empresasAtuais) : null,
             ]),
+            // Aprovacao do desconto acima do limite (ADR-0040). De quem e, para qual venda e se ainda
+            // vale, quem confere e o AprovacoesDeDesconto.
+            'aprovacao_id' => ['nullable', 'integer', 'min:1'],
         ];
 
         // Forma e empresa-level: aceita so formas de rede + empresa acessivel.
         // O gate preciso (forma pertence a empresa da venda) e o findOrFail +
-        // abort_unless no controller (extrairRecebimentos).
+        // abort_unless do LeitorDaVenda (recebimentos).
         $formaAcessivel = Rule::exists('formas_pagamento', 'id')
             ->whereNull('deleted_at')
             ->where('rede_id', $this->user()->rede_id);
@@ -56,7 +64,7 @@ class CriarVendaRequest extends FormRequest
             'mes_referencia' => ['required', 'date'],
             'recebimentos' => ['required', 'array', 'min:1'],
             'recebimentos.*.forma_pagamento_id' => ['required', 'integer', $formaAcessivel],
-            'recebimentos.*.valor' => ['required', 'numeric', 'min:0.01'],
+            'recebimentos.*.valor' => ['required', 'numeric', 'min:0.01', 'max:'.self::VALOR_MAX],
             'recebimentos.*.parcelas_cartao' => ['nullable', 'integer', 'min:1', 'max:'.CalculadoraParcelas::MAX_PARCELAS],
             // Campos do carne (crediario): required condicional em withValidator().
             'numero_parcelas' => ['nullable', 'integer', 'min:2', 'max:'.CalculadoraParcelas::MAX_PARCELAS],
@@ -79,10 +87,10 @@ class CriarVendaRequest extends FormRequest
                 'cliente_id' => ['nullable', 'integer', $this->daRede('clientes')],
                 'itens' => ['required', 'array', 'min:1'],
                 'itens.*.produto_id' => ['required', 'integer', $this->daRede('produtos')],
-                'itens.*.quantidade' => ['required', 'integer', 'min:1'],
+                'itens.*.quantidade' => ['required', 'integer', 'min:1', 'max:'.self::QUANTIDADE_MAX],
                 // So o que o cliente paga por unidade. Preco de tabela, desconto e acrescimo saem
                 // do cadastro no servidor (CalculoDoDesconto): o formulario nao os informa.
-                'itens.*.valor_cobrado' => ['required', 'numeric', 'decimal:0,2', 'min:0'],
+                'itens.*.valor_cobrado' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:'.self::VALOR_MAX],
                 'data' => ['nullable', 'date'],
                 'observacao' => ['nullable', 'string'],
             ], $pagamentoRules);
@@ -106,7 +114,8 @@ class CriarVendaRequest extends FormRequest
             ],
         ] + RegrasDeVinculo::paraAgendamento(
             (int) $this->user()->rede_id,
-            ContextoEmpresa::resolver(),
+            // A unidade da venda, nao a do filtro da listagem.
+            $this->empresaDaVenda() ?: null,
             $agendamento === null,
             $agendamento ? (int) $agendamento->atendente_id : null,
         );
@@ -117,11 +126,12 @@ class CriarVendaRequest extends FormRequest
 
         if ($isEtapas) {
             $rules += [
-                'valor_total' => ['required', 'numeric', 'decimal:0,2', 'min:0.01'],
+                'valor_total' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:'.self::VALOR_MAX],
                 'horario' => ['required', 'date_format:H:i'],
-                'datas' => ['required', 'array', 'min:1'],
+                // Lista: o horario de cada sessao e achado pela posicao dela.
+                'datas' => ['required', 'array', 'list', 'min:1'],
                 'datas.*' => ['required', 'date_format:Y-m-d'],
-                'horarios' => ['nullable', 'array'],
+                'horarios' => ['nullable', 'array', 'list'],
                 'horarios.*' => ['nullable', 'date_format:H:i'],
             ];
         } else {
@@ -129,7 +139,7 @@ class CriarVendaRequest extends FormRequest
                 'data' => ['required', 'date_format:Y-m-d'],
                 'horario' => ['required', 'date_format:H:i'],
                 // Sem valor, vende pelo preco do cadastro.
-                'valor_cobrado' => ['nullable', 'numeric', 'decimal:0,2', 'min:0.01'],
+                'valor_cobrado' => ['nullable', 'numeric', 'decimal:0,2', 'min:0.01', 'max:'.self::VALOR_MAX],
             ];
         }
 
@@ -176,7 +186,7 @@ class CriarVendaRequest extends FormRequest
             // 2) Resolve as formas escopadas (rede + empresas acessiveis) para
             // saber quais forcam "a prazo" (crediario).
             $ids = array_filter(array_map(fn ($l) => (int) ($l['forma_pagamento_id'] ?? 0), $linhas));
-            $formas = FormaPagamento::query()
+            $formas = FormaPagamento::withoutGlobalScope('empresa')
                 ->where('rede_id', $this->user()->rede_id)
                 ->when($this->empresasAtuais() !== [], fn ($q) => $q->whereIn('empresa_id', $this->empresasAtuais()))
                 ->whereIn('id', $ids)
@@ -241,6 +251,24 @@ class CriarVendaRequest extends FormRequest
         }
 
         return Agendamento::with('servico')->find((int) $this->input('agendamento_id'));
+    }
+
+    /**
+     * A unidade em que a venda nasce, igual ao gravar e ao pedir aprovacao de desconto. Cobrando um
+     * atendimento, a dele (o titulo nasce na mesma unidade do agendamento, independente da tela);
+     * senao: empresa_id explicito > contexto da listagem (filtro/unica acessivel) > a padrao do
+     * usuario. Sem o fallback, quem tem varias empresas e nenhuma em contexto gravava sem
+     * empresa_id (viola NOT NULL).
+     */
+    public function empresaDaVenda(): int
+    {
+        if ($agendamento = $this->agendamentoEmCobranca()) {
+            return (int) $agendamento->empresa_id;
+        }
+
+        return $this->filled('empresa_id')
+            ? (int) $this->input('empresa_id')
+            : (ContextoEmpresa::resolver() ?? (int) $this->user()->empresa_id);
     }
 
     /**

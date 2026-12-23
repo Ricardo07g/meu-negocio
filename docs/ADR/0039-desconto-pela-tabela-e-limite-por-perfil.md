@@ -7,6 +7,10 @@
   `roles.limite_desconto`, colunas `pagamentos.valor_tabela`, `vendedor_id` e
   `limite_desconto_vendedor`; amplia o ADR-0025 (perfis de acesso por rede).
 
+> **Alterado pelo ADR-0040** (2026-12-23): acima do limite a venda deixa de ser recusada de vez e vira
+> pedido de aprovação a distância. "Poder de desconto" passa a ser limite acima de zero **ou** a
+> permissão `desconto.aprovar`.
+
 ## Contexto
 
 O vendedor dava o desconto que quisesse e ninguém ficava sabendo. Nem precisava do campo "Desconto":
@@ -28,7 +32,7 @@ precisa ser um número que o servidor calcula, e não um campo que a tela inform
 - **Limite por perfil, em %.** `roles.limite_desconto decimal(5,2)`, padrão **0** para os perfis
   existentes (migration) e para os novos. O limite de uma pessoa é o **maior** entre os perfis dela
   (`Usuario::limiteDeDesconto()`). O Admin do sistema não tem limite (`null`). Vale para todos os planos.
-- **Só o Admin define o limite** (`PerfilAcessoPolicy::alterarLimiteDeDesconto`). Quem edita perfis sem
+- **Só o Admin define o limite** (`PerfilAcessoPolicy::alterarPoderSobreDesconto`). Quem edita perfis sem
   ser Admin vê o campo travado, com o aviso "Só um administrador muda o limite de desconto."; reenviar
   o mesmo valor passa, mudar é recusado.
 - **Só o Admin dá, troca ou tira um perfil com poder de desconto** (limite > 0). `UsuarioPolicy`

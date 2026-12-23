@@ -84,7 +84,7 @@ certo — e o padrao dos forms ocultos da assinatura.
 
 ## "Confirme que e voce" ao salvar: `data-confirmar-identidade` (ADR-0038)
 Form de gestao de usuarios/perfis leva `data-confirmar-identidade="<partes>"` (`usuarios`,
-`contas_admin`, `perfis`, `exportacoes`; virgula separa) e, no cadastro, `data-confirmar-se-admin` (le
+`contas_admin`, `perfis`, `exportacoes`, `descontos`; virgula separa) e, no cadastro, `data-confirmar-se-admin` (le
 o `option[data-perfil-admin]` do `select[name=papel]`). O `resources/js/confirmar-identidade.js` (no
 layout logado) segura o submit, pergunta `identidade.situacao` e, se precisa, abre a janela (6 caixas
 ou senha) e reenvia com `requestSubmit(submitter)` — o que foi digitado fica. Ordem: o listener do
@@ -127,8 +127,10 @@ de autorizacao do computador, ADR-0037) e 423 (vai confirmar a identidade). Com 
 operacao nao aconteceu. Se a tela mostrar alguma mensagem nesse instante, escolha pelo status **e pelo
 cabecalho** — "confirme sua identidade" e **so do 423**, e os dois 403 se distinguem pelo cabecalho (o
 `seguranca-configuracoes.js` e o `produto-imagens.js` ja mostraram o texto errado nos dois casos).
-Consulta **de fundo** (polling sem acao da pessoa, como o sino) nao passa pelo helper: resposta que nao
-seja 200 so a interrompe — tirar a pessoa da pagina no meio da digitacao e pior. So o 401 e os dois 403
+A espera da aprovacao de desconto (`venda-aprovacao.js`) usa o helper: a pessoa esta parada naquela tela.
+Consulta **de fundo** (polling sem acao da pessoa, como o sino) nao passa pelo helper: 401, 403 e 423 so a
+interrompem — tirar a pessoa da pagina no meio da digitacao e pior — e qualquer outro erro (502, 429) espera a
+proxima volta. A rota dela leva `sessao.leitura`, para nao regravar a sessao por cima de um envio. So o 401 e os dois 403
 **sempre** saem da pagina; no 423 sem destino valido (corpo ilegivel, `confirmar_url` de outra origem) a pessoa fica onde
 esta — entao nunca trave a tela no 423. Quem trava a tela ate a pagina sair (`esperar()`) tambem cuida
 do Voltar: a pagina volta do cache do navegador (`pageshow` com `persisted`) ainda travada, e o certo e

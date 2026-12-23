@@ -6,7 +6,10 @@ namespace Tests\Feature;
 
 use App\Exceptions\NegocioException;
 use App\Traits\TratamentoErros;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use PDOException;
 use Tests\TestCase;
 
 /**
@@ -15,6 +18,34 @@ use Tests\TestCase;
  */
 class TratamentoErrosTest extends TestCase
 {
+    /** A mensagem do banco repete os valores gravados (nome, telefone, motivo): o log fica so com o comando. */
+    public function test_erro_de_banco_vai_ao_log_sem_os_valores(): void
+    {
+        Log::spy();
+        $doBanco = new PDOException('SQLSTATE[22001]: value too long DETAIL: Failing row contains (Maria Souza, 11999990000)');
+        $doBanco->errorInfo = ['22001', 7, 'value too long'];
+        $erro = new QueryException('pgsql', 'insert into "clientes" ("nome") values (?)', ['Maria Souza'], $doBanco);
+        $controller = new class
+        {
+            use TratamentoErros;
+
+            public function falhar(\Throwable $e): mixed
+            {
+                return $this->tratarErro($e, 'Erro ao criar cliente');
+            }
+        };
+
+        $controller->falhar($erro);
+
+        Log::shouldHaveReceived('error')->once()->withArgs(function (string $contexto, array $dados): bool {
+            $tudo = (string) json_encode($dados);
+
+            return $contexto === 'Erro ao criar cliente'
+                && ! str_contains($tudo, 'Maria') && ! str_contains($tudo, '11999990000')
+                && str_contains($dados['mensagem'], '22001') && str_contains($dados['mensagem'], 'insert into "clientes" ("nome") values (?)');
+        });
+    }
+
     public function test_segredos_nao_voltam_no_input_e_o_resto_volta(): void
     {
         $request = Request::create('/qualquer', 'POST', [

@@ -2,6 +2,9 @@
     $perfilAcesso = $perfilAcesso ?? null;
     $perfilPermissoes = $perfilPermissoes ?? [];
     $isAdmin = $perfilAcesso && $perfilAcesso->rede_id === null;
+    // Limite e permissao de aprovar desconto: so o Admin de sistema mexe (ADR-0039/0040).
+    $podePoderDesconto = auth()->user()->can('alterarPoderSobreDesconto', \App\Modules\PerfilAcesso\Models\PerfilAcesso::class);
+    $aprovarDesconto = \App\Modules\PerfilAcesso\Models\PerfilAcesso::APROVAR_DESCONTO;
 @endphp
 
 <div class="card stretch stretch-full">
@@ -20,17 +23,17 @@
                 {{-- Limite de desconto (spec 2026-12-22, secao 9): so o Admin de sistema o define. --}}
                 <div class="col-md-4">
                     <label class="form-label" for="limite_desconto">Limite de desconto (%)</label>
-                    @can('alterarLimiteDeDesconto', \App\Modules\PerfilAcesso\Models\PerfilAcesso::class)
+                    @if($podePoderDesconto)
                         <input type="number" name="limite_desconto" id="limite_desconto" min="0" max="100" step="0.5"
                             class="form-control @error('limite_desconto') is-invalid @enderror"
                             value="{{ old('limite_desconto', $perfilAcesso ? (float) $perfilAcesso->limite_desconto : 0) }}">
                         @error('limite_desconto') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                        <small class="text-muted d-block mt-1">Quanto quem tem este perfil pode dar de desconto numa venda sem pedir a ninguém. 0 = nenhum.</small>
+                        <small class="text-muted d-block mt-1">Quanto quem tem este perfil pode dar de desconto numa venda sem pedir a ninguém e, com a permissão Aprovação de desconto, aprovar dos outros. 0 = nenhum.</small>
                     @else
                         <input type="text" id="limite_desconto" class="form-control" data-limite-somente-leitura disabled
                             value="{{ $perfilAcesso?->limiteDeDescontoTexto() ?? '0%' }}">
                         <small class="text-muted d-block mt-1"><i class="feather-lock me-1"></i>Só um administrador muda o limite de desconto.</small>
-                    @endcan
+                    @endif
                 </div>
             @endunless
         </div>
@@ -46,6 +49,7 @@
                 $algumaSelecionada = $selecionadas > 0;
                 $todasSelecionadas = $selecionadas === $totalPerm;
                 $collapseId = 'perm-modulo-'.$modulo;
+                $travado = $modulo === 'desconto' && ! $podePoderDesconto;
             @endphp
 
             <div class="card border mb-3">
@@ -61,7 +65,7 @@
                                    id="master-{{ $modulo }}"
                                    data-master-modulo="{{ $modulo }}"
                                    title="Marcar/desmarcar todas as permissões deste módulo"
-                                   @checked($todasSelecionadas)>
+                                   @checked($todasSelecionadas) @disabled($travado)>
                             <i class="{{ $info['icone'] }} fs-18 text-primary"></i>
                             <span class="fw-semibold">{{ $info['label'] }}</span>
                             <span class="badge bg-soft-primary text-primary ms-2"
@@ -86,8 +90,9 @@
                                                value="{{ $perm['name'] }}"
                                                class="form-check-input"
                                                data-modulo="{{ $modulo }}"
+                                               @if($perm['name'] === $aprovarDesconto) data-aprovar-desconto @endif
                                                id="perm_{{ $perm['id'] }}"
-                                               @checked($marcadas->contains($perm['name']))>
+                                               @checked($travado ? in_array($perm['name'], $perfilPermissoes, true) : $marcadas->contains($perm['name'])) @disabled($travado)>
                                         <label class="form-check-label" for="perm_{{ $perm['id'] }}">
                                             {{ $perm['rotulo'] }}
                                         </label>
@@ -95,6 +100,17 @@
                                 </div>
                             @endforeach
                         </div>
+                        @if($travado)
+                            {{-- Caixa desabilitada nao vai no envio: sem este campo, salvar o perfil tiraria a permissao. --}}
+                            @if(in_array($aprovarDesconto, $perfilPermissoes, true))
+                                <input type="hidden" name="permissoes[]" value="{{ $aprovarDesconto }}">
+                            @endif
+                            <small class="text-muted d-block mt-2"><i class="feather-lock me-1"></i>Só um administrador muda quem aprova desconto.</small>
+                        @elseif($modulo === 'desconto')
+                            <div class="alert alert-warning py-2 px-3 fs-13 mt-3 mb-0" data-aviso-aprova-nada hidden>
+                                <i class="feather-alert-triangle me-1"></i>O limite de desconto está em 0%: com ele, este perfil não vai conseguir aprovar nada.
+                            </div>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -168,6 +184,22 @@ document.addEventListener('DOMContentLoaded', function () {
 
         atualizar();
     });
+
+    // "Aprovar" com limite 0%: a pessoa veria os pedidos sumirem, sem poder aprovar nenhum.
+    const aprovar = document.querySelector('[data-aprovar-desconto]');
+    const limite = document.getElementById('limite_desconto');
+    const avisoAprovaNada = document.querySelector('[data-aviso-aprova-nada]');
+
+    if (aprovar && limite && avisoAprovaNada) {
+        const avisar = function () {
+            avisoAprovaNada.hidden = ! aprovar.checked || (parseFloat(limite.value) || 0) > 0;
+        };
+
+        // No document: o "marcar todas" do grupo muda a caixa sem disparar o evento dela.
+        document.addEventListener('change', avisar);
+        limite.addEventListener('input', avisar);
+        avisar();
+    }
 });
 </script>
 @endpush

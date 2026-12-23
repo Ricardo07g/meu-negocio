@@ -43,7 +43,7 @@ Frente de venda transacional (com `empresa_id`). **Tres tipos**: servico unico, 
   sessao** e acumula em `ConflitoAgendamentoException` com lista de datas) e
   `CriarVendaProdutoAction` (cria venda + itens, baixa estoque, cria Pagamento).
 - **DTOs/Requests**: `VenderEtapasData` (cliente/servico/atendente, `valor_total`, `horario`,
-  `datas[]`, `horarios[]?`). `CriarVendaRequest` — **o unico Request do modulo** (ramifica por
+  `datas[]`, `horarios[]?`). `CriarVendaRequest` — o Request da venda; `PedirAprovacaoRequest` o estende (ramifica por
   `tipo_venda` produto/servico e por `isEtapas`). `RecebimentoData` = 1 linha do split de formas
   (`forma`, `valor`, `parcelas_cartao`).
 - **`VendaEtapasPolicy`**: usa permissoes do **agendamento** (`agendamento.ver|criar|cancelar`), nao
@@ -62,19 +62,54 @@ Frente de venda transacional (com `empresa_id`). **Tres tipos**: servico unico, 
   (itens prontos para `venda_produto_itens`: `valor_unitario` = tabela unitaria). O
   `CriarVendaRequest` calcula o total pela mesma classe (recebimentos somam o cobrado).
 - **O limite e conferido no `VendaService` antes da transacao** (`QuemVende::limite()` =
-  `Usuario::limiteDeDesconto()`, `null` sem login ou Admin). Acima: `NegocioException` — **transitorio**
-  ate a etapa 2 (pedido de aprovacao a distancia, spec `2026-12-22-aprovacao-de-desconto-design.md`).
+  `Usuario::limiteDeDesconto()`, `null` sem login ou Admin). Acima: so com aprovacao (secao seguinte);
+  sem ela, `NegocioException`.
 - **A venda guarda a decisao** no titulo: `pagamentos.valor_tabela`, `vendedor_id`,
   `limite_desconto_vendedor` (o limite daquele momento; `null` = Admin). `Pagamento::temPrecoDeTabela()`,
   `percentualDeDesconto()` (null sem tabela) e `valorDoDesconto()`. Venda antiga (sem `valor_tabela`)
-  nao ganha etiqueta nem bloco. Listagem: etiqueta cinza `data-etiqueta-desconto` "Desconto X%";
+  nao ganha etiqueta nem bloco. Listagem: etiqueta cinza `data-etiqueta-desconto` "Desconto X%" (vermelha,
+  `="aprovado"`, "Desconto X% · aprovado", quando `Pagamento::aprovacaoDeDesconto()` existe);
   detalhe: tabela, desconto, "Vendido por" e o limite; recibo do unico com o desconto.
 - **Tela** (`create.blade.php` + `resources/js/venda-create.js` + `resources/css/venda-create.css`, que o
   JS importa): carrinho em grade CSS (a linha de incluir e a primeira; cartoes abaixo de 768 px), resumo
   fixo a direita a partir de 1200 px e faixa fixa no rodape abaixo disso (o botao principal mora nela).
-  `cfg.limiteDesconto` (null = Admin) alimenta o aviso do resumo e trava os botoes acima do limite — so
+  `cfg.limiteDesconto` (null = Admin) alimenta o aviso do resumo e troca "Salvar venda" por "Pedir aprovação do desconto" acima do limite — so
   um aviso: o servidor confere de novo. Os cartoes **nao** usam `stretch`/`stretch-full` do tema (dentro
   da coluna de grade o `height: 100%` faz o resumo subir por cima do carrinho).
+
+## Aprovacao de desconto a distancia (ADR-0040)
+- **Um leitor so do formulario**: `Support/LeitorDaVenda::ler(CriarVendaRequest, empresaId): VendaLida` serve
+  a gravar e a pedir. Campo novo que mude valor, quem, o que ou como paga entra na **`FotoDaVenda`** (dados
+  canonicos em centavos; `impressao()` = sha256 sem as chaves `nome_*`); senao a aprovacao deixa passar a
+  mudanca. A data da venda de produto entra. Fora da foto: observacao, competencia. O inicio de cada sessao
+  das etapas sai so de `VenderEtapasData::sessoes()` (foto e agenda); `datas` e `horarios` sao `list`.
+- **Unidade da venda**: gravar e pedir rodam em `naUnidade($empresaId, ...)` (`DefineEmpresaDeCriacao`), que
+  fixa tambem o contexto; o filtro da listagem pode estar em outra. No Request, use `empresaDaVenda()`, nunca
+  `ContextoEmpresa::resolver()`.
+- **`AprovacaoDeDesconto`** (`aprovacoes_desconto`, `$fillable` vazio): situacoes em
+  `App\Enums\SituacaoAprovacaoDesconto` (vivas = Pendente e Aprovado; indice unico parcial = um vivo por
+  vendedor). **Nunca `save()` de situacao**: tudo passa por `AprovacoesDeDesconto::mudar()` (UPDATE
+  condicional), que tambem apaga o `formulario` de quem deixa de viver.
+- **Vencimento na leitura** (`registrarVencimentos`, 15 min para o pedido e de novo para a aprovacao): toda
+  consulta nova do pedido chama isso antes. Consultas sem o escopo `empresa` (ele segue o filtro da
+  listagem), com `rede_id` explicito e a unidade pela pessoa (`dasUnidadesDe`).
+- **Gravar com aprovacao** (`VendaService`): `liberarDesconto` -> `conferir()` **antes** da transacao (foto
+  diferente cancela de verdade) -> `usar()` no comeco da transacao -> `vincular()` ao titulo. **Dentro do
+  limite** (`dentroDoLimite()`): a aprovacao informada que e desta venda se encerra junto — gasta se a foto e
+  identica, `dispensar()` se so a tabela mudou —, senao a proxima tela reabriria a venda ja gravada; de outra
+  venda, e ignorada. Passe adiante como `AprovacaoLiberada`.
+- **Quem pediu saiu** (inativo, suspenso, excluido): o pedido some de `pendentesPara` e `decidir` recusa.
+- **Rotas**: de quem vende `vendas.aprovacao.{pedir,situacao,cancelar}` (JSON; so os proprios, 404 no resto;
+  recusa de regra = 422 com `message`, pois o `tratarErro` responderia 500); de quem aprova
+  `aprovacoes-desconto.{index,show,aprovar,recusar}` (`AprovacaoDeDescontoPolicy`: 404 fora da unidade ou
+  rede; 403 sem permissao, acima do teto ou no proprio pedido). Throttle sempre **com prefixo**. `situacao`
+  leva `sessao.leitura`. `cancelar` recebe a `situacao` que a tela mostrava: se mudou, nao cancela e devolve
+  a decisao. Dentro do limite, `pedir` responde 422 com `codigo: dentro_do_limite` e o `limite` atual.
+- **Tela**: `resources/js/venda-aprovacao.js` (`montarAprovacao`) cuida da janela, da espera (5 s) e dos
+  estados em `form[data-aprovacao]` (`''`, `pendente`, `aprovado`); a coluna `#vendaCampos` fica `inert` (nao
+  `disabled`, que tiraria os campos do envio). `VendaController::retomarPedido` poe o formulario guardado
+  como `old()` so naquela requisicao; na cobranca nada muda; outra unidade, erro de outra venda ou `?nova=1`
+  (o botao "Nova Venda") = so aviso, com "Abrir o pedido".
 
 ## Regras de negocio / gotchas
 - A vista pode exigir caixa aberto: `processarVenda` checa `caixaService->exigeCaixaAberto($forma)`

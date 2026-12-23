@@ -87,9 +87,15 @@ Tudo em portugues: tabelas, models, controllers, campos, permissoes, rotas.
 - **Desconto pela tabela e limite por perfil (ADR-0039)**: a tela de venda manda so o **cobrado**; a
   tabela vem do cadastro e `App\Support\Venda\CalculoDoDesconto` (centavos, pelos totais) calcula o
   desconto. `roles.limite_desconto` (padrao **0%**) so o Admin define, e so o Admin da/tira perfil com
-  limite > 0. Acima do limite o `VendaService` recusa antes da transacao (transitorio: a etapa 2 troca
-  por pedido de aprovacao a distancia). A venda guarda `pagamentos.valor_tabela`/`vendedor_id`/
+  limite > 0 ou com `desconto.aprovar`. Acima do limite, so com aprovacao (proximo item). A venda guarda `pagamentos.valor_tabela`/`vendedor_id`/
   `limite_desconto_vendedor`.
+- **Aprovacao de desconto a distancia (ADR-0040)**: o vendedor pede com motivo e espera na tela; aprova o
+  Admin ou quem tem `desconto.aprovar` ate o proprio limite e na unidade, **nunca o proprio pedido**. O
+  servidor guarda a **foto** da venda (`FotoDaVenda`): vale uma vez, 15 min, so para a venda identica —
+  campo novo que mude valor, quem, o que ou como paga entra na foto. Situacao so muda por UPDATE
+  condicional em `Venda/Services/AprovacoesDeDesconto`. Aviso so pelo sino (`App\Support\Sino`). Senha e
+  e-mail de quem da ou aprova desconto so o Admin (ou a propria pessoa) troca; quem nao e Admin so da acesso
+  as unidades que ele acessa. Consulta de fundo (sino, espera) leva `sessao.leitura`: nao regrava a sessao.
 - **Relogio do negocio (ADR-0036)**: o app roda em UTC, mas o "hoje"/"agora" do negocio vem de
   `App\Support\Relogio` (fuso `app.fuso_local`, padrao Sao Paulo) — nunca `today()` para dia de
   caixa, vencimento, painel ou filtro. Coluna `date` compara com `Relogio::hoje()`; instante UTC
@@ -123,7 +129,7 @@ Auth, Tenant (Rede/Empresa/Plano), Usuario, Perfil (Meu Perfil), PerfilAcesso, C
 Agenda (agendamento e operacao, venda e financeiro: cobranca na finalizacao — ADR-0018; expediente
 da unidade + encaixe autorizado — ADR-0019),
 Pagamento, Despesa, Estoque, Produto, Venda (VendaEtapas + VendaProduto; desconto pela tabela e limite
-por perfil — ADR-0039), FormaPagamento
+por perfil — ADR-0039; aprovacao de desconto a distancia — ADR-0040), FormaPagamento
 (formas por empresa + recebiveis de cartao — ADR-0009), Caixa, Dashboard (blocos por perfil e plano — ADR-0035),
 Auditoria (trilha por rede e relatorio diario so do Admin, com exportacao — ADR-0026),
 Seguranca (suspensao de conta, confirmacao de identidade e avisos por e-mail sobre o GuardaBot — ADR-0028;
@@ -140,7 +146,7 @@ imagens/PDFs via trait `TemArquivos`, storage R2 — ADR-0008; imagens normaliza
 ## Banco de Dados — tabelas
 planos, redes (com `exigir_2fa`/`confirmacao_*`/`troca_senha_*`/`computador_autorizado*`), empresas (com `plano_id` = licenca), usuarios (com `suspenso_em`/`motivo_suspensao`/`bloqueado_ate`/`senha_alterada_em`), clientes, servicos, agendamentos, vendas_etapas, vendas_produto,
 venda_produto_itens, **pagamentos** (com `valor_tabela`/`vendedor_id`/`limite_desconto_vendedor`),
-**parcelas_pagamento, baixas_pagamento**, roles (perfis por rede, com `limite_desconto`), **despesas,
+**parcelas_pagamento, baixas_pagamento**, **aprovacoes_desconto** (pedido, foto da venda e decisao; ADR-0040), roles (perfis por rede, com `limite_desconto`), **despesas,
 parcelas_despesa, baixas_despesa, categorias_despesa**, produtos, categorias_produto,
 movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **recebiveis**,
 **contas**, **lancamentos**, **exportacoes**, **faturas**, **horarios_atendimento**,
@@ -155,7 +161,7 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
 | EmpresaTrait | Global scope empresa_id (Admin ve tudo) |
 | RegistraAtividade | Spatie ActivityLog |
 | TratamentoErros | Error handling controllers (`tratarErro`) |
-| DefineEmpresaDeCriacao | Helper `comEmpresaDeCriacao` (contexto ME-010 em escrita) |
+| DefineEmpresaDeCriacao | Helper `comEmpresaDeCriacao` (contexto ME-010 em escrita); `naUnidade` fixa tambem o contexto da listagem (venda) |
 | TemArquivos | Anexos polimorficos (imagens/PDFs) via tabela `arquivos` + colecoes |
 | ResolveIdNumericoNaRota | Id nao numerico na URL = 404 sem consultar o banco (BaseModel + models de rota fora dele) |
 
@@ -219,7 +225,8 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   sistema **nao pede**, salvo tres excecoes sempre ligadas — trocar o e-mail (`confirmar.identidade:email`),
   a suspeita do anti-robo (risco/volume) e aprovar computador (`:computador`). O item **Confirmacao de
   identidade** das Configuracoes (peso 20, chave `dois_fatores_exportar`) liga as **partes**
-  (`confirmar.identidade:<parte>`: `exportacoes`, `contas_admin` — alvo Admin —, `usuarios`, `perfis`),
+  (`confirmar.identidade:<parte>`: `exportacoes`, `contas_admin` — alvo Admin —, `usuarios`, `perfis`,
+  `descontos` — so ao aprovar, desmarcada por padrao),
   com **metodo** ("senha ou codigo" | "so o codigo do app"), **validade** do codigo (15/30/60 min; a senha
   vale sempre 5) e o **modo da exportacao** (`janela` | `cada_download` — um codigo por arquivo,
   `PasseDeDownload`). Regra em `PoliticaDeConfirmacao`. Pede **so ao gravar**, numa janela sobre o
@@ -244,7 +251,8 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   Configuracoes, com o prazo 1/3/6/12 meses. Cada navegador ganha um cracha (cookie `mn_computador`, so o
   hash no banco) e a autorizacao e de uma **pessoa naquele navegador**. A barreira
   `exigir.computador.autorizado` (antes do `exigir.troca.senha`) leva quem nao esta autorizado a tela de
-  pedido, que abre o sistema sozinha quando o Admin aprova (e-mail + **sino** no cabecalho + tela
+  pedido, que abre o sistema sozinha quando o Admin aprova (e-mail + **sino** no cabecalho, que tambem
+  traz os descontos a aprovar e consulta a cada 15 s + tela
   **Seguranca > Computadores**). O Admin aprova o proprio computador por **link no e-mail** (publico,
   assinado, 30 min, uso unico; o GET so mostra). **Mudar o prazo cancela todas as autorizacoes** (aviso
   fixo + alerta vermelho na janela); ligar e mudar autorizam o navegador de quem mudou. Saidas de
@@ -291,7 +299,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **3066 testes** (12156 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **3309 testes** (13673 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -305,7 +313,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   publico protegido, robo barrado em modo ativo, navegador real passando) e os perfis de acesso
   por rede (isolamento, nome reservado, migracao reversivel e alcada sobre o perfil Admin), o desconto
   pela tabela (conta em centavos, limite por perfil so do Admin, recusa acima do limite e formulario
-  adulterado), e a interface pelo perfil (painel e menu por permissao e plano, botoes e rotas alinhados, catalogo sem
+  adulterado), a aprovacao de desconto (alcada, foto da venda, uso unico, vencimento, isolamento, sino), e a interface pelo perfil (painel e menu por permissao e plano, botoes e rotas alinhados, catalogo sem
   permissao morta), e a confirmacao de identidade escolhida pela rede (partes, metodo, validade, janela
   sobre o formulario, modo da exportacao) com o interruptor de usuario (trava do ultimo Admin).
 - `composer test` em **Postgres 18** (banco `meu_negocio_testes` do servico `pgsql`; `docker exec
@@ -333,7 +341,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (39 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (40 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/GUIA_DE_INTERFACE.md` (principios de UI com fontes, componentes e recomendacoes),
   `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 

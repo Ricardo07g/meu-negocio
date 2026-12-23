@@ -40,4 +40,34 @@ trait DefineEmpresaDeCriacao
             session()->forget('empresa_criacao_atual');
         }
     }
+
+    /**
+     * Como `comEmpresaDeCriacao`, e a unidade tambem vira o contexto (`empresa_contexto_atual`) enquanto
+     * dura a operacao. O EmpresaTrait le o contexto antes de tudo: com o filtro da listagem em outra
+     * unidade (basta outra aba), o que e da unidade certa responderia 404 e o que nasce iria para a
+     * errada. No fim, o filtro da pessoa volta como estava.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    protected function naUnidade(int $empresaId, Closure $callback): mixed
+    {
+        $acessiveis = session('empresas_atuais');
+
+        // Defesa em profundidade: so uma unidade que a pessoa acessa vira contexto.
+        if (is_array($acessiveis) && ! in_array($empresaId, array_map('intval', $acessiveis), true)) {
+            return $this->comEmpresaDeCriacao($empresaId, $callback);
+        }
+
+        $filtro = session('empresa_contexto_atual');
+        session(['empresa_contexto_atual' => $empresaId]);
+
+        try {
+            return $this->comEmpresaDeCriacao($empresaId, $callback);
+        } finally {
+            $filtro === null ? session()->forget('empresa_contexto_atual') : session(['empresa_contexto_atual' => $filtro]);
+        }
+    }
 }

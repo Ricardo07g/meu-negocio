@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Seguranca;
 
 use App\Modules\Auditoria\Enums\DescricaoAtividade;
+use App\Modules\Auditoria\Models\Atividade;
+use App\Modules\Auditoria\Narrador\Narrador;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Seguranca\Enums\{MotivoDoEncerramento, SituacaoDaAutorizacao};
 use App\Modules\Seguranca\Models\AutorizacaoDeComputador;
@@ -168,6 +170,27 @@ class ComputadoresTest extends TestCase
         $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::RecusouComputador->value)->count());
     }
 
+    /** A tentativa de decidir sem poder diz, na trilha, o que e de quem (e nao o nome tecnico da rota). */
+    public function test_tentativa_negada_cita_o_pedido_na_trilha(): void
+    {
+        ['ana' => $ana, 'rede' => $rede, 'empresa' => $empresa] = $this->redeComItem();
+        $pedido = $this->pedidoDe($ana);
+        $colega = $this->criarUsuarioComum($rede, $empresa, 'Recepcao');
+        $colega->forceFill(['nome' => 'Carlos'])->saveQuietly();
+        $token = Str::random(40);
+        AutorizacaoDeComputadorFactory::new()->aprovada()->doToken($token)->create(['usuario_id' => $colega->id]);
+
+        $this->actingAs($colega->fresh())->withCookie(ComputadorAutorizado::COOKIE, $token)
+            ->post(route('seguranca.computadores.recusar', $pedido))->assertForbidden();
+
+        $negada = Atividade::withoutGlobalScopes()->where('description', DescricaoAtividade::AcaoNegada->value)->get();
+        $this->assertSame(
+            "Carlos tentou recusar o pedido de computador #{$pedido->id} de Ana Souza, sem permissão",
+            app(Narrador::class)->narrar($negada, (int) $rede->id)->sole()->frase,
+        );
+        $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedido->refresh()->situacao);
+    }
+
     public function test_revogar_grava_e_avisa(): void
     {
         ['ana' => $ana, 'admin' => $admin] = $this->redeComItem();
@@ -266,13 +289,13 @@ class ComputadoresTest extends TestCase
             ->assertSessionHas('erro', ComputadorAutorizado::MSG_JA_DECIDIDO);
     }
 
-    public function test_pendentes_devolve_o_total(): void
+    public function test_sino_devolve_o_total_de_computadores(): void
     {
         ['ana' => $ana, 'rede' => $rede, 'empresa' => $empresa] = $this->redeComItem();
         $this->pedidoDe($ana);
         $this->pedidoDe($this->criarUsuarioComum($rede, $empresa));
 
-        $this->comoAdmin()->withCredentials()->getJson(route('seguranca.computadores.pendentes'))->assertOk()->assertExactJson(['total' => 2]);
+        $this->comoAdmin()->withCredentials()->getJson(route('sino.pendencias'))->assertOk()->assertJson(['total' => 2, 'computadores' => 2]);
     }
 
     // ── Sino e menu ───────────────────────────────────────────────────────
@@ -346,7 +369,7 @@ class ComputadoresTest extends TestCase
         $daColega = AutorizacaoDeComputadorFactory::new()->aprovada()->create(['usuario_id' => $colega->id]);
         $comCracha()->post(route('seguranca.computadores.revogar', $daColega))->assertForbidden();
         $this->assertSame(SituacaoDaAutorizacao::Aprovada, $daColega->refresh()->situacao);
-        $comCracha()->withCredentials()->getJson(route('seguranca.computadores.pendentes'))->assertForbidden();
+        $comCracha()->withCredentials()->getJson(route('sino.pendencias'))->assertForbidden();
         $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedido->refresh()->situacao);
     }
 
@@ -358,7 +381,7 @@ class ComputadoresTest extends TestCase
         $this->redeComItem('b');
 
         $this->comoAdmin()->get(route('seguranca.computadores'))->assertOk()->assertDontSee('Ana Souza');
-        $this->comoAdmin()->withCredentials()->getJson(route('seguranca.computadores.pendentes'))->assertOk()->assertExactJson(['total' => 0]);
+        $this->comoAdmin()->withCredentials()->getJson(route('sino.pendencias'))->assertOk()->assertJson(['total' => 0, 'computadores' => 0]);
         $this->comoAdmin()->get(route('dashboard'))->assertOk()->assertDontSee('Ana Souza');
         $this->comoAdmin()->post(route('seguranca.computadores.aprovar', $pedidoA->id))->assertNotFound();
         $this->comoAdmin()->post(route('seguranca.computadores.recusar', $pedidoA->id))->assertNotFound();

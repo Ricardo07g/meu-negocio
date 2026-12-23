@@ -26,6 +26,7 @@ class PerfilAcessoService
      */
     private const GRUPOS = [
         'agendamento' => ['Agenda e vendas', 'feather-calendar', 'Agenda, agendamentos e vendas (de serviço e de produto).'],
+        'desconto' => ['Aprovação de desconto', 'feather-percent', 'Aprovar os pedidos de desconto dos outros, até o limite deste perfil.'],
         'cliente' => ['Clientes', 'feather-users', 'Cadastro e carteira de clientes.'],
         'servico' => ['Serviços', 'feather-briefcase', 'Cadastro de serviços.'],
         'produto' => ['Produtos', 'feather-package', 'Cadastro de produtos e de categorias de produto.'],
@@ -49,6 +50,7 @@ class PerfilAcessoService
         'editar' => 'Editar',
         'cancelar' => 'Cancelar',
         'excluir' => 'Excluir',
+        'aprovar' => 'Aprovar',
         'forcar_horario' => 'Encaixar fora do expediente',
         'analisar' => 'Pedir nova análise',
     ];

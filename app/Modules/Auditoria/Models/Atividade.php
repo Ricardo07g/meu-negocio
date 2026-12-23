@@ -45,6 +45,9 @@ class Atividade extends Activity
 {
     private const TAMANHO_TEXTO = 255;
 
+    /** Acao do sistema percebida durante a requisicao de alguem: nada dela entra na linha. */
+    private bool $semOrigem = false;
+
     /** Rota do agendador HTTP (ADR-0016): requisicao do Cron Trigger, nao de uma pessoa. */
     private const ROTA_DO_AGENDADOR = 'cron.executar';
 
@@ -121,6 +124,17 @@ class Atividade extends Activity
     // ██║╚██╔╝██║██╔══╝     ██║   ██╔══██║██║   ██║██║  ██║╚════██║
     // ██║ ╚═╝ ██║███████╗   ██║   ██║  ██║╚██████╔╝██████╔╝███████║
     // ╚═╝     ╚═╝╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝
+
+    /**
+     * Para o que o sistema conclui sozinho e so e notado quando alguem abre uma pagina (um prazo que
+     * venceu): ip, navegador e `request_id` seriam de quem nao fez nada, como no agendador.
+     */
+    public function semOrigem(): static
+    {
+        $this->semOrigem = true;
+
+        return $this;
+    }
 
     /**
      * Rede de seguranca do append-only: `saveQuietly()`/`withoutEvents()` pulam o evento
@@ -217,6 +231,12 @@ class Atividade extends Activity
      */
     private function preencherOrigem(): void
     {
+        if ($this->semOrigem) {
+            $this->ip = $this->navegador = null;
+
+            return;
+        }
+
         $causer = $this->relacionado('causer');
 
         if ($causer !== null && ! $this->causerDaMesmaRede($causer)) {
