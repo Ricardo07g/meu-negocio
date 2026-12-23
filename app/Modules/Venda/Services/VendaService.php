@@ -28,6 +28,12 @@ use Illuminate\Support\Facades\DB;
 
 class VendaService
 {
+    /** O que o cartao e o detalhe leem do titulo, carregado junto: sem isto, seria uma consulta por venda. */
+    private const DO_TITULO = [
+        'pagamento.parcelas.baixas', 'pagamento.vendedor',
+        'pagamento.aprovacaoDeDesconto.solicitante', 'pagamento.aprovacaoDeDesconto.aprovador',
+    ];
+
     public function __construct(
         private CriarAgendamentoAction $criarAgendamento,
         private VenderEtapasAction $venderEtapas,
@@ -49,7 +55,7 @@ class VendaService
         $produtos = collect();
 
         if ($tipo !== 'produto') {
-            $etapasQuery = VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos.atendente', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])
+            $etapasQuery = VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos.atendente', ...self::DO_TITULO])
                 ->orderByDesc('created_at');
             $this->aplicarFiltrosComuns($etapasQuery, $filtros, $dataInicio, $dataFim, 'etapas');
             $this->aplicarBuscaEtapas($etapasQuery, $filtros['q'] ?? null);
@@ -60,7 +66,7 @@ class VendaService
             // sem titulo e agenda, nao venda: sem o whereHas, todo agendamento
             // criado direto no calendario aparecia aqui com `valor = servico.valor`
             // (ver mapearUnico) sem ter gerado um centavo — receita fantasma na tela.
-            $unicosQuery = Agendamento::with(['cliente', 'servico', 'atendente', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])
+            $unicosQuery = Agendamento::with(['cliente', 'servico', 'atendente', ...self::DO_TITULO])
                 ->whereNull('venda_etapas_id')
                 ->whereHas('pagamento')
                 ->orderByDesc('created_at');
@@ -72,7 +78,7 @@ class VendaService
         }
 
         if ($tipo !== 'servico') {
-            $produtosQuery = VendaProduto::with(['cliente', 'usuario', 'itens.produto.arquivoPrincipal', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])
+            $produtosQuery = VendaProduto::with(['cliente', 'usuario', 'itens.produto.arquivoPrincipal', ...self::DO_TITULO])
                 ->orderByDesc('created_at');
             $this->aplicarFiltrosComuns($produtosQuery, $filtros, $dataInicio, $dataFim, 'produto');
             $this->aplicarBuscaProduto($produtosQuery, $filtros['q'] ?? null);
@@ -341,13 +347,13 @@ class VendaService
     {
         return match ($tipo) {
             'unico' => $this->mapearUnico(
-                Agendamento::with(['cliente', 'servico', 'atendente', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])->findOrFail($id),
+                Agendamento::with(['cliente', 'servico', 'atendente', ...self::DO_TITULO])->findOrFail($id),
             ),
             'etapas' => $this->mapearEtapas(
-                VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos.atendente', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])->findOrFail($id),
+                VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos.atendente', ...self::DO_TITULO])->findOrFail($id),
             ),
             'produto' => $this->mapearProduto(
-                VendaProduto::with(['cliente', 'usuario', 'itens.produto.arquivoPrincipal', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])->findOrFail($id),
+                VendaProduto::with(['cliente', 'usuario', 'itens.produto.arquivoPrincipal', ...self::DO_TITULO])->findOrFail($id),
             ),
             default => abort(404, 'Tipo de venda inválido'),
         };

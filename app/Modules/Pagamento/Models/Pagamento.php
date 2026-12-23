@@ -10,10 +10,10 @@ use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Caixa\Models\BaixaPagamento;
 use App\Modules\Cliente\Models\Cliente;
 use App\Modules\Usuario\Models\Usuario;
-use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
+use App\Modules\Venda\Models\{AprovacaoDeDesconto, VendaEtapas, VendaProduto};
 use App\Traits\{EmpresaTrait, RegistraAtividade};
 use Illuminate\Database\Eloquent\{Collection, SoftDeletes};
-use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany, HasManyThrough};
+use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany, HasManyThrough, HasOne};
 use Illuminate\Support\Carbon;
 
 /**
@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $vendedor_id Quem registrou a venda
  * @property float|null $limite_desconto_vendedor Limite de desconto de quem vendeu, na hora (nulo = sem limite)
  * @property-read Usuario|null $vendedor
+ * @property-read AprovacaoDeDesconto|null $aprovacaoDeDesconto
  * @property float $desconto
  * @property float $acrescimo
  * @property CondicaoPagamento $condicao_pagamento
@@ -108,6 +109,16 @@ class Pagamento extends BaseModel
     public function vendedor(): BelongsTo
     {
         return $this->belongsTo(Usuario::class, 'vendedor_id')->withTrashed();
+    }
+
+    /**
+     * A aprovacao gasta nesta venda, quando o desconto passou do limite de quem vendeu (ADR-0040).
+     *
+     * @return HasOne<AprovacaoDeDesconto, $this>
+     */
+    public function aprovacaoDeDesconto(): HasOne
+    {
+        return $this->hasOne(AprovacaoDeDesconto::class, 'pagamento_id');
     }
 
     public function agendamento(): BelongsTo

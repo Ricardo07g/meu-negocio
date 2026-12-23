@@ -153,6 +153,24 @@ trait PedeDesconto
         return $this->pedido((int) $id);
     }
 
+    /**
+     * O caminho inteiro pelas rotas: o vendedor pede, o gerente aprova e o vendedor salva. Volta com
+     * o vendedor logado.
+     *
+     * @param  array<string, mixed>|null  $venda
+     */
+    protected function vendaAprovada(?array $venda = null): AprovacaoDeDesconto
+    {
+        $venda ??= $this->vendaDeProduto();
+        $pedido = $this->pedidoDoVendedor($venda);
+        $this->entrarComo($this->gerente);
+        $this->post(route('aprovacoes-desconto.aprovar', $pedido->id))->assertSessionHas('sucesso');
+        $this->entrarComo($this->vendedor);
+        $this->post(route('vendas.store'), $venda + ['aprovacao_id' => $pedido->id])->assertSessionHas('sucesso');
+
+        return $pedido->refresh();
+    }
+
     protected function pedido(int $id): AprovacaoDeDesconto
     {
         return AprovacaoDeDesconto::withoutGlobalScopes()->findOrFail($id);

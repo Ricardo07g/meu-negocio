@@ -88,7 +88,11 @@
                     <span class="mx-1">·</span><i class="feather-credit-card me-1"></i>{{ $rotuloPagamento }}
                 @endif
                 @if($temEtiquetaDesconto)
-                    <span class="badge bg-soft-secondary text-dark fw-normal ms-1" data-etiqueta-desconto>Desconto {{ \App\Support\Percentual::texto($percentualDesconto) }}</span>
+                    @if($pagamento->aprovacaoDeDesconto)
+                        <span class="badge bg-soft-danger text-danger ms-1" data-etiqueta-desconto="aprovado">Desconto {{ \App\Support\Percentual::texto($percentualDesconto) }} · aprovado</span>
+                    @else
+                        <span class="badge bg-soft-secondary text-dark fw-normal ms-1" data-etiqueta-desconto>Desconto {{ \App\Support\Percentual::texto($percentualDesconto) }}</span>
+                    @endif
                 @endif
             </div>
         </button>
