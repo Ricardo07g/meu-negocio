@@ -32,6 +32,9 @@ class PermissaoSeeder extends Seeder
             'agendamento.ver', 'agendamento.criar', 'agendamento.editar', 'agendamento.cancelar', 'agendamento.excluir',
             // Encaixe fora do expediente: agendar nao implica poder furar o horario.
             'agendamento.forcar_horario',
+            // Aprovar o desconto que outra pessoa pediu, ate o limite do proprio perfil. So o Admin de
+            // sistema concede (PerfilAcessoPolicy::alterarPoderSobreDesconto).
+            'desconto.aprovar',
             // Caixa e recebimentos (o modulo do caixa do dia; tambem os numeros financeiros do painel)
             'financeiro.ver', 'financeiro.criar', 'financeiro.editar',
             // Contas a receber (o titulo nasce da venda; nao ha criar nem excluir avulso)

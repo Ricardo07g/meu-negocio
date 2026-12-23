@@ -353,6 +353,22 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
     }
 
     /**
+     * Ate quanto esta pessoa aprova do desconto que os outros pedem, em % (spec 2026-12-22, secao
+     * 9). `null` = sem teto (Admin de sistema); `0.0` = nao aprova nada. So contam os perfis que
+     * TEM `desconto.aprovar`: o limite de um perfil que so vende nao aumenta o teto.
+     */
+    public function tetoDeAprovacaoDeDesconto(): ?float
+    {
+        if ($this->ehAdminDoSistema()) {
+            return null;
+        }
+
+        return (float) ($this->roles
+            ->filter(fn (mixed $perfil): bool => $perfil instanceof PerfilAcesso && $perfil->aprovaDesconto())
+            ->max(fn (mixed $perfil): float => (float) $perfil->limite_desconto) ?? 0.0);
+    }
+
+    /**
      * @return array<string, array<string, mixed>>
      */
     public function colecoesArquivo(): array

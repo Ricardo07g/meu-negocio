@@ -57,7 +57,7 @@
                 </label>
                 @php
                     // Perfil que quem esta logado nao pode tirar (UsuarioPolicy::alterarPapel): Admin com
-                    // 2FA (so o suporte) ou perfil com limite de desconto (so um Admin). O perfil atual
+                    // 2FA (so o suporte) ou perfil que da ou aprova desconto (so um Admin). O perfil atual
                     // segue no hidden; o motivo e o da propria Policy.
                     $inspecaoPapel = $entidade ? \Illuminate\Support\Facades\Gate::inspect('alterarPapel', [$entidade, '']) : null;
                     $papelTravado = $inspecaoPapel !== null && $inspecaoPapel->denied();

@@ -49,6 +49,9 @@ class PerfilAcesso extends Role
     /** Nome do perfil de sistema (rede_id nulo), dono de todas as permissoes. */
     public const ADMIN = 'Admin';
 
+    /** Permissao de aprovar o desconto que outra pessoa pediu, ate o limite do perfil (ADR-0040). */
+    public const APROVAR_DESCONTO = 'desconto.aprovar';
+
     private const GUARD = 'web';
 
     protected static function booted(): void
@@ -112,13 +115,24 @@ class PerfilAcesso extends Role
     // ╚═╝     ╚═╝╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝
 
     /**
-     * O perfil da poder sobre desconto: quem o tem da desconto sem pedir a ninguem (e, na
-     * etapa 2, aprova o dos outros). Por isso so o Admin de sistema o atribui ou o tira de
-     * alguem (spec 2026-12-22, secao 9).
+     * O perfil da poder sobre desconto: quem o tem da desconto sem pedir a ninguem (limite) ou
+     * aprova o dos outros (`desconto.aprovar`). Por isso so o Admin de sistema o atribui ou o
+     * tira de alguem (spec 2026-12-22, secao 9).
      */
     public function temPoderSobreDesconto(): bool
     {
+        return $this->temLimiteDeDesconto() || $this->aprovaDesconto();
+    }
+
+    public function temLimiteDeDesconto(): bool
+    {
         return (float) $this->limite_desconto > 0;
+    }
+
+    /** Le a relacao (carregue `permissions` ao listar): a checagem do Spatie falha sem a permissao no catalogo. */
+    public function aprovaDesconto(): bool
+    {
+        return $this->permissions->contains('name', self::APROVAR_DESCONTO);
     }
 
     /** O limite para a tela: "10%", "7,5%", "0%". */
@@ -127,14 +141,16 @@ class PerfilAcesso extends Role
         return Percentual::texto((float) $this->limite_desconto);
     }
 
-    /** O perfil `$nome` da rede tem limite de desconto? Nome que nao existe na rede: nao. */
+    /** O perfil `$nome` da rede da ou aprova desconto? Nome que nao existe na rede: nao. */
     public static function temPoderSobreDescontoNaRede(int $redeId, string $nome): bool
     {
         return self::deTodasAsRedes()
             ->where('rede_id', $redeId)
             ->where('name', $nome)
             ->where('guard_name', self::GUARD)
-            ->where('limite_desconto', '>', 0)
+            ->where(fn (Builder $q) => $q
+                ->where('limite_desconto', '>', 0)
+                ->orWhereHas('permissions', fn (Builder $p) => $p->where('name', self::APROVAR_DESCONTO)))
             ->exists();
     }
 

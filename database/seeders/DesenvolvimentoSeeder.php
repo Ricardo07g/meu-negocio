@@ -92,13 +92,14 @@ class DesenvolvimentoSeeder extends Seeder
                 'produto.ver',
             ],
         ],
-        // Cuida da equipe da unidade e vende com mais folga: 10% de desconto. So o Admin da (ou tira)
-        // este perfil, porque ele tem limite de desconto (ADR-0039).
+        // Cuida da equipe da unidade, vende com mais folga e aprova o desconto dos outros, sempre ate
+        // 10%. So o Admin da (ou tira) este perfil: ele tem poder sobre desconto (ADR-0039/0040).
         'Gerente' => [
             'email' => 'gerente@teste.com',
             'nome' => 'Gerente Demo',
             'limite_desconto' => 10,
             'permissoes' => [
+                'desconto.aprovar',
                 'usuario.ver', 'usuario.criar', 'usuario.editar',
                 'agendamento.ver', 'agendamento.criar', 'agendamento.editar', 'agendamento.cancelar',
                 'cliente.ver',

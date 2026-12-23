@@ -16,7 +16,7 @@ class UsuarioPolicy
     }
 
     /**
-     * `$papel`: o perfil escolhido no cadastro — o Admin, e perfil com limite de desconto, so
+     * `$papel`: o perfil escolhido no cadastro — o Admin, e perfil que da ou aprova desconto, so
      * um Admin atribui.
      */
     public function create(Usuario $usuario, ?string $papel = null): bool
@@ -105,7 +105,7 @@ class UsuarioPolicy
         }
 
         if (! $this->podeMexerNoDesconto($usuario, $alvo, $novoPapel)) {
-            return Response::deny('Somente um administrador dá ou tira perfil com limite de desconto.');
+            return Response::deny('Somente um administrador dá ou tira perfil que dá ou aprova desconto.');
         }
 
         $rebaixaAdminProtegido = $usuario->id !== $alvo->id
@@ -128,10 +128,10 @@ class UsuarioPolicy
     }
 
     /**
-     * Perfil com limite de desconto da poder sobre dinheiro (spec 2026-12-22, secao 9): quem nao
+     * Perfil que da ou aprova desconto tem poder sobre dinheiro (spec 2026-12-22, secao 9): quem nao
      * e Admin nao o da (nem a si mesmo) nem o tira de alguem. Manter o perfil que o alvo ja tem
      * — editar nome, e-mail, unidades — segue permitido. O `syncRoles` da edicao troca TODOS os
-     * perfis pelo novo: qualquer perfil com limite do alvo que nao seja o novo sairia.
+     * perfis pelo novo: qualquer perfil com esse poder que o alvo tenha e nao seja o novo sairia.
      */
     private function podeMexerNoDesconto(Usuario $usuario, ?Usuario $alvo, string $novoPapel): bool
     {

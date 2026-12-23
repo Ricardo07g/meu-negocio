@@ -48,15 +48,16 @@ class PerfilAcessoController extends Controller
     {
         try {
             $limite = (float) ($request->validated('limite_desconto') ?? 0);
+            $permissoes = $request->validated('permissoes') ?? [];
 
-            if ($limite > 0) {
-                $this->authorize('alterarLimiteDeDesconto', PerfilAcesso::class);
+            if ($limite > 0 || in_array(PerfilAcesso::APROVAR_DESCONTO, $permissoes, true)) {
+                $this->authorize('alterarPoderSobreDesconto', PerfilAcesso::class);
             }
 
             $this->service->criar(
                 $request->user()->rede_id,
                 $request->validated('name'),
-                $request->validated('permissoes') ?? [],
+                $permissoes,
                 $limite,
             );
 
@@ -104,14 +105,21 @@ class PerfilAcessoController extends Controller
                 ? round((float) ($request->validated('limite_desconto') ?? 0), 2)
                 : null;
 
-            if ($limite !== null && $limite !== round((float) $perfilAcesso->limite_desconto, 2)) {
-                $this->authorize('alterarLimiteDeDesconto', PerfilAcesso::class);
+            $limiteMudou = $limite !== null && $limite !== round((float) $perfilAcesso->limite_desconto, 2);
+
+            // A permissao de aprovar desconto segue a mesma regra: quem nao e Admin reenvia a que o
+            // perfil ja tem (o formulario trava a caixa); dar ou tirar e so do Admin de sistema.
+            $permissoes = $request->validated('permissoes') ?? [];
+            $aprovacaoMudou = in_array(PerfilAcesso::APROVAR_DESCONTO, $permissoes, true) !== $perfilAcesso->aprovaDesconto();
+
+            if ($limiteMudou || $aprovacaoMudou) {
+                $this->authorize('alterarPoderSobreDesconto', PerfilAcesso::class);
             }
 
             $this->service->atualizar(
                 $perfilAcesso,
                 $request->validated('name'),
-                $request->validated('permissoes') ?? [],
+                $permissoes,
                 $limite,
             );
 
