@@ -56,6 +56,18 @@ class TokensDoVisualTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/font-size:\s*1[2-7]px/', $css, 'Tamanho de texto solto: use var(--mn-texto-*).');
     }
 
+    public function test_camadas_so_usam_tokens_que_existem(): void
+    {
+        // var(--mn-nome-errado) nao quebra nada no navegador: a regra so some, calada.
+        preg_match_all('/(--mn-[a-z0-9-]+)\s*:/', (string) file_get_contents(public_path('css/mn-tokens.css')), $m);
+        $definidos = $m[1];
+        foreach (['css/mn-painel.css', 'css/mn-entrada.css'] as $arquivo) {
+            preg_match_all('/var\((--mn-[a-z0-9-]+)/', (string) file_get_contents(public_path($arquivo)), $usados);
+            $faltando = array_values(array_diff(array_unique($usados[1]), $definidos));
+            $this->assertSame([], $faltando, "{$arquivo} usa token que nao existe em mn-tokens.css");
+        }
+    }
+
     public function test_contador_e_item_ativo_do_menu_tem_contraste(): void
     {
         $tokens = $this->tokens();

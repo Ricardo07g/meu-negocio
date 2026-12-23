@@ -59,25 +59,17 @@
 @endphp
 
     {{-- Sidebar Navigation --}}
-    <nav class="nxl-navigation">
-        <div class="navbar-wrapper">
-            <div class="m-header">
-                <a href="{{ route('dashboard') }}" class="b-brand mn-brand-link">
-                    <span class="logo logo-lg mn-brand">
-                        @include('partials.logo-mark', ['size' => 36])
-                        <span class="mn-wordmark">Meu Negócio</span>
-                    </span>
-                    <span class="logo logo-sm mn-brand">
-                        @include('partials.logo-mark', ['size' => 34])
-                    </span>
-                </a>
-            </div>
-            <div class="navbar-content">
-                <ul class="nxl-navbar">
-                    @include('partials.menu-lateral', ['secoes' => \App\Support\Menu\MenuLateral::para(auth()->user(), $planoVigente)])
-                </ul>
-            </div>
+    {{-- Menu azul da marca (visual novo, etapa 2): solto das bordas no computador; no celular vira
+         gaveta. O dado vem de App\Support\Menu\MenuLateral (permissao + licenca). --}}
+    @php $secoesDoMenu = \App\Support\Menu\MenuLateral::para(auth()->user(), $planoVigente); @endphp
+    <nav class="mn-menu" id="menu-principal" data-menu aria-label="Menu principal">
+        <div class="mn-menu-marca">
+            <a href="{{ route('dashboard') }}" class="mn-menu-logo">
+                @include('partials.logo-mark', ['size' => 36])
+                <span>Meu Negócio</span>
+            </a>
         </div>
+        @include('partials.menu-lateral', ['secoes' => $secoesDoMenu])
     </nav>
 
     {{-- Header --}}
@@ -291,6 +283,8 @@
     {{-- JS proprio do sistema (loading de submit, helpers das chamadas AJAX). Espelha o
          public/css/mn-admin.css: asset() + ?v=filemtime, fora do Vite. --}}
     <script src="{{ asset('js/mn-admin.js') }}?v={{ filemtime(public_path('js/mn-admin.js')) }}"></script>
+    {{-- Moldura do painel: o "Ajustes" do menu, a gaveta e a barra do celular. Sem JS tudo funciona. --}}
+    <script src="{{ asset('js/mn-painel.js') }}?v={{ filemtime(public_path('js/mn-painel.js')) }}"></script>
     {{-- Pergunta antes de enviar `form[data-confirmar-identidade]` e confirma por cima da pagina (ADR-0038).
          Unica entry do Vite no layout (regra ui-duralux): toda pagina admin depende dela no vite.config.js. --}}
     @vite('resources/js/confirmar-identidade.js')

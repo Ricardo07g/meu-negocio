@@ -237,13 +237,15 @@ class ConfiguracoesDeSegurancaTest extends TestCase
         $gerente->givePermissionTo(['papel.ver']);
         $link = 'href="'.route('seguranca.configuracoes').'"';
 
+        // No "Ajustes" do menu, o item "Seguranca" leva as configuracoes (visual novo, etapa 2).
         $this->actingAs($contexto['usuario']);
         $this->get(route('perfis-acesso.index'))->assertOk()
-            ->assertSeeInOrder(['Segurança', $link, 'Configurações', route('auditoria.index'), route('perfis-acesso.index')], false);
+            ->assertSeeInOrder(['data-menu-secao="ajustes"', route('perfis-acesso.index'), $link, 'Segurança', route('auditoria.index')], false);
 
-        // Na propria tela, o submenu abre com o item marcado (tambem para leitor de tela).
+        // Na propria tela, o "Ajustes" ja vem aberto e o item marcado (tambem para leitor de tela).
         $tela = (string) $this->get(route('seguranca.configuracoes'))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/<li class="nxl-item active">\s*<a class="nxl-link" '.preg_quote($link, '/').'\s+aria-current="page"\s*>/', $tela);
+        $this->assertMatchesRegularExpression('/<a '.preg_quote($link, '/').' class="mn-menu-item[^"]*"\s+aria-current="page"\s*>/', $tela);
+        $this->assertStringNotContainsString('data-ajustes-fechar-ao-carregar', $tela);
 
         $this->actingAs($gerente);
         $this->get(route('perfis-acesso.index'))->assertOk()

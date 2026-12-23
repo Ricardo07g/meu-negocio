@@ -111,7 +111,8 @@
         var(--mn-fundo);
     --mn-largura-menu: 248px;
     --mn-folga-menu: 12px;                 /* menu solto das bordas no computador */
-    --mn-altura-item-menu: 40px;
+    --mn-icone-menu: 18px;                 /* icone dos itens do menu e da barra do celular */
+    --mn-marca-menu: 36px;                 /* monograma no alto do menu */
     --mn-altura-barra-celular: 68px;
     --mn-folga-barra: 10px;                /* barra solta das bordas no celular */
     --mn-largura-gaveta: 88%;              /* menu aberto no celular */
