@@ -107,13 +107,14 @@ class VendaController extends Controller
             foreach ((array) old('itens', []) as $item) {
                 $produto = isset($item['produto_id']) ? Produto::find($item['produto_id']) : null;
                 if ($produto) {
+                    // A tabela vem sempre do cadastro; so o cobrado volta do formulario.
                     $itensOld[] = [
                         'produto_id' => $produto->id,
                         'nome' => $produto->nome,
+                        'imagem_thumb_url' => $produto->imagem_thumb_url,
                         'quantidade' => (int) ($item['quantidade'] ?? 1),
-                        'valor_unitario' => (float) ($item['valor_unitario'] ?? $produto->valor_venda),
-                        'desconto' => (float) ($item['desconto'] ?? 0),
-                        'acrescimo' => (float) ($item['acrescimo'] ?? 0),
+                        'valor_tabela' => (float) $produto->valor_venda,
+                        'valor_cobrado' => is_numeric($item['valor_cobrado'] ?? null) ? (float) $item['valor_cobrado'] : (float) $produto->valor_venda,
                     ];
                 }
             }
@@ -127,7 +128,11 @@ class VendaController extends Controller
                 ->orderBy('nome')
                 ->get();
 
-            return view('venda::create', compact('atendentes', 'empresaId', 'clienteOld', 'clienteSelecionado', 'servicoOld', 'itensOld', 'formas', 'agendamento'));
+            // Limite de desconto de quem vende, para o resumo da tela avisar antes de salvar. O
+            // servidor confere de novo ao gravar (VendaService): a tela so antecipa a recusa.
+            $limiteDesconto = $request->user()->limiteDeDesconto();
+
+            return view('venda::create', compact('atendentes', 'empresaId', 'clienteOld', 'clienteSelecionado', 'servicoOld', 'itensOld', 'formas', 'agendamento', 'limiteDesconto'));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar formulário de venda');
         }

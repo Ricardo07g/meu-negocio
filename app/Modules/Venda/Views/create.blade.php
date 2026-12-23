@@ -17,16 +17,19 @@
 @section('content')
     {{-- novalidate: a validacao do cliente e feita 100% via JS (coletarPendencias),
          evitando bloqueios nativos silenciosos (ex.: stepMismatch em valores). --}}
-    <form action="{{ route('vendas.store') }}" method="POST" id="formNovaVenda" novalidate>
+    <form action="{{ route('vendas.store') }}" method="POST" id="formNovaVenda" class="mn-venda-form" novalidate @if($cobrando) data-cobranca @endif>
         @csrf
         <input type="hidden" name="tipo_venda" id="tipoVendaInput" value="{{ old('tipo_venda', 'servico') }}">
+
+        <div class="row g-4">
+        <div class="col-12 col-xl-8 col-xxl-9">
 
         @if($cobrando)
             {{-- Cobranca de atendimento: o que foi feito ja esta decidido na agenda.
                  Esta tela so responde "como o cliente vai pagar". --}}
             <input type="hidden" name="agendamento_id" value="{{ $agendamento->id }}">
 
-            <div class="card stretch stretch-full mb-4">
+            <div class="card mb-4">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <h5 class="card-title mb-0">Atendimento realizado</h5>
                     <a href="{{ route('agenda.index') }}" class="btn btn-sm btn-light">
@@ -67,7 +70,7 @@
         {{-- Dados da venda. Em modo cobranca o bloco continua no DOM (o JS le e
              preenche estes campos a partir do agendamento), mas sai da tela: o
              que atender, para quem e quando ja foi decidido na agenda. --}}
-        <div class="card stretch stretch-full" @if($cobrando) hidden @endif>
+        <div class="card" @if($cobrando) hidden @endif>
             <div class="card-header">
                 <h5 class="card-title">Nova Venda</h5>
             </div>
@@ -143,9 +146,14 @@
                                 <label class="form-label">Horário <span class="text-danger">*</span></label>
                                 <input type="time" name="horario" id="horarioUnico" class="form-control @error('horario') is-invalid @enderror" value="{{ old('horario', '09:00') }}" disabled>
                                 @error('horario') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                                <div class="form-text"><span id="fimCalculadoUnico"></span></div>
                             </div>
-                            <div class="col-md-4 d-flex align-items-end pb-2">
-                                <span id="fimCalculadoUnico" class="text-muted fs-13"></span>
+                            {{-- So o que o cliente paga: a tabela vem do cadastro e o desconto e calculado. --}}
+                            <div class="col-md-4" id="valorCobradoUnicoWrap" @if($cobrando) hidden @endif>
+                                <label class="form-label" for="valorCobradoUnico">Valor cobrado (R$)</label>
+                                <input type="number" name="valor_cobrado" id="valorCobradoUnico" class="form-control text-end @error('valor_cobrado') is-invalid @enderror" step="0.01" min="0.01" value="{{ old('valor_cobrado') }}" disabled>
+                                @error('valor_cobrado') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                                <div class="form-text" id="tabelaUnico"></div>
                             </div>
                         </div>
                     </div>
@@ -179,10 +187,10 @@
                                     </div>
                                 </div>
                                 <div class="col-12 col-md-5">
-                                    <label class="form-label fs-12 text-muted mb-1">Valor total (R$) <span class="text-danger">*</span></label>
-                                    <input type="number" name="valor_total" id="valorTotal" class="form-control @error('valor_total') is-invalid @enderror" step="0.50" min="0.01" value="{{ old('valor_total') }}" disabled>
+                                    <label class="form-label fs-12 text-muted mb-1" for="valorTotal">Valor cobrado (R$) <span class="text-danger">*</span></label>
+                                    <input type="number" name="valor_total" id="valorTotal" class="form-control text-end @error('valor_total') is-invalid @enderror" step="0.01" min="0.01" value="{{ old('valor_total') }}" disabled>
                                     @error('valor_total') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                                    <div class="form-text"><span id="valorPorSessao"></span></div>
+                                    <div class="form-text"><span id="tabelaEtapas"></span> <span id="valorPorSessao"></span></div>
                                 </div>
                             </div>
                             <div class="mt-3">
@@ -210,93 +218,58 @@
             </div>
         </div>
 
-        {{-- Card Produtos da venda (visível quando tipo=produto) --}}
-        <div class="card stretch stretch-full mt-4" id="card-carrinho" style="{{ old('tipo_venda', 'servico') === 'servico' ? 'display:none;' : '' }}">
+        {{-- Card Produtos da venda (visível quando tipo=produto). Grade alinhada: a linha de
+             incluir e a primeira da lista; abaixo de md, a grade vira cartoes. --}}
+        <div class="card mt-4" id="card-carrinho" style="{{ old('tipo_venda', 'servico') === 'servico' ? 'display:none;' : '' }}">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h5 class="card-title mb-0">Produtos da venda</h5>
                 <span id="carrinhoContador" class="badge bg-soft-primary text-primary d-none"></span>
             </div>
-            <div class="card-body">
-                {{-- Barra de inclusão: Produto + Qtd + Preço + Botão --}}
-                <div class="bg-light border rounded p-3 mb-4">
-                    <div class="row g-3 align-items-end">
-                        <div class="col-12 col-md-5">
-                            <label class="form-label fs-12 text-muted mb-1">Produto</label>
-                            <div>
-                                <input type="text" id="produtoSearch" class="form-control" placeholder="Digite o nome do produto..." autocomplete="off" disabled>
-                                <input type="hidden" id="produtoHidden" value="">
-                            </div>
+            <div class="card-body pt-3">
+                <div class="mn-carrinho-linha mn-carrinho-cabecalho d-none d-md-grid" aria-hidden="true">
+                    <div>Produto</div>
+                    <div>Qtd</div>
+                    <div>Cobrado</div>
+                    <div>Desconto</div>
+                    <div>Total</div>
+                    <div></div>
+                </div>
+
+                {{-- Incluir: produto + quantidade + preco (vem com a tabela) + botao --}}
+                <div class="mn-incluir mn-carrinho-linha">
+                    <div>
+                        <span class="mn-incluir-titulo"><i class="feather-plus me-1"></i>Incluir produto</span>
+                        <label class="mn-incluir-rotulo" for="produtoSearch">Produto</label>
+                        <div>
+                            <input type="text" id="produtoSearch" class="form-control" placeholder="Digite o nome do produto..." autocomplete="off" disabled>
+                            <input type="hidden" id="produtoHidden" value="">
                         </div>
-                        <div class="col-6 col-md-2">
-                            <label class="form-label fs-12 text-muted mb-1">Quantidade</label>
-                            <input type="number" id="produtoQtd" class="form-control" value="1" min="1" disabled>
-                        </div>
-                        <div class="col-6 col-md-2">
-                            <label class="form-label fs-12 text-muted mb-1">Preço venda</label>
-                            <input type="number" id="produtoPreco" class="form-control" step="0.50" min="0" placeholder="0,00" disabled>
-                        </div>
-                        <div class="col-12 col-md-3">
-                            <button type="button" id="btnAdicionarProduto" class="btn btn-primary w-100" disabled>
-                                <i class="feather-plus me-1"></i> Incluir item
-                            </button>
-                        </div>
+                    </div>
+                    <div>
+                        <label class="mn-incluir-rotulo" for="produtoQtd">Qtd</label>
+                        <input type="number" id="produtoQtd" class="form-control mn-campo-qtd" value="1" min="1" disabled>
+                    </div>
+                    <div>
+                        <label class="mn-incluir-rotulo" for="produtoPreco">Preço</label>
+                        <input type="number" id="produtoPreco" class="form-control mn-campo-valor" step="0.01" min="0" placeholder="tabela" disabled>
+                    </div>
+                    <div class="mn-incluir-vazio"></div>
+                    <div class="mn-incluir-acao">
+                        <button type="button" id="btnAdicionarProduto" class="btn btn-primary" disabled>
+                            <i class="feather-plus me-1"></i>Incluir
+                        </button>
                     </div>
                 </div>
 
                 {{-- Estado vazio (sem itens) --}}
-                <div id="carrinhoVazioBlock" class="text-center text-muted py-5">
-                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-soft-primary text-primary mb-3" style="width:64px;height:64px;">
-                        <i class="feather-shopping-cart" style="font-size:26px;"></i>
-                    </span>
+                <div id="carrinhoVazioBlock" class="text-center text-muted py-4">
                     <div class="fw-semibold text-dark">Nenhum item adicionado</div>
                     <div class="fs-13">Busque um produto acima para começar.</div>
                 </div>
 
-                {{-- Lista de itens — DESKTOP (tabela) --}}
-                <div class="d-none" id="carrinhoTabelaWrap">
-                    <table class="table table-hover align-middle mb-0" id="tabelaCarrinho">
-                        <thead>
-                            <tr class="text-muted fs-12 text-uppercase">
-                                <th style="width:38%;">Produto</th>
-                                <th class="text-center" style="width:10%;">Qtd</th>
-                                <th class="text-end" style="width:13%;">Vl. unit.</th>
-                                <th class="text-end" style="width:12%;">Desconto</th>
-                                <th class="text-end" style="width:12%;">Acréscimo</th>
-                                <th class="text-end" style="width:12%;">Total</th>
-                                <th class="text-center" style="width:5%;"></th>
-                            </tr>
-                        </thead>
-                        <tbody id="carrinhoTbody"></tbody>
-                    </table>
-                </div>
-
-                {{-- Lista de itens — MOBILE (cards) --}}
+                {{-- Itens — computador (grade) e celular (cartoes), montados pelo JS --}}
+                <div class="d-none" id="carrinhoTabelaWrap"></div>
                 <div class="d-none" id="carrinhoCards"></div>
-
-                {{-- Resumo financeiro --}}
-                <div class="row mt-4 d-none" id="carrinhoResumo">
-                    <div class="col-12 col-md-6 offset-md-6 col-lg-5 offset-lg-7 col-xl-4 offset-xl-8">
-                        <div class="border rounded p-3 bg-light">
-                            <div class="d-flex justify-content-between mb-2">
-                                <span class="text-muted">Subtotal</span>
-                                <span class="fw-medium" id="carrinhoSubtotal">R$ 0,00</span>
-                            </div>
-                            <div class="justify-content-between mb-2 d-none" id="carrinhoDescontosRow" style="display:flex;">
-                                <span class="text-muted">Descontos</span>
-                                <span class="text-danger" id="carrinhoDescontos">R$ 0,00</span>
-                            </div>
-                            <div class="justify-content-between mb-2 d-none" id="carrinhoAcrescimosRow" style="display:flex;">
-                                <span class="text-muted">Acréscimos</span>
-                                <span id="carrinhoAcrescimos">R$ 0,00</span>
-                            </div>
-                            <hr class="my-2">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <span class="fw-semibold text-dark">Total</span>
-                                <span class="fw-bold fs-4" id="carrinhoTotal" style="color:var(--cor-destaque);">R$ 0,00</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
             </div>
         </div>
 
@@ -304,7 +277,7 @@
         <div id="carrinhoHiddenInputs"></div>
 
         {{-- Preview das etapas — logo após a configuração do serviço, antes do pagamento --}}
-        <div class="card stretch stretch-full mt-4" id="previewCard" style="display:none;">
+        <div class="card mt-4" id="previewCard" style="display:none;">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h5 class="card-title mb-0">Preview das etapas</h5>
                 <span id="qtdEtapasBadge" class="badge bg-soft-primary text-primary"></span>
@@ -347,84 +320,72 @@
         </div>
 
         {{-- Recebimentos --}}
-        <div class="card stretch stretch-full mt-4" id="cardPagamento">
-            <div class="card-header d-flex justify-content-between align-items-center">
+        <div class="card mt-4" id="cardPagamento">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h5 class="card-title mb-0">Recebimentos</h5>
-                <span id="pagamentoAvisoInline" class="badge bg-soft-warning text-warning" style="display:none;">
-                    <i class="feather-alert-circle me-1"></i><span id="pagamentoAvisoTexto"></span>
-                </span>
+                {{-- Totais como etiquetas, sempre a vista --}}
+                <div class="mn-pilulas" id="recebResumo">
+                    <label class="mn-pilula" for="mesReferencia">
+                        Competência
+                        <input type="month" name="mes_referencia" id="mesReferencia"
+                               class="@error('mes_referencia') is-invalid @enderror"
+                               value="{{ old('mes_referencia', \App\Support\Relogio::agora()->format('Y-m')) }}" required>
+                    </label>
+                    <span class="mn-pilula">Total <b id="recebTotalVenda">R$ 0,00</b></span>
+                    <span class="mn-pilula">Recebido <b id="recebTotalInformado">R$ 0,00</b></span>
+                    <span class="mn-pilula"><span id="recebDiferencaRotulo">Falta</span> <b class="fw-bold text-muted" id="recebDiferenca">R$ 0,00</b></span>
+                </div>
             </div>
             <div class="card-body">
-                {{-- Painel fixo no topo (sempre visível): resumo (competência + totais) + barra de inclusão --}}
-                <div class="bg-light border rounded p-3 mb-4" id="recebPainel">
-                    {{-- Resumo — sempre visível ao olho do usuário --}}
-                    <div class="row g-3 align-items-end" id="recebResumo">
-                        <div class="col-12 col-md-3">
-                            <label class="form-label fs-12 text-muted mb-1" for="mesReferencia">Competência <span class="text-danger">*</span></label>
-                            <input type="month" name="mes_referencia" id="mesReferencia"
-                                   class="form-control @error('mes_referencia') is-invalid @enderror"
-                                   value="{{ old('mes_referencia', \App\Support\Relogio::agora()->format('Y-m')) }}" required>
-                            @error('mes_referencia') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                        </div>
-                        <div class="col-4 col-md-3">
-                            <div class="fs-11 text-uppercase text-muted mb-1">Total da venda</div>
-                            <div class="fw-semibold" id="recebTotalVenda">R$ 0,00</div>
-                        </div>
-                        <div class="col-4 col-md-3">
-                            <div class="fs-11 text-uppercase text-muted mb-1">Recebido</div>
-                            <div class="fw-semibold" id="recebTotalInformado">R$ 0,00</div>
-                        </div>
-                        <div class="col-4 col-md-3">
-                            <div class="fs-11 text-uppercase text-muted mb-1">Falta receber</div>
-                            <div class="fw-bold text-muted" id="recebDiferenca">R$ 0,00</div>
-                        </div>
-                    </div>
-
-                    {{-- Barra de inclusão (some no crediário): forma + valor + parcelas + adicionar --}}
-                    <div id="recebToolbar">
-                        <hr class="my-3">
-                        <div class="row g-3 align-items-end">
-                            <div class="col-12 col-md-5">
-                                <label class="form-label fs-12 text-muted mb-1" for="recebFormaBusca">Forma de recebimento</label>
-                                <div class="position-relative">
-                                    <input type="text" id="recebFormaBusca" class="form-control" placeholder="Buscar forma de pagamento..." autocomplete="off">
-                                    <div id="recebDropdown" class="border rounded bg-white shadow-sm py-1" style="display:none;position:absolute;z-index:1050;left:0;right:0;top:100%;max-height:220px;overflow:auto;"></div>
-                                </div>
-                            </div>
-                            <div class="col-6 col-md-2">
-                                <label class="form-label fs-12 text-muted mb-1" for="recebValorNovo">Valor (R$)</label>
-                                <input type="number" step="0.01" min="0.01" id="recebValorNovo" class="form-control" placeholder="0,00">
-                            </div>
-                            {{-- Parcelas no cartão: só quando a forma escolhida é de parcelamento --}}
-                            <div class="col-6 col-md-2" id="recebParcelasNovoWrap" style="display:none;">
-                                <label class="form-label fs-12 text-muted mb-1" for="recebParcelasNovo">
-                                    Parcelas
-                                    <x-label-info content="Em quantas vezes o cliente parcelou no cartão. Define a agenda dos recebíveis. O cliente já está quitado — quem recebe parcelado é a loja." />
-                                </label>
-                                <input type="number" min="1" step="1" id="recebParcelasNovo" class="form-control" value="1">
-                            </div>
-                            <div class="col-12 col-md-3">
-                                <button type="button" id="btnAdicionarRecebimento" class="btn btn-primary w-100">
-                                    <i class="feather-plus me-1"></i> Adicionar
-                                </button>
-                            </div>
-                        </div>
-                        <div id="recebToolbarAviso" class="text-danger fs-13 mt-2" style="display:none;"></div>
-                    </div>
-
-                    {{-- Total já coberto: barra fica inativa --}}
-                    <div id="recebCompletoInfo" class="alert alert-success py-2 px-3 fs-13 mt-3 mb-0" style="display:none;">
-                        <i class="feather-info me-1"></i>Total da venda já coberto pelos recebimentos. Exclua um item para adicionar ou trocar uma forma.
-                    </div>
-                </div>
+                <span id="pagamentoAvisoInline" class="badge bg-soft-warning text-warning mb-3" style="display:none;">
+                    <i class="feather-alert-circle me-1"></i><span id="pagamentoAvisoTexto"></span>
+                </span>
+                @error('mes_referencia') <div class="text-danger fs-13 mb-2">{{ $message }}</div> @enderror
 
                 {{-- Estado vazio --}}
-                <div id="recebVazio" class="text-center text-muted py-3">
-                    <div class="fs-13"><i class="feather-info me-1"></i>Nenhum recebimento adicionado. Busque uma forma acima.</div>
+                <div id="recebVazio" class="text-muted fs-13 mb-3">
+                    <i class="feather-info me-1"></i>Nenhum recebimento adicionado. Escolha a forma no quadro abaixo.
                 </div>
 
                 {{-- Itens de recebimento (montados pelo JS) --}}
                 <div id="recebimentosLista"></div>
+
+                {{-- Adicionar forma (some no crediário): forma + valor + parcelas + adicionar --}}
+                <div class="mn-incluir mt-2" id="recebToolbar">
+                    <span class="mn-incluir-titulo"><i class="feather-plus me-1"></i>Adicionar forma de recebimento</span>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-12 col-md-5">
+                            <label class="mn-incluir-rotulo" for="recebFormaBusca">Forma</label>
+                            <div class="position-relative">
+                                <input type="text" id="recebFormaBusca" class="form-control" placeholder="Buscar forma de pagamento..." autocomplete="off">
+                                <div id="recebDropdown" class="border rounded bg-white shadow-sm py-1" style="display:none;position:absolute;z-index:1050;left:0;right:0;top:100%;max-height:220px;overflow:auto;"></div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="mn-incluir-rotulo" for="recebValorNovo">Valor (R$)</label>
+                            <input type="number" step="0.01" min="0.01" id="recebValorNovo" class="form-control text-end" placeholder="0,00">
+                        </div>
+                        {{-- Parcelas no cartão: só quando a forma escolhida é de parcelamento --}}
+                        <div class="col-6 col-md-2" id="recebParcelasNovoWrap" style="display:none;">
+                            <label class="mn-incluir-rotulo" for="recebParcelasNovo">
+                                Parcelas
+                                <x-label-info content="Em quantas vezes o cliente parcelou no cartão. Define a agenda dos recebíveis. O cliente já está quitado — quem recebe parcelado é a loja." />
+                            </label>
+                            <input type="number" min="1" step="1" id="recebParcelasNovo" class="form-control" value="1">
+                        </div>
+                        <div class="col-12 col-md-2 ms-md-auto">
+                            <button type="button" id="btnAdicionarRecebimento" class="btn btn-primary w-100">
+                                <i class="feather-plus me-1"></i>Adicionar
+                            </button>
+                        </div>
+                    </div>
+                    <div id="recebToolbarAviso" class="text-danger fs-13 mt-2" style="display:none;"></div>
+                </div>
+
+                {{-- Total já coberto: barra fica inativa --}}
+                <div id="recebCompletoInfo" class="alert alert-success py-2 px-3 fs-13 mt-3 mb-0" style="display:none;">
+                    <i class="feather-info me-1"></i>Total da venda já coberto pelos recebimentos. Exclua um item para adicionar ou trocar uma forma.
+                </div>
 
                 {{-- Campos do crediário (a prazo): visíveis só quando a forma escolhida é crediário --}}
                 <div class="row g-3 mt-1" id="crediarioCampos" style="display:none;">
@@ -476,7 +437,7 @@
         </div>
 
         {{-- Preview das parcelas (só quando condicao=a_prazo) --}}
-        <div class="card stretch stretch-full mt-4" id="previewCarneCard" style="display:none;">
+        <div class="card mt-4" id="previewCarneCard" style="display:none;">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h5 class="card-title mb-0">Preview das Parcelas <span id="previewCarneBadge" class="badge bg-warning ms-2"></span></h5>
                 <span id="carneDiferencaBadge" class="badge bg-soft-danger text-danger" style="display:none;">
@@ -509,7 +470,43 @@
             </div>
         </div>
 
-        <x-form-botoes :voltar="$cobrando ? route('agenda.index') : route('vendas.index')" />
+        </div>{{-- /coluna principal --}}
+
+        {{-- Resumo da venda: fixo a direita no computador (>= xl); no celular fica no fim da
+             pagina e o botao principal vai para a faixa do rodape. Preenchido pelo JS. --}}
+        <div class="col-12 col-xl-4 col-xxl-3">
+            <div class="card mn-resumo-venda mb-0" id="resumoVenda">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="card-title mb-0">Resumo da venda</h5>
+                    <span id="resumoQtd" class="badge bg-soft-primary text-primary d-none"></span>
+                </div>
+                <div class="card-body">
+                    <div class="mn-resumo-linha"><span class="text-muted">Total de tabela</span><span id="resumoTabela">R$ 0,00</span></div>
+                    <div class="mn-resumo-linha text-danger d-none" id="resumoDescontoLinha"><span>Desconto</span><span id="resumoDesconto"></span></div>
+                    <div class="mn-resumo-linha text-success d-none" id="resumoAcrescimoLinha"><span>Acréscimo</span><span id="resumoAcrescimo"></span></div>
+                    <hr class="my-3">
+                    <div class="mn-resumo-linha align-items-baseline"><span class="fw-bold text-dark">Total</span><span class="mn-resumo-total" id="resumoTotal">R$ 0,00</span></div>
+
+                    <div class="mn-limite d-none" id="resumoLimite" data-estado="neutro" role="status" aria-live="polite">
+                        <div id="resumoLimiteTexto"></div>
+                        <div class="mn-limite-barra d-none" id="resumoLimiteBarra"><i></i><b></b></div>
+                    </div>
+
+                    <x-form-botoes :voltar="$cobrando ? route('agenda.index') : route('vendas.index')" salvar-texto="Salvar venda" />
+                </div>
+            </div>
+        </div>
+        </div>{{-- /row --}}
+
+        {{-- Faixa fixa no rodape (abaixo de xl): total, desconto x limite e o botao principal --}}
+        <div class="mn-rodape-venda" data-rodape-venda data-estado="neutro">
+            <div class="mn-rodape-topo">
+                <button type="button" class="mn-rodape-total" id="rodapeTotal" aria-controls="resumoVenda" title="Ver o resumo da venda">R$ 0,00 <i class="feather-chevron-up fs-14"></i></button>
+                <span class="mn-rodape-desconto" id="rodapeDesconto"></span>
+            </div>
+            <div class="mn-limite-barra d-none" id="rodapeBarra"><i></i><b></b></div>
+            <button type="submit" class="btn btn-primary" id="btnSalvarRodape"><i class="feather-save me-2"></i>Salvar venda</button>
+        </div>
     </form>
 @endsection
 
@@ -556,6 +553,9 @@ window.vendaCreateConfig = {
             qtd_etapas: null,
         },
     } @else null @endif,
+    // Limite de desconto de quem vende (%). null = sem limite (Admin). A tela so avisa; o
+    // servidor confere de novo ao gravar.
+    limiteDesconto: @json($limiteDesconto),
     formas: @json($formasJs),
     empresaId: @json($empresaId),
     recebimentosOld: @json(array_values(old('recebimentos', []))),

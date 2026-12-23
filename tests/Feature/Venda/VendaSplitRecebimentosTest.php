@@ -49,7 +49,8 @@ class VendaSplitRecebimentosTest extends TestCase
         $resp->assertSee('Recebimentos');
         $resp->assertSee('id="recebToolbar"', false);
         $resp->assertSee('id="recebimentosLista"', false);
-        $resp->assertSee('Falta receber');
+        // Totais em etiquetas no cabecalho do cartao (prototipo aprovado da tela de venda).
+        $resp->assertSee('<span id="recebDiferencaRotulo">Falta</span>', false);
     }
 
     public function test_tela_embute_formas_de_todas_as_empresas_acessiveis(): void
