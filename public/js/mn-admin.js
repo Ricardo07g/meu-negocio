@@ -282,29 +282,32 @@
         return true;
     }
 
-    // ── Sino de pedidos de computador (ADR-0037) ──────────────────────────────
+    // ── Sino: o que espera a pessoa (ADR-0037 e ADR-0040) ─────────────────────
 
-    // So existe para o Admin (partials/sino-computadores). A cada 60 s, com a aba visivel, consulta
-    // o total; o contador muda e, se ha pedidos novos desde que a pagina abriu, o menu oferece
-    // "Ha pedidos novos — atualizar" (a lista e do servidor: recarregar a mostra certa).
+    // So existe para quem decide alguma coisa (partials/sino). A cada 15 s, com a aba visivel,
+    // consulta as pendencias. Os descontos (so links) sao trocados na hora pelo trecho que o servidor
+    // devolve; os computadores tem formularios, entao a lista so muda recarregando: aparece "Ha
+    // pedidos novos — atualizar".
     //
     // Consulta de fundo: (1) so com alguem mexendo na pagina nos ultimos 15 min — senao a propria
     // consulta manteria a sessao viva para sempre num computador sem ninguem, furando a expiracao
     // por inatividade; (2) nunca tira a pessoa da pagina: qualquer resposta que nao seja 200
     // (sessao encerrada, computador barrado, confirmacao exigida) so para o sino.
-    (function sinoDeComputadores() {
-        const sino = document.querySelector('[data-sino-computadores]');
+    (function sinoDePendencias() {
+        const sino = document.querySelector('[data-sino]');
 
         if (!sino || typeof window.fetch !== 'function') {
             return;
         }
 
         const url = sino.dataset.url || '';
-        const inicial = parseInt(sino.dataset.total || '0', 10);
         const contador = sino.querySelector('[data-sino-contador]');
         const resumo = sino.querySelector('[data-sino-resumo]');
-        const novos = sino.querySelector('[data-sino-novos]');
         const botao = sino.querySelector('[data-bs-toggle="dropdown"]');
+        const descontos = sino.querySelector('[data-sino-descontos-itens]');
+        const computadores = sino.querySelector('[data-sino-computadores]');
+        const novos = sino.querySelector('[data-sino-novos]');
+        const computadoresNaPagina = parseInt((computadores && computadores.dataset.total) || '0', 10);
         const OCIOSO_MS = 15 * 60 * 1000;
         let ultimaInteracao = Date.now();
         let temporizador = null;
@@ -313,7 +316,9 @@
             document.addEventListener(tipo, () => { ultimaInteracao = Date.now(); }, { capture: true, passive: true });
         });
 
-        function mostrar(total) {
+        function mostrar(dados) {
+            const total = dados.total;
+
             if (contador) {
                 contador.textContent = String(total);
                 contador.hidden = total === 0;
@@ -322,10 +327,15 @@
                 resumo.textContent = total + ' esperando';
             }
             if (botao) {
-                botao.setAttribute('aria-label', 'Pedidos de acesso: ' + total);
+                botao.setAttribute('aria-label', 'Pedidos esperando você: ' + total);
             }
-            if (novos) {
-                novos.hidden = total <= inicial;
+            // Com o foco num dos links, trocar o trecho jogaria a pessoa para o comeco da pagina:
+            // fica para a proxima volta. O HTML vem do Blade, ja escapado.
+            if (descontos && typeof dados.descontos_html === 'string' && !descontos.contains(document.activeElement)) {
+                descontos.innerHTML = dados.descontos_html;
+            }
+            if (novos && typeof dados.computadores === 'number') {
+                novos.hidden = dados.computadores <= computadoresNaPagina;
             }
         }
 
@@ -345,7 +355,7 @@
                 })
                 .then((dados) => {
                     if (dados && typeof dados.total === 'number') {
-                        mostrar(dados.total);
+                        mostrar(dados);
                     }
                 })
                 .catch(() => {
@@ -353,7 +363,7 @@
                 });
         }
 
-        temporizador = window.setInterval(consultar, 60000);
+        temporizador = window.setInterval(consultar, 15000);
     })();
 
     // ── Download automatico ───────────────────────────────────────────────────

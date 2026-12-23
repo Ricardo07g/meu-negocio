@@ -266,13 +266,13 @@ class ComputadoresTest extends TestCase
             ->assertSessionHas('erro', ComputadorAutorizado::MSG_JA_DECIDIDO);
     }
 
-    public function test_pendentes_devolve_o_total(): void
+    public function test_sino_devolve_o_total_de_computadores(): void
     {
         ['ana' => $ana, 'rede' => $rede, 'empresa' => $empresa] = $this->redeComItem();
         $this->pedidoDe($ana);
         $this->pedidoDe($this->criarUsuarioComum($rede, $empresa));
 
-        $this->comoAdmin()->withCredentials()->getJson(route('seguranca.computadores.pendentes'))->assertOk()->assertExactJson(['total' => 2]);
+        $this->comoAdmin()->withCredentials()->getJson(route('sino.pendencias'))->assertOk()->assertJson(['total' => 2, 'computadores' => 2]);
     }
 
     // ── Sino e menu ───────────────────────────────────────────────────────
@@ -346,7 +346,7 @@ class ComputadoresTest extends TestCase
         $daColega = AutorizacaoDeComputadorFactory::new()->aprovada()->create(['usuario_id' => $colega->id]);
         $comCracha()->post(route('seguranca.computadores.revogar', $daColega))->assertForbidden();
         $this->assertSame(SituacaoDaAutorizacao::Aprovada, $daColega->refresh()->situacao);
-        $comCracha()->withCredentials()->getJson(route('seguranca.computadores.pendentes'))->assertForbidden();
+        $comCracha()->withCredentials()->getJson(route('sino.pendencias'))->assertForbidden();
         $this->assertSame(SituacaoDaAutorizacao::Pendente, $pedido->refresh()->situacao);
     }
 
@@ -358,7 +358,7 @@ class ComputadoresTest extends TestCase
         $this->redeComItem('b');
 
         $this->comoAdmin()->get(route('seguranca.computadores'))->assertOk()->assertDontSee('Ana Souza');
-        $this->comoAdmin()->withCredentials()->getJson(route('seguranca.computadores.pendentes'))->assertOk()->assertExactJson(['total' => 0]);
+        $this->comoAdmin()->withCredentials()->getJson(route('sino.pendencias'))->assertOk()->assertJson(['total' => 0, 'computadores' => 0]);
         $this->comoAdmin()->get(route('dashboard'))->assertOk()->assertDontSee('Ana Souza');
         $this->comoAdmin()->post(route('seguranca.computadores.aprovar', $pedidoA->id))->assertNotFound();
         $this->comoAdmin()->post(route('seguranca.computadores.recusar', $pedidoA->id))->assertNotFound();

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\SinoController;
 use App\Modules\Agenda\Controllers\AgendaController;
 use App\Modules\Auditoria\Controllers\AuditoriaController;
 use App\Modules\Auth\Controllers\{DesafioDoisFatoresController, EsqueciSenhaController, LoginController, RedefinirSenhaController, RegistrarController, VerificacaoEmailController};
@@ -170,6 +171,9 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         $volumeUsuarios = LimitesDeVolume::middleware('usuarios');
 
         Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+        // O sino do cabecalho (computadores e descontos), consultado a cada 15 s por aba aberta.
+        Route::get('sino', SinoController::class)->middleware('throttle:30,1,sino')->name('sino.pendencias');
 
         // Agenda
         Route::get('agenda', [AgendaController::class, 'index'])->name('agenda.index');
@@ -349,10 +353,6 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             ->name('seguranca.configuracoes.ajuste');
         // Seguranca > Computadores (ADR-0037): pedidos, autorizados e encerrados — so o Admin da rede.
         Route::get('seguranca/computadores', [ComputadoresController::class, 'index'])->name('seguranca.computadores');
-        // O total do sino (a cada 60 s).
-        Route::get('seguranca/computadores/pendentes', [ComputadoresController::class, 'pendentes'])
-            ->middleware('throttle:10,1,computadores-pendentes')
-            ->name('seguranca.computadores.pendentes');
         // Aprovar e dar acesso: "confirme que e voce" sempre (ADR-0038: com o item ligado, no metodo
         // e na validade dele). Recusar e revogar tiram acesso.
         Route::post('seguranca/computadores/{autorizacao}/aprovar', [ComputadoresController::class, 'aprovar'])
