@@ -88,9 +88,7 @@ class VendaSplitRecebimentosTest extends TestCase
             'itens' => [[
                 'produto_id' => $produtoId,
                 'quantidade' => 1,
-                'valor_unitario' => $valor,
-                'desconto' => 0,
-                'acrescimo' => 0,
+                'valor_cobrado' => $valor,
             ]],
             'recebimentos' => $recebimentos,
             'mes_referencia' => now()->startOfMonth()->format('Y-m-d'),

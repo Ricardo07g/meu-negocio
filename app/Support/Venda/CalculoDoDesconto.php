@@ -34,7 +34,8 @@ final class CalculoDoDesconto
 
     /**
      * Carrinho de produtos: `$itens[] = ['produto_id', 'quantidade', 'valor_cobrado']` (cobrado
-     * unitario). O preco de tabela vem do cadastro, pelo escopo da rede de quem esta logado.
+     * unitario). O preco de tabela vem do cadastro, pelo escopo da rede de quem esta logado;
+     * qualquer outra chave do item (preco unitario, desconto, acrescimo) e ignorada.
      *
      * @param  array<int, array<string, mixed>>  $itens
      */
@@ -46,7 +47,10 @@ final class CalculoDoDesconto
             $produto = Produto::findOrFail((int) ($item['produto_id'] ?? 0));
             $quantidade = max(0, (int) ($item['quantidade'] ?? 0));
             $tabelaUnitario = self::centavos((float) $produto->valor_venda);
-            $cobradoUnitario = self::centavos((float) ($item['valor_cobrado'] ?? 0));
+            // Sem cobrado informado (chamada interna), vale a tabela: nunca desconto por omissao.
+            $cobradoUnitario = isset($item['valor_cobrado']) && is_numeric($item['valor_cobrado'])
+                ? self::centavos((float) $item['valor_cobrado'])
+                : $tabelaUnitario;
 
             $linhas[] = [
                 'tabela' => $tabelaUnitario * $quantidade,

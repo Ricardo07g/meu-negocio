@@ -209,7 +209,8 @@ class VendaController extends Controller
         }
 
         if ($request->tipo_venda === 'produto') {
-            $itens = $request->input('itens', []);
+            // So o validado: preco unitario, desconto e acrescimo do formulario nao passam daqui.
+            $itens = (array) $request->validated('itens', []);
 
             // Form envia tudo como string ("cliente_id=422"); a assinatura do
             // service e ?int (strict_types). Casta preservando null (venda balcao).
@@ -277,6 +278,7 @@ class VendaController extends Controller
         } else {
             $payload = $request->validated();
             $payload['inicio'] = Carbon::createFromFormat('Y-m-d H:i', $payload['data'].' '.$payload['horario']);
+            $valorCobrado = $request->validated('valor_cobrado');
             $this->service->criarUnico(
                 AgendamentoData::from($payload),
                 $condicao,
@@ -287,6 +289,7 @@ class VendaController extends Controller
                 $parcelasPersonalizadas,
                 $formaRecebimentoPrazo,
                 $encaixe,
+                $valorCobrado === null ? null : (float) $valorCobrado,
             );
             $msg = 'Agendamento criado com sucesso.';
         }

@@ -11,6 +11,7 @@ use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Servico\Models\Servico;
 use App\Modules\Venda\DTOs\VenderEtapasData;
 use App\Modules\Venda\Models\VendaEtapas;
+use App\Support\Venda\CalculoDoDesconto;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -20,10 +21,11 @@ class VenderEtapasAction
 
     /**
      * @param  bool  $forcarHorario  encaixe fora do expediente (exige permissão no caller)
+     * @param  CalculoDoDesconto|null  $calculo  desconto/acrescimo sobre a tabela proporcional (sem ele, nao grava)
      */
-    public function executar(VenderEtapasData $data, bool $forcarHorario = false): VendaEtapas
+    public function executar(VenderEtapasData $data, bool $forcarHorario = false, ?CalculoDoDesconto $calculo = null): VendaEtapas
     {
-        return DB::transaction(function () use ($data, $forcarHorario) {
+        return DB::transaction(function () use ($data, $forcarHorario, $calculo) {
             $servico = Servico::findOrFail($data->servico_id);
 
             $venda = VendaEtapas::create([
@@ -34,6 +36,8 @@ class VenderEtapasAction
                 // exibida no _venda_card). As datas de cada etapa ficam nos agendamentos.
                 'data' => Carbon::parse($data->datas[0]),
                 'valor_total' => $data->valor_total,
+                'desconto' => $calculo?->descontoBruto() ?? 0,
+                'acrescimo' => $calculo?->acrescimoBruto() ?? 0,
                 'qtd_etapas' => count($data->datas),
                 'status' => StatusVendaEtapas::Ativo,
             ]);
