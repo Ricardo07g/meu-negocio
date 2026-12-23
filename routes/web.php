@@ -301,6 +301,9 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             ->middleware('confirmar.identidade:usuarios')->name('usuarios.redefinir-2fa');
         Route::post('usuarios/{usuario}/reativar', [SuspensaoController::class, 'reativar'])
             ->middleware('confirmar.identidade:usuarios')->name('usuarios.reativar');
+        // Interruptor ativo/inativo da lista (ADR-0038). "Reativar" acima e a conta SUSPENSA.
+        Route::patch('usuarios/{usuario}/ativo', [UsuarioController::class, 'ativo'])
+            ->middleware('confirmar.identidade:usuarios')->name('usuarios.ativo');
         Route::resource('usuarios', UsuarioController::class)->except(['show'])
             ->middlewareFor(['index', 'edit'], $volumeUsuarios)
             ->middlewareFor(['store', 'update', 'destroy'], 'confirmar.identidade:usuarios');

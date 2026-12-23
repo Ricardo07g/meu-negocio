@@ -11,6 +11,7 @@ namespace App\Modules\Seguranca\Enums;
 enum TipoAviso: string
 {
     case UsuarioCriado = 'usuario_criado';
+    case AdminInativado = 'admin_inativado';
     case UsuarioSuspenso = 'usuario_suspenso';
     case UsuarioReativado = 'usuario_reativado';
     case PermissaoAlterada = 'permissao_alterada';
@@ -31,6 +32,7 @@ enum TipoAviso: string
     {
         return match ($this) {
             self::UsuarioCriado => 'Novo usuário criado — Meu Negócio',
+            self::AdminInativado => 'Um Admin da sua rede foi inativado — Meu Negócio',
             self::UsuarioSuspenso => 'Conta suspensa por segurança — Meu Negócio',
             self::UsuarioReativado => 'Conta reativada — Meu Negócio',
             self::PermissaoAlterada => 'Permissões alteradas — Meu Negócio',
@@ -53,6 +55,7 @@ enum TipoAviso: string
     {
         return match ($this) {
             self::UsuarioCriado => 'Um novo usuário foi criado na sua rede.',
+            self::AdminInativado => 'Uma conta de Admin da sua rede foi inativada. Ela não entra no sistema até ser ativada de novo na lista de usuários.',
             self::UsuarioSuspenso => 'Uma conta da sua rede foi suspensa por segurança.',
             self::UsuarioReativado => 'Uma conta suspensa da sua rede foi reativada.',
             self::PermissaoAlterada => 'As permissões de um usuário da sua rede foram alteradas.',

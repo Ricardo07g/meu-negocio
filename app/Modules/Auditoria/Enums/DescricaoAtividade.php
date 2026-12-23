@@ -97,6 +97,8 @@ enum DescricaoAtividade: string
     case ExcluiuPerfilDeAcesso = 'Excluiu o perfil de acesso';
     case AtribuiuPerfilAoUsuario = 'Atribuiu o perfil ao usuário';
     case AlterouPerfilDoUsuario = 'Alterou o perfil do usuário';
+    case InativouUsuario = 'Inativou o usuário';
+    case AtivouUsuario = 'Ativou o usuário de novo';
 
     // ── Exportacoes (log `exportacoes`) ───────────────────────────────────
     case ExportouExtrato = 'Exportou o extrato';
@@ -164,7 +166,8 @@ enum DescricaoAtividade: string
             self::ContaBloqueadaPorErrosDeCodigo => CategoriaAuditoria::Acessos,
 
             self::CaixaReaberto, self::CriouPerfilDeAcesso, self::AlterouPerfilDeAcesso,
-            self::ExcluiuPerfilDeAcesso, self::AtribuiuPerfilAoUsuario, self::AlterouPerfilDoUsuario => CategoriaAuditoria::Alteracoes,
+            self::ExcluiuPerfilDeAcesso, self::AtribuiuPerfilAoUsuario, self::AlterouPerfilDoUsuario,
+            self::InativouUsuario, self::AtivouUsuario => CategoriaAuditoria::Alteracoes,
 
             self::ExportouExtrato, self::BaixouExtrato, self::ExportouAuditoria => CategoriaAuditoria::Exportacoes,
         };

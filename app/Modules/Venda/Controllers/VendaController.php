@@ -50,7 +50,8 @@ class VendaController extends Controller
 
             $empresaId = ContextoEmpresa::resolver();
 
-            $atendentes = ($empresaId ? Usuario::atendentesDaEmpresa($empresaId) : Usuario::where('atende', true))
+            // Filtro do que ja foi vendido: inclui quem foi inativado (ADR-0038).
+            $atendentes = Usuario::atendentesDoContexto($empresaId, incluirInativos: true)
                 ->orderBy('nome')->get();
 
             $formas = FormaPagamento::ativos()->orderBy('nome')->get();
@@ -90,10 +91,11 @@ class VendaController extends Controller
             // Cobrando, a venda pertence a empresa do atendimento — nao ao
             // contexto da listagem, que pode estar em outra unidade.
             $empresaId = $agendamento->empresa_id ?? ContextoEmpresa::resolver();
-            $atendentes = ($empresaId
-                ? Usuario::atendentesDaEmpresa($empresaId)
-                : Usuario::where('atende', true))
-                ->orderBy('nome')->get();
+            $atendentes = Usuario::atendentesDoContexto($empresaId)->orderBy('nome')->get();
+            // Cobrando um atendimento de quem foi inativado: ele segue sendo o atendente (ADR-0038).
+            if ($agendamento?->atendente && ! $atendentes->contains('id', $agendamento->atendente_id)) {
+                $atendentes->push($agendamento->atendente);
+            }
 
             $clienteOld = old('cliente_id') ? Cliente::find(old('cliente_id')) : null;
             // Mesmo recorte da busca de clientes: a ficha completa so para quem ve clientes.

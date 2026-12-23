@@ -78,7 +78,8 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
      *
      * @var list<string>
      */
-    protected array $atividadeIgnorar = ['email_verified_at', 'suspenso_em', 'motivo_suspensao', 'bloqueado_ate', 'senha_alterada_em'];
+    // `ativo`: inativar e reativar tem linha propria (InativouUsuario/AtivouUsuario, ADR-0038).
+    protected array $atividadeIgnorar = ['email_verified_at', 'suspenso_em', 'motivo_suspensao', 'bloqueado_ate', 'senha_alterada_em', 'ativo'];
 
     /**
      * Toda senha gravada marca `senha_alterada_em` — cadastro, Meu Perfil, redefinicao por e-mail,
@@ -246,13 +247,37 @@ class Usuario extends Authenticatable implements MustVerifyEmail, PossuiArquivos
      * Inclui: usuarios com `atende=true` cuja pivot `empresa_usuario` contem
      * a empresa OU usuarios com Role 'Admin' (acesso a toda a rede).
      */
-    public function scopeAtendentesDaEmpresa(Builder $query, int $empresaId): Builder
+    public function scopeAtendentesDaEmpresa(Builder $query, int $empresaId, bool $incluirInativos = false): Builder
     {
+        // Inativo (ADR-0038) sai das listas para agendamento e venda NOVOS; as telas que mostram o
+        // que ja existe (calendario, filtro de vendas) pedem `incluirInativos`.
         return $query->where('atende', true)
+            ->when(! $incluirInativos, fn (Builder $q) => $q->where('ativo', true))
             ->where(function (Builder $q) use ($empresaId) {
                 $q->whereHas('empresas', fn (Builder $qq) => $qq->where('empresas.id', $empresaId))
                     ->orWhereHas('roles', fn (Builder $qq) => $qq->whereNull('roles.rede_id')->where('roles.name', PerfilAcesso::ADMIN));
             });
+    }
+
+    /**
+     * Atendentes da empresa em contexto ou, sem ela, os da rede que atendem. Inativo (ADR-0038) so
+     * com `incluirInativos` — para mostrar o que ja existe (calendario, filtro de vendas), nunca para
+     * escolher num atendimento novo.
+     */
+    public function scopeAtendentesDoContexto(Builder $query, ?int $empresaId, bool $incluirInativos = false): Builder
+    {
+        if ($empresaId) {
+            return $this->scopeAtendentesDaEmpresa($query, $empresaId, $incluirInativos);
+        }
+
+        return $query->where('atende', true)
+            ->when(! $incluirInativos, fn (Builder $q) => $q->where('ativo', true));
+    }
+
+    /** Nome para listas que mostram tambem quem saiu: "Ana (inativo)". */
+    public function nomeNaLista(): string
+    {
+        return $this->ativo ? (string) $this->nome : $this->nome.' (inativo)';
     }
 
     /**

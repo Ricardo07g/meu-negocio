@@ -159,6 +159,8 @@ final class FrasesManuais
                     .' para '.($this->texto($p['perfil']['depois'] ?? null) ?? '(nenhum)'),
                 [new Mudanca('Perfil', $this->texto($p['perfil']['antes'] ?? null), $this->texto($p['perfil']['depois'] ?? null))],
             ],
+            DescricaoAtividade::InativouUsuario => ["{$quem} inativou a conta de '{$alvo}'", []],
+            DescricaoAtividade::AtivouUsuario => ["{$quem} ativou de novo a conta de '{$alvo}'", []],
             DescricaoAtividade::ExportouExtrato => $this->extrato('exportou', $quem, $p, $referencias),
             DescricaoAtividade::BaixouExtrato => $this->extrato('baixou', $quem, $p, $referencias),
             DescricaoAtividade::ExportouAuditoria => $this->auditoria($quem, $p, $this->filtrosExportados($atividade), $referencias),
