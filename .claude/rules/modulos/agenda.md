@@ -95,8 +95,20 @@ agendamento sem titulo **nao** aparece na listagem de Vendas, e finalizar exige 
 - `CriarAgendamentoAction` resolve a empresa (`data > contexto > default do usuario`) e a usa tanto
   para o expediente quanto para a coluna — antes, Admin com varias empresas e nenhuma em contexto
   estourava o NOT NULL de `empresa_id`.
-- `AgendamentoService::atualizar` recalcula o `fim` quando o inicio muda (antes sobrava o fim antigo,
-  que podia acabar ANTES do novo inicio).
+- `AgendamentoService::atualizar` (edicao pelo formulario) grava o `fim` como chega: o script da
+  tela (`edit.blade.php`) desloca o termino quando o inicio muda e recalcula pela duracao quando o
+  servico muda (`data-duracao` nas opcoes), entao o que a tela mostra e o que se grava. `fim` vazio sai
+  da duracao do servico; termino antes do inicio e recusado.
+- A edicao rele o agendamento travado (`lockForUpdate`, numa transacao), **nunca** muda a unidade
+  (`empresa_id` fica fora do `update`; o atendente e validado pela unidade do agendamento, nao pelo
+  contexto), nao troca servico nem cliente de atendimento ja vendido (titulo ou venda em etapas), e
+  so passa de novo pelo validador quando o horario ou o atendente muda (encaixe ja autorizado fica).
+  A observacao apagada limpa o registro.
+- Finalizado/Cancelado nao muda pela edicao nem pelo calendario (`podeEditar`/`garantirEditavel` em
+  `edit`, `update` e `reagendar`; recusa da tela volta ao **detalhe**, nunca `back()`, que voltaria a
+  propria edicao em laco). `confirmar` so de Agendado.
+- O `AgendamentoData` so le data em DATE_ATOM: quem recebe texto do formulario converte para Carbon
+  antes do `::from`.
 
 ## Veja tambem
 - `docs/ADR/0018-agendamento-e-operacao-venda-e-financeiro.md` — a fronteira agenda/financeiro.

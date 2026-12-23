@@ -1,14 +1,19 @@
-@php $entidade = $entidade ?? null; @endphp
+@php $entidade = $entidade ?? null; $vendido = $vendido ?? false; @endphp
 
 <div class="card stretch stretch-full">
     <div class="card-header">
         <h5 class="card-title">Reagendar Agendamento</h5>
     </div>
     <div class="card-body">
+        @if($vendido)
+        <div class="alert alert-warning d-flex align-items-center mb-4" role="note">
+            <i class="feather-info me-2"></i>Atendimento já vendido: o serviço e o cliente não mudam pela agenda. Dá para remarcar, trocar o atendente e anotar.
+        </div>
+        @endif
         <div class="row mb-4">
             <div class="col-md-6">
                 <label class="form-label">Cliente <span class="text-danger">*</span></label>
-                <select name="cliente_id" class="form-select @error('cliente_id') is-invalid @enderror" required>
+                <select name="cliente_id" @disabled($vendido) class="form-select @error('cliente_id') is-invalid @enderror" required>
                     <option value="">Selecione...</option>
                     @foreach($clientes as $cliente)
                         <option value="{{ $cliente->id }}" {{ old('cliente_id', $entidade?->cliente_id) == $cliente->id ? 'selected' : '' }}>{{ $cliente->nome }}</option>
@@ -18,10 +23,10 @@
             </div>
             <div class="col-md-6">
                 <label class="form-label">Serviço <span class="text-danger">*</span></label>
-                <select name="servico_id" class="form-select @error('servico_id') is-invalid @enderror" required>
+                <select name="servico_id" @disabled($vendido) class="form-select @error('servico_id') is-invalid @enderror" required>
                     <option value="">Selecione...</option>
                     @foreach($servicos as $servico)
-                        <option value="{{ $servico->id }}" {{ old('servico_id', $entidade?->servico_id) == $servico->id ? 'selected' : '' }}>{{ $servico->nome }}</option>
+                        <option value="{{ $servico->id }}" data-duracao="{{ $servico->duracao }}" {{ old('servico_id', $entidade?->servico_id) == $servico->id ? 'selected' : '' }}>{{ $servico->nome }}</option>
                     @endforeach
                 </select>
                 @error('servico_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
@@ -44,7 +49,7 @@
                 @error('inicio') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
             <div class="col-md-4">
-                <label class="form-label">Fim <small class="text-muted">(opcional)</small></label>
+                <label class="form-label">Fim <small class="text-muted">(vazio: pela duração do serviço)</small></label>
                 <input type="datetime-local" name="fim" class="form-control @error('fim') is-invalid @enderror" value="{{ old('fim', $entidade?->fim?->format('Y-m-d\TH:i')) }}">
                 @error('fim') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
