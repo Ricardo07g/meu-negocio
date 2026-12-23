@@ -36,7 +36,7 @@ class AprovacoesDeDescontoController extends Controller
 
     public function show(Request $request, int $aprovacao): View
     {
-        $pedido = $this->aprovacoes->encontrarPara($this->pessoa($request), $aprovacao);
+        $pedido = $this->pedido($request, $aprovacao);
         $this->authorize('view', $pedido);
 
         return view('venda::aprovacoes.show', ['pedido' => $pedido->load(['solicitante', 'aprovador', 'empresa'])]);
@@ -45,7 +45,7 @@ class AprovacoesDeDescontoController extends Controller
     public function aprovar(Request $request, int $aprovacao): RedirectResponse|JsonResponse
     {
         $pessoa = $this->pessoa($request);
-        $pedido = $this->aprovacoes->encontrarPara($pessoa, $aprovacao);
+        $pedido = $this->pedido($request, $aprovacao);
         $this->authorize('aprovar', $pedido);
 
         try {
@@ -63,7 +63,7 @@ class AprovacoesDeDescontoController extends Controller
     public function recusar(RecusarDescontoRequest $request, int $aprovacao): RedirectResponse|JsonResponse
     {
         $pessoa = $this->pessoa($request);
-        $pedido = $this->aprovacoes->encontrarPara($pessoa, $aprovacao);
+        $pedido = $this->pedido($request, $aprovacao);
         $this->authorize('recusar', $pedido);
 
         try {
@@ -78,6 +78,15 @@ class AprovacoesDeDescontoController extends Controller
     private function quemPediu(AprovacaoDeDesconto $pedido): string
     {
         return (string) ($pedido->solicitante->nome ?? 'Quem pediu');
+    }
+
+    /** O pedido alcancado vai para a rota: se a Policy negar, a trilha cita o pedido (RegistroDeNegacoes). */
+    private function pedido(Request $request, int $id): AprovacaoDeDesconto
+    {
+        $pedido = $this->aprovacoes->encontrarPara($this->pessoa($request), $id);
+        $request->route()?->setParameter('aprovacao', $pedido);
+
+        return $pedido;
     }
 
     private function pessoa(Request $request): Usuario

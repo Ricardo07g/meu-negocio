@@ -117,6 +117,22 @@ class AprovarDescontoTest extends TestCase
         $this->assertNinguemDecide($this->gerente, $this->novoPedido(de: $this->gerente));
     }
 
+    /** A tentativa de decidir sem poder diz, na trilha, o que e de quem (e nao o nome tecnico da rota). */
+    public function test_tentativa_negada_cita_o_pedido_na_trilha(): void
+    {
+        $this->vendedor->forceFill(['nome' => 'Joana'])->saveQuietly();
+        $this->gerente->forceFill(['nome' => 'Carlos'])->saveQuietly();
+        $pedido = $this->novoPedido(100, 50);
+        $this->entrarComo($this->gerente);
+
+        $this->post(route('aprovacoes-desconto.aprovar', $pedido->id))->assertForbidden();
+
+        $negada = Atividade::withoutGlobalScopes()->where('description', DescricaoAtividade::AcaoNegada->value)->get();
+        $numero = app(Narrador::class)->narrar($negada, (int) $this->loja['rede']->id)->sole()->frase;
+        $this->assertStringStartsWith('Carlos tentou aprovar o pedido de desconto ', $numero);
+        $this->assertStringEndsWith(' de Joana, sem permissão', $numero);
+    }
+
     public function test_quem_virou_admin_nao_decide_o_proprio_pedido(): void
     {
         $pedido = $this->novoPedido();

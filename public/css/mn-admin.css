@@ -409,3 +409,19 @@ html.app-skin-dark .nxl-navigation .m-header .logo-sm { filter: none; }
     font-size: 14px;
     line-height: 1.5;
 }
+
+/* Contador num item do menu (ex.: "Aprovações de desconto 2"): fica a direita, sem quebrar para a
+   linha de baixo quando o rotulo ocupa a largura toda. */
+.nxl-navigation .nxl-item > .nxl-link:has([data-contador-menu]) {
+    display: flex;
+    align-items: center;
+}
+
+.nxl-navigation .nxl-item > .nxl-link:has([data-contador-menu]) .nxl-mtext {
+    min-width: 0;
+    white-space: normal;
+}
+
+.nxl-navigation .nxl-link [data-contador-menu] {
+    flex-shrink: 0;
+}

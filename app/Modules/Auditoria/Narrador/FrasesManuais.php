@@ -212,10 +212,11 @@ final class FrasesManuais
     private const VERBOS_DA_ROTA = [
         'index' => 'abrir', 'show' => 'ver', 'create' => 'criar', 'store' => 'criar',
         'edit' => 'editar', 'update' => 'alterar', 'destroy' => 'excluir',
+        'aprovar' => 'aprovar', 'recusar' => 'recusar',
     ];
 
     /** Telas que se citam com artigo; as demais aparecem pelo nome da rota, humanizado. */
-    private const TELAS = ['auditoria' => 'a auditoria'];
+    private const TELAS = ['auditoria' => 'a auditoria', 'aprovacoes-desconto' => 'as aprovações de desconto'];
 
     /**
      * "Colega tentou excluir o produto 'X', sem permissao" / "tentou abrir a auditoria, sem permissao".
