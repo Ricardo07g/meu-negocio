@@ -13,7 +13,7 @@ use App\Modules\Pagamento\Models\Pagamento;
 use App\Modules\Produto\Models\Produto;
 use App\Modules\Venda\Models\{VendaProduto, VendaProdutoItem};
 use App\Support\Relogio;
-use App\Support\Venda\CalculoDoDesconto;
+use App\Support\Venda\{CalculoDoDesconto, QuemVende};
 use Carbon\Carbon;
 
 class CriarVendaProdutoAction
@@ -79,7 +79,8 @@ class CriarVendaProdutoAction
             forma_recebimento_prazo: $formaRecebimentoPrazo,
             parcelas_personalizadas: $parcelasPersonalizadas,
             valor_tabela: $calculo->tabela(),
-            vendedor_id: auth()->id() === null ? null : (int) auth()->id(),
+            vendedor_id: QuemVende::id(),
+            limite_desconto_vendedor: QuemVende::limite(),
         ));
 
         return ['venda' => $venda, 'pagamento' => $pagamento];

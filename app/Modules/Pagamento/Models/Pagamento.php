@@ -27,6 +27,8 @@ use Illuminate\Support\Carbon;
  * @property float $valor_total
  * @property float|null $valor_tabela Preco de tabela da venda; nulo = venda anterior a regra do desconto
  * @property int|null $vendedor_id Quem registrou a venda
+ * @property float|null $limite_desconto_vendedor Limite de desconto de quem vendeu, na hora (nulo = sem limite)
+ * @property-read Usuario|null $vendedor
  * @property float $desconto
  * @property float $acrescimo
  * @property CondicaoPagamento $condicao_pagamento
@@ -60,6 +62,7 @@ class Pagamento extends BaseModel
         'valor_total',
         'valor_tabela',
         'vendedor_id',
+        'limite_desconto_vendedor',
         'desconto',
         'acrescimo',
         'condicao_pagamento',
@@ -74,6 +77,7 @@ class Pagamento extends BaseModel
         return [
             'valor_total' => 'decimal:2',
             'valor_tabela' => 'decimal:2',
+            'limite_desconto_vendedor' => 'decimal:2',
             'desconto' => 'decimal:2',
             'acrescimo' => 'decimal:2',
             'mes_referencia' => 'date',
@@ -153,6 +157,12 @@ class Pagamento extends BaseModel
         $desconto = max(0, $tabela - (int) round((float) $this->valor_total * 100));
 
         return $tabela > 0 ? round($desconto * 100 / $tabela, 2) : 0.0;
+    }
+
+    /** Tem preco de tabela, e portanto desconto conhecido (venda feita depois da regra)? */
+    public function temPrecoDeTabela(): bool
+    {
+        return $this->valor_tabela !== null;
     }
 
     /** Desconto em reais (0 sem desconto ou sem tabela). */

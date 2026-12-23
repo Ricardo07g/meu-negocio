@@ -463,7 +463,11 @@ class VendaController extends Controller
         $agendamento = Agendamento::with(['empresa', 'cliente', 'servico', 'atendente', 'pagamento.parcelas.baixas'])->findOrFail($id);
         $this->authorize('view', $agendamento);
         $pagamento = $agendamento->pagamento;
-        $valor = $agendamento->servico->valor ?? 0;
+        // O cobrado e o titulo; a tabela, quando gravada, mostra o desconto/acrescimo.
+        $valor = (float) ($pagamento->valor_total ?? $agendamento->servico->valor ?? 0);
+        $tabela = $pagamento?->valor_tabela !== null ? (float) $pagamento->valor_tabela : $valor;
+        $desconto = max(0.0, round($tabela - $valor, 2));
+        $acrescimo = max(0.0, round($valor - $tabela, 2));
 
         return [
             'empresa' => $agendamento->empresa,
@@ -482,9 +486,9 @@ class VendaController extends Controller
             'etapas' => null,
             'qtdEtapas' => null,
             'etapasRealizadas' => null,
-            'subtotal' => null,
-            'desconto' => 0,
-            'acrescimo' => 0,
+            'subtotal' => $desconto > 0 || $acrescimo > 0 ? $tabela : null,
+            'desconto' => $desconto,
+            'acrescimo' => $acrescimo,
             'valorTotal' => $valor,
             'pagamento' => $pagamento,
         ];

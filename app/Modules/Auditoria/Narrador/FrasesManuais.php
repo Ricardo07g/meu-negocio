@@ -14,6 +14,7 @@ use App\Modules\Seguranca\Enums\{FormaDeAprovacao, ModoExportacao, MotivoTrocaDe
 use App\Modules\Seguranca\Support\RotulosDeSeguranca;
 use App\Modules\Tenant\Models\Empresa;
 use App\Modules\Usuario\Models\Usuario;
+use App\Support\Percentual;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -275,9 +276,7 @@ final class FrasesManuais
             return null;
         }
 
-        $texto = rtrim(rtrim(number_format((float) $valor, 2, ',', '.'), '0'), ',');
-
-        return "{$texto}%";
+        return Percentual::texto((float) $valor);
     }
 
     /**

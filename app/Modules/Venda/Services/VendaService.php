@@ -16,12 +16,11 @@ use App\Modules\Pagamento\DTOs\CriarPagamentoData;
 use App\Modules\Pagamento\Models\Pagamento;
 use App\Modules\Produto\Models\Produto;
 use App\Modules\Servico\Models\Servico;
-use App\Modules\Usuario\Models\Usuario;
 use App\Modules\Venda\Actions\{CriarVendaProdutoAction, VenderEtapasAction};
 use App\Modules\Venda\DTOs\{RecebimentoData, VenderEtapasData};
 use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
 use App\Support\{Busca, Relogio};
-use App\Support\Venda\CalculoDoDesconto;
+use App\Support\Venda\{CalculoDoDesconto, QuemVende};
 use Carbon\{Carbon, CarbonImmutable};
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -204,11 +203,12 @@ class VendaService
 
     private function aplicarValorUnico($query, array $filtros): void
     {
+        // Valor da venda unica = o titulo (o cobrado), nao o preco do servico.
         if (! empty($filtros['valor_min'])) {
-            $query->whereHas('servico', fn ($q) => $q->where('valor', '>=', (float) $filtros['valor_min']));
+            $query->whereHas('pagamento', fn ($q) => $q->where('valor_total', '>=', (float) $filtros['valor_min']));
         }
         if (! empty($filtros['valor_max'])) {
-            $query->whereHas('servico', fn ($q) => $q->where('valor', '<=', (float) $filtros['valor_max']));
+            $query->whereHas('pagamento', fn ($q) => $q->where('valor_total', '<=', (float) $filtros['valor_max']));
         }
     }
 
@@ -304,7 +304,8 @@ class VendaService
             'cliente' => $a->cliente->nome,
             'servico' => $a->servico->nome,
             'info' => $a->inicio->format('d/m/Y H:i'),
-            'valor' => $a->servico->valor,
+            // O que se cobrou (o titulo), nao o preco do cadastro: pode ter desconto.
+            'valor' => $a->pagamento->valor_total ?? $a->servico->valor,
             'status' => $a->status->value,
             'status_label' => $a->status->label(),
             'cor' => $a->status->cor(),
@@ -338,13 +339,13 @@ class VendaService
     {
         return match ($tipo) {
             'unico' => $this->mapearUnico(
-                Agendamento::with(['cliente', 'servico', 'atendente', 'pagamento.parcelas.baixas'])->findOrFail($id),
+                Agendamento::with(['cliente', 'servico', 'atendente', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])->findOrFail($id),
             ),
             'etapas' => $this->mapearEtapas(
-                VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos.atendente', 'pagamento.parcelas.baixas'])->findOrFail($id),
+                VendaEtapas::with(['cliente', 'servico', 'atendente', 'agendamentos.atendente', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])->findOrFail($id),
             ),
             'produto' => $this->mapearProduto(
-                VendaProduto::with(['cliente', 'usuario', 'itens.produto.arquivoPrincipal', 'pagamento.parcelas.baixas'])->findOrFail($id),
+                VendaProduto::with(['cliente', 'usuario', 'itens.produto.arquivoPrincipal', 'pagamento.parcelas.baixas', 'pagamento.vendedor'])->findOrFail($id),
             ),
             default => abort(404, 'Tipo de venda inválido'),
         };
@@ -463,7 +464,8 @@ class VendaService
             forma_recebimento_prazo: $formaRecebimentoPrazo,
             parcelas_personalizadas: $parcelasPersonalizadas,
             valor_tabela: $calculo->tabela(),
-            vendedor_id: $this->idDeQuemVende(),
+            vendedor_id: QuemVende::id(),
+            limite_desconto_vendedor: QuemVende::limite(),
         ));
     }
 
@@ -499,7 +501,8 @@ class VendaService
                 forma_recebimento_prazo: $formaRecebimentoPrazo,
                 parcelas_personalizadas: $parcelasPersonalizadas,
                 valor_tabela: $calculo->tabela(),
-                vendedor_id: $this->idDeQuemVende(),
+                vendedor_id: QuemVende::id(),
+                limite_desconto_vendedor: QuemVende::limite(),
             ));
 
             $this->baixarAVistaSeAplicavel($pagamento, $condicao, $recebimentos);
@@ -554,16 +557,7 @@ class VendaService
      */
     private function exigirDentroDoLimiteDeQuemVende(CalculoDoDesconto $calculo): void
     {
-        $usuario = auth()->user();
-
-        $calculo->exigirDentroDoLimite($usuario instanceof Usuario ? $usuario->limiteDeDesconto() : null);
-    }
-
-    private function idDeQuemVende(): ?int
-    {
-        $id = auth()->id();
-
-        return $id === null ? null : (int) $id;
+        $calculo->exigirDentroDoLimite(QuemVende::limite());
     }
 
     /**

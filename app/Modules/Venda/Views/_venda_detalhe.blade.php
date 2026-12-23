@@ -76,6 +76,35 @@
                     </div>
                 @endif
 
+                {{-- Desconto sobre a tabela do cadastro (spec 2026-12-22, secao 12). So para venda
+                     registrada depois da regra: a antiga nao tem preco de tabela. --}}
+                @if($pagamento && $pagamento->temPrecoDeTabela())
+                    <div class="col-md-3">
+                        <div class="fs-12 text-muted">Total de tabela</div>
+                        <div class="fw-semibold">R$ {{ number_format((float) $pagamento->valor_tabela, 2, ',', '.') }}</div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="fs-12 text-muted">Desconto</div>
+                        <div class="fw-semibold">
+                            @if($pagamento->valorDoDesconto() > 0)
+                                R$ {{ number_format($pagamento->valorDoDesconto(), 2, ',', '.') }} ({{ \App\Support\Percentual::texto((float) $pagamento->percentualDeDesconto()) }})
+                            @else
+                                Sem desconto
+                            @endif
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="fs-12 text-muted">Vendido por</div>
+                        <div class="fw-semibold">{{ $pagamento->vendedor->nome ?? '—' }}</div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="fs-12 text-muted">Limite de quem vendeu</div>
+                        <div class="fw-semibold">
+                            {{ $pagamento->limite_desconto_vendedor === null ? 'Sem limite (administrador)' : \App\Support\Percentual::texto((float) $pagamento->limite_desconto_vendedor) }}
+                        </div>
+                    </div>
+                @endif
+
                 @if($venda->tipo === 'unico')
                     <div class="col-md-3">
                         <div class="fs-12 text-muted">Atendente</div>

@@ -8,6 +8,7 @@ use App\Exceptions\NegocioException;
 use App\Modules\PerfilAcesso\Scopes\PerfilDaRedeScope;
 use App\Modules\Tenant\Models\Rede;
 use App\Modules\Usuario\Models\Usuario;
+use App\Support\Percentual;
 use App\Traits\ResolveIdNumericoNaRota;
 use Illuminate\Database\Eloquent\{Builder, Collection};
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -123,7 +124,7 @@ class PerfilAcesso extends Role
     /** O limite para a tela: "10%", "7,5%", "0%". */
     public function limiteDeDescontoTexto(): string
     {
-        return rtrim(rtrim(number_format((float) $this->limite_desconto, 2, ',', '.'), '0'), ',').'%';
+        return Percentual::texto((float) $this->limite_desconto);
     }
 
     /** O perfil `$nome` da rede tem limite de desconto? Nome que nao existe na rede: nao. */
