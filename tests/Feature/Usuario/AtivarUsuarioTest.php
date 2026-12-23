@@ -195,6 +195,15 @@ class AtivarUsuarioTest extends TestCase
         $this->assertStringContainsString('Ativo', $html);
     }
 
+    public function test_lista_nao_oferece_excluir_a_propria_conta(): void
+    {
+        // Botao e rota dizem a mesma coisa (ADR-0035): o servico recusa excluir a si mesmo.
+        $html = (string) $this->get(route('usuarios.index'))->assertOk()->getContent();
+
+        $this->assertStringNotContainsString('action="'.route('usuarios.destroy', $this->admin).'"', $html);
+        $this->assertStringContainsString('action="'.route('usuarios.destroy', $this->comum).'"', $html);
+    }
+
     public function test_lista_traz_a_contagem_de_agendamentos_futuros(): void
     {
         $base = ['empresa_id' => $this->empresa->id, 'rede_id' => $this->rede->id, 'atendente_id' => $this->comum->id];

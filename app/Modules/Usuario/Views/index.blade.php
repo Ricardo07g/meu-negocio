@@ -64,8 +64,8 @@
                                 {{-- Interruptor ativo/inativo (ADR-0038): quem pode editar o alvo troca aqui, sem
                                      recarregar. Ninguem se inativa (outro Admin faz). Suspensao e outra coisa: o
                                      selo fica ao lado e o "Reativar" segue na edicao. --}}
+                                @php $proprio = $usuario->is(auth()->user()); @endphp
                                 @can('update', $usuario)
-                                    @php $proprio = $usuario->is(auth()->user()); @endphp
                                     <div class="form-check form-switch mb-0 d-inline-flex align-items-center gap-2">
                                         <input class="form-check-input" type="checkbox" role="switch" id="ativo-{{ $usuario->id }}"
                                                data-ativo-usuario="{{ $usuario->id }}"
@@ -100,7 +100,7 @@
                             <td>
                                 <x-acoes-linha :editar="route('usuarios.edit', $usuario)"
                                                permissaoEditar="usuario.editar"
-                                               :excluir="route('usuarios.destroy', $usuario)"
+                                               :excluir="$proprio ? null : route('usuarios.destroy', $usuario)"
                                                permissaoExcluir="usuario.excluir"
                                                confirmacao="Excluir este usuário?"
                                                :confirmarIdentidade="$usuario->ehAdminDoSistema() ? 'contas_admin' : 'usuarios'" />
