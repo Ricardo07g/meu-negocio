@@ -65,8 +65,9 @@
         --aud-aviso-forte: #a76400;
         --aud-aviso-texto: #8a5200;
         --aud-sobre-cor: #fff;
-        /* Topo das colunas que grudam: o cabecalho fixo do Duralux (80px) + o respiro. */
-        --aud-topo: 96px;
+        /* Topo das colunas que grudam: so o respiro. A faixa de cima do visual novo rola com a
+           pagina (o cabecalho fixo de 80px do Duralux saiu). */
+        --aud-topo: 16px;
     }
     /* Tema escuro (fundo #1b2333/#151c29): os tons escuros dariam ~2.4:1 — vao os claros
        (#f97066 ~5.7:1, #fdb022 ~8.6:1 sobre o --cor-fundo escuro). */

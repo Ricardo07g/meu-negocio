@@ -346,7 +346,8 @@
 @media (min-width: 1200px) {
     .mn-resumo-venda {
         position: sticky;
-        top: 100px;
+        /* So o respiro: a faixa de cima do visual novo rola com a pagina (sem cabecalho fixo). */
+        top: 16px;
     }
 
     .mn-rodape-venda {

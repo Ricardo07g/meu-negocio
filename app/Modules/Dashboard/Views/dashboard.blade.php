@@ -116,7 +116,10 @@
 @section('titulo', 'Início - Meu Negócio')
 @section('titulo-pagina', $primeiroNome !== '' ? 'Olá, '.$primeiroNome : 'Olá!')
 @section('subtitulo-pagina', ucfirst($agora->isoFormat('dddd, D [de] MMMM')))
-@section('unidade-no-topo', '1')
+{{-- Sem nenhum numero no painel, trocar a unidade nao mudaria nada: nada de seletor sem efeito. --}}
+@if ($blocos->algum())
+    @section('unidade-no-topo', '1')
+@endif
 
 @section('content')
 <div class="mn-inicio">

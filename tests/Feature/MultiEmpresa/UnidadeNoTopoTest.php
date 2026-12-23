@@ -98,6 +98,46 @@ class UnidadeNoTopoTest extends TestCase
         $this->assertSame($filial->id, (int) session('empresa_contexto_atual'));
     }
 
+    public function test_trocar_so_a_unidade_nao_acende_filtros_ativos(): void
+    {
+        // A unidade saiu do formulario de filtros: escolhe-la no topo nao e um filtro da tela. Sem isto,
+        // o celular abria "Filtros ativos" com todos os campos vazios.
+        [, $filial] = $this->adminComDuasUnidades();
+
+        foreach (['pagamentos.index', 'despesas.index', 'contas.index', 'formas-pagamento.index', 'movimentos-estoque.index', 'vendas.index'] as $rota) {
+            $this->get(route($rota, ['empresa_id' => $filial->id]))->assertOk()->assertDontSee('ativos</span>', false);
+        }
+        $this->get(route('pagamentos.index', ['empresa_id' => $filial->id, 'q' => 'Ana']))->assertOk()->assertSee('ativos</span>', false);
+    }
+
+    public function test_trocar_mantem_os_filtros_em_lista(): void
+    {
+        $this->adminComDuasUnidades();
+
+        $topo = $this->topo((string) $this->get(route('pagamentos.index', ['situacao' => ['vencida', 'parcial'], 'origem' => ['tipo' => 'venda']]))->getContent());
+
+        $this->assertStringContainsString('<input type="hidden" name="situacao[]" value="vencida">', $topo);
+        $this->assertStringContainsString('<input type="hidden" name="situacao[]" value="parcial">', $topo);
+        $this->assertStringContainsString('<input type="hidden" name="origem[tipo]" value="venda">', $topo);
+    }
+
+    public function test_painel_sem_nenhum_numero_nao_mostra_o_seletor_sem_efeito(): void
+    {
+        // Duas unidades e nenhum numero no painel: trocar a unidade nao mudaria nada na tela (spec secao 6).
+        $contexto = $this->criarRede();
+        $filial = $this->criarEmpresaExtra($contexto['rede']->id, 'Filial Norte');
+        $usuario = $this->criarUsuarioComum($contexto['rede'], $contexto['empresa'], 'Funcionario');
+        $usuario->empresas()->attach($filial->id, ['rede_id' => $contexto['rede']->id]);
+
+        $this->actingAs($usuario)->get(route('dashboard'))->assertOk()
+            ->assertSee('data-painel-bloco="boas-vindas"', false)
+            ->assertDontSee('data-unidade-no-topo', false);
+
+        // Com a agenda, o painel muda por unidade e o seletor volta.
+        $usuario->givePermissionTo('agendamento.ver');
+        $this->actingAs($usuario->fresh())->get(route('dashboard'))->assertOk()->assertSee('data-unidade-no-topo', false);
+    }
+
     public function test_filtro_da_tela_sem_empresa_id_mantem_a_unidade_escolhida(): void
     {
         [, $filial] = $this->adminComDuasUnidades();

@@ -346,7 +346,8 @@ body.mn-painel .nxl-container { top: 0 !important; }
     font-weight: 800;
     letter-spacing: -0.01em;
     line-height: 1.15;
-    overflow-wrap: anywhere;
+    /* break-word, nao anywhere: com anywhere o titulo cede ate a largura zero na grade. */
+    overflow-wrap: break-word;
 }
 .mn-painel .mn-topo-subtitulo { margin: 4px 0 0; color: var(--mn-tinta-suave); font-size: var(--mn-texto-leitura); }
 .mn-painel .mn-trilha {
@@ -372,7 +373,7 @@ body.mn-painel .nxl-container { top: 0 !important; }
     align-items: center;
     gap: 6px;
     min-height: var(--mn-altura-alvo);
-    max-width: 22rem;
+    max-width: 18rem;
     margin: 0;
     padding: 0 6px 0 14px;
     border: 1.5px solid var(--mn-borda);
@@ -410,6 +411,17 @@ body.mn-painel .nxl-container { top: 0 !important; }
 .mn-painel .mn-unidade-campo:focus { outline: none; }
 .mn-painel .mn-unidade-trocar { flex: none; min-height: calc(var(--mn-altura-alvo) - 10px); padding: 0 12px; font-size: var(--mn-texto-rotulo); }
 .mn-painel [data-so-sem-js][hidden] { display: none; }
+
+/* Computador estreito (992 a 1359 px: notebook com zoom, tablet deitado): titulo, sino e pessoa
+   nao cabem com a unidade na mesma linha sem espremer o titulo. A unidade desce para baixo dele. */
+@media (min-width: 992px) and (max-width: 1359.98px) {
+    .mn-painel .mn-topo {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "texto acoes" "unidade unidade";
+    }
+    .mn-painel .mn-topo-unidade { justify-self: start; max-width: 100%; }
+    .mn-painel .mn-unidade { max-width: 24rem; }
+}
 
 /* Sino (partials.sino): botao redondo branco; o tema so o desenhava dentro do cabecalho antigo. */
 .mn-painel .mn-topo .nxl-h-item { position: relative; display: flex; }

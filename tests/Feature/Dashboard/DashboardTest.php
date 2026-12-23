@@ -176,6 +176,36 @@ class DashboardTest extends TestCase
         $this->assertSame(8, substr_count($html, 'data-agenda-linha'));
     }
 
+    public function test_agenda_de_hoje_e_ainda_por_vir_sao_so_da_unidade_escolhida(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-23 12:00:00'));
+        $contexto = $this->criarRedeAutenticada();
+        $filial = $this->criarEmpresaExtra($contexto['rede']->id, 'Filial Norte');
+        $daFilial = ['rede' => $contexto['rede'], 'empresa' => $filial, 'usuario' => $contexto['usuario']];
+
+        $this->agendamento($contexto, '2026-12-23 15:00:00', StatusAgendamento::Agendado);
+        $this->agendamento($daFilial, '2026-12-23 16:00:00', StatusAgendamento::Confirmado);
+        $this->agendamento($daFilial, '2026-12-23 17:00:00', StatusAgendamento::Confirmado);
+        session(['empresas_atuais' => [$contexto['empresa']->id, $filial->id]]);
+
+        // Unidade central escolhida: a filial nao entra na lista nem no "ainda por vir".
+        session(['empresa_contexto_atual' => $contexto['empresa']->id]);
+        $painel = app(DashboardService::class);
+        $this->assertSame(1, $painel->agendaDeHoje()['total']);
+        $this->assertSame(['15:00'], $painel->agendaDeHoje()['itens']->map(fn ($a) => $a->inicio->format('H:i'))->all());
+        $this->assertSame(1, $painel->agendamentosAindaPorVir());
+
+        // Filial escolhida: so as duas dela.
+        session(['empresa_contexto_atual' => $filial->id]);
+        $this->assertSame(2, $painel->agendaDeHoje()['total']);
+        $this->assertSame(2, $painel->agendamentosAindaPorVir());
+
+        // "Todas": as tres.
+        session()->forget('empresa_contexto_atual');
+        $this->assertSame(3, $painel->agendaDeHoje()['total']);
+        $this->assertSame(3, $painel->agendamentosAindaPorVir());
+    }
+
     public function test_agenda_de_hoje_vazia_diz_isso_e_leva_a_agenda(): void
     {
         $this->criarRedeAutenticada();

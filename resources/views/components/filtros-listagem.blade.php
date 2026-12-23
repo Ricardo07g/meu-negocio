@@ -2,9 +2,10 @@
 
 @php
     // Por padrao, "ha filtro aplicado?" = existe qualquer parametro preenchido na
-    // query alem da paginacao. As 7 listagens repetiam esta mesma expressao na
-    // chamada; agora so passam :ativo quando precisam de uma regra diferente.
-    $ativo ??= collect(request()->except('page'))->filter(fn ($v) => filled($v))->isNotEmpty();
+    // query alem da paginacao e da unidade. A unidade se escolhe na faixa de cima
+    // (visual novo): ela nao e um campo destes filtros. As listagens so passam
+    // :ativo quando precisam de uma regra diferente.
+    $ativo ??= collect(request()->except(['page', 'empresa_id']))->filter(fn ($v) => filled($v))->isNotEmpty();
 @endphp
 
 {{--
