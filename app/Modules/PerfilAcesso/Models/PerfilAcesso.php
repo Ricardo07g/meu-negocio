@@ -120,6 +120,12 @@ class PerfilAcesso extends Role
         return (float) $this->limite_desconto > 0;
     }
 
+    /** O limite para a tela: "10%", "7,5%", "0%". */
+    public function limiteDeDescontoTexto(): string
+    {
+        return rtrim(rtrim(number_format((float) $this->limite_desconto, 2, ',', '.'), '0'), ',').'%';
+    }
+
     /** O perfil `$nome` da rede tem limite de desconto? Nome que nao existe na rede: nao. */
     public static function temPoderSobreDescontoNaRede(int $redeId, string $nome): bool
     {

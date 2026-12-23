@@ -227,4 +227,25 @@ class LimiteDeDescontoNoPerfilTest extends TestCase
             ->assertDontSee('name="limite_desconto"', false)
             ->assertSee('Só um administrador muda o limite de desconto.');
     }
+
+    public function test_listagem_mostra_o_limite_de_quem_tem(): void
+    {
+        $this->vendedor->forceFill(['limite_desconto' => 7.5])->save();
+        $this->garantirRole('Caixa', $this->ctx['rede']);
+
+        $this->get(route('perfis-acesso.index'))
+            ->assertOk()
+            ->assertSee('Desconto até 7,5%')
+            ->assertDontSee('Desconto até 0%');
+    }
+
+    public function test_detalhe_mostra_o_limite(): void
+    {
+        $this->vendedor->forceFill(['limite_desconto' => 7.5])->save();
+
+        $this->get(route('perfis-acesso.show', $this->vendedor))
+            ->assertOk()
+            ->assertSee('Limite de desconto')
+            ->assertSee('7,5%');
+    }
 }

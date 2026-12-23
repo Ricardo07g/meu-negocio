@@ -28,7 +28,7 @@
                         <small class="text-muted d-block mt-1">Quanto quem tem este perfil pode dar de desconto numa venda sem pedir a ninguém. 0 = nenhum.</small>
                     @else
                         <input type="text" id="limite_desconto" class="form-control" data-limite-somente-leitura disabled
-                            value="{{ rtrim(rtrim(number_format((float) ($perfilAcesso->limite_desconto ?? 0), 2, ',', '.'), '0'), ',') }}%">
+                            value="{{ $perfilAcesso?->limiteDeDescontoTexto() ?? '0%' }}">
                         <small class="text-muted d-block mt-1"><i class="feather-lock me-1"></i>Só um administrador muda o limite de desconto.</small>
                     @endcan
                 </div>

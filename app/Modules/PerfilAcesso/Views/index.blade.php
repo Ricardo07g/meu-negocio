@@ -28,6 +28,8 @@
                                 {{ $perfil->name }}
                                 @if($perfil->rede_id === null)
                                 <span class="badge bg-primary ms-1">Sistema</span>
+                                @elseif($perfil->temPoderSobreDesconto())
+                                <span class="badge bg-soft-secondary text-dark ms-1">Desconto até {{ $perfil->limiteDeDescontoTexto() }}</span>
                                 @endif
                             </td>
                             <td data-label="Permissões">{{ $perfil->permissions->count() }}</td>
