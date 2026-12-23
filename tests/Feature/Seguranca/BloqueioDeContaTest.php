@@ -480,7 +480,7 @@ class BloqueioDeContaTest extends TestCase
         $this->servico()->bloquear($joana, OrigemDoBloqueio::Login);
 
         $this->post(route('senha.solicitar.enviar'), ['email' => $joana->email])
-            ->assertSessionHas('sucesso');
+            ->assertSessionHas('link_enviado', true);
 
         Mail::assertSent(RecuperacaoSenhaMailable::class, fn ($m) => $m->hasTo($joana->email));
     }

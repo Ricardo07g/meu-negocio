@@ -274,4 +274,16 @@ class VerificacaoEmailTest extends TestCase
         $this->get($this->linkDeVerificacao($contexto['usuario']))->assertRedirect(route('dashboard'));
         $this->assertNotNull($contexto['usuario']->refresh()->email_verified_at);
     }
+
+    public function test_sair_e_entrar_com_outra_conta_e_um_botao(): void
+    {
+        $contexto = $this->redeComAdminNaoVerificado();
+        $this->actingAs($contexto['usuario']);
+
+        $this->get(route('verificacao.aviso'))->assertOk()
+            ->assertSee('Falta só um passo')
+            ->assertSee($contexto['usuario']->email)
+            ->assertSeeInOrder(['Reenviar link de confirmação', 'class="btn btn-light w-100"', 'Sair e entrar com outra conta'], false)
+            ->assertDontSee('btn-link', false);
+    }
 }

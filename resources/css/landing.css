@@ -1,46 +1,168 @@
 @import 'tailwindcss';
 
-/* Fontes a observar para gerar utilitários (a landing é uma view isolada) */
+/* Fontes a observar para gerar utilitarios (a pagina inicial e uma view isolada, em partes) */
 @source '../views/landing.blade.php';
+@source '../views/landing/**/*.blade.php';
+@source '../views/components/landing/**/*.blade.php';
 @source '../views/partials/logo-mark.blade.php';
 @source '../js/landing.js';
 
+/*
+ * Cores e fontes: SO as variaveis de public/css/mn-tokens.css (carregado antes, pela propria view),
+ * a mesma fonte das telas de entrada. Nao escreva cor solta aqui nem `[#...]` nas classes.
+ */
 @theme {
-    --font-display: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
-    --font-sans: 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
+    --font-display: var(--mn-fonte-titulo);
+    --font-sans: var(--mn-fonte-texto);
 
-    /* Azul da marca (#3454d1) como cor dominante */
-    --color-brand-50: #eef1fd;
-    --color-brand-100: #dde3fb;
-    --color-brand-200: #bdc8f6;
-    --color-brand-300: #92a3ee;
-    --color-brand-400: #6178e4;
-    --color-brand-500: #3454d1;
-    --color-brand-600: #2740b4;
-    --color-brand-700: #21358f;
+    --color-brand-50: var(--mn-azul-50);
+    --color-brand-100: var(--mn-azul-100);
+    --color-brand-200: var(--mn-azul-200);
+    --color-brand-300: var(--mn-azul-300);
+    --color-brand-400: var(--mn-azul-400);
+    --color-brand-500: var(--mn-azul-500);
+    --color-brand-600: var(--mn-azul-600);
+    --color-brand-700: var(--mn-azul-700);
+    --color-noite: var(--mn-noite);
 
-    /* Tinta (texto) e acento de crescimento/financeiro */
-    --color-ink: #0f1729;
-    --color-ink-soft: #4a5468;
-    --color-accent: #0ea66f;
-    --color-accent-soft: #e6f6ef;
+    --color-ink: var(--mn-tinta);
+    --color-ink-soft: var(--mn-tinta-suave);
+    --color-cinza: var(--mn-cinza);
+    --color-fundo: var(--mn-fundo);
+    --color-linha: var(--mn-linha);
+    --color-borda: var(--mn-borda);
+
+    --color-accent: var(--mn-verde-500);
+    --color-accent-soft: var(--mn-verde-50);
+    --color-accent-700: var(--mn-verde-700);
+    --color-amarelo-50: var(--mn-amarelo-100);
+    --color-amarelo-400: var(--mn-amarelo-400);
+    --color-amarelo-700: var(--mn-amarelo-700);
+    --color-amarelo-800: var(--mn-amarelo-800);
+    --color-no-azul: var(--mn-no-azul-texto);
+    --color-no-azul-suave: var(--mn-no-azul-suave);
+
+    /* Cantos: os nomes do Tailwind (rounded-xl/2xl/3xl) passam a valer os tokens, mais os proprios */
+    --radius-xl: var(--mn-raio-icone);
+    --radius-2xl: var(--mn-raio-campo);
+    --radius-3xl: var(--mn-raio-painel);
+    --radius-cartao: var(--mn-raio-cartao);
+    --radius-destaque: var(--mn-raio-destaque);
+    --radius-icone: var(--mn-raio-icone);
+
+    /* Alturas de toque e de botao: h-alvo, h-botao, min-h-botao */
+    --spacing-alvo: var(--mn-altura-alvo);
+    --spacing-botao: var(--mn-altura-botao);
+
+    /* Escala de texto: text-mini, text-rotulo, text-leitura, text-corpo, text-destaque */
+    --text-mini: var(--mn-texto-mini);
+    --text-mini--line-height: 1.4;
+    --text-rotulo: var(--mn-texto-rotulo);
+    --text-rotulo--line-height: 1.4;
+    --text-leitura: var(--mn-texto-leitura);
+    --text-leitura--line-height: 1.5;
+    --text-corpo: var(--mn-texto-corpo);
+    --text-corpo--line-height: 1.5;
+    --text-destaque: var(--mn-texto-destaque);
+    --text-destaque--line-height: 1.45;
+    --text-titulo: var(--mn-texto-titulo);
+    --text-titulo--line-height: 1.1;
 }
 
 @layer base {
     html {
         scroll-behavior: smooth;
+        scroll-padding-top: 88px;
     }
 
     body {
         font-family: var(--font-sans);
+        font-size: var(--mn-texto-corpo);
         color: var(--color-ink);
-        background-color: #fff;
+        background-color: var(--mn-branco);
         -webkit-font-smoothing: antialiased;
         text-rendering: optimizeLegibility;
     }
+
+    :focus-visible {
+        outline: var(--mn-contorno-foco);
+        outline-offset: 2px;
+    }
 }
 
-/* ── Entrada suave no carregamento (staggered via --d) ─────────────── */
+@layer components {
+    /* Botoes em pilula (mesma linguagem das telas de entrada) */
+    .mn-pilula {
+        @apply inline-flex items-center justify-center gap-2 rounded-full font-bold whitespace-nowrap transition;
+    }
+    .mn-pilula-solida {
+        @apply bg-brand-500 text-white shadow-lg shadow-brand-500/30 hover:bg-brand-600;
+    }
+    .mn-pilula-borda {
+        @apply border-[1.5px] border-borda bg-white text-ink hover:bg-fundo;
+    }
+    .mn-pilula-clara {
+        @apply bg-brand-50 text-brand-700 hover:bg-brand-100;
+    }
+
+    /* Cabeca de secao */
+    .mn-rotulo {
+        @apply text-sm font-bold tracking-[0.1em] text-brand-600 uppercase;
+    }
+    .mn-titulo-secao {
+        @apply mt-2.5 mb-3 font-display text-titulo leading-[1.1] font-extrabold tracking-tight sm:text-[40px];
+    }
+    .mn-lead {
+        @apply text-lg text-ink-soft;
+    }
+
+    /* Selo "Pro" (recurso do plano Pro) */
+    .mn-selo-pro {
+        @apply ml-1.5 inline-flex items-center rounded-full bg-accent-soft px-2.5 py-0.5 align-middle font-sans text-xs font-extrabold tracking-normal text-accent-700;
+    }
+}
+
+/* Fundos compostos, tambem a partir dos tokens */
+.mn-malha {
+    background: var(--mn-fundo-malha);
+}
+
+.mn-degrade {
+    background: var(--mn-degrade-marca);
+}
+
+.mn-brilho-verde::after {
+    content: "";
+    position: absolute;
+    width: 300px;
+    height: 300px;
+    right: -100px;
+    bottom: -120px;
+    border-radius: 50%;
+    background: rgb(var(--mn-verde-500-rgb) / 0.38);
+    filter: blur(46px);
+    pointer-events: none;
+}
+
+.mn-bloco-noite {
+    background:
+        radial-gradient(60% 80% at 100% 0%, rgb(var(--mn-azul-500-rgb) / 0.45) 0%, transparent 60%),
+        var(--mn-noite);
+}
+
+/* Linha tracejada entre os tres passos (so do md para cima: `md:mn-passos-linha`) */
+@utility mn-passos-linha {
+    &::before {
+        content: "";
+        position: absolute;
+        left: 16%;
+        right: 16%;
+        top: 28px;
+        border-top: 2px dashed var(--mn-azul-200);
+    }
+}
+
+/* ── Entrada suave no carregamento (escalonada via --d) ─────────────── */
 @keyframes mn-rise {
     from {
         opacity: 0;
@@ -58,14 +180,14 @@
     animation-delay: var(--d, 0ms);
 }
 
-/* Revelado ao entrar na viewport (toggle por JS) */
-.mn-reveal {
+/* Revelado ao entrar na tela (classe posta pelo JS; sem JS, nada fica escondido) */
+.js .mn-reveal {
     opacity: 0;
     transform: translateY(22px);
     transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1), transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.mn-reveal.is-visible {
+.js .mn-reveal.is-visible {
     opacity: 1;
     transform: none;
 }
@@ -73,7 +195,7 @@
 @media (prefers-reduced-motion: reduce) {
 
     .mn-rise,
-    .mn-reveal {
+    .js .mn-reveal {
         animation: none;
         transition: none;
         opacity: 1;
@@ -83,20 +205,4 @@
     html {
         scroll-behavior: auto;
     }
-}
-
-/* Malha de gradiente suave do herói */
-.mn-hero-mesh {
-    background:
-        radial-gradient(48rem 48rem at 78% -8%, rgba(52, 84, 209, 0.14), transparent 60%),
-        radial-gradient(36rem 36rem at 6% 12%, rgba(14, 166, 111, 0.10), transparent 55%);
-}
-
-.mn-grid-faint {
-    background-image:
-        linear-gradient(to right, rgba(15, 23, 41, 0.04) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(15, 23, 41, 0.04) 1px, transparent 1px);
-    background-size: 44px 44px;
-    -webkit-mask-image: radial-gradient(60% 60% at 50% 30%, #000 40%, transparent 100%);
-    mask-image: radial-gradient(60% 60% at 50% 30%, #000 40%, transparent 100%);
 }

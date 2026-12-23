@@ -1,0 +1,106 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   mn-tokens.css — fonte UNICA das cores, fontes, cantos, alturas e sombras do visual novo.
+
+   Spec docs/superpowers/specs/2026-12-23-visual-novo-telas-publicas-design.md (secao 3). Quem usa:
+   - a camada das telas de entrada (mn-entrada.css), carregada pelo layouts/auth;
+   - o @theme da pagina inicial (resources/css/landing.css), que aponta para estas variaveis;
+   - na etapa 2, o painel interno.
+   Cor nova entra AQUI primeiro; as camadas so usam var(--mn-*). Os "-rgb" existem para transparencia
+   (`rgb(var(--mn-azul-500-rgb) / 0.3)`) sem color-mix, que celular antigo nao entende.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+    /* ── Marca: azul ───────────────────────────────────────────────────────── */
+    --mn-azul-50: #eef1fd;
+    --mn-azul-100: #dde3fb;
+    --mn-azul-200: #bdc8f6;
+    --mn-azul-300: #92a3ee;
+    --mn-azul-400: #6178e4;
+    --mn-azul-500: #3454d1;
+    --mn-azul-600: #2740b4;
+    --mn-azul-700: #21358f;
+    --mn-azul-500-rgb: 52 84 209;
+    --mn-azul-600-rgb: 39 64 180;
+    --mn-degrade-inicio: #3f5fe0;
+    --mn-degrade-fim: #1d2f86;
+    --mn-noite: #0e1640;              /* bloco escuro da pagina inicial (controle de acesso) */
+    --mn-no-azul-texto: #eef1ff;      /* texto sobre o painel azul (4,5:1 no ponto mais claro do degrade) */
+    --mn-no-azul-suave: #b7c4ff;      /* rotulo sobre o bloco escuro (noite) da pagina inicial */
+
+    /* ── Acento: verde (ok, ligado, crescimento) ───────────────────────────── */
+    --mn-verde-50: #e6f6ef;
+    --mn-verde-500: #0ea66f;
+    --mn-verde-700: #0b7f55;
+    --mn-verde-800: #0b5e40;
+    --mn-verde-500-rgb: 14 166 111;
+
+    /* ── Neutros ───────────────────────────────────────────────────────────── */
+    --mn-branco: #fff;
+    --mn-branco-rgb: 255 255 255;
+    --mn-fundo: #f6f7fb;
+    --mn-linha: #e3e6ee;
+    --mn-borda: #d5d9e2;
+    --mn-borda-forte: #c7ccd8;
+    --mn-cinza: #646b7d;              /* texto secundario, icone, placeholder (4,5:1 no branco e no fundo) */
+    --mn-tinta-suave: #4a5468;
+    --mn-tinta: #0f1729;
+    --mn-tinta-rgb: 15 23 41;
+
+    /* ── Avisos ────────────────────────────────────────────────────────────── */
+    --mn-vermelho-50: #fdecee;
+    --mn-vermelho-500: #c62f3d;
+    --mn-vermelho-800: #9b1c2c;
+    --mn-vermelho-500-rgb: 198 47 61;
+    --mn-amarelo-50: #fdf8ec;
+    --mn-amarelo-100: #fdf3dc;
+    --mn-amarelo-borda: #f3e3b8;
+    --mn-amarelo-400: #f2b544;        /* evento da agenda desenhada na pagina inicial */
+    --mn-amarelo-700: #9a6208;        /* "Em risco", "Sugerido" */
+    --mn-amarelo-800: #5c4a14;
+
+    /* ── Fundos compostos ──────────────────────────────────────────────────── */
+    --mn-malha-azul: #dfe5fb;
+    --mn-malha-verde: #d9f2e6;
+    --mn-fundo-malha:
+        radial-gradient(55% 70% at 8% 0%, var(--mn-malha-azul) 0%, transparent 60%),
+        radial-gradient(45% 60% at 100% 100%, var(--mn-malha-verde) 0%, transparent 60%),
+        var(--mn-fundo);
+    --mn-degrade-marca: linear-gradient(150deg, var(--mn-degrade-inicio) 0%, var(--mn-azul-600) 55%, var(--mn-degrade-fim) 100%);
+
+    /* ── Fontes ────────────────────────────────────────────────────────────── */
+    --mn-fonte-titulo: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+    --mn-fonte-texto: 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
+
+    /* ── Cantos ────────────────────────────────────────────────────────────── */
+    /* A pagina inicial usa estes pelo @theme (rounded-cartao, rounded-3xl, rounded-2xl...). */
+    --mn-raio-destaque: 32px;         /* blocos grandes da pagina inicial */
+    --mn-raio-cartao: 28px;
+    --mn-raio-painel: 24px;
+    --mn-raio-campo: 16px;
+    --mn-raio-bloco: 14px;
+    --mn-raio-icone: 12px;
+    --mn-raio-pilula: 999px;
+
+    /* ── Alturas (alvo de toque: 44 px no minimo nos principais) ───────────── */
+    --mn-altura-alvo: 44px;
+    --mn-altura-campo: 56px;
+    --mn-altura-campo-celular: 54px;
+    --mn-altura-botao: 58px;
+    --mn-altura-botao-secundario: 50px;
+
+    /* Texto (publico mais velho: leitura nunca abaixo de 15 px) */
+    --mn-texto-mini: 12px;            /* rotulo minusculo de ilustracao, titulo de grupo */
+    --mn-texto-rotulo: 13px;
+    --mn-texto-leitura: 15px;
+    --mn-texto-corpo: 16px;
+    --mn-texto-destaque: 17px;
+    --mn-texto-titulo: 32px;
+    --mn-texto-titulo-celular: 27px;
+
+    /* ── Sombras e foco ────────────────────────────────────────────────────── */
+    --mn-sombra-cartao: 0 24px 60px rgb(var(--mn-azul-600-rgb) / 0.12), 0 2px 6px rgb(var(--mn-tinta-rgb) / 0.05);
+    --mn-sombra-botao: 0 10px 22px rgb(var(--mn-azul-500-rgb) / 0.3);
+    --mn-anel-foco: 0 0 0 4px rgb(var(--mn-azul-500-rgb) / 0.22);
+    --mn-anel-foco-erro: 0 0 0 4px rgb(var(--mn-vermelho-500-rgb) / 0.15);
+    --mn-contorno-foco: 3px solid var(--mn-azul-500);
+}

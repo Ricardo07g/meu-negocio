@@ -1,37 +1,33 @@
 @extends('layouts.auth')
 
 @section('titulo', 'Login - Meu Negócio')
+@section('etiqueta', 'Agenda, vendas e caixa num lugar só')
+
+@section('painel')
+    <h2>Sua agenda, suas vendas e seu caixa num lugar só.</h2>
+    <x-entrada.lista titulo="No dia a dia" :itens="['Agenda por profissional', 'Financeiro, caixa e estoque integrados', 'Várias unidades, uma conta']" />
+    <x-entrada.lista titulo="Controle de acesso" :itens="['Código do celular para entrar', 'Só computadores que você autorizou', 'Cada pessoa vê só o que o perfil permite']" />
+    <x-entrada.recado titulo="Quem decide o acesso é você">O administrador escolhe quem entra, de qual computador e com quais permissões.</x-entrada.recado>
+@endsection
 
 @section('content')
-    <h2 class="fs-20 fw-bolder mb-4">Login</h2>
-    <h4 class="fs-13 fw-bold mb-2">Acesse sua conta</h4>
-    <p class="fs-12 fw-medium text-muted">Bem-vindo ao <strong>Meu Negócio</strong>. Entre com suas credenciais para acessar o sistema.</p>
+    <h1 class="mn-entrada-titulo">Que bom te ver de novo</h1>
+    <p class="mn-entrada-sub">Entre para ver sua agenda e o caixa do dia.</p>
 
-    <form action="{{ route('login') }}" method="POST" class="w-100 mt-4 pt-2">
+    <form action="{{ route('login') }}" method="POST">
         @csrf
-        <div class="mb-4">
-            <input type="email" name="email" class="form-control @error('email') is-invalid @enderror"
-                   placeholder="Email" value="{{ old('email') }}" required autofocus>
-            @error('email')
-                <div class="invalid-feedback">{{ $message }}</div>
-            @enderror
-        </div>
-        <div class="mb-3">
-            <input type="password" name="password" class="form-control @error('password') is-invalid @enderror"
-                   placeholder="Senha" required>
-            @error('password')
-                <div class="invalid-feedback">{{ $message }}</div>
-            @enderror
-        </div>
-        <div class="mt-2 text-end">
-            <a href="{{ route('senha.solicitar') }}" class="fs-12">Esqueci minha senha</a>
-        </div>
-        <div class="mt-4">
-            <x-guarda-bot::protecao />
-            <button type="submit" class="btn btn-lg btn-primary w-100">Entrar</button>
-        </div>
+        <x-entrada.campo name="email" label="E-mail" type="email" icone="envelope" autocomplete="username" required autofocus />
+        <x-entrada.campo name="password" label="Senha" type="password" icone="cadeado" autocomplete="current-password" :mostrar="true" required />
+        <x-guarda-bot::protecao />
+        <button type="submit" class="btn btn-lg btn-primary w-100">Entrar</button>
     </form>
-    <div class="mt-4 text-center">
-        <p class="fs-12 text-muted">Não tem conta? <a href="{{ route('registrar') }}">Criar conta grátis</a></p>
+
+    <div class="mn-entrada-dupla">
+        <a href="{{ route('senha.solicitar') }}" class="btn mn-btn-suave">Esqueci minha senha</a>
+        <a href="{{ route('registrar') }}" class="btn mn-btn-suave">Criar conta grátis</a>
     </div>
+
+    <x-entrada.saida>
+        <a href="{{ route('home') }}" class="btn btn-light w-100"><i class="feather-arrow-left" aria-hidden="true"></i>Voltar ao site</a>
+    </x-entrada.saida>
 @endsection
