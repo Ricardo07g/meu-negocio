@@ -244,6 +244,24 @@ class CriarVendaRequest extends FormRequest
     }
 
     /**
+     * A unidade em que a venda nasce, igual ao gravar e ao pedir aprovacao de desconto. Cobrando um
+     * atendimento, a dele (o titulo nasce na mesma unidade do agendamento, independente da tela);
+     * senao: empresa_id explicito > contexto da listagem (filtro/unica acessivel) > a padrao do
+     * usuario. Sem o fallback, quem tem varias empresas e nenhuma em contexto gravava sem
+     * empresa_id (viola NOT NULL).
+     */
+    public function empresaDaVenda(): int
+    {
+        if ($agendamento = $this->agendamentoEmCobranca()) {
+            return (int) $agendamento->empresa_id;
+        }
+
+        return $this->filled('empresa_id')
+            ? (int) $this->input('empresa_id')
+            : (ContextoEmpresa::resolver() ?? (int) $this->user()->empresa_id);
+    }
+
+    /**
      * Total da venda conforme o tipo, para comparar com a soma dos recebimentos.
      * Retorna null quando ainda nao da para calcular (ex.: servico inexistente).
      */

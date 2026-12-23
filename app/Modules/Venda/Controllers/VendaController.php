@@ -140,22 +140,7 @@ class VendaController extends Controller
     public function store(CriarVendaRequest $request): RedirectResponse
     {
         try {
-            /** @var Usuario $usuario */
-            $usuario = $request->user();
-
-            // Resolve a empresa da venda: empresa_id explicito (sub-seletor futuro) >
-            // contexto da listagem (filtro/unica empresa acessivel) > empresa padrao do
-            // usuario. Sem o fallback, um usuario com varias empresas acessiveis e sem
-            // contexto selecionado gerava agendamento/venda sem empresa_id (viola NOT NULL).
-            // Cobrando um atendimento, a empresa e a dele: o titulo tem de nascer
-            // na mesma unidade do agendamento, independente do contexto da tela.
-            $agendamento = $request->agendamentoEmCobranca();
-
-            $empresaId = match (true) {
-                $agendamento !== null => (int) $agendamento->empresa_id,
-                $request->filled('empresa_id') => (int) $request->empresa_id,
-                default => ContextoEmpresa::resolver() ?? (int) $usuario->empresa_id,
-            };
+            $empresaId = $request->empresaDaVenda();
 
             return $this->comEmpresaDeCriacao($empresaId, fn () => $this->processarVenda($request, $empresaId));
         } catch (\Throwable $e) {

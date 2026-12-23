@@ -20,7 +20,7 @@ use App\Modules\Seguranca\Support\LimitesDeVolume;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
 use App\Modules\Usuario\Controllers\{DoisFatoresController, PerfilController, UsuarioController};
-use App\Modules\Venda\Controllers\VendaController;
+use App\Modules\Venda\Controllers\{PedidoDeDescontoController, VendaController};
 use App\Support\IdDeRota;
 use Illuminate\Support\Facades\Route;
 
@@ -187,6 +187,14 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
         Route::get('vendas', [VendaController::class, 'index'])->name('vendas.index');
         Route::get('vendas/nova', [VendaController::class, 'create'])->name('vendas.create');
         Route::post('vendas', [VendaController::class, 'store'])->name('vendas.store');
+        // Pedido de aprovacao de desconto (quem vende). Prefixo no throttle: sem ele o balde e um so
+        // por pessoa, e a consulta de 5 em 5 s gastaria o limite de pedidos.
+        Route::post('vendas/aprovacoes', [PedidoDeDescontoController::class, 'pedir'])->name('vendas.aprovacao.pedir')
+            ->middleware('throttle:10,1,desconto-pedir');
+        Route::get('vendas/aprovacoes/{aprovacao}/situacao', [PedidoDeDescontoController::class, 'situacao'])->name('vendas.aprovacao.situacao')
+            ->middleware('throttle:30,1,desconto-situacao')->where('aprovacao', IdDeRota::PADRAO);
+        Route::post('vendas/aprovacoes/{aprovacao}/cancelar', [PedidoDeDescontoController::class, 'cancelar'])->name('vendas.aprovacao.cancelar')
+            ->middleware('throttle:20,1,desconto-cancelar')->where('aprovacao', IdDeRota::PADRAO);
         Route::patch('vendas/unico/{agendamento}/cancelar', [VendaController::class, 'cancelarUnico'])->name('vendas.cancelar-unico');
         Route::patch('vendas/etapas/{etapas}/cancelar', [VendaController::class, 'cancelarEtapas'])->name('vendas.cancelar-etapas');
         Route::patch('vendas/produto/{vendaProduto}/cancelar', [VendaController::class, 'cancelarProduto'])->name('vendas.cancelar-produto');
