@@ -242,6 +242,10 @@ final class FrasesManuais
         if ($permissoes !== null) {
             $mudancas[] = new Mudanca('Permissões', $antes ? $permissoes : null, $antes ? null : $permissoes);
         }
+        // Perfil novo nasce com 0%: so vale contar quando ja nasce com limite.
+        if (! $antes && is_numeric($p['limite_desconto'] ?? null) && (float) $p['limite_desconto'] > 0) {
+            $mudancas[] = new Mudanca('Limite de desconto', null, $this->percentual($p['limite_desconto']));
+        }
 
         return ["{$quem} {$verbo} o perfil de acesso '{$nome}'", $mudancas];
     }
@@ -253,13 +257,27 @@ final class FrasesManuais
     private function perfilAlterado(string $quem, array $p, Registro $registro): array
     {
         $nome = is_array($p['nome'] ?? null) ? $p['nome'] : null;
+        $limite = is_array($p['limite_desconto'] ?? null) ? $p['limite_desconto'] : null;
         $atual = $this->texto($nome['depois'] ?? null) ?? $registro->texto('name') ?? $registro->numero();
 
         return ["{$quem} alterou o perfil de acesso '{$atual}'", array_values(array_filter([
             $nome !== null ? new Mudanca('Nome', $this->texto($nome['antes'] ?? null), $this->texto($nome['depois'] ?? null)) : null,
+            $limite !== null ? new Mudanca('Limite de desconto', $this->percentual($limite['antes'] ?? null), $this->percentual($limite['depois'] ?? null)) : null,
             ...$this->so('Permissões adicionadas', $p['permissoes_adicionadas'] ?? null),
             ...$this->so('Permissões removidas', $p['permissoes_removidas'] ?? null),
         ]))];
+    }
+
+    /** Limite de desconto do perfil: "10%", "7,5%", "0%". */
+    private function percentual(mixed $valor): ?string
+    {
+        if (! is_numeric($valor)) {
+            return null;
+        }
+
+        $texto = rtrim(rtrim(number_format((float) $valor, 2, ',', '.'), '0'), ',');
+
+        return "{$texto}%";
     }
 
     /**

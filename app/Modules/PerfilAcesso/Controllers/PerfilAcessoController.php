@@ -47,10 +47,17 @@ class PerfilAcessoController extends Controller
     public function store(SalvarPerfilAcessoRequest $request): RedirectResponse
     {
         try {
+            $limite = (float) ($request->validated('limite_desconto') ?? 0);
+
+            if ($limite > 0) {
+                $this->authorize('alterarLimiteDeDesconto', PerfilAcesso::class);
+            }
+
             $this->service->criar(
                 $request->user()->rede_id,
                 $request->validated('name'),
                 $request->validated('permissoes') ?? [],
+                $limite,
             );
 
             return redirect()->route('perfis-acesso.index')->with('sucesso', 'Perfil de acesso criado com sucesso.');
@@ -89,10 +96,21 @@ class PerfilAcessoController extends Controller
     {
         try {
             $this->authorize('update', $perfilAcesso);
+
+            // Sem o campo (tela de quem nao e Admin), o limite fica como esta. Reenviar o mesmo
+            // valor nao e mudar; mudar e so do Admin de sistema.
+            $limite = $request->validated('limite_desconto');
+            $limite = $limite === null ? null : round((float) $limite, 2);
+
+            if ($limite !== null && $limite !== round((float) $perfilAcesso->limite_desconto, 2)) {
+                $this->authorize('alterarLimiteDeDesconto', PerfilAcesso::class);
+            }
+
             $this->service->atualizar(
                 $perfilAcesso,
                 $request->validated('name'),
                 $request->validated('permissoes') ?? [],
+                $limite,
             );
 
             return redirect()->route('perfis-acesso.index')->with('sucesso', 'Perfil de acesso atualizado com sucesso.');

@@ -44,6 +44,14 @@ class SalvarPerfilAcessoRequest extends FormRequest
             ],
             'permissoes' => ['nullable', 'array'],
             'permissoes.*' => ['string', 'exists:permissions,name'],
+            // Quem pode MUDAR o limite e o controller que decide (so o Admin de sistema).
+            'limite_desconto' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:100'],
         ];
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return ['limite_desconto' => 'limite de desconto'];
     }
 }

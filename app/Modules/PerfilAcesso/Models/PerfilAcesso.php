@@ -120,6 +120,17 @@ class PerfilAcesso extends Role
         return (float) $this->limite_desconto > 0;
     }
 
+    /** O perfil `$nome` da rede tem limite de desconto? Nome que nao existe na rede: nao. */
+    public static function temPoderSobreDescontoNaRede(int $redeId, string $nome): bool
+    {
+        return self::deTodasAsRedes()
+            ->where('rede_id', $redeId)
+            ->where('name', $nome)
+            ->where('guard_name', self::GUARD)
+            ->where('limite_desconto', '>', 0)
+            ->exists();
+    }
+
     /** O perfil de sistema, independente de quem esta logado. */
     public static function admin(): self
     {

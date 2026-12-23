@@ -16,6 +16,23 @@
                     value="{{ old('name', $perfilAcesso->name ?? '') }}" required {{ $isAdmin ? 'readonly' : '' }}>
                 @error('name') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
+            @unless($isAdmin)
+                {{-- Limite de desconto (spec 2026-12-22, secao 9): so o Admin de sistema o define. --}}
+                <div class="col-md-4">
+                    <label class="form-label" for="limite_desconto">Limite de desconto (%)</label>
+                    @can('alterarLimiteDeDesconto', \App\Modules\PerfilAcesso\Models\PerfilAcesso::class)
+                        <input type="number" name="limite_desconto" id="limite_desconto" min="0" max="100" step="0.5"
+                            class="form-control @error('limite_desconto') is-invalid @enderror"
+                            value="{{ old('limite_desconto', $perfilAcesso ? (float) $perfilAcesso->limite_desconto : 0) }}">
+                        @error('limite_desconto') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                        <small class="text-muted d-block mt-1">Quanto quem tem este perfil pode dar de desconto numa venda sem pedir a ninguém. 0 = nenhum.</small>
+                    @else
+                        <input type="text" id="limite_desconto" class="form-control" data-limite-somente-leitura disabled
+                            value="{{ rtrim(rtrim(number_format((float) ($perfilAcesso->limite_desconto ?? 0), 2, ',', '.'), '0'), ',') }}%">
+                        <small class="text-muted d-block mt-1"><i class="feather-lock me-1"></i>Só um administrador muda o limite de desconto.</small>
+                    @endcan
+                </div>
+            @endunless
         </div>
 
         <h6 class="fw-bold mb-3">Permissões</h6>

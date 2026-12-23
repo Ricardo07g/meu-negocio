@@ -108,41 +108,61 @@ class PerfilAcessoService
     }
 
     /** O perfil nasce na rede informada (a do usuario logado, resolvida pelo controller). */
-    public function criar(int $redeId, string $nome, array $permissoes = []): PerfilAcesso
+    public function criar(int $redeId, string $nome, array $permissoes = [], float $limiteDesconto = 0.0): PerfilAcesso
     {
-        $perfil = PerfilAcesso::create(['name' => $nome, 'guard_name' => 'web', 'rede_id' => $redeId]);
+        $perfil = PerfilAcesso::create([
+            'name' => $nome,
+            'guard_name' => 'web',
+            'rede_id' => $redeId,
+            'limite_desconto' => round($limiteDesconto, 2),
+        ]);
         $perfil->syncPermissions($permissoes);
 
         activity('alteracoes')
             ->performedOn($perfil)
             ->causedBy(auth()->user())
-            ->withProperties(['nome' => $perfil->name, 'permissoes' => $this->nomesDasPermissoes($perfil)])
+            ->withProperties([
+                'nome' => $perfil->name,
+                'permissoes' => $this->nomesDasPermissoes($perfil),
+                'limite_desconto' => (float) $perfil->limite_desconto,
+            ])
             ->log(DescricaoAtividade::CriouPerfilDeAcesso->value);
 
         return $perfil;
     }
 
-    public function atualizar(PerfilAcesso $perfil, string $nome, array $permissoes = []): PerfilAcesso
+    /**
+     * `$limiteDesconto` nulo = nao mexe no limite (quem pode mudar e o controller que decide).
+     */
+    public function atualizar(PerfilAcesso $perfil, string $nome, array $permissoes = [], ?float $limiteDesconto = null): PerfilAcesso
     {
         if ($perfil->rede_id === null) {
             throw new NegocioException('O perfil Admin não pode ser editado.');
         }
 
         $nomeAntes = $perfil->name;
+        $limiteAntes = (float) $perfil->limite_desconto;
         $antes = $this->nomesDasPermissoes($perfil);
 
-        $perfil->update(['name' => $nome]);
+        $perfil->update(['name' => $nome] + ($limiteDesconto === null ? [] : ['limite_desconto' => round($limiteDesconto, 2)]));
+        $limiteDepois = (float) $perfil->limite_desconto;
         $perfil->syncPermissions($permissoes);
 
         $depois = $this->nomesDasPermissoes($perfil->refresh());
         $adicionadas = array_values(array_diff($depois, $antes));
         $removidas = array_values(array_diff($antes, $depois));
 
-        if ($nomeAntes !== $perfil->name || $adicionadas !== [] || $removidas !== []) {
+        $limiteMudou = $limiteAntes !== $limiteDepois;
+
+        if ($nomeAntes !== $perfil->name || $adicionadas !== [] || $removidas !== [] || $limiteMudou) {
             $propriedades = [];
 
             if ($nomeAntes !== $perfil->name) {
                 $propriedades['nome'] = ['antes' => $nomeAntes, 'depois' => $perfil->name];
+            }
+
+            if ($limiteMudou) {
+                $propriedades['limite_desconto'] = ['antes' => $limiteAntes, 'depois' => $limiteDepois];
             }
 
             activity('alteracoes')

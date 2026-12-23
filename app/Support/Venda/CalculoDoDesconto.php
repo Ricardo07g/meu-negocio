@@ -20,12 +20,12 @@ use App\Modules\Servico\Models\Servico;
 final class CalculoDoDesconto
 {
     /**
-     * @param  list<array{tabela: int, cobrado: int}&array<string, mixed>>  $linhas  centavos por linha
+     * @param  list<array<string, mixed>>  $linhas  por linha: `tabela` e `cobrado` em centavos (+ dados do produto)
      */
     private function __construct(private readonly array $linhas) {}
 
     /**
-     * @param  list<array{tabela: int, cobrado: int}&array<string, mixed>>  $linhas
+     * @param  array<int, array<string, mixed>>  $linhas  por linha: `tabela` e `cobrado` em centavos
      */
     public static function deLinhasEmCentavos(array $linhas): self
     {
@@ -108,13 +108,13 @@ final class CalculoDoDesconto
     /** Soma dos descontos de cada linha (o que a linha cobrou abaixo da tabela). */
     public function descontoBruto(): float
     {
-        return self::reais(array_sum(array_map(fn (array $l): int => max(0, $l['tabela'] - $l['cobrado']), $this->linhas)));
+        return self::reais(array_sum(array_map(fn (array $l): int => max(0, (int) $l['tabela'] - (int) $l['cobrado']), $this->linhas)));
     }
 
     /** Soma dos acrescimos de cada linha (o que a linha cobrou acima da tabela). */
     public function acrescimoBruto(): float
     {
-        return self::reais(array_sum(array_map(fn (array $l): int => max(0, $l['cobrado'] - $l['tabela']), $this->linhas)));
+        return self::reais(array_sum(array_map(fn (array $l): int => max(0, (int) $l['cobrado'] - (int) $l['tabela']), $this->linhas)));
     }
 
     /** Desconto da venda em % da tabela, com 2 casas. */
@@ -180,20 +180,20 @@ final class CalculoDoDesconto
             'descricao' => (string) $l['descricao'],
             'quantidade' => (int) $l['quantidade'],
             'valor_unitario' => self::reais((int) $l['tabela_unitario']),
-            'desconto' => self::reais(max(0, $l['tabela'] - $l['cobrado'])),
-            'acrescimo' => self::reais(max(0, $l['cobrado'] - $l['tabela'])),
-            'subtotal' => self::reais($l['cobrado']),
+            'desconto' => self::reais(max(0, (int) $l['tabela'] - (int) $l['cobrado'])),
+            'acrescimo' => self::reais(max(0, (int) $l['cobrado'] - (int) $l['tabela'])),
+            'subtotal' => self::reais((int) $l['cobrado']),
         ], array_values(array_filter($this->linhas, fn (array $l): bool => isset($l['produto_id']))));
     }
 
     private function tabelaEmCentavos(): int
     {
-        return array_sum(array_column($this->linhas, 'tabela'));
+        return (int) array_sum(array_column($this->linhas, 'tabela'));
     }
 
     private function cobradoEmCentavos(): int
     {
-        return array_sum(array_column($this->linhas, 'cobrado'));
+        return (int) array_sum(array_column($this->linhas, 'cobrado'));
     }
 
     private function descontoEmCentavos(): int

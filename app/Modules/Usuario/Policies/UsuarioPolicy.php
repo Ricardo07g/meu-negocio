@@ -15,10 +15,15 @@ class UsuarioPolicy
         return $usuario->can('usuario.ver');
     }
 
-    /** `$papel`: o perfil escolhido no cadastro — o Admin so um Admin atribui. */
+    /**
+     * `$papel`: o perfil escolhido no cadastro — o Admin, e perfil com limite de desconto, so
+     * um Admin atribui.
+     */
     public function create(Usuario $usuario, ?string $papel = null): bool
     {
-        return $usuario->can('usuario.criar') && $this->podeAtribuir($usuario, $papel);
+        return $usuario->can('usuario.criar')
+            && $this->podeAtribuir($usuario, $papel)
+            && ($papel === null || $this->podeMexerNoDesconto($usuario, null, $papel));
     }
 
     public function update(Usuario $usuario, Usuario $alvo): bool
@@ -99,6 +104,10 @@ class UsuarioPolicy
             return Response::deny('Somente um administrador atribui ou altera o perfil Admin.');
         }
 
+        if (! $this->podeMexerNoDesconto($usuario, $alvo, $novoPapel)) {
+            return Response::deny('Somente um administrador dá ou tira perfil com limite de desconto.');
+        }
+
         $rebaixaAdminProtegido = $usuario->id !== $alvo->id
             && $novoPapel !== 'Admin'
             && $alvo->hasRole('Admin')
@@ -116,6 +125,31 @@ class UsuarioPolicy
             && $usuario->can('usuario.excluir')
             && $this->alcanca($usuario, $alvo)
             && $this->podeMexerEm($usuario, $alvo);
+    }
+
+    /**
+     * Perfil com limite de desconto da poder sobre dinheiro (spec 2026-12-22, secao 9): quem nao
+     * e Admin nao o da (nem a si mesmo) nem o tira de alguem. Manter o perfil que o alvo ja tem
+     * — editar nome, e-mail, unidades — segue permitido. O `syncRoles` da edicao troca TODOS os
+     * perfis pelo novo: qualquer perfil com limite do alvo que nao seja o novo sairia.
+     */
+    private function podeMexerNoDesconto(Usuario $usuario, ?Usuario $alvo, string $novoPapel): bool
+    {
+        if ($usuario->hasRole(PerfilAcesso::ADMIN)) {
+            return true;
+        }
+
+        $perfisDoAlvo = $alvo === null ? collect() : $alvo->roles;
+
+        $tiraPoder = $perfisDoAlvo->contains(
+            fn (mixed $perfil): bool => $perfil instanceof PerfilAcesso && $perfil->temPoderSobreDesconto() && $perfil->name !== $novoPapel,
+        );
+
+        $daPoder = $novoPapel !== ''
+            && ! $perfisDoAlvo->contains(fn (mixed $perfil): bool => $perfil->name === $novoPapel)
+            && PerfilAcesso::temPoderSobreDescontoNaRede((int) $usuario->rede_id, $novoPapel);
+
+        return ! $tiraPoder && ! $daPoder;
     }
 
     /** Qualquer grafia de "admin" conta como o perfil Admin (nome reservado, ADR-0025). */
