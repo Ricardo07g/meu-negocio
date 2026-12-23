@@ -410,6 +410,22 @@
     }
 }
 
+/* Com a moldura nova (layouts/app): entre 992 e 1199 px a faixa comeca depois do menu azul, e no
+   celular fica acima da barra azul de baixo. O espaco embaixo do formulario (150 px) soma com o da
+   barra, que a moldura ja da ao conteudo: o "Salvar venda" e o ultimo item nunca ficam por baixo. */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+    .mn-rodape-venda {
+        left: calc(var(--mn-largura-menu) + 2 * var(--mn-folga-menu));
+    }
+}
+
+@media (max-width: 991.98px) {
+    .mn-rodape-venda {
+        bottom: calc(var(--mn-altura-barra-celular) + 2 * var(--mn-folga-barra) + env(safe-area-inset-bottom));
+        padding-bottom: 10px;
+    }
+}
+
 /* A barra do rodape segue o estado do limite, como a do resumo */
 .mn-rodape-venda[data-estado="dentro"] .mn-limite-barra { background: #cdeed9; }
 .mn-rodape-venda[data-estado="acima"] .mn-limite-barra { background: #f3e3cc; }

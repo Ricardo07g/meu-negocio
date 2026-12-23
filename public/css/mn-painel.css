@@ -187,6 +187,11 @@ body.mn-painel {
     line-height: 1.3;
 }
 
+/* O tema anima `all` nos links: a visibilidade herdada da gaveta ficava 0,3 s atrasada e o foco
+   nao chegava ao "Fechar" ao abrir. Aqui so as cores animam. */
+.mn-painel .mn-menu a,
+.mn-painel .mn-menu button { transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease; }
+
 /* O tema prende cor e fundo de link em hover/foco com !important: os estados aqui tambem. */
 .mn-painel .mn-menu-item {
     display: flex;
@@ -235,19 +240,89 @@ body.mn-painel {
     body.mn-painel .nxl-container { margin-left: calc(var(--mn-largura-menu) + 2 * var(--mn-folga-menu)) !important; }
 }
 
-/* Celular: o menu fica guardado fora da tela; a gaveta abre pelo botao "Menu" da barra. */
+/* Pecas so do celular: escondidas no computador. */
+.mn-painel .mn-barra,
+.mn-painel .mn-escurecer,
+.mn-painel .mn-menu-fechar { display: none; }
+
+/* ── Celular: barra azul embaixo e o menu em gaveta ──────────────────────────── */
+/* Sem JS, o "Menu" leva ao #menu-principal (:target); com JS, body.mn-menu-aberto. */
 @media (max-width: 991.98px) {
     .mn-painel .mn-menu {
+        z-index: 1045;
         top: 0;
         bottom: 0;
         left: 0;
         width: var(--mn-largura-gaveta);
         max-width: var(--mn-largura-gaveta-max);
+        padding-top: calc(16px + env(safe-area-inset-top));
+        padding-bottom: calc(14px + env(safe-area-inset-bottom));
         border-radius: 0 var(--mn-raio-painel) var(--mn-raio-painel) 0;
         transform: translateX(-105%);
         visibility: hidden;
+        /* Fechando, some so no fim do deslize; abrindo, fica visivel na hora (o foco vai ao "Fechar"). */
+        transition: transform 0.25s ease, visibility 0s linear 0.25s;
     }
-    body.mn-painel .nxl-container { margin-left: 0 !important; }
+    .mn-painel .mn-menu:target,
+    body.mn-painel.mn-menu-aberto .mn-menu { transform: none; visibility: visible; transition: transform 0.25s ease, visibility 0s; }
+    .mn-painel .mn-menu-fechar { display: inline-flex; flex: none; }
+    .mn-painel .mn-menu .mn-menu-fechar { background: var(--mn-branco); border-color: var(--mn-branco); color: var(--mn-azul-700); }
+    .mn-painel .mn-menu .mn-menu-fechar:focus-visible { outline: var(--mn-contorno-foco-no-azul); }
+    .mn-painel .mn-escurecer {
+        position: fixed;
+        z-index: 1040;
+        inset: 0;
+        background: var(--mn-escurecer);
+    }
+    #menu-principal:target ~ .mn-escurecer,
+    body.mn-painel.mn-menu-aberto .mn-escurecer { display: block; }
+    body.mn-painel.mn-menu-aberto { overflow: hidden; }
+
+    .mn-painel .mn-barra {
+        position: fixed;
+        z-index: 1035;
+        right: var(--mn-folga-barra);
+        bottom: calc(var(--mn-folga-barra) + env(safe-area-inset-bottom));
+        left: var(--mn-folga-barra);
+        display: grid;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+        gap: 4px;
+        min-height: var(--mn-altura-barra-celular);
+        padding: 6px;
+        border-radius: var(--mn-raio-painel);
+        background: var(--mn-degrade-marca);
+        box-shadow: var(--mn-sombra-menu);
+    }
+    .mn-painel .mn-barra-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        min-width: 0;
+        min-height: var(--mn-altura-alvo);
+        border-radius: var(--mn-raio-bloco);
+        color: var(--mn-no-azul-texto) !important;
+        font-size: var(--mn-texto-rotulo);
+        font-weight: 700;
+        line-height: 1.1;
+        text-decoration: none;
+    }
+    .mn-painel .mn-barra-item i { font-size: var(--mn-icone-menu); line-height: 1; }
+    .mn-painel .mn-barra-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mn-painel .mn-barra-item:hover { background: var(--mn-no-azul-realce) !important; color: var(--mn-branco) !important; }
+    .mn-painel .mn-barra-item:focus-visible { outline: var(--mn-contorno-foco-no-azul) !important; outline-offset: 2px; }
+    .mn-painel .mn-barra-item[aria-current="page"] { background: var(--mn-branco) !important; color: var(--mn-azul-700) !important; }
+
+    /* O fim de qualquer tela fica acima da barra (o ultimo item da lista, o "Salvar" do formulario). */
+    body.mn-painel .nxl-container {
+        margin-left: 0 !important;
+        padding-bottom: calc(var(--mn-altura-barra-celular) + 3 * var(--mn-folga-barra) + 16px + env(safe-area-inset-bottom));
+    }
+}
+@media (max-width: 991.98px) and (prefers-reduced-motion: reduce) {
+    .mn-painel .mn-menu { transition: none; }
 }
 
 /* ── Faixa de cima: sem fundo proprio, rola com a pagina ─────────────────────── */

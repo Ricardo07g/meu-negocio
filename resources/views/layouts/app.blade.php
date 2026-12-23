@@ -64,9 +64,14 @@
                 @include('partials.logo-mark', ['size' => 36])
                 <span>Meu Negócio</span>
             </a>
+            {{-- So no celular (gaveta). Sem JS, `#` tira o :target e a gaveta fecha. --}}
+            <a href="#" class="mn-botao mn-botao-secundario mn-menu-fechar" data-menu-fechar>Fechar</a>
         </div>
         @include('partials.menu-lateral', ['secoes' => $secoesDoMenu])
     </nav>
+    {{-- Fundo escurecido atras da gaveta: tocar nele fecha (sem JS, pelo mesmo `#`). --}}
+    <a href="#" class="mn-escurecer" data-menu-escurecer tabindex="-1" aria-hidden="true"></a>
+    @include('partials.moldura.barra-celular', ['itens' => \App\Support\Menu\BarraDoCelular::para($secoesDoMenu)])
 
     {{-- Conteudo: a faixa de cima (titulo, trilha, unidade, sino e pessoa), sem fundo proprio e
          rolando com a pagina, e o miolo da tela. `.nxl-container`/`.nxl-content`/`.main-content`

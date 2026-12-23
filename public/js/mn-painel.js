@@ -32,6 +32,70 @@
         }
     });
 
+    // ── Gaveta do menu no celular ─────────────────────────────────────────────
+    // Abre pelo "Menu" da barra; fecha pelo "Fechar", pelo Esc e por um toque no fundo escurecido.
+    // O foco vai ao "Fechar" ao abrir e volta ao "Menu" ao fechar; a tela de tras nao rola.
+    var gaveta = document.getElementById('menu-principal');
+    var abrirGaveta = document.querySelector('[data-menu-abrir]');
+    var fecharGaveta = gaveta ? gaveta.querySelector('[data-menu-fechar]') : null;
+
+    function gavetaAberta() {
+        return document.body.classList.contains('mn-menu-aberto');
+    }
+
+    function definirGaveta(aberta, devolverFoco) {
+        document.body.classList.toggle('mn-menu-aberto', aberta);
+        if (abrirGaveta) {
+            abrirGaveta.setAttribute('aria-expanded', aberta ? 'true' : 'false');
+        }
+        if (aberta && fecharGaveta) {
+            fecharGaveta.focus();
+        } else if (!aberta && devolverFoco && abrirGaveta) {
+            abrirGaveta.focus();
+        }
+    }
+
+    // Veio sem JS com a gaveta aberta (#menu-principal) e o JS assumiu: tira o :target da URL.
+    if (gaveta && window.location.hash === '#menu-principal' && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+
+    document.addEventListener('click', function (evento) {
+        if (evento.target.closest('[data-menu-abrir]')) {
+            evento.preventDefault();
+            definirGaveta(true, false);
+        } else if (evento.target.closest('[data-menu-fechar], [data-menu-escurecer]')) {
+            evento.preventDefault();
+            definirGaveta(false, true);
+        }
+    });
+
+    document.addEventListener('keydown', function (evento) {
+        if (evento.key === 'Escape' && gavetaAberta()) {
+            definirGaveta(false, true);
+        }
+    });
+
+    // Voltar pelo cache do navegador traz a pagina como estava: a gaveta volta fechada.
+    window.addEventListener('pageshow', function (evento) {
+        if (evento.persisted && gavetaAberta()) {
+            definirGaveta(false, false);
+        }
+    });
+
+    // Virou o aparelho ou alargou a janela ate o computador: a gaveta nao fica presa aberta.
+    if (window.matchMedia) {
+        var computador = window.matchMedia('(min-width: 992px)');
+        var aoMudar = function (consulta) {
+            if (consulta.matches && gavetaAberta()) {
+                definirGaveta(false, false);
+            }
+        };
+        if (computador.addEventListener) {
+            computador.addEventListener('change', aoMudar);
+        }
+    }
+
     // ── Item atual visivel no menu que rola por dentro ────────────────────────
     var menu = document.querySelector('[data-menu]');
     var atual = menu ? menu.querySelector('[aria-current="page"]') : null;
