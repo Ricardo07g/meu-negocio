@@ -30,7 +30,7 @@ class CatalogoDeSegurancaTest extends TestCase
 
     private function ligar(Rede $rede, bool $obrigatoria, bool $exportar, bool $troca = false): void
     {
-        $rede->forceFill(['exigir_2fa' => $obrigatoria, 'exigir_2fa_exportar' => $exportar, 'troca_senha_periodica' => $troca])->save();
+        $rede->forceFill(['exigir_2fa' => $obrigatoria, 'confirmacao_ligada' => $exportar, 'troca_senha_periodica' => $troca])->save();
     }
 
     public function test_catalogo_lista_os_cinco_itens_na_ordem(): void
@@ -194,9 +194,9 @@ class CatalogoDeSegurancaTest extends TestCase
 
         $this->catalogo()->item('dois_fatores_exportar')->definir($a['rede'], true);
 
-        $this->assertTrue($a['rede']->fresh()->exigir_2fa_exportar);
+        $this->assertTrue($a['rede']->fresh()->confirmacao_ligada);
 
-        $atividade = Activity::query()->where('description', DescricaoAtividade::RedePassouAExigirDoisFatoresParaExportar->value)->first();
+        $atividade = Activity::query()->where('description', DescricaoAtividade::ConfirmacaoDaRedeLigada->value)->first();
         $this->assertNotNull($atividade);
         $this->assertSame($a['usuario']->id, $atividade->causer_id);
         $this->assertSame($a['rede']->id, (int) $atividade->subject_id);
@@ -204,14 +204,14 @@ class CatalogoDeSegurancaTest extends TestCase
         // Os avisos saem por defer(): fora de uma requisicao, dispara-se a fila na mao.
         $this->app->make(DeferredCallbackCollection::class)->invoke();
 
-        $destinatarios = Mail::sent(AvisoDeSegurancaMailable::class, fn (AvisoDeSegurancaMailable $m) => $m->tipo === TipoAviso::ExigenciaDoisFatoresExportarAlterada)
+        $destinatarios = Mail::sent(AvisoDeSegurancaMailable::class, fn (AvisoDeSegurancaMailable $m) => $m->tipo === TipoAviso::ConfirmacaoDaRedeAlterada)
             ->flatMap(fn ($m) => collect($m->to)->pluck('address'))->all();
         $this->assertSame([$outroAdmin->email], $destinatarios);
 
         $this->catalogo()->item('dois_fatores_exportar')->definir($a['rede'], false);
 
-        $this->assertFalse($a['rede']->fresh()->exigir_2fa_exportar);
-        $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar->value)->count());
+        $this->assertFalse($a['rede']->fresh()->confirmacao_ligada);
+        $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::ConfirmacaoDaRedeDesligada->value)->count());
     }
 
     public function test_mesmo_valor_nao_registra(): void
@@ -222,8 +222,8 @@ class CatalogoDeSegurancaTest extends TestCase
         $this->catalogo()->item('dois_fatores_exportar')->definir($a['rede'], false);
 
         $this->assertSame(0, Activity::query()->whereIn('description', [
-            DescricaoAtividade::RedePassouAExigirDoisFatoresParaExportar->value,
-            DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar->value,
+            DescricaoAtividade::ConfirmacaoDaRedeLigada->value,
+            DescricaoAtividade::ConfirmacaoDaRedeDesligada->value,
         ])->count());
         Mail::assertNothingSent();
     }
@@ -248,7 +248,7 @@ class CatalogoDeSegurancaTest extends TestCase
 
         $this->catalogo()->item('dois_fatores_exportar')->definir($a['rede'], true);
 
-        $this->assertFalse($b['rede']->fresh()->exigir_2fa_exportar);
+        $this->assertFalse($b['rede']->fresh()->confirmacao_ligada);
         $this->assertSame(20, $this->catalogo()->nota($b['rede']->fresh()));
         $this->assertSame(40, $this->catalogo()->nota($a['rede']->fresh()));
     }
@@ -257,26 +257,30 @@ class CatalogoDeSegurancaTest extends TestCase
     {
         $rede = $this->criarRede()['rede'];
 
-        $rede->fill(['exigir_2fa_exportar' => true])->save();
+        $rede->fill(['confirmacao_ligada' => true])->save();
 
-        $this->assertFalse($rede->fresh()->exigir_2fa_exportar);
+        $this->assertFalse($rede->fresh()->confirmacao_ligada);
     }
 
     public function test_migration_desce_e_sobe(): void
     {
         $migration = require base_path('app/Modules/Tenant/Migrations/2026_12_20_100001_add_exigir_2fa_exportar_to_redes_table.php');
+        // A coluna foi renomeada pela Confirmacao de identidade (ADR-0038): o rollback desfaz essa antes.
+        $confirmacao = require base_path('app/Modules/Tenant/Migrations/2026_12_23_100001_confirmacao_de_identidade_na_rede.php');
 
-        $this->assertTrue(Schema::hasColumn('redes', 'exigir_2fa_exportar'));
+        $this->assertTrue(Schema::hasColumn('redes', 'confirmacao_ligada'));
 
+        $confirmacao->down();
         $migration->down();
 
         try {
             $this->assertFalse(Schema::hasColumn('redes', 'exigir_2fa_exportar'));
         } finally {
             $migration->up();
+            $confirmacao->up();
         }
 
-        $this->assertTrue(Schema::hasColumn('redes', 'exigir_2fa_exportar'));
-        $this->assertFalse((bool) DB::table('redes')->where('exigir_2fa_exportar', true)->exists());
+        $this->assertTrue(Schema::hasColumn('redes', 'confirmacao_ligada'));
+        $this->assertFalse((bool) DB::table('redes')->where('confirmacao_ligada', true)->exists());
     }
 }

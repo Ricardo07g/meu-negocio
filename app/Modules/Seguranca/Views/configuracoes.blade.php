@@ -94,7 +94,9 @@
     .seg-modos-em-linha .seg-modo { align-items: center; padding: .375rem .75rem; border: 1px solid var(--cor-borda); border-radius: 8px; font-weight: 600; }
     .seg-modos-em-linha .seg-modo:has(input:checked) { border-color: var(--cor-destaque); background: color-mix(in srgb, var(--cor-destaque) 10%, transparent); color: var(--cor-destaque); }
     .seg-modos-em-linha .seg-modo input { margin-top: 0; }
-    @media (max-width: 767.98px) { .seg-modos { margin-left: 0; } }
+    .seg-ajustes .seg-modos + .seg-modos { margin-top: .5rem; }
+    .seg-ajustes > .seg-modos-aviso { margin: .5rem 0 0 3.25rem; }
+    @media (max-width: 767.98px) { .seg-modos, .seg-ajustes > .seg-modos-aviso { margin-left: 0; } }
 
     .seg-detalhe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .875rem; margin: .75rem 0 0 3.25rem; padding: .75rem .875rem; border: 1px solid var(--cor-borda); border-radius: 10px; background: var(--cor-fundo-escuro); font-size: 12.5px; line-height: 1.55; }
     .seg-detalhe[hidden] { display: none; }
@@ -264,6 +266,43 @@
                                             </div>
                                         @endif
                                     </fieldset>
+                                @endif
+
+                                {{-- Varias escolhas (ADR-0038, Confirmacao de identidade): um grupo por escolha. O JS
+                                     abre a janela do codigo ao mudar uma; cancelar volta ao `data-valor-atual`. --}}
+                                @if($item['ajustes'] !== null)
+                                    @php $ajustesLiberados = $podeAlterar && $item['ativo']; @endphp
+                                    <div class="seg-ajustes" data-ajustes-seguranca data-chave="{{ $item['chave'] }}"
+                                         @unless($item['ativo']) aria-describedby="seg-ajustes-aviso-{{ $item['chave'] }}" @endunless>
+                                        @foreach($item['ajustes'] as $ajuste)
+                                            <fieldset class="seg-modos @if($ajuste->emLinha) seg-modos-em-linha @endif"
+                                                      data-ajuste="{{ $ajuste->chave }}" data-tipo="{{ $ajuste->tipo }}" data-valor-atual='@json($ajuste->valor)'>
+                                                <legend class="seg-rotulo">{{ $ajuste->legenda }}</legend>
+                                                <div class="seg-modos-opcoes">
+                                                    @foreach($ajuste->opcoes as $valor => $opcao)
+                                                        <label class="seg-modo">
+                                                            <input type="{{ $ajuste->tipo === \App\Modules\Seguranca\Configuracoes\AjusteDoItem::CAIXAS ? 'checkbox' : 'radio' }}"
+                                                                   name="ajuste-{{ $item['chave'] }}-{{ $ajuste->chave }}" value="{{ $valor }}" data-rotulo="{{ $opcao['rotulo'] }}"
+                                                                   data-pergunta="{{ $opcao['pergunta'] }}" data-efeito="{{ $opcao['efeito'] }}"
+                                                                   @isset($opcao['perguntaAoDesmarcar']) data-pergunta-desmarcar="{{ $opcao['perguntaAoDesmarcar'] }}" data-efeito-desmarcar="{{ $opcao['efeitoAoDesmarcar'] }}" @endisset
+                                                                   @checked($ajuste->marcada((string) $valor))
+                                                                   @disabled(! $ajustesLiberados || in_array((string) $valor, $ajuste->desabilitadas, true))>
+                                                            <span>{{ $opcao['rotulo'] }} @if($opcao['explicacao'] !== '')<small>{{ $opcao['explicacao'] }}</small>@endif</span>
+                                                        </label>
+                                                    @endforeach
+                                                </div>
+                                                @if($ajuste->ajuda)
+                                                    <p class="seg-modos-aviso">{{ $ajuste->ajuda }}</p>
+                                                @endif
+                                                @if($ajustesLiberados && $ajuste->motivoDasDesabilitadas)
+                                                    <p class="seg-modos-aviso">{{ $ajuste->motivoDasDesabilitadas }}</p>
+                                                @endif
+                                            </fieldset>
+                                        @endforeach
+                                        @unless($item['ativo'])
+                                            <p class="seg-modos-aviso" id="seg-ajustes-aviso-{{ $item['chave'] }}">{{ $item['avisoDosAjustesDesligados'] }}</p>
+                                        @endunless
+                                    </div>
                                 @endif
 
                                 <div class="seg-detalhe" id="{{ $painel }}" hidden>

@@ -7,6 +7,10 @@
     {{-- viewport-fit=cover libera env(safe-area-inset-*), usado pela barra de acoes fixa no mobile --}}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    {{-- "Confirme que e voce" numa janela sobre o formulario (ADR-0038, confirmar-identidade.js). --}}
+    <meta name="mn-identidade-situacao" content="{{ route('identidade.situacao') }}">
+    <meta name="mn-identidade-confirmar" content="{{ route('identidade.confirmar.enviar') }}">
+    <meta name="mn-login" content="{{ route('login') }}">
     {{-- Modo "a cada download": a confirmacao emitiu a passagem e o mn-admin.js baixa o arquivo uma
          vez, sem a pessoa sair da tela. A URL vem do controller ja conferida como do proprio site. --}}
     @if(session('download_automatico'))
@@ -280,6 +284,9 @@
     {{-- JS proprio do sistema (loading de submit, helpers das chamadas AJAX). Espelha o
          public/css/mn-admin.css: asset() + ?v=filemtime, fora do Vite. --}}
     <script src="{{ asset('js/mn-admin.js') }}?v={{ filemtime(public_path('js/mn-admin.js')) }}"></script>
+    {{-- Pergunta antes de enviar `form[data-confirmar-identidade]` e confirma por cima da pagina (ADR-0038).
+         Unica entry do Vite no layout (regra ui-duralux): toda pagina admin depende dela no vite.config.js. --}}
+    @vite('resources/js/confirmar-identidade.js')
     <script @nonce>
         document.addEventListener('DOMContentLoaded', function() {
             // Sidebar minimenu: empurra conteúdo ao hover

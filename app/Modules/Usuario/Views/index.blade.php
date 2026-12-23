@@ -61,13 +61,32 @@
                             <td data-label="Nome">{{ $usuario->nome }}</td>
                             <td data-label="Email">{{ $usuario->email }}</td>
                             <td data-label="Status">
-                                @if($usuario->estaSuspenso())
+                                {{-- Interruptor ativo/inativo (ADR-0038): quem pode editar o alvo troca aqui, sem
+                                     recarregar. Ninguem se inativa (outro Admin faz). Suspensao e outra coisa: o
+                                     selo fica ao lado e o "Reativar" segue na edicao. --}}
+                                @php $proprio = $usuario->is(auth()->user()); @endphp
+                                @can('update', $usuario)
+                                    <div class="form-check form-switch mb-0 d-inline-flex align-items-center gap-2">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="ativo-{{ $usuario->id }}"
+                                               data-ativo-usuario="{{ $usuario->id }}"
+                                               data-url="{{ route('usuarios.ativo', $usuario) }}"
+                                               data-futuros="{{ $futuros[$usuario->id] ?? 0 }}"
+                                               data-nome="{{ $usuario->nome }}"
+                                               data-partes="{{ $usuario->ehAdminDoSistema() ? 'contas_admin' : 'usuarios' }}"
+                                               @checked($usuario->ativo) @disabled($proprio)
+                                               @if($proprio) title="Você não pode inativar a sua própria conta." @endif>
+                                        <label class="form-check-label fs-12" for="ativo-{{ $usuario->id }}" data-ativo-rotulo>{{ $usuario->ativo ? 'Ativo' : 'Inativo' }}</label>
+                                    </div>
+                                    @if($usuario->estaSuspenso())
+                                        <span class="badge bg-soft-danger text-danger ms-1">Suspenso</span>
+                                    @endif
+                                @elseif($usuario->estaSuspenso())
                                     <span class="badge bg-soft-danger text-danger">Suspenso</span>
                                 @elseif($usuario->ativo)
                                     <span class="badge bg-soft-success text-success">Ativo</span>
                                 @else
                                     <span class="badge bg-soft-secondary text-secondary">Inativo</span>
-                                @endif
+                                @endcan
                             </td>
                             <td data-label="Perfil de Acesso">{{ $usuario->getRoleNames()->first() ?? '-' }}</td>
                             <td data-label="2FA">
@@ -81,9 +100,10 @@
                             <td>
                                 <x-acoes-linha :editar="route('usuarios.edit', $usuario)"
                                                permissaoEditar="usuario.editar"
-                                               :excluir="route('usuarios.destroy', $usuario)"
+                                               :excluir="$proprio ? null : route('usuarios.destroy', $usuario)"
                                                permissaoExcluir="usuario.excluir"
-                                               confirmacao="Excluir este usuário?" />
+                                               confirmacao="Excluir este usuário?"
+                                               :confirmarIdentidade="$usuario->ehAdminDoSistema() ? 'contas_admin' : 'usuarios'" />
                             </td>
                             @endif
                         </tr>
@@ -96,4 +116,5 @@
         </div>
         <x-paginacao :paginator="$usuarios" />
     </div>
+    @vite('resources/js/usuarios-ativo.js')
 @endsection

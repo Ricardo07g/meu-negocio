@@ -13,5 +13,5 @@ namespace App\Support;
 final class CamposSecretos
 {
     /** @var list<string> */
-    public const CAMPOS = ['password', 'password_confirmation', 'senha_atual', 'senha_2fa', 'codigo_recuperacao'];
+    public const CAMPOS = ['password', 'password_confirmation', 'senha_atual', 'senha_2fa', 'codigo_2fa', 'codigo_recuperacao'];
 }

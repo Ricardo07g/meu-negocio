@@ -48,7 +48,8 @@
                 <br>Cada arquivo fica disponível por <strong>{{ Exportacao::DIAS_RETENCAO }} dia</strong> e é
                 removido automaticamente depois — você também pode excluir manualmente.
             </p>
-            <form method="POST" action="{{ route('contas.exportar', $conta) }}" class="row g-3 align-items-end">
+            {{-- "Confirme que e voce" numa janela sobre o formulario (ADR-0038): o periodo digitado fica. --}}
+            <form method="POST" action="{{ route('contas.exportar', $conta) }}" class="row g-3 align-items-end" data-confirmar-identidade="exportacoes">
                 @csrf
                 <input type="hidden" name="mes" value="{{ $mesSelecionado->format('Y-m') }}">
                 <div class="col-sm-6 col-lg-4">

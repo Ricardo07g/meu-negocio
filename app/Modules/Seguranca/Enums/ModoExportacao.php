@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Seguranca\Enums;
 
-/** Como o codigo do app e pedido para exportar (`redes.exigir_2fa_exportar_modo`). */
+/** Como o codigo do app e pedido para exportar (`redes.confirmacao_exportacao_modo`). */
 enum ModoExportacao: string
 {
     case Janela = 'janela';

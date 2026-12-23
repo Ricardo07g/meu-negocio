@@ -4,36 +4,33 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
-use App\Modules\Seguranca\Enums\ModoExportacao;
-use App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade;
+use App\Modules\Seguranca\Enums\{MetodoDeConfirmacao, ModoExportacao, ParteDaConfirmacao};
+use App\Modules\Seguranca\Services\{ConfirmacaoDeIdentidade, PoliticaDeConfirmacao};
 use App\Modules\Seguranca\Support\PasseDeDownload;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Verificacao em duas etapas para exportar (`redes.exigir_2fa_exportar`): com a exigencia
- * ligada, quem nao tem o 2FA nao exporta (tela que leva a configurar; JSON: 403) e quem tem
- * passa conforme o modo da rede (`redes.exigir_2fa_exportar_modo`). Fica antes do
- * `confirmar.identidade` nas quatro exportacoes.
+ * Exportacoes com "so o codigo do app" (item "Confirmacao de identidade", ADR-0038, antes o 2FA
+ * para exportar do ADR-0030): age so quando a rede marcou a parte Exportacoes com esse metodo. Quem
+ * nao tem o 2FA nao exporta (tela que leva a configurar; JSON: 403) e quem tem passa conforme o modo
+ * da exportacao (`redes.confirmacao_exportacao_modo`). Fica antes do `confirmar.identidade:exportacoes`.
  *
- * - **Uma vez a cada 15 minutos** (`Janela`, padrao): exige a janela de confirmacao aberta por
- *   segundo fator — codigo do app ou de recuperacao, nunca a senha.
- * - **A cada download** (`CadaDownload`): os downloads (`PasseDeDownload::ROTAS`) so passam com a
- *   passagem de uso unico presa a URL exata; a janela de 15 min nao vale para eles. Pedir o
- *   extrato nao entrega arquivo: segue so o `confirmar.identidade`, como com o item desligado.
+ * - **Uma confirmacao vale pelo tempo** (`Janela`, padrao): exige a janela aberta por segundo fator
+ *   — codigo do app ou de recuperacao, nunca a senha.
+ * - **Um codigo a cada arquivo** (`CadaDownload`): os downloads (`PasseDeDownload::ROTAS`) so passam
+ *   com a passagem de uso unico presa a URL exata; a janela nao vale para eles. Pedir o extrato nao
+ *   entrega arquivo: segue so o `confirmar.identidade`.
  *
- * Nao consulta `CONFIRMACAO_IDENTIDADE_MODO`: o modo desliga a confirmacao das rotas criticas,
- * nao uma politica que a propria rede escolheu (senao a tela diria "pede o codigo" e nao pediria).
- * Coluna desligada: segue, e o `confirmar.identidade` decide como sempre.
+ * Nao consulta `CONFIRMACAO_IDENTIDADE_MODO`: e politica que a propria rede escolheu.
  */
 class ExigirDoisFatoresParaExportar
 {
-    public const MENSAGEM = 'Sua rede exige a verificação em duas etapas para exportar.';
-
     public function __construct(
         private ConfirmacaoDeIdentidade $confirmacao,
         private PasseDeDownload $passe,
+        private PoliticaDeConfirmacao $politica,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -41,17 +38,17 @@ class ExigirDoisFatoresParaExportar
         $usuario = $request->user();
         $rede = $usuario?->rede;
 
-        if ($usuario === null || ! $rede?->exigir_2fa_exportar) {
+        if ($usuario === null
+            || ! $this->politica->exige($rede, ParteDaConfirmacao::Exportacoes)
+            || $this->politica->metodo($rede) !== MetodoDeConfirmacao::SoCodigo) {
             return $next($request);
         }
 
         if (! $usuario->temDoisFatoresAtivo()) {
-            return $request->expectsJson()
-                ? response()->json(['message' => self::MENSAGEM], 403)
-                : redirect()->route('seguranca.exportacao-exige-2fa');
+            return $this->confirmacao->explicarQueFaltaO2fa($request);
         }
 
-        if ($rede->exigir_2fa_exportar_modo === ModoExportacao::CadaDownload) {
+        if ($rede->confirmacao_exportacao_modo === ModoExportacao::CadaDownload) {
             return $this->aCadaDownload($request, $next);
         }
 

@@ -7,6 +7,7 @@ namespace App\Modules\Auditoria\Enums;
 use App\Modules\Auditoria\Models\Atividade;
 use App\Modules\Caixa\Models\Caixa;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
+use App\Modules\Seguranca\Configuracoes\Itens\ConfirmacaoDaRede;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -146,9 +147,14 @@ enum TipoPontoDeAtencao: string
                         ->whereNull('properties->origem')
                         ->orWhere('properties->origem', '!=', DescricaoAtividade::ORIGEM_CADASTRO_DA_REDE)))),
 
+            // Inclui a escolha da confirmacao da rede que deixou de pedir o codigo do app (ADR-0038).
             self::DoisFatoresDesligado => $consulta
                 ->where('log_name', CategoriaAuditoria::Acessos->value)
-                ->whereIn('description', DescricaoAtividade::valores(DescricaoAtividade::doisFatoresDesligado())),
+                ->where(fn (Builder $ou) => $ou
+                    ->whereIn('description', DescricaoAtividade::valores(DescricaoAtividade::doisFatoresDesligado()))
+                    ->orWhere(fn (Builder $afrouxou) => $afrouxou
+                        ->where('description', DescricaoAtividade::AjusteDaConfirmacaoAlterado->value)
+                        ->where('properties->'.ConfirmacaoDaRede::DEIXOU_DE_PEDIR_O_CODIGO, true))),
 
             // Mesma familia do 2FA redefinido pelo administrador: alguem passou a saber a senha
             // de outra pessoa. Trocar a propria senha e rotina.

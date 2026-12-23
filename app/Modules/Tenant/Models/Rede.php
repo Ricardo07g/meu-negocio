@@ -20,8 +20,14 @@ use Illuminate\Support\Carbon;
  * @property string $nome
  * @property StatusRede $status
  * @property bool $exigir_2fa
- * @property bool $exigir_2fa_exportar
- * @property ModoExportacao $exigir_2fa_exportar_modo
+ * @property bool $confirmacao_ligada
+ * @property ModoExportacao $confirmacao_exportacao_modo
+ * @property bool $confirmacao_exportacoes
+ * @property bool $confirmacao_contas_admin
+ * @property bool $confirmacao_usuarios
+ * @property bool $confirmacao_perfis
+ * @property string $confirmacao_metodo
+ * @property int $confirmacao_minutos
  * @property bool $troca_senha_periodica
  * @property int $troca_senha_dias
  * @property Carbon|null $troca_senha_desde
@@ -58,6 +64,9 @@ class Rede extends Model
     protected array $atividadeIgnorar = [
         'troca_senha_desde', 'troca_senha_pedida_em', 'troca_senha_vale_a_partir',
         'computador_autorizado', 'computador_autorizado_meses',
+        // Confirmacao de identidade (ADR-0038): ligar, desligar e cada ajuste tem linha propria com antes e depois.
+        'confirmacao_ligada', 'confirmacao_exportacao_modo', 'confirmacao_exportacoes', 'confirmacao_contas_admin',
+        'confirmacao_usuarios', 'confirmacao_perfis', 'confirmacao_metodo', 'confirmacao_minutos',
     ];
 
     /**
@@ -65,7 +74,14 @@ class Rede extends Model
      * exportacao seria null ate o `refresh()`. Fora do $fillable de proposito, como as exigencias.
      */
     protected $attributes = [
-        'exigir_2fa_exportar_modo' => ModoExportacao::Janela->value,
+        'confirmacao_ligada' => false,
+        'confirmacao_exportacao_modo' => ModoExportacao::Janela->value,
+        'confirmacao_exportacoes' => true,
+        'confirmacao_contas_admin' => true,
+        'confirmacao_usuarios' => false,
+        'confirmacao_perfis' => false,
+        'confirmacao_metodo' => 'senha_ou_codigo',
+        'confirmacao_minutos' => 15,
         'troca_senha_periodica' => false,
         'troca_senha_dias' => 45,
         'computador_autorizado' => false,
@@ -77,8 +93,13 @@ class Rede extends Model
         return [
             'status' => StatusRede::class,
             'exigir_2fa' => 'boolean',
-            'exigir_2fa_exportar' => 'boolean',
-            'exigir_2fa_exportar_modo' => ModoExportacao::class,
+            'confirmacao_ligada' => 'boolean',
+            'confirmacao_exportacao_modo' => ModoExportacao::class,
+            'confirmacao_exportacoes' => 'boolean',
+            'confirmacao_contas_admin' => 'boolean',
+            'confirmacao_usuarios' => 'boolean',
+            'confirmacao_perfis' => 'boolean',
+            'confirmacao_minutos' => 'integer',
             'troca_senha_periodica' => 'boolean',
             'troca_senha_dias' => 'integer',
             'troca_senha_desde' => 'datetime',

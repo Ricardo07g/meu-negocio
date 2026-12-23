@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\Seguranca\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Seguranca\Enums\ResultadoConfirmacao;
+use App\Modules\Seguranca\Enums\{MetodoDeConfirmacao, ParteDaConfirmacao, ResultadoConfirmacao};
 use App\Modules\Seguranca\Requests\ConfirmarIdentidadeRequest;
-use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade, SuspensaoDeConta};
+use App\Modules\Seguranca\Services\{BloqueioDeConta, ConfiguracoesDeSeguranca, ConfirmacaoDeIdentidade, PoliticaDeConfirmacao, SuspensaoDeConta};
 use App\Modules\Seguranca\Support\PasseDeDownload;
+use App\Modules\Usuario\Models\Usuario;
 use App\Traits\TratamentoErros;
-use Illuminate\Http\{RedirectResponse, Request};
+use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
@@ -26,7 +27,45 @@ class ConfirmacaoDeIdentidadeController extends Controller
         private ConfirmacaoDeIdentidade $service,
         private BloqueioDeConta $bloqueio,
         private PasseDeDownload $passe,
+        private PoliticaDeConfirmacao $politica,
     ) {}
+
+    /**
+     * A pagina pergunta antes de enviar o formulario (ADR-0038): a acao destas partes precisa de
+     * confirmacao agora? Se precisa, de que forma — o codigo, a senha ou, com "so o codigo" e sem
+     * 2FA, configurar no Meu Perfil. So orienta a pagina: quem barra e o `confirmar.identidade`.
+     */
+    public function situacao(Request $request): JsonResponse
+    {
+        /** @var Usuario $usuario */
+        $usuario = $request->user();
+        $rede = $usuario->rede;
+        $partes = array_values(array_filter(array_map(
+            fn (string $parte): ?ParteDaConfirmacao => ParteDaConfirmacao::tryFrom(trim($parte)),
+            explode(',', (string) $request->query('partes', '')),
+        )));
+        $pelaParte = $partes !== [] && $this->politica->exige($rede, ...$partes);
+        $metodo = $pelaParte ? $this->politica->metodo($rede) : MetodoDeConfirmacao::SenhaOuCodigo;
+        $temCodigo = $usuario->temDoisFatoresAtivo();
+
+        if (! $pelaParte && ! $this->service->exigida($request)) {
+            $precisa = false;
+        } elseif ($metodo === MetodoDeConfirmacao::SoCodigo) {
+            $precisa = ! $temCodigo || ! $this->service->validaPorSegundoFator($request);
+        } else {
+            $precisa = ! $this->service->valida($request);
+        }
+
+        return response()->json([
+            'precisa' => $precisa,
+            'forma' => $metodo === MetodoDeConfirmacao::SoCodigo && ! $temCodigo ? 'configurar_2fa' : ($temCodigo ? 'codigo' : 'senha'),
+            'minutos' => $temCodigo ? $this->politica->minutosDoCodigo($rede) : PoliticaDeConfirmacao::MINUTOS_DA_SENHA,
+            'minutos_do_codigo' => PoliticaDeConfirmacao::rotuloDosMinutos($this->politica->minutosDoCodigo($rede)),
+            'restantes' => $this->service->tentativasRestantes($usuario),
+            'perfil_url' => route('perfil.index', ['aba' => 'seguranca']),
+            'login_url' => route('login'),
+        ]);
+    }
 
     public function mostrar(Request $request): View|RedirectResponse
     {
@@ -50,15 +89,22 @@ class ConfirmacaoDeIdentidadeController extends Controller
                 'admin' => $usuario->ehAdminDoSistema(),
                 // Qual formulario errou (o da ajuda manda `origem`): o erro vai para ele. Nunca o valor.
                 'erroNaRecuperacao' => $request->old('origem') === 'recuperacao',
-                'convidarParaDoisFatores' => $usuario->ehAdminDoSistema() && ! $usuario->temDoisFatoresAtivo(),
+                // Quem confirma com a senha (vale 5 min) ve quanto o codigo do celular rende (ADR-0038).
+                'incentivoAoCodigo' => $usuario->temDoisFatoresAtivo()
+                    ? null
+                    : PoliticaDeConfirmacao::rotuloDosMinutos($this->politica->minutosDoCodigo($usuario->rede)),
             ]);
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar a confirmação de identidade');
         }
     }
 
-    public function confirmar(ConfirmarIdentidadeRequest $request): RedirectResponse
+    public function confirmar(ConfirmarIdentidadeRequest $request): RedirectResponse|JsonResponse
     {
+        if ($request->expectsJson()) {
+            return $this->confirmarNaPagina($request);
+        }
+
         try {
             // Sem trim: a senha vale como foi digitada (o codigo do 2FA e normalizado no service).
             $usuario = $request->user();
@@ -121,5 +167,75 @@ class ConfirmacaoDeIdentidadeController extends Controller
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao confirmar a identidade');
         }
+    }
+
+    /**
+     * A janela sobre o formulario (ADR-0038): o mesmo `tentar` da tela, com resposta em JSON. A
+     * pagina reenvia o formulario sozinha no 200; o 5o erro encerra a sessao (401 `encerrada`).
+     */
+    private function confirmarNaPagina(ConfirmarIdentidadeRequest $request): JsonResponse
+    {
+        try {
+            /** @var Usuario $usuario */
+            $usuario = $request->user();
+
+            // O codigo da janela e da acao do formulario: um download pedido antes e abandonado
+            // (modo "a cada download") nao vira passagem com ele — como o `pedir()` da tela inteira.
+            $this->passe->descartarPedido($request);
+            $resultado = $this->service->tentar($request, $usuario, (string) $request->input('valor'));
+
+            return match ($resultado) {
+                ResultadoConfirmacao::Confirmada => $this->confirmadaNaPagina($request),
+                ResultadoConfirmacao::Estourada => $this->encerradaNaPagina($request, $usuario),
+                ResultadoConfirmacao::Aguardar => response()->json([
+                    'message' => "Muitas tentativas. Tente novamente em {$this->service->minutosParaTentarDeNovo($usuario)} minutos.",
+                    'errors' => ['valor' => ["Muitas tentativas. Tente novamente em {$this->service->minutosParaTentarDeNovo($usuario)} minutos."]],
+                    'restantes' => null,
+                ], 422),
+                ResultadoConfirmacao::JaUsado => response()->json([
+                    'message' => ConfiguracoesDeSeguranca::MSG_CODIGO_JA_USADO,
+                    'errors' => ['valor' => [ConfiguracoesDeSeguranca::MSG_CODIGO_JA_USADO]],
+                    'restantes' => null,
+                ], 422),
+                ResultadoConfirmacao::Recusada => $this->recusadaNaPagina($usuario),
+            };
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => 'Não foi possível confirmar agora. Tente de novo.'], 500);
+        }
+    }
+
+    private function confirmadaNaPagina(Request $request): JsonResponse
+    {
+        // A janela nao sai da pagina: nenhum destino guardado por um pedido anterior vale mais.
+        $request->session()->forget([ConfirmacaoDeIdentidade::CHAVE_DESTINO, ConfirmacaoDeIdentidade::CHAVE_DESTINO_REPETIR]);
+
+        return response()->json(['confirmada' => true]);
+    }
+
+    private function recusadaNaPagina(Usuario $usuario): JsonResponse
+    {
+        $mensagem = $this->service->metodo($usuario) === 'codigo' ? 'Código inválido.' : 'Senha incorreta.';
+
+        return response()->json([
+            'message' => $mensagem,
+            'errors' => ['valor' => [$mensagem]],
+            'restantes' => $this->service->tentativasRestantes($usuario),
+        ], 422);
+    }
+
+    private function encerradaNaPagina(Request $request, Usuario $usuario): JsonResponse
+    {
+        $usuario->refresh();
+        $mensagem = $usuario->estaSuspenso() ? SuspensaoDeConta::MENSAGEM : $this->bloqueio->mensagem($usuario);
+
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+        // A pagina leva ao login: la a mensagem tambem fica (sessao nova).
+        $request->session()->flash('erro', $mensagem);
+
+        return response()->json(['message' => $mensagem, 'encerrada' => true], 401);
     }
 }

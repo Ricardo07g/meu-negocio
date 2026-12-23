@@ -3,6 +3,7 @@
     'editar' => null,
     'excluir' => null,
     'confirmacao' => 'Excluir este registro?',
+    'confirmarIdentidade' => null,
     'permissaoEditar' => null,
     'permissaoExcluir' => null,
 ])
@@ -17,6 +18,7 @@
     Props (toda URL omitida some do menu):
       - ver / editar / excluir (string|null): URLs. `excluir` vira form DELETE.
       - confirmacao (string):                 texto do SweetAlert de exclusao.
+      - confirmarIdentidade (string|null):    parte da "confirme que e voce" (ADR-0038) no form de excluir.
       - permissaoEditar / permissaoExcluir:   slugs de gate. Omita para nao checar.
 
     O $slot entra antes do divisor, para acoes especificas da tela.
@@ -65,7 +67,7 @@
             <li class="dropdown-divider"></li>
             @endif
             <li>
-                <form action="{{ $excluir }}" method="POST" data-confirm="{{ $confirmacao }}">
+                <form action="{{ $excluir }}" method="POST" data-confirm="{{ $confirmacao }}" @if($confirmarIdentidade) data-confirmar-identidade="{{ $confirmarIdentidade }}" @endif>
                     @csrf @method('DELETE')
                     <button type="submit" class="dropdown-item text-danger">
                         <i class="feather-trash-2 me-3"></i>

@@ -22,7 +22,8 @@ enum OrigemDoBloqueio: string
             self::Login => 'Login',
             self::Confirmacao => 'Confirmação de identidade',
             self::Configuracoes => 'Configurações de segurança',
-            self::TrocaDeSenha => 'Troca de senha obrigatória',
+            // A troca obrigatoria e a do Meu Perfil (ADR-0038): as duas pedem a senha atual.
+            self::TrocaDeSenha => 'Troca de senha',
         };
     }
 }

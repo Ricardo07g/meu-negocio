@@ -37,8 +37,7 @@ class ExigirComputadorAutorizado
     {
         $rota = $request->route();
 
-        return $rota instanceof Route
-            && in_array('confirmar.identidade:'.ConfirmacaoDeIdentidade::VOLTAR, $rota->gatherMiddleware(), true);
+        return $rota instanceof Route && ConfirmacaoDeIdentidade::ehRotaDeDownload($rota);
     }
 
     public function handle(Request $request, Closure $next): Response

@@ -127,7 +127,7 @@
                             <select name="atendente_id" id="atendenteSelect" class="form-select @error('atendente_id') is-invalid @enderror">
                                 <option value="">Selecione...</option>
                                 @foreach($atendentes as $atendente)
-                                <option value="{{ $atendente->id }}" {{ old('atendente_id') == $atendente->id ? 'selected' : '' }}>{{ $atendente->nome }}</option>
+                                <option value="{{ $atendente->id }}" {{ old('atendente_id') == $atendente->id ? 'selected' : '' }}>{{ $atendente->nomeNaLista() }}</option>
                                 @endforeach
                             </select>
                             @error('atendente_id') <div class="invalid-feedback">{{ $message }}</div> @enderror

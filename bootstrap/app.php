@@ -59,7 +59,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // nao aparam a senha (`password` e afins ja ficam de fora), entao o campo da tela tambem
         // nao. O middleware e global e roda antes do roteamento: o caminho identifica a rota.
         $middleware->trimStrings(except: [
-            fn (Request $request): bool => $request->isMethod('POST') && $request->is('confirmar-identidade', 'senha/trocar'),
+            fn (Request $request): bool => $request->isMethod('POST') && $request->is('confirmar-identidade', 'senha/trocar', 'perfil/senha'),
         ]);
 
         // Uma operacao = um lote na trilha de auditoria (so requests de escrita).

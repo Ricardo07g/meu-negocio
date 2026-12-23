@@ -108,6 +108,7 @@ class CriarVendaRequest extends FormRequest
             (int) $this->user()->rede_id,
             ContextoEmpresa::resolver(),
             $agendamento === null,
+            $agendamento ? (int) $agendamento->atendente_id : null,
         );
 
         if ($agendamento) {

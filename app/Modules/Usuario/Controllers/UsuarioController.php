@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Usuario\Controllers;
 
+use App\Exceptions\NegocioException;
 use App\Http\Controllers\Controller;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Tenant\Models\Empresa;
@@ -13,7 +14,7 @@ use App\Modules\Usuario\Requests\SalvarUsuarioRequest;
 use App\Modules\Usuario\Services\UsuarioService;
 use App\Support\PlanoVigente;
 use App\Traits\{SincronizaImagemUnica, TratamentoErros};
-use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\{JsonResponse, RedirectResponse, Request};
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
@@ -43,7 +44,14 @@ class UsuarioController extends Controller
                 ? $this->service->resumoDoisFatores()
                 : null;
 
-            return view('usuario::index', compact('usuarios', 'limite', 'resumoDoisFatores'));
+            // Quantos agendamentos marcados cada um tem: o interruptor avisa antes de inativar. O
+            // Admin conta a rede toda; quem nao e Admin, so as unidades que ve.
+            $futuros = $this->service->agendamentosFuturosPorUsuario(
+                collect($usuarios->items())->pluck('id')->map(fn ($id): int => (int) $id)->values()->all(),
+                todaARede: (bool) auth()->user()?->ehAdminDoSistema(),
+            );
+
+            return view('usuario::index', compact('usuarios', 'limite', 'resumoDoisFatores', 'futuros'));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao listar usuários');
         }
@@ -111,12 +119,38 @@ class UsuarioController extends Controller
     {
         try {
             $this->authorize('delete', $usuario);
-            $this->service->excluir($usuario);
+            $autor = auth()->user();
+            $this->service->excluir($autor instanceof Usuario ? $autor : $usuario, $usuario);
 
             return redirect()->route('usuarios.index')->with('sucesso', 'Usuário excluído com sucesso.');
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao excluir usuário');
         }
+    }
+
+    /**
+     * O interruptor da lista (ADR-0038): JSON para a pagina trocar o estado sem recarregar. As
+     * recusas (a si mesmo, ultimo Admin ativo) voltam 422 com a mensagem.
+     */
+    public function ativo(Request $request, Usuario $usuario): JsonResponse|RedirectResponse
+    {
+        $this->authorize('update', $usuario);
+        $ativo = (bool) $request->validate(['ativo' => ['required', 'boolean']])['ativo'];
+        $autor = $request->user();
+        abort_unless($autor instanceof Usuario, 403);
+
+        try {
+            $this->service->definirAtivo($autor, $usuario, $ativo);
+        } catch (NegocioException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            return $this->tratarErro($e, 'Erro ao ativar ou inativar usuário');
+        }
+
+        return response()->json([
+            'ativo' => $ativo,
+            'mensagem' => $ativo ? "Conta de {$usuario->nome} ativada de novo." : "Conta de {$usuario->nome} inativada.",
+        ]);
     }
 
     /**

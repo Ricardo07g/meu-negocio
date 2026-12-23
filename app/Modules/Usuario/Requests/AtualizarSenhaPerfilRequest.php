@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Modules\Usuario\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
@@ -19,15 +18,8 @@ class AtualizarSenhaPerfilRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'senha_atual' => [
-                'required',
-                'string',
-                function (string $atributo, mixed $valor, \Closure $falhar) {
-                    if (! Hash::check((string) $valor, (string) $this->user()->password)) {
-                        $falhar('A senha atual informada está incorreta.');
-                    }
-                },
-            ],
+            // So o formato: a senha atual e conferida no controller, que conta o erro no bloqueio.
+            'senha_atual' => ['required', 'string'],
             'password' => ['required', 'string', Password::defaults(), 'confirmed', Rule::notIn([$this->input('senha_atual')])],
         ];
     }

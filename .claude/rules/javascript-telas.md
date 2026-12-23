@@ -82,6 +82,18 @@ sem o nonce da requisicao **nao executa** — a tela fica sem JS e so o console 
 `form.requestSubmit()`. Quando quiser justamente pular (o SweetAlert ja confirmou), `submit()` e o
 certo — e o padrao dos forms ocultos da assinatura.
 
+## "Confirme que e voce" ao salvar: `data-confirmar-identidade` (ADR-0038)
+Form de gestao de usuarios/perfis leva `data-confirmar-identidade="<partes>"` (`usuarios`,
+`contas_admin`, `perfis`, `exportacoes`; virgula separa) e, no cadastro, `data-confirmar-se-admin` (le
+o `option[data-perfil-admin]` do `select[name=papel]`). O `resources/js/confirmar-identidade.js` (no
+layout logado) segura o submit, pergunta `identidade.situacao` e, se precisa, abre a janela (6 caixas
+ou senha) e reenvia com `requestSubmit(submitter)` — o que foi digitado fica. Ordem: o listener do
+proprio form (`data-confirm`) roda antes; o reenvio marca `data-confirmed`. Acao que nao e form:
+`await MN.confirmarIdentidade(partes)` (true = seguir). O spinner do `mn-admin.js` decide num
+`setTimeout(0)`, depois de todos os listeners: um submit barrado por listener do document nao acende.
+**Form com `<x-codigo-verificacao>` nao leva `data-confirm`**: o 6o digito envia sozinho e trava as
+caixas em "verificando"; cancelar a pergunta deixaria a tela presa.
+
 ## Conteudo injetado por AJAX perde os handlers
 
 Handlers ligados no `DOMContentLoaded` so alcancam o que existia no load. Telas com polling (extrato

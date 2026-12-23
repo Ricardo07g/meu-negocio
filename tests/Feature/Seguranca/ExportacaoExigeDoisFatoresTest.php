@@ -18,7 +18,7 @@ use Tests\TestCase;
 
 /**
  * Verificacao em duas etapas para exportar (configuracoes de seguranca, spec 8.5): com
- * `redes.exigir_2fa_exportar` ligado, as quatro exportacoes barram quem nao tem 2FA e pedem a
+ * `redes.confirmacao_ligada` ligado, as quatro exportacoes barram quem nao tem 2FA e pedem a
  * confirmacao aberta por segundo fator (codigo do app ou de recuperacao, nunca a senha) de quem
  * tem — mesmo com `CONFIRMACAO_IDENTIDADE_MODO=desligado`, que e como a suite roda.
  */
@@ -27,7 +27,7 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
     use DoisFatores;
     use RefreshDatabase;
 
-    private const MENSAGEM = 'Sua rede exige a verificação em duas etapas para exportar.';
+    private const MENSAGEM = 'Sua rede pede o código do celular para esta ação. Configure a verificação em duas etapas no Meu Perfil.';
 
     private Rede $rede;
 
@@ -55,7 +55,7 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
 
     private function exigirNaRede(Rede $rede, bool $exigir = true): void
     {
-        $rede->forceFill(['exigir_2fa_exportar' => $exigir])->save();
+        $rede->forceFill(['confirmacao_ligada' => $exigir, 'confirmacao_metodo' => 'so_codigo', 'confirmacao_exportacoes' => true])->save();
 
         // O usuario logado e a mesma instancia em todas as requisicoes do teste: sem isso ele
         // continuaria lendo a rede que carregou antes da mudanca.
@@ -120,7 +120,7 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
     {
         $this->exigirNaRede($this->rede);
 
-        $this->exportarExtrato()->assertRedirect(route('seguranca.exportacao-exige-2fa'));
+        $this->exportarExtrato()->assertRedirect(route('seguranca.exige-2fa'));
 
         $this->assertSame(0, Exportacao::count());
         Bus::assertNothingDispatched();
@@ -131,7 +131,7 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
         $exportacao = $this->exportacaoPronta();
         $this->exigirNaRede($this->rede);
 
-        $this->get($this->urlBaixar($exportacao))->assertRedirect(route('seguranca.exportacao-exige-2fa'));
+        $this->get($this->urlBaixar($exportacao))->assertRedirect(route('seguranca.exige-2fa'));
     }
 
     public function test_admin_sem_2fa_nao_exporta_a_auditoria(): void
@@ -139,7 +139,7 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
         $this->exigirNaRede($this->rede);
 
         $this->get(route('auditoria.exportar', $this->periodoDaAuditoria()))
-            ->assertRedirect(route('seguranca.exportacao-exige-2fa'));
+            ->assertRedirect(route('seguranca.exige-2fa'));
 
         $this->nenhumaExportacaoDaAuditoriaNaTrilha();
     }
@@ -151,7 +151,7 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
         $periodo = $this->periodoDaAuditoria();
 
         $this->get(route('auditoria.pdf', ['de' => $periodo['de'], 'ate' => $periodo['ate']]))
-            ->assertRedirect(route('seguranca.exportacao-exige-2fa'));
+            ->assertRedirect(route('seguranca.exige-2fa'));
 
         $this->nenhumaExportacaoDaAuditoriaNaTrilha();
     }
@@ -163,11 +163,11 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
 
         $this->postJson(route('contas.exportar', $this->conta), ['de' => '2026-07-01', 'ate' => '2026-07-31', 'formato' => 'csv'])
             ->assertForbidden()
-            ->assertExactJson(['message' => self::MENSAGEM]);
+            ->assertExactJson(['message' => self::MENSAGEM, 'exige_2fa' => true, 'perfil_url' => route('perfil.index', ['aba' => 'seguranca'])]);
 
         // As outras tres exportacoes respondem igual.
         foreach ([$this->urlBaixar($exportacao), route('auditoria.exportar', $this->periodoDaAuditoria()), route('auditoria.pdf', $this->periodoDaAuditoria())] as $url) {
-            $this->getJson($url)->assertForbidden()->assertExactJson(['message' => self::MENSAGEM]);
+            $this->getJson($url)->assertForbidden()->assertExactJson(['message' => self::MENSAGEM, 'exige_2fa' => true, 'perfil_url' => route('perfil.index', ['aba' => 'seguranca'])]);
         }
 
         $this->assertSame(1, Exportacao::count(), 'Só a exportação criada no preparo do teste.');
@@ -178,10 +178,10 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
         $perfil = $this->garantirRole('Financeiro', $this->rede);
         $perfil->givePermissionTo('conta.ver');
         $comum = $this->criarUsuarioComum($this->rede, $this->empresa, 'Financeiro');
-        $this->rede->forceFill(['exigir_2fa_exportar' => true])->save();
+        $this->rede->forceFill(['confirmacao_ligada' => true, 'confirmacao_metodo' => 'so_codigo'])->save();
         $this->actingAs($comum);
 
-        $this->exportarExtrato()->assertRedirect(route('seguranca.exportacao-exige-2fa'));
+        $this->exportarExtrato()->assertRedirect(route('seguranca.exige-2fa'));
 
         $this->assertSame(0, Exportacao::count());
     }
@@ -309,22 +309,22 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
     public function test_exigencia_de_outra_rede_nao_afeta(): void
     {
         $outra = $this->criarRede('B');
-        $outra['rede']->forceFill(['exigir_2fa_exportar' => true])->save();
+        $outra['rede']->forceFill(['confirmacao_ligada' => true, 'confirmacao_metodo' => 'so_codigo'])->save();
 
         $this->exportarExtrato()->assertRedirect(route('contas.extrato', ['conta' => $this->conta]));
 
         $this->assertSame(1, Exportacao::count());
-        $this->assertFalse($this->rede->refresh()->exigir_2fa_exportar);
+        $this->assertFalse($this->rede->refresh()->confirmacao_ligada);
     }
 
     // ── Tela de bloqueio ────────────────────────────────────────────────
 
     public function test_tela_de_bloqueio_mostra_o_caminho(): void
     {
-        $this->get(route('seguranca.exportacao-exige-2fa'))
+        $this->get(route('seguranca.exige-2fa'))
             ->assertOk()
-            ->assertSee('Sua rede exige a verificação em duas etapas para exportar')
-            ->assertSee('Para exportar, configure a verificação em duas etapas na sua conta.')
+            ->assertSee('Sua rede pede o código do celular para esta ação')
+            ->assertSee('Para continuar, configure a verificação em duas etapas na sua conta.')
             ->assertSee('Configurar agora')
             ->assertSee(route('perfil.index', ['aba' => 'seguranca']), false)
             ->assertSee('Voltar');
@@ -333,7 +333,7 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
     public function test_voltar_leva_para_a_pagina_anterior_do_proprio_site(): void
     {
         $this->from(route('auditoria.index'))
-            ->get(route('seguranca.exportacao-exige-2fa'))
+            ->get(route('seguranca.exige-2fa'))
             ->assertOk()
             ->assertSee('href="'.route('auditoria.index').'"', false);
     }
@@ -343,7 +343,7 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
         // `from()` grava a pagina anterior so na sessao (sem cabecalho Referer): e o caso de quem chega
         // sem Referer e cuja pagina anterior e o proprio download barrado.
         $this->from(route('auditoria.exportar', $this->periodoDaAuditoria()))
-            ->get(route('seguranca.exportacao-exige-2fa'))
+            ->get(route('seguranca.exige-2fa'))
             ->assertOk()
             ->assertSee('<a href="'.route('dashboard').'" class="btn btn-light">', false);
     }
@@ -351,7 +351,7 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
     public function test_voltar_nunca_leva_para_outro_site(): void
     {
         $this->withHeader('referer', 'https://outro-site.exemplo.test/pagina')
-            ->get(route('seguranca.exportacao-exige-2fa'))
+            ->get(route('seguranca.exige-2fa'))
             ->assertOk()
             ->assertDontSee('outro-site.exemplo.test', false)
             ->assertSee('href="'.route('dashboard').'"', false);
@@ -361,6 +361,6 @@ class ExportacaoExigeDoisFatoresTest extends TestCase
     {
         $this->app['auth']->forgetGuards();
 
-        $this->get(route('seguranca.exportacao-exige-2fa'))->assertRedirect(route('login'));
+        $this->get(route('seguranca.exige-2fa'))->assertRedirect(route('login'));
     }
 }

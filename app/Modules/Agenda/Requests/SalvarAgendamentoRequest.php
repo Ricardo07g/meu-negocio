@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Agenda\Requests;
 
+use App\Modules\Agenda\Models\Agendamento;
 use App\Support\Agenda\RegrasDeVinculo;
 use App\Support\ContextoEmpresa;
 use Illuminate\Foundation\Http\FormRequest;
@@ -40,6 +41,15 @@ class SalvarAgendamentoRequest extends FormRequest
             (int) $this->user()->rede_id,
             ContextoEmpresa::resolver(),
             $criando,
+            $this->atendenteAtual(),
         );
+    }
+
+    /** Na edicao, quem ja atende o agendamento (vale mesmo inativo — ADR-0038). */
+    private function atendenteAtual(): ?int
+    {
+        $agendamento = $this->route('agendamento');
+
+        return $agendamento instanceof Agendamento ? (int) $agendamento->atendente_id : null;
     }
 }

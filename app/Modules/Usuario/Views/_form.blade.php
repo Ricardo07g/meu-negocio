@@ -73,7 +73,7 @@
                         <option value="{{ $papelAtual }}" selected>{{ $papelAtual }}</option>
                     @endif
                     @foreach($papeis as $papel)
-                        <option value="{{ $papel }}" {{ $papelSelecionado == $papel ? 'selected' : '' }}>{{ $papel }}</option>
+                        <option value="{{ $papel }}" {{ $papelSelecionado == $papel ? 'selected' : '' }} @if(\App\Modules\PerfilAcesso\Models\PerfilAcesso::nomeReservado((string) $papel)) data-perfil-admin @endif>{{ $papel }}</option>
                     @endforeach
                 </select>
                 @if (count($papeis) === 1 && $papeis->first() === 'Admin')

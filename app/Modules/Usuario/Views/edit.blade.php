@@ -8,7 +8,9 @@
 @endsection
 
 @section('content')
-    <form action="{{ route('usuarios.update', $usuario) }}" method="POST" enctype="multipart/form-data">
+    {{-- "Confirme que e voce" ao salvar (ADR-0038): o Admin e a parte Contas de Admin; dar o perfil Admin a soma. --}}
+    <form action="{{ route('usuarios.update', $usuario) }}" method="POST" enctype="multipart/form-data"
+          @if($usuario->ehAdminDoSistema()) data-confirmar-identidade="contas_admin" @else data-confirmar-identidade="usuarios" data-confirmar-se-admin @endif>
         @csrf @method('PUT')
 
         @include('usuario::_form', ['entidade' => $usuario])
@@ -36,7 +38,8 @@
                         <p class="fs-12 text-muted mb-0">Confirme que a atividade foi legítima. O usuário poderá entrar de novo.</p>
                     </div>
                     <form action="{{ route('usuarios.reativar', $usuario) }}" method="POST"
-                          data-confirm="Reativar a conta deste usuário? Ele poderá entrar de novo.">
+                          data-confirm="Reativar a conta deste usuário? Ele poderá entrar de novo."
+                          data-confirmar-identidade="{{ $usuario->ehAdminDoSistema() ? 'contas_admin' : 'usuarios' }}">
                         @csrf
                         <button type="submit" class="btn btn-outline-primary"><i class="feather-unlock me-2"></i>Reativar conta</button>
                     </form>
@@ -54,7 +57,8 @@
                         <p class="fs-12 text-muted mb-0">Se o usuário perdeu o celular e os códigos de recuperação, redefina para ele configurar de novo.</p>
                     </div>
                     <form action="{{ route('usuarios.redefinir-2fa', $usuario) }}" method="POST"
-                          data-confirm="Redefinir a verificação em duas etapas deste usuário? Ele entrará só com a senha até configurar de novo.">
+                          data-confirm="Redefinir a verificação em duas etapas deste usuário? Ele entrará só com a senha até configurar de novo."
+                          data-confirmar-identidade="{{ $usuario->ehAdminDoSistema() ? 'contas_admin' : 'usuarios' }}">
                         @csrf
                         <button type="submit" class="btn btn-outline-danger"><i class="feather-rotate-ccw me-2"></i>Redefinir 2FA</button>
                     </form>

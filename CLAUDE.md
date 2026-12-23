@@ -124,7 +124,8 @@ Auditoria (trilha por rede e relatorio diario so do Admin, com exportacao — AD
 Seguranca (suspensao de conta, confirmacao de identidade e avisos por e-mail sobre o GuardaBot — ADR-0028;
 tela **Configuracoes** com itens ativos/inativos e nota 0-100 da rede — ADR-0030; troca de senha
 periodica e pedida pelo Admin — ADR-0034; acesso so por computador autorizado, com pedido, sino e
-tela **Computadores** — ADR-0037),
+tela **Computadores** — ADR-0037; confirmacao de identidade escolhida pela rede, ao salvar por cima do
+formulario — ADR-0038),
 Assinatura (licenca por empresa + trial de 15 dias renovavel, so Admin ve — ADR-0013),
 **Ia** (analise por IA com driver trocavel, cache por hash e cota diaria por empresa — ADR-0021;
 primeira consumidora: carteira RFM em `clientes/carteira`), Arquivo (uploads genericos —
@@ -132,7 +133,7 @@ imagens/PDFs via trait `TemArquivos`, storage R2 — ADR-0008; imagens normaliza
 -> dominio de cada modulo em `.claude/rules/modulos/{modulo}.md` (lazy).
 
 ## Banco de Dados — tabelas
-planos, redes (com `exigir_2fa`/`exigir_2fa_exportar`/`exigir_2fa_exportar_modo`/`troca_senha_*`/`computador_autorizado*`), empresas (com `plano_id` = licenca), usuarios (com `suspenso_em`/`motivo_suspensao`/`bloqueado_ate`/`senha_alterada_em`), clientes, servicos, agendamentos, vendas_etapas, vendas_produto,
+planos, redes (com `exigir_2fa`/`confirmacao_*`/`troca_senha_*`/`computador_autorizado*`), empresas (com `plano_id` = licenca), usuarios (com `suspenso_em`/`motivo_suspensao`/`bloqueado_ate`/`senha_alterada_em`), clientes, servicos, agendamentos, vendas_etapas, vendas_produto,
 venda_produto_itens, **pagamentos** (com `valor_tabela`/`vendedor_id`/`limite_desconto_vendedor`),
 **parcelas_pagamento, baixas_pagamento**, roles (perfis por rede, com `limite_desconto`), **despesas,
 parcelas_despesa, baixas_despesa, categorias_despesa**, produtos, categorias_produto,
@@ -209,19 +210,22 @@ movimentos_estoque, caixas, **formas_pagamento**, **formas_pagamento_taxas**, **
   conferencia: `guarda-bot:diagnosticar --ua=`. **Limite honesto:** agente de IA no Chrome real do usuario nao e
   detectavel com confiabilidade — a defesa e pegar o efeito (volume), nao a ferramenta; sinal de
   comportamento nunca bloqueia sozinho.
-- **Confirmacao de identidade** (ADR-0028): rotas criticas (e-mail/senha do perfil, usuarios,
-  perfis, exportacoes) passam por `confirmar.identidade` — codigo do 2FA ou senha, valida 15 min na
-  sessao, com limite de tentativas. Parametros: `:email` (so quando o e-mail muda) e
-  `:voltar` (downloads). `CONFIRMACAO_IDENTIDADE_MODO=desligado` desliga so a das rotas criticas; a
-  pedida por risco ou volume sai com `GUARDA_BOT_AREA_LOGADA_MODO`/`_VOLUME_MODO` em `observar`. Conta
-  suspensa so o Admin da rede reativa (Gestao de Usuarios). A tela de **Configuracoes** nao passa por
-  ele (pede so o codigo do app) e a exigencia de 2FA para **exportar** (`exportar.exige.2fa`) vale
-  mesmo com `CONFIRMACAO_IDENTIDADE_MODO=desligado` (ADR-0030). O 5o erro aqui tambem **bloqueia a conta
-  por 10 min** (contador `ConfirmacaoDeIdentidade::chaveDasTentativas`, somado pelas Configuracoes;
-  ADR-0031, altera o 0028). **Modo da exportacao** (`redes.exigir_2fa_exportar_modo`): `janela` (15 min)
-  ou `cada_download` — um codigo por arquivo, passagem de uso unico presa a URL (`PasseDeDownload`: o
-  pedido espera o codigo 15 min, a passagem vale 5 min). Codigo certo ja usado (anti-replay) e recusado
-  sem contar para o bloqueio.
+- **Confirmacao de identidade** (ADR-0028, **escolhida pela rede** desde o ADR-0038): por padrao o
+  sistema **nao pede**, salvo tres excecoes sempre ligadas — trocar o e-mail (`confirmar.identidade:email`),
+  a suspeita do anti-robo (risco/volume) e aprovar computador (`:computador`). O item **Confirmacao de
+  identidade** das Configuracoes (peso 20, chave `dois_fatores_exportar`) liga as **partes**
+  (`confirmar.identidade:<parte>`: `exportacoes`, `contas_admin` — alvo Admin —, `usuarios`, `perfis`),
+  com **metodo** ("senha ou codigo" | "so o codigo do app"), **validade** do codigo (15/30/60 min; a senha
+  vale sempre 5) e o **modo da exportacao** (`janela` | `cada_download` — um codigo por arquivo,
+  `PasseDeDownload`). Regra em `PoliticaDeConfirmacao`. Pede **so ao gravar**, numa janela sobre o
+  formulario (`data-confirmar-identidade` + `resources/js/confirmar-identidade.js`; sem JS, o fluxo da
+  tela + repetir). `CONFIRMACAO_IDENTIDADE_MODO=desligado` solta so e-mail e computador (parte marcada
+  vale mesmo assim); a suspeita sai com `GUARDA_BOT_AREA_LOGADA_MODO`/`_VOLUME_MODO` em `observar`. Meu
+  Perfil: trocar a senha pede so a senha atual; gerar codigos e desligar o 2FA, o codigo do app. Conta
+  suspensa so o Admin da rede reativa. O 5o erro de codigo (ou da senha atual) **bloqueia a conta por 10
+  min** (`ConfirmacaoDeIdentidade::chaveDasTentativas`; ADR-0031). Codigo certo ja usado (anti-replay) e
+  recusado sem contar. **Ativar/inativar usuario** pela lista (interruptor; o inativo sai das listas de
+  atendimento novo, os agendamentos ficam) e a rede nunca fica sem Admin ativo.
 - **Senha forte** (ADR-0030): padrao do sistema, sem chave — minimo de 10 caracteres com letra e
   numero; Meu Perfil e redefinicao por e-mail tambem recusam repetir a senha atual (a edicao pelo
   Admin, nao).
@@ -282,7 +286,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **2833 testes** (11310 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **2930 testes** (11662 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -297,7 +301,8 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   por rede (isolamento, nome reservado, migracao reversivel e alcada sobre o perfil Admin), o desconto
   pela tabela (conta em centavos, limite por perfil so do Admin, recusa acima do limite e formulario
   adulterado), e a interface pelo perfil (painel e menu por permissao e plano, botoes e rotas alinhados, catalogo sem
-  permissao morta).
+  permissao morta), e a confirmacao de identidade escolhida pela rede (partes, metodo, validade, janela
+  sobre o formulario, modo da exportacao) com o interruptor de usuario (trava do ultimo Admin).
 - `composer test` em **Postgres 18** (banco `meu_negocio_testes` do servico `pgsql`; `docker exec
   meu-negocio-app php artisan test` ou `docker compose run --rm --no-deps app php artisan test`; o CI usa um
   servico `postgres:18`) — ADR-0027. O `phpunit.xml` fixa os modos (GuardaBot e confirmacao desligados, CSP
@@ -323,7 +328,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
 - Skill `checklist-pre-pr` + comando `/pre-pr` rodam a porta de qualidade localmente.
 
 ## Documentacao
-- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (38 ADRs), `docs/AUTOMACAO.md` (esta
+- `README.md` (portfolio), `CONTRIBUTING.md`, `docs/ADR/` (39 ADRs), `docs/AUTOMACAO.md` (esta
   automacao), `docs/GUIA_DE_INTERFACE.md` (principios de UI com fontes, componentes e recomendacoes),
   `docs/FECHAMENTO_PORTFOLIO.md` e `docs/FASE_1_5_MULTI_EMPRESA.md` (historicos).
 

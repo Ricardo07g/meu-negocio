@@ -7,16 +7,18 @@ namespace App\Modules\Usuario\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Auditoria\Support\RegistroDeAcessos;
 use App\Modules\Auth\Services\DoisFatoresService;
-use App\Modules\Seguranca\Enums\TipoAviso;
-use App\Modules\Seguranca\Services\AvisosDeSeguranca;
+use App\Modules\Seguranca\Enums\{OrigemDoBloqueio, ResultadoConfirmacao, TipoAviso};
+use App\Modules\Seguranca\Services\{AvisosDeSeguranca, ConfirmacaoDeIdentidade};
 use App\Modules\Usuario\Requests\{AtualizarPerfilRequest, AtualizarSenhaPerfilRequest};
 use App\Traits\{SincronizaImagemUnica, TratamentoErros};
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\{Hash, RateLimiter};
 use Illuminate\View\View;
 
 class PerfilController extends Controller
 {
+    public const MSG_SENHA_ATUAL = 'A senha atual informada está incorreta.';
+
     use SincronizaImagemUnica, TratamentoErros;
 
     public function index(DoisFatoresService $doisFatores): View|RedirectResponse
@@ -65,13 +67,28 @@ class PerfilController extends Controller
         }
     }
 
-    public function atualizarSenha(AtualizarSenhaPerfilRequest $request, AvisosDeSeguranca $avisos): RedirectResponse
+    /**
+     * Trocar a propria senha pede so a senha atual (ADR-0038), sem "Confirme que e voce". O erro da
+     * senha atual conta no bloqueio de 5, como na troca obrigatoria: senao o formulario seria um
+     * oraculo para adivinhar a senha numa sessao esquecida aberta.
+     */
+    public function atualizarSenha(AtualizarSenhaPerfilRequest $request, AvisosDeSeguranca $avisos, ConfirmacaoDeIdentidade $confirmacao): RedirectResponse
     {
         try {
             $usuario = $request->user();
+
+            if (! Hash::check((string) $request->input('senha_atual'), (string) $usuario->password)) {
+                if ($confirmacao->registrarErroDeCodigo($usuario, OrigemDoBloqueio::TrocaDeSenha) === ResultadoConfirmacao::Estourada) {
+                    return $confirmacao->encerrarPorBloqueio($request, $usuario, OrigemDoBloqueio::TrocaDeSenha);
+                }
+
+                return back()->withErrors(['senha_atual' => self::MSG_SENHA_ATUAL]);
+            }
+
             $usuario->update([
                 'password' => Hash::make($request->input('password')),
             ]);
+            RateLimiter::clear(ConfirmacaoDeIdentidade::chaveDasTentativas($usuario));
             RegistroDeAcessos::senhaAlterada($usuario, $usuario);
             $avisos->avisarUsuario($usuario, TipoAviso::SenhaAlterada);
 
