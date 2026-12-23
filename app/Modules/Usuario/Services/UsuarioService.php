@@ -82,87 +82,93 @@ class UsuarioService
 
     public function atualizar(Usuario $usuario, UsuarioData $data): Usuario
     {
-        // Antes de qualquer escrita: perfil invalido nao deixa a edicao pela metade.
-        $perfil = $data->papel ? PerfilAcesso::atribuivelNaRede((int) $usuario->rede_id, $data->papel) : null;
+        // Uma transacao so: a edicao nao fica pela metade, e a trava do ultimo Admin cobre a troca
+        // de perfil. Os avisos por e-mail saem depois da resposta (defer), fora dela.
+        return DB::transaction(function () use ($usuario, $data): Usuario {
+            // Antes de qualquer escrita: perfil invalido nao deixa a edicao pela metade.
+            $perfil = $data->papel ? PerfilAcesso::atribuivelNaRede((int) $usuario->rede_id, $data->papel) : null;
 
-        // Tirar o perfil Admin do ultimo Admin ativo deixaria a rede sem quem a administre (ADR-0038).
-        if ($perfil !== null && $usuario->ehAdminDoSistema() && $perfil->name !== PerfilAcesso::ADMIN) {
-            DB::transaction(fn () => $this->garantirOutroAdminAtivo($usuario));
-        }
-
-        // Ativar/inativar pela edicao segue as regras do interruptor (a si mesmo, ultimo Admin, trilha).
-        if ($data->ativo !== null && $data->ativo !== (bool) $usuario->ativo) {
-            $autor = auth()->user();
-            $this->definirAtivo($autor instanceof Usuario ? $autor : $usuario, $usuario, $data->ativo);
-        }
-
-        $emailAntes = $usuario->email;
-
-        $campos = [
-            'nome' => $data->nome,
-            'email' => $data->email,
-        ];
-
-        if ($data->password) {
-            $campos['password'] = $data->password;
-        }
-
-        if ($data->empresa_id !== null) {
-            $campos['empresa_id'] = $data->empresa_id;
-        }
-
-        if ($data->atende !== null) {
-            $campos['atende'] = $data->atende;
-        }
-
-        $usuario->update($campos);
-        $emailMudou = $usuario->wasChanged('email');
-        $usuario->revalidarEmailSeAlterado();
-
-        if ($data->password) {
-            $quem = auth()->user();
-            RegistroDeAcessos::senhaAlterada($usuario, $quem instanceof Usuario ? $quem : null);
-            $this->avisos->avisarUsuario($usuario, TipoAviso::SenhaAlterada);
-        }
-
-        if ($emailMudou) {
-            $this->avisos->avisarUsuario($usuario, TipoAviso::EmailAlterado, emailExtra: $emailAntes);
-        }
-
-        if ($perfil !== null) {
-            $perfilAntes = $this->nomeDoPerfil($usuario);
-            $usuario->syncRoles([$perfil]);
-
-            if ($perfilAntes !== $perfil->name) {
-                activity('alteracoes')
-                    ->performedOn($usuario)
-                    ->causedBy(auth()->user())
-                    ->withProperties(['perfil' => ['antes' => $perfilAntes, 'depois' => $perfil->name]])
-                    ->log(DescricaoAtividade::AlterouPerfilDoUsuario->value);
-
-                $this->avisos->avisarAdminsDaRede((int) $usuario->rede_id, TipoAviso::PermissaoAlterada, [
-                    'usuario' => (string) $usuario->nome,
-                    'link' => route('usuarios.edit', $usuario),
-                ], excetoUsuarioId: auth()->id() ? (int) auth()->id() : null);
+            // Tirar o perfil Admin do ultimo Admin ativo deixaria a rede sem quem a administre (ADR-0038).
+            // A trava vale ate o fim desta transacao, que inclui o syncRoles: dois rebaixamentos ao
+            // mesmo tempo passam um de cada vez, e o segundo ja ve o primeiro gravado.
+            if ($perfil !== null && $usuario->ehAdminDoSistema() && $perfil->name !== PerfilAcesso::ADMIN) {
+                $this->garantirOutroAdminAtivo($usuario);
             }
-        }
 
-        if ($data->empresas !== null) {
-            // Pivot empresa_usuario tem rede_id obrigatorio.
-            $sync = collect($data->empresas)
-                ->mapWithKeys(fn ($id) => [(int) $id => ['rede_id' => $usuario->rede_id]])
-                ->all();
-            $usuario->empresas()->sync($sync);
-
-            // Usuario sem empresa default (criado pela tela, que nao tem o campo)
-            // ganha a primeira unidade a que tem acesso — senao fica sem unidade
-            // para abrir no login.
-            if ($usuario->empresa_id === null && ($primeira = collect($data->empresas)->first()) !== null) {
-                $usuario->update(['empresa_id' => (int) $primeira]);
+            // Ativar/inativar pela edicao segue as regras do interruptor (a si mesmo, ultimo Admin, trilha).
+            if ($data->ativo !== null && $data->ativo !== (bool) $usuario->ativo) {
+                $autor = auth()->user();
+                $this->definirAtivo($autor instanceof Usuario ? $autor : $usuario, $usuario, $data->ativo);
             }
-        }
 
-        return $usuario->fresh();
+            $emailAntes = $usuario->email;
+
+            $campos = [
+                'nome' => $data->nome,
+                'email' => $data->email,
+            ];
+
+            if ($data->password) {
+                $campos['password'] = $data->password;
+            }
+
+            if ($data->empresa_id !== null) {
+                $campos['empresa_id'] = $data->empresa_id;
+            }
+
+            if ($data->atende !== null) {
+                $campos['atende'] = $data->atende;
+            }
+
+            $usuario->update($campos);
+            $emailMudou = $usuario->wasChanged('email');
+            $usuario->revalidarEmailSeAlterado();
+
+            if ($data->password) {
+                $quem = auth()->user();
+                RegistroDeAcessos::senhaAlterada($usuario, $quem instanceof Usuario ? $quem : null);
+                $this->avisos->avisarUsuario($usuario, TipoAviso::SenhaAlterada);
+            }
+
+            if ($emailMudou) {
+                $this->avisos->avisarUsuario($usuario, TipoAviso::EmailAlterado, emailExtra: $emailAntes);
+            }
+
+            if ($perfil !== null) {
+                $perfilAntes = $this->nomeDoPerfil($usuario);
+                $usuario->syncRoles([$perfil]);
+
+                if ($perfilAntes !== $perfil->name) {
+                    activity('alteracoes')
+                        ->performedOn($usuario)
+                        ->causedBy(auth()->user())
+                        ->withProperties(['perfil' => ['antes' => $perfilAntes, 'depois' => $perfil->name]])
+                        ->log(DescricaoAtividade::AlterouPerfilDoUsuario->value);
+
+                    $this->avisos->avisarAdminsDaRede((int) $usuario->rede_id, TipoAviso::PermissaoAlterada, [
+                        'usuario' => (string) $usuario->nome,
+                        'link' => route('usuarios.edit', $usuario),
+                    ], excetoUsuarioId: auth()->id() ? (int) auth()->id() : null);
+                }
+            }
+
+            if ($data->empresas !== null) {
+                // Pivot empresa_usuario tem rede_id obrigatorio.
+                $sync = collect($data->empresas)
+                    ->mapWithKeys(fn ($id) => [(int) $id => ['rede_id' => $usuario->rede_id]])
+                    ->all();
+                $usuario->empresas()->sync($sync);
+
+                // Usuario sem empresa default (criado pela tela, que nao tem o campo)
+                // ganha a primeira unidade a que tem acesso — senao fica sem unidade
+                // para abrir no login.
+                if ($usuario->empresa_id === null && ($primeira = collect($data->empresas)->first()) !== null) {
+                    $usuario->update(['empresa_id' => (int) $primeira]);
+                }
+            }
+
+            return $usuario->fresh();
+        });
     }
 
     private function nomeDoPerfil(Usuario $usuario): ?string
@@ -229,8 +235,8 @@ class UsuarioService
 
     /**
      * A trava do ultimo Admin (spec 8.9): sem outro Admin ativo e nao excluido na rede, recusa.
-     * Trava as linhas dos Admins da rede ate o fim da transacao de quem chama: dois Admins se
-     * inativando ao mesmo tempo passam um de cada vez, e o segundo ja ve o primeiro gravado.
+     * Trava a linha da rede ate o fim da transacao de quem chama (rebaixar, inativar, excluir): duas
+     * dessas acoes ao mesmo tempo passam uma de cada vez, e a segunda ja ve a primeira gravada.
      *
      * @throws NegocioException
      */
@@ -240,11 +246,16 @@ class UsuarioService
             return;
         }
 
+        // Trava a linha da rede ANTES de contar. No Postgres (read committed) a consulta que espera
+        // uma trava ainda le os perfis de quando comecou: travar as linhas dos Admins na propria
+        // contagem deixaria dois rebaixamentos simultaneos passarem. Com a rede travada primeiro, a
+        // contagem e uma consulta nova e ja ve o que o outro gravou.
+        Rede::query()->whereKey($alvo->rede_id)->lockForUpdate()->first(['id']);
+
         $admins = Usuario::withoutGlobalScopes()
             ->where('rede_id', $alvo->rede_id)
             ->whereNull('deleted_at')
             ->adminsDoSistema()
-            ->lockForUpdate()
             ->get(['id', 'ativo']);
 
         $outrosAtivos = $admins->filter(fn (Usuario $admin): bool => (bool) $admin->ativo && $admin->id !== $alvo->id);
