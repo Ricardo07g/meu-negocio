@@ -47,6 +47,13 @@ Projeto de portfolio, preparado para open source.
   Bootstrap e tema continuam por baixo) e pagina inicial reescrita em partes (`resources/views/landing/`,
   `PaginaInicialController`, planos vindos da tabela). **Cores, fontes e medidas moram so em
   `public/css/mn-tokens.css`** (`--mn-*`): a camada e o `@theme` da landing so usam as variaveis.
+- **Visual novo do painel** (etapa 2, spec `2026-12-23-visual-novo-moldura-painel-design.md`): a moldura
+  do `layouts/app` por `public/css/mn-painel.css` + `public/js/mn-painel.js` (mesmos tokens) — menu azul em
+  grupos com **Ajustes** recolhido, faixa de cima (titulo, `@section('subtitulo-pagina')`, trilha, unidade,
+  sino e pessoa) e, no celular, gaveta + barra azul lida do menu (`BarraDoCelular`). Tela por unidade pede
+  o seletor no topo com `@section('unidade-no-topo', '1')` e tira o filtro do meio. Painel inicial sem
+  atalhos (aviso do caixa, numeros do dia, agenda de hoje). O miolo das telas segue no Duralux ate a parte
+  de cada area. -> `.claude/rules/ui-duralux.md` ("Moldura do painel").
 
 ## Pacotes obrigatorios
 - `spatie/laravel-permission` ^7.2 (papeis/permissoes) · `spatie/laravel-data` ^4.20 (DTOs) ·
@@ -130,7 +137,7 @@ Agenda (agendamento e operacao, venda e financeiro: cobranca na finalizacao — 
 da unidade + encaixe autorizado — ADR-0019),
 Pagamento, Despesa, Estoque, Produto, Venda (VendaEtapas + VendaProduto; desconto pela tabela e limite
 por perfil — ADR-0039; aprovacao de desconto a distancia — ADR-0040), FormaPagamento
-(formas por empresa + recebiveis de cartao — ADR-0009), Caixa, Dashboard (blocos por perfil e plano — ADR-0035),
+(formas por empresa + recebiveis de cartao — ADR-0009), Caixa, Dashboard (blocos por perfil e plano — ADR-0035; sem atalhos e com a agenda do dia no visual novo),
 Auditoria (trilha por rede e relatorio diario so do Admin, com exportacao — ADR-0026),
 Seguranca (suspensao de conta, confirmacao de identidade e avisos por e-mail sobre o GuardaBot — ADR-0028;
 tela **Configuracoes** com itens ativos/inativos e nota 0-100 da rede — ADR-0030; troca de senha
@@ -299,7 +306,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **3309 testes** (13673 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **3354 testes** (13929 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -315,7 +322,8 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   pela tabela (conta em centavos, limite por perfil so do Admin, recusa acima do limite e formulario
   adulterado), a aprovacao de desconto (alcada, foto da venda, uso unico, vencimento, isolamento, sino), e a interface pelo perfil (painel e menu por permissao e plano, botoes e rotas alinhados, catalogo sem
   permissao morta), e a confirmacao de identidade escolhida pela rede (partes, metodo, validade, janela
-  sobre o formulario, modo da exportacao) com o interruptor de usuario (trava do ultimo Admin).
+  sobre o formulario, modo da exportacao) com o interruptor de usuario (trava do ultimo Admin), e a moldura
+  do painel (menu em grupos, barra do celular lida do menu, unidade na faixa de cima, painel sem atalhos).
 - `composer test` em **Postgres 18** (banco `meu_negocio_testes` do servico `pgsql`; `docker exec
   meu-negocio-app php artisan test` ou `docker compose run --rm --no-deps app php artisan test`; o CI usa um
   servico `postgres:18`) — ADR-0027. O `phpunit.xml` fixa os modos (GuardaBot e confirmacao desligados, CSP

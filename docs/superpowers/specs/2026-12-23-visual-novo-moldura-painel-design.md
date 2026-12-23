@@ -224,11 +224,14 @@ número grande em `--mn-fonte-titulo` e um pé curto:
 O cartão "Caixa de hoje" vira um aviso em pílula logo abaixo da saudação. Segue a mesma regra do bloco
 `caixa` de hoje (licença com financeiro + `financeiro.ver`) e mostra os mesmos dados (inclusive a
 soma das unidades com "Todas" e o que há na gaveta):
-- **Fechado:** amarelo, cadeado, "Caixa de hoje fechado" e o botão **"Abrir caixa"**.
+- **Fechado:** amarelo, cadeado, "Caixa de hoje fechado" e o botão **"Abrir caixa"**. Quem vê o caixa
+  mas não pode abri-lo recebe "Ver caixa" **(decisão da execução: o botão promete o que a tela deixa
+  fazer)**.
 - **Aberto:** verde, "Caixa de hoje aberto · R$ X na gaveta" e o botão **"Ver caixa"**.
 - **Com "Todas as unidades" e só parte delas aberta:** amarelo, "2 de 3 caixas abertos · R$ X na
   gaveta" e o botão "Ver caixa". O verde fica para quando todas estão abertas **(decisão do
-  redator)**.
+  redator)**. Só contam as unidades cuja licença tem o financeiro: a do plano Grátis não abre caixa
+  **(decisão da execução)**.
 - O botão leva à tela do Caixa e **só aparece para quem pode usar aquela tela**: botão e rota dizem a
   mesma coisa (ADR-0035).
 
