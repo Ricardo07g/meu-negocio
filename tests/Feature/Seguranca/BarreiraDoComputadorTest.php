@@ -226,4 +226,15 @@ class BarreiraDoComputadorTest extends TestCase
         $this->post(route('logout'))->assertRedirect(route('home'));
         $this->assertGuest();
     }
+
+    public function test_pedido_mostra_o_passo_atual_no_painel(): void
+    {
+        ['comum' => $comum] = $this->redeComItem();
+        AutorizacaoDeComputadorFactory::new()->doToken($this->token)->create(['usuario_id' => $comum->id]);
+
+        $this->comCracha()->get(route('computador.autorizacao'))->assertOk()
+            ->assertSee('Pedido enviado. Aguardando aprovação')
+            ->assertSee('Este computador precisa de liberação')
+            ->assertSeeInOrder(['Pedir a autorização', 'aria-current="step"', 'O administrador aprova', 'O sistema abre sozinho'], false);
+    }
 }

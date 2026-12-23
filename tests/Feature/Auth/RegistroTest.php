@@ -46,4 +46,39 @@ class RegistroTest extends TestCase
         $this->assertNotNull($empresa, 'Empresa default deveria ter sido criada para a rede.');
         $this->assertSame($empresa->id, $usuario->empresa_id);
     }
+
+    public function test_cadastro_tem_os_campos_rotulados_na_ordem_da_spec(): void
+    {
+        $this->get(route('registrar'))->assertOk()
+            ->assertSeeInOrder(['Seu nome', 'Nome do seu negócio', 'E-mail', 'Crie uma senha', '10 caracteres ou mais', 'Letras e números', 'Repita a senha', 'Criar minha conta', 'Já tenho conta', 'Voltar ao site'])
+            ->assertSee('autocomplete="name"', false)
+            ->assertSee('autocomplete="organization"', false)
+            ->assertSee('autocomplete="new-password"', false)
+            ->assertSee('minlength="10"', false)
+            ->assertSee('data-regras-senha="password"', false)
+            ->assertSee('aria-describedby="regras-da-senha"', false)
+            ->assertSee('Sem cartão de crédito');
+    }
+
+    public function test_erro_de_validacao_mostra_mensagem_e_mantem_os_campos(): void
+    {
+        $existente = $this->criarRede('ja-cadastrado')['usuario'];
+
+        $this->followingRedirects()->from(route('registrar'))->post(route('registrar'), [
+            'nome' => 'Maria Empreendedora',
+            'empresa' => 'Estudio Maria',
+            'email' => $existente->email,
+            'password' => 'senha-forte-123',
+            'password_confirmation' => 'outra-senha-456',
+        ])->assertOk()
+            ->assertSee('id="email-erro"', false)
+            ->assertSee('id="password-erro"', false)
+            ->assertSee('aria-invalid="true"', false)
+            ->assertSee('value="Maria Empreendedora"', false)
+            ->assertSee('value="Estudio Maria"', false)
+            ->assertSee('value="'.$existente->email.'"', false)
+            ->assertDontSee('senha-forte-123');
+
+        $this->assertGuest();
+    }
 }

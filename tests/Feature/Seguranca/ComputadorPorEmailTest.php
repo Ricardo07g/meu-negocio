@@ -219,4 +219,14 @@ class ComputadorPorEmailTest extends TestCase
         $this->assertContains('guarda-bot', $rota->gatherMiddleware());
         $this->assertNotContains('auth', $rota->gatherMiddleware());
     }
+
+    public function test_link_do_email_mostra_o_painel_de_aprovacao(): void
+    {
+        ['url' => $url] = $this->linkDoAdmin();
+
+        $this->get($url)->assertOk()
+            ->assertSee('Aprovar um computador novo')
+            ->assertSeeInOrder(['Autorizar este computador?', 'Não foi você?'])
+            ->assertDontSee('href="'.route('home').'"', false);
+    }
 }

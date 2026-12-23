@@ -8,6 +8,7 @@ use App\Modules\Auth\Mail\RecuperacaoSenhaMailable;
 use App\Modules\Usuario\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{DB, Hash, Mail, Password};
+use Illuminate\Support\Str;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\Concerns\CriaTenant;
 use Tests\TestCase;
@@ -55,7 +56,8 @@ class RecuperacaoSenhaTest extends TestCase
 
         $this->post(route('senha.solicitar.enviar'), ['email' => $usuario->email])
             ->assertRedirect()
-            ->assertSessionHas('sucesso');
+            ->assertSessionHas('link_enviado', true)
+            ->assertSessionHas('esqueci_senha.email', $usuario->email);
 
         Mail::assertSent(RecuperacaoSenhaMailable::class, fn ($mail) => $mail->hasTo($usuario->email));
 
@@ -70,7 +72,9 @@ class RecuperacaoSenhaTest extends TestCase
 
         $resp = $this->post(route('senha.solicitar.enviar'), ['email' => 'ninguem@teste.com']);
 
-        $resp->assertRedirect()->assertSessionHas('sucesso');
+        $resp->assertRedirect()
+            ->assertSessionHas('link_enviado', true)
+            ->assertSessionHas('esqueci_senha.email', 'ninguem@teste.com');
         $resp->assertSessionMissing('erro');
         Mail::assertNothingSent();
     }
@@ -89,20 +93,17 @@ class RecuperacaoSenhaTest extends TestCase
 
         // Referência: endereço desconhecido, ninguém chega a tentar enviar.
         Mail::fake();
-        $this->post(route('senha.solicitar.enviar'), ['email' => 'ninguem@teste.com']);
-        $mensagemGenerica = session('sucesso');
+        $referencia = $this->post(route('senha.solicitar.enviar'), ['email' => 'ninguem@teste.com']);
 
         // Agora o transporte cai no meio do envio para um endereço que existe.
         Mail::shouldReceive('to')->once()->andThrow(new TransportException('conexão descartada'));
 
         $resp = $this->post(route('senha.solicitar.enviar'), ['email' => $usuario->email]);
 
-        $resp->assertRedirect()->assertSessionMissing('erro');
-        $this->assertSame(
-            $mensagemGenerica,
-            session('sucesso'),
-            'A resposta de quem existe precisa ser byte a byte igual à de quem não existe.'
-        );
+        $resp->assertRedirect($referencia->headers->get('Location'))
+            ->assertSessionMissing('erro')
+            ->assertSessionHas('link_enviado', true)
+            ->assertSessionHas('esqueci_senha.email', $usuario->email);
     }
 
     public function test_email_carrega_o_link_com_token_e_destinatario(): void
@@ -237,5 +238,115 @@ class RecuperacaoSenhaTest extends TestCase
         ])->assertSessionHasErrors('password');
 
         $this->assertTrue(Hash::check('senha-antiga-123', $usuario->fresh()->password));
+    }
+
+    /**
+     * A tela "Confira seu e-mail" e a mesma exista ou nao a conta, e tambem quando o envio falha
+     * (ADR-0020): o estado vem do envio do formulario, nunca do resultado do Password::sendResetLink.
+     */
+    public function test_confirmacao_e_igual_com_e_sem_conta_e_com_falha_no_envio(): void
+    {
+        $usuario = $this->usuario();
+        $paginas = [];
+
+        Mail::fake();
+        $paginas['com conta'] = $this->confirmacaoDoPedido($usuario->email);
+        Mail::assertSent(RecuperacaoSenhaMailable::class, fn ($mail) => $mail->hasTo($usuario->email));
+        $paginas['sem conta'] = $this->confirmacaoDoPedido('ninguem@teste.com');
+
+        // O broker aceita um pedido por minuto por conta: sem esperar, este nem tentaria enviar.
+        $this->travel(2)->minutes();
+        Mail::shouldReceive('to')->once()->andThrow(new TransportException('conexão descartada'));
+        $paginas['falha no envio'] = $this->confirmacaoDoPedido($usuario->email);
+
+        $this->assertSame($paginas['sem conta'], $paginas['com conta']);
+        $this->assertSame($paginas['sem conta'], $paginas['falha no envio']);
+    }
+
+    public function test_enviar_de_novo_volta_ao_formulario_com_o_email_preenchido(): void
+    {
+        Mail::fake();
+        $this->followingRedirects()->from(route('senha.solicitar'))
+            ->post(route('senha.solicitar.enviar'), ['email' => 'quem@teste.com'])
+            ->assertSee('Confira seu e-mail')
+            ->assertSee('href="'.route('senha.solicitar').'"', false);
+
+        $this->get(route('senha.solicitar'))->assertOk()
+            ->assertSee('Enviar o link')
+            ->assertSee('value="quem@teste.com"', false)
+            ->assertDontSee('Confira seu e-mail');
+    }
+
+    public function test_email_digitado_nao_vai_para_a_url(): void
+    {
+        Mail::fake();
+        $local = (string) $this->from(route('senha.solicitar'))
+            ->post(route('senha.solicitar.enviar'), ['email' => 'quem+teste@teste.com'])
+            ->headers->get('Location');
+
+        $this->assertStringNotContainsString('quem', $local);
+        $this->assertStringNotContainsString('teste.com', urldecode($local));
+    }
+
+    public function test_redefinicao_mostra_a_conta_como_texto_e_as_regras(): void
+    {
+        $usuario = $this->usuario();
+        $token = Password::broker()->createToken($usuario);
+
+        $this->get(route('senha.redefinir.form', ['token' => $token, 'email' => $usuario->email]))
+            ->assertOk()
+            ->assertSeeInOrder(['Conta:', $usuario->email])
+            ->assertSee('type="hidden" name="email" value="'.$usuario->email.'"', false)
+            ->assertSee('data-regras-senha="password"', false)
+            ->assertSee('autocomplete="new-password"', false)
+            ->assertSee('Salvar a senha nova');
+    }
+
+    public function test_link_invalido_mostra_o_aviso_na_tela_de_redefinicao(): void
+    {
+        $usuario = $this->usuario();
+        Password::broker()->createToken($usuario);
+        $formulario = route('senha.redefinir.form', ['token' => 'token-errado', 'email' => $usuario->email]);
+
+        $this->followingRedirects()->from($formulario)->post(route('senha.redefinir'), [
+            'token' => 'token-errado',
+            'email' => $usuario->email,
+            'password' => 'senha-nova-456',
+            'password_confirmation' => 'senha-nova-456',
+        ])->assertOk()->assertSeeInOrder(['role="alert"', __('passwords.token')], false);
+    }
+
+    /** O cartao da confirmacao, com o e-mail digitado trocado por um marcador. */
+    private function confirmacaoDoPedido(string $email): string
+    {
+        $html = $this->followingRedirects()->from(route('senha.solicitar'))
+            ->post(route('senha.solicitar.enviar'), ['email' => $email])
+            ->assertOk()
+            ->assertSee('Confira seu e-mail')
+            ->assertSee('Se existir uma conta com')
+            ->assertSee($email)
+            ->assertSee('O link vale por 60 minutos')
+            ->getContent();
+
+        $cartao = Str::between((string) $html, 'class="mn-entrada-cartao"', '</main>');
+
+        return str_replace(e($email), '{email}', $cartao);
+    }
+
+    /** Computador da recepcao: o e-mail de quem pediu o link nao pode aparecer para a proxima pessoa. */
+    public function test_email_digitado_nao_fica_para_a_proxima_pessoa(): void
+    {
+        Mail::fake();
+        $this->followingRedirects()->from(route('senha.solicitar'))
+            ->post(route('senha.solicitar.enviar'), ['email' => 'quem@teste.com'])
+            ->assertSee('Confira seu e-mail');
+
+        // "Enviar o link de novo" (a proxima tela) ainda vem preenchido...
+        $this->get(route('senha.solicitar'))->assertSee('value="quem@teste.com"', false);
+
+        // ...depois disso, ninguem mais ve o e-mail.
+        $this->get(route('senha.solicitar'))->assertOk()->assertDontSee('quem@teste.com');
+        $this->get(route('login'))->assertOk();
+        $this->get(route('senha.solicitar'))->assertDontSee('quem@teste.com');
     }
 }

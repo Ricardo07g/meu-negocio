@@ -373,4 +373,16 @@ class DoisFatoresLoginTest extends TestCase
         $this->assertMatchesRegularExpression('/<details\s+open\s*>\s*<summary[^>]*>Perdi/', $html);
         $this->assertMatchesRegularExpression('/name="codigo_recuperacao".*?Código inválido\./s', $html);
     }
+
+    public function test_desafio_mostra_o_painel_do_codigo(): void
+    {
+        $usuario = $this->criarRede()['usuario'];
+        $this->ativarDoisFatores($usuario);
+        $this->entrarComSenha($usuario);
+
+        $this->get(route('login.dois-fatores'))->assertOk()
+            ->assertSee('Falta só o código do celular')
+            ->assertSee('O código muda a cada 30 segundos')
+            ->assertSeeInOrder(['Verificação em duas etapas', 'data-codigo-verificacao', 'Precisa de ajuda?', 'Voltar para o login'], false);
+    }
 }

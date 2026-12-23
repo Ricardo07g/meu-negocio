@@ -215,7 +215,7 @@ class SenhaForteTest extends TestCase
         $this->get(route('registrar'))
             ->assertOk()
             ->assertSee('minlength="10"', false)
-            ->assertSee('mín. 10 caracteres', false);
+            ->assertSee('10 caracteres ou mais');
 
         $contexto = $this->criarRedeAutenticada();
         $this->get(route('perfil.index'))

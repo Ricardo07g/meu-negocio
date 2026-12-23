@@ -2,6 +2,17 @@
 
 @section('titulo', 'Computador não liberado - Meu Negócio')
 @section('sem-voltar-ao-site', '1')
+@section('etiqueta', 'Este computador precisa de liberação')
+
+@section('painel')
+    <h2>Este computador precisa de liberação.</h2>
+    @if(in_array($estado, ['admin', 'admin-sem-link'], true))
+        <x-entrada.passos :atual="$estado === 'admin' ? 1 : 0" :passos="['Enviar o link', 'Abrir o link no e-mail', 'O computador entra sozinho']" />
+    @else
+        <x-entrada.passos :atual="$estado === 'esperando' ? 1 : 0" :passos="['Pedir a autorização', 'O administrador aprova', 'O sistema abre sozinho']" />
+    @endif
+    <x-entrada.recado titulo="A liberação vale para este navegador.">Outro navegador ou janela anônima pedem uma nova.</x-entrada.recado>
+@endsection
 
 {{--
     Computador autorizado (spec 2026-12-22, 8.5): a barreira `exigir.computador.autorizado` traz aqui
@@ -25,10 +36,10 @@
     <div data-computador-autorizacao data-estado="{{ $estado }}" data-situacao-url="{{ route('computador.autorizacao.situacao') }}">
         @if($estado === 'pedir')
             @if($motivo)
-                <div class="alert alert-warning fs-13 mb-3" role="status">{{ $motivo }}</div>
+                <div class="alert alert-warning mb-3" role="status">{{ $motivo }}</div>
             @endif
-            <h2 class="fs-20 fw-bolder mb-2">Este computador ainda não foi liberado para você</h2>
-            <p class="fs-13 text-muted mb-4">
+            <h1 class="mn-entrada-titulo">Este computador ainda não foi liberado para você</h1>
+            <p class="mn-entrada-sub">
                 {{ $primeiroNome }}, a sua empresa só permite usar o sistema em computadores aprovados por um Admin.
                 Peça a autorização abaixo: o Admin recebe o pedido e aprova.
             </p>
@@ -40,36 +51,36 @@
                     <input type="text" id="nome" name="nome" maxlength="40" value="{{ old('nome') }}" placeholder="Ex.: Recepção, Caixa, Sala 2"
                            class="form-control @error('nome') is-invalid @enderror" aria-describedby="nome-ajuda">
                     @error('nome') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                    <div id="nome-ajuda" class="fs-12 text-muted mt-1">Ajuda o Admin a reconhecer o pedido.</div>
+                    <div id="nome-ajuda" class="mn-entrada-nota">Ajuda o Admin a reconhecer o pedido.</div>
                 </div>
                 <button type="submit" class="btn btn-lg btn-primary w-100" data-texto-carregando="Enviando...">
-                    <i class="feather-send me-2" aria-hidden="true"></i>Pedir autorização
+                    <i class="feather-send" aria-hidden="true"></i>Pedir autorização
                 </button>
             </form>
-            <p class="fs-12 text-muted mt-3 mb-0">
+            <p class="mn-entrada-nota mt-3 mb-0">
                 A autorização vale para este navegador. Outro navegador, janela anônima ou limpar os dados do navegador pedem uma nova.
             </p>
 
         @elseif($estado === 'esperando')
             <div class="text-center">
                 <div class="spinner-border text-primary mb-3" role="status" aria-hidden="true"></div>
-                <h2 class="fs-20 fw-bolder mb-2">Pedido enviado. Aguardando aprovação</h2>
+                <h1 class="mn-entrada-titulo">Pedido enviado. Aguardando aprovação</h1>
             </div>
-            <div class="alert alert-info fs-13 my-3" role="status">
+            <div class="alert alert-info my-3" role="status">
                 Avisamos os Admins por e-mail e no sistema. <strong>Pode deixar esta tela aberta:</strong>
                 assim que aprovarem, o sistema abre sozinho.
             </div>
-            <p class="fs-12 text-muted mb-3">
+            <p class="mn-entrada-nota mb-3">
                 Pedido feito {{ $dia }} às {{ $pedidaEm?->format('H:i') }} · {{ $autorizacao?->navegador }}@if($autorizacao?->nome) · “{{ $autorizacao->nome }}”@endif
             </p>
             <a href="{{ route('computador.autorizacao') }}" class="btn btn-light w-100" data-verificar-agora>
-                <i class="feather-refresh-cw me-2" aria-hidden="true"></i>Verificar agora
+                <i class="feather-refresh-cw" aria-hidden="true"></i>Verificar agora
             </a>
-            <p class="fs-12 text-muted mt-3 mb-0" data-aviso-consulta hidden></p>
+            <p class="mn-entrada-nota mt-3 mb-0" data-aviso-consulta hidden></p>
 
         @elseif($estado === 'recusado')
-            <h2 class="fs-20 fw-bolder mb-2">O pedido foi recusado</h2>
-            <p class="fs-13 text-muted mb-4">
+            <h1 class="mn-entrada-titulo">O pedido foi recusado</h1>
+            <p class="mn-entrada-sub">
                 {{ $decididaPor ?? 'Um Admin' }} recusou o acesso deste computador em {{ $decididaEm?->format('d/m') }} às {{ $decididaEm?->format('H:i') }}.
                 Se isso for um engano, fale com o responsável da sua empresa.
             </p>
@@ -77,18 +88,18 @@
                 @csrf
                 <input type="hidden" name="nome" value="{{ $autorizacao?->nome }}">
                 <button type="submit" class="btn btn-lg btn-primary w-100" data-texto-carregando="Enviando...">
-                    <i class="feather-send me-2" aria-hidden="true"></i>Pedir de novo
+                    <i class="feather-send" aria-hidden="true"></i>Pedir de novo
                 </button>
             </form>
 
         @elseif($estado === 'admin-sem-link')
-            <h2 class="fs-20 fw-bolder mb-2">Confirme este computador pelo seu e-mail</h2>
-            <p class="fs-13 text-muted mb-3">
+            <h1 class="mn-entrada-titulo">Confirme este computador pelo seu e-mail</h1>
+            <p class="mn-entrada-sub">
                 {{ $primeiroNome }}, você é Admin: você mesmo autoriza os seus computadores, por um link
-                enviado para <strong>{{ $emailMascarado }}</strong>.
+                enviado para <strong class="mn-quebra">{{ $emailMascarado }}</strong>.
             </p>
             @if($autorizacao === null)
-                <div class="alert alert-warning fs-13 mb-3" role="status">
+                <div class="alert alert-warning mb-3" role="status">
                     <strong>Você já tem pedidos abertos em outros computadores.</strong>
                     O link de cada e-mail vale só para o computador onde foi pedido. Para usar este, peça um link para ele.
                 </div>
@@ -96,17 +107,17 @@
             <form action="{{ route('computador.autorizacao.reenviar') }}" method="POST" class="w-100">
                 @csrf
                 <button type="submit" class="btn btn-lg btn-primary w-100" data-texto-carregando="Enviando...">
-                    <i class="feather-mail me-2" aria-hidden="true"></i>Enviar link para este computador
+                    <i class="feather-mail" aria-hidden="true"></i>Enviar link para este computador
                 </button>
             </form>
 
         @else
-            <h2 class="fs-20 fw-bolder mb-2">Confirme este computador pelo seu e-mail</h2>
-            <p class="fs-13 text-muted mb-3">
+            <h1 class="mn-entrada-titulo">Confirme este computador pelo seu e-mail</h1>
+            <p class="mn-entrada-sub">
                 {{ $primeiroNome }}, você é Admin: você mesmo autoriza os seus computadores.
-                Enviamos um link para <strong>{{ $emailMascarado }}</strong>.
+                Enviamos um link para <strong class="mn-quebra">{{ $emailMascarado }}</strong>.
             </p>
-            <div class="alert alert-info fs-13 mb-3" role="status">
+            <div class="alert alert-info mb-3" role="status">
                 <strong>Pode abrir o e-mail no celular.</strong> Assim que você clicar no link, este computador entra sozinho.
                 O link vale por 30 minutos e funciona uma vez só.
             </div>
@@ -116,19 +127,21 @@
             <form action="{{ route('computador.autorizacao.reenviar') }}" method="POST" class="w-100">
                 @csrf
                 <button type="submit" class="btn btn-light w-100" data-texto-carregando="Enviando...">
-                    <i class="feather-mail me-2" aria-hidden="true"></i>Reenviar e-mail
+                    <i class="feather-mail" aria-hidden="true"></i>Reenviar e-mail
                 </button>
             </form>
             <a href="{{ route('computador.autorizacao') }}" class="btn btn-light w-100 mt-3" data-verificar-agora>
-                <i class="feather-refresh-cw me-2" aria-hidden="true"></i>Verificar agora
+                <i class="feather-refresh-cw" aria-hidden="true"></i>Verificar agora
             </a>
-            <p class="fs-12 text-muted mt-3 mb-0" data-aviso-consulta hidden></p>
+            <p class="mn-entrada-nota mt-3 mb-0" data-aviso-consulta hidden></p>
         @endif
 
-        <form action="{{ route('logout') }}" method="POST" class="mt-3">
-            @csrf
-            <button type="submit" class="btn btn-light w-100"><i class="feather-log-out me-2" aria-hidden="true"></i>Sair</button>
-        </form>
+        <x-entrada.saida>
+            <form action="{{ route('logout') }}" method="POST">
+                @csrf
+                <button type="submit" class="btn btn-light w-100"><i class="feather-log-out" aria-hidden="true"></i>Sair</button>
+            </form>
+        </x-entrada.saida>
     </div>
 @endsection
 

@@ -384,4 +384,15 @@ class TelaDeTrocaDeSenhaTest extends TestCase
         // A senha vale como foi digitada, igual ao login: o espaco do fim faz parte dela.
         $this->salvar(['senha_atual' => 'senhaForte2026 '])->assertSessionHasNoErrors()->assertRedirect(route('dashboard'));
     }
+
+    public function test_troca_de_senha_mostra_o_painel_e_as_saidas_no_fim(): void
+    {
+        $this->comPeriodica(46);
+
+        $this->get(route('senha.trocar'))->assertOk()
+            ->assertSee('Hora de criar uma senha nova')
+            ->assertSee('class="mn-regras" id="regras-da-senha"', false)
+            ->assertSeeInOrder(['Salvar senha nova', 'mn-entrada-ou', 'Sair do sistema'], false)
+            ->assertDontSee('href="'.route('home').'"', false);
+    }
 }

@@ -77,3 +77,18 @@ O tema usa Feather como **fonte CSS**: use a classe `feather-nome` (ex.: `<i cla
   `@vite('resources/js/confirmar-identidade.js')` no layout (a janela "Confirme que e voce" sobre
   qualquer formulario, ADR-0038). Toda pagina admin depende dessa entry: o
   `ConfirmacaoNaPaginaTest` vigia que ela continua no `vite.config.js` (a suite roda com `withoutVite()`).
+- **Telas de entrada (`layouts/auth`, spec `2026-12-23-visual-novo-telas-publicas-design.md`)**: visual
+  proprio pela camada `public/css/mn-entrada.css` (escopo `.mn-entrada`, carregada depois do tema;
+  Bootstrap e tema continuam por causa das pecas compartilhadas) e `public/js/mn-entrada.js`.
+  **Cores, fontes, cantos, alturas, escala de texto e sombras moram so em `public/css/mn-tokens.css`**
+  (`--mn-*`, fonte unica tambem da landing e, na etapa 2, do painel): a camada so usa `var(--mn-*)`, e o
+  `@theme` da landing os expoe como `rounded-cartao`/`rounded-3xl`, `h-alvo`/`h-botao`,
+  `text-leitura`/`text-rotulo`. Valor novo entra primeiro no arquivo de tokens (`LayoutDeEntradaTest` e
+  `TokensDoVisualTest` barram cor, canto, altura e texto soltos e conferem o contraste de leitura).
+  O tema apaga foco e prende o hover com `!important`: estado de botao e campo na camada precisa de
+  `!important` no escopo `.mn-entrada`. A view
+  define `@section('painel')` (painel azul: `<h2>` + `<x-entrada.lista>`/`<x-entrada.passos>` +
+  `<x-entrada.recado>`) e `@section('etiqueta')` (recado curto no celular). A saida vai no fim do
+  cartao com `<x-entrada.saida>` e botao `btn btn-light w-100`; secundario suave = `btn mn-btn-suave`.
+  Em tela publica, seguranca e **controle de acesso** do administrador: nunca dizer que o sistema
+  guarda dados de clientes nem detalhar defesas (anti-robo, numero de tentativas).
