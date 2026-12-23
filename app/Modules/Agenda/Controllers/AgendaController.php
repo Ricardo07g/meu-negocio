@@ -321,6 +321,7 @@ class AgendaController extends Controller
     {
         try {
             $this->authorize('update', $agendamento);
+            $this->service->garantirEditavel($agendamento);
             $clientes = Cliente::all();
             $servicos = Servico::all();
             $empresaId = ContextoEmpresa::resolver();

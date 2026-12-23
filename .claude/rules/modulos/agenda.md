@@ -95,8 +95,13 @@ agendamento sem titulo **nao** aparece na listagem de Vendas, e finalizar exige 
 - `CriarAgendamentoAction` resolve a empresa (`data > contexto > default do usuario`) e a usa tanto
   para o expediente quanto para a coluna — antes, Admin com varias empresas e nenhuma em contexto
   estourava o NOT NULL de `empresa_id`.
-- `AgendamentoService::atualizar` recalcula o `fim` quando o inicio muda (antes sobrava o fim antigo,
-  que podia acabar ANTES do novo inicio).
+- `AgendamentoService::atualizar` recalcula o `fim` pela duracao do servico quando o inicio ou o
+  servico muda e a pessoa nao escolheu outro termino (antes sobrava o fim antigo, que podia acabar
+  ANTES do novo inicio). O formulario devolve o termino preenchido: o `SalvarAgendamentoRequest`
+  trata o que volta igual ao gravado como nao informado. Sem mudar o horario, o termino combinado fica.
+- A edicao **nunca** muda a unidade (`empresa_id` fica fora do `update`) e recusa agendamento
+  Finalizado/Cancelado (`garantirEditavel`, tambem no `edit`). O `AgendamentoData` so le data em
+  DATE_ATOM: quem recebe texto do formulario converte para Carbon antes do `::from`.
 
 ## Veja tambem
 - `docs/ADR/0018-agendamento-e-operacao-venda-e-financeiro.md` — a fronteira agenda/financeiro.

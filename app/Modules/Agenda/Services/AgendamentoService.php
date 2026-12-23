@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Modules\Agenda\Services;
 
 use App\Enums\{MotivoSemCobranca, StatusAgendamento};
+use App\Exceptions\NegocioException;
 use App\Modules\Agenda\Actions\{CancelarAgendamentoAction, CriarAgendamentoAction, FinalizarAgendamentoAction, VerificarDisponibilidadeAction};
 use App\Modules\Agenda\DTOs\AgendamentoData;
 use App\Modules\Agenda\Models\Agendamento;
 use App\Modules\Servico\Models\Servico;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 
 class AgendamentoService
 {
@@ -51,17 +53,25 @@ class AgendamentoService
      * Reagenda pelo formulario completo.
      *
      * Passa pelo mesmo validador das outras portas (conflito + expediente) e
-     * recalcula o fim quando o inicio muda: antes, mudar so o inicio deixava o
-     * fim antigo no lugar — que podia acabar ANTES do novo inicio.
+     * recalcula o fim pela duracao do servico quando o inicio ou o servico muda
+     * e a pessoa nao escolheu outro termino: antes, mudar so o inicio deixava o
+     * fim antigo no lugar — que podia acabar ANTES do novo inicio. Sem mudar o
+     * horario, o termino combinado (um encaixe mais longo, por exemplo) fica.
+     *
+     * A unidade nasce na criacao e nao muda aqui: `empresa_id` nunca e gravado.
      */
     public function atualizar(Agendamento $agendamento, AgendamentoData $data, bool $forcarHorario = false): Agendamento
     {
-        $campos = array_filter($data->toArray(), fn ($v) => $v !== null);
+        $this->garantirEditavel($agendamento);
+
+        $campos = array_filter(Arr::except($data->toArray(), ['empresa_id']), fn ($v) => $v !== null);
 
         $inicio = $data->inicio ?? $agendamento->inicio;
-        $servicoId = $data->servico_id ?? $agendamento->servico_id;
+        $servicoId = (int) ($data->servico_id ?? $agendamento->servico_id);
+        $mudouHorario = $inicio->format('Y-m-d H:i') !== $agendamento->inicio->format('Y-m-d H:i')
+            || $servicoId !== (int) $agendamento->servico_id;
 
-        $fim = $data->fim ?? ($data->inicio
+        $fim = $data->fim ?? ($mudouHorario
             ? $inicio->copy()->addMinutes(Servico::findOrFail($servicoId)->duracao)
             : $agendamento->fim);
 
@@ -78,6 +88,14 @@ class AgendamentoService
         $agendamento->update($campos);
 
         return $agendamento->fresh();
+    }
+
+    /** Finalizado ou cancelado nao muda pela edicao (a tela pode ter sido aberta antes). */
+    public function garantirEditavel(Agendamento $agendamento): void
+    {
+        if (in_array($agendamento->status, [StatusAgendamento::Finalizado, StatusAgendamento::Cancelado], true)) {
+            throw new NegocioException('Agendamento finalizado ou cancelado não pode ser editado.');
+        }
     }
 
     public function cancelar(Agendamento $agendamento): Agendamento
