@@ -50,6 +50,9 @@ enum DescricaoAtividade: string
     case RedePassouAExigirDoisFatoresParaExportar = 'Rede passou a exigir verificação em duas etapas para exportar';
     case RedeDeixouDeExigirDoisFatoresParaExportar = 'Rede deixou de exigir verificação em duas etapas para exportar';
     case ModoDaExportacaoAlterado = 'Mudou como o código é pedido para exportar';
+    case ConfirmacaoDaRedeLigada = 'Rede ligou a confirmação de identidade';
+    case ConfirmacaoDaRedeDesligada = 'Rede desligou a confirmação de identidade';
+    case AjusteDaConfirmacaoAlterado = 'Mudou a confirmação de identidade';
 
     /** Troca de senha periodica (spec 2026-12-21): o periodo vai em `properties.dias` ou `de`/`para`. */
     case RedePassouAExigirTrocaDeSenhaPeriodica = 'Rede passou a exigir troca de senha periódica';
@@ -123,6 +126,7 @@ enum DescricaoAtividade: string
             self::DoisFatoresRedefinidoPeloSuporte,
             self::RedeDeixouDeExigirDoisFatores,
             self::RedeDeixouDeExigirDoisFatoresParaExportar,
+            self::ConfirmacaoDaRedeDesligada,
         ];
     }
 
@@ -148,6 +152,7 @@ enum DescricaoAtividade: string
             self::RedePassouAExigirDoisFatores, self::RedeDeixouDeExigirDoisFatores,
             self::RedePassouAExigirDoisFatoresParaExportar, self::RedeDeixouDeExigirDoisFatoresParaExportar,
             self::ModoDaExportacaoAlterado,
+            self::ConfirmacaoDaRedeLigada, self::ConfirmacaoDaRedeDesligada, self::AjusteDaConfirmacaoAlterado,
             self::RedePassouAExigirTrocaDeSenhaPeriodica, self::RedeDeixouDeExigirTrocaDeSenhaPeriodica,
             self::PeriodoDaTrocaDeSenhaAlterado, self::PediuTrocaDeSenhaDaEquipe,
             self::PediuAutorizacaoDeComputador, self::AutorizouComputador, self::RecusouComputador,

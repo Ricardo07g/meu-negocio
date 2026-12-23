@@ -15,7 +15,7 @@ enum TipoAviso: string
     case UsuarioReativado = 'usuario_reativado';
     case PermissaoAlterada = 'permissao_alterada';
     case ExigenciaDoisFatoresAlterada = 'exigencia_dois_fatores_alterada';
-    case ExigenciaDoisFatoresExportarAlterada = 'exigencia_dois_fatores_exportar_alterada';
+    case ConfirmacaoDaRedeAlterada = 'exigencia_dois_fatores_exportar_alterada';
     case TrocaDeSenhaPeriodicaAlterada = 'troca_de_senha_periodica_alterada';
     case TrocaDeSenhaPedida = 'troca_de_senha_pedida';
     case ComputadorAutorizadoAlterado = 'computador_autorizado_alterado';
@@ -35,7 +35,7 @@ enum TipoAviso: string
             self::UsuarioReativado => 'Conta reativada — Meu Negócio',
             self::PermissaoAlterada => 'Permissões alteradas — Meu Negócio',
             self::ExigenciaDoisFatoresAlterada => 'Exigência de verificação em duas etapas alterada — Meu Negócio',
-            self::ExigenciaDoisFatoresExportarAlterada => 'Exigência de verificação em duas etapas para exportar alterada — Meu Negócio',
+            self::ConfirmacaoDaRedeAlterada => 'Confirmação de identidade alterada — Meu Negócio',
             self::TrocaDeSenhaPeriodicaAlterada => 'Troca de senha periódica alterada — Meu Negócio',
             self::TrocaDeSenhaPedida => 'Troca de senha pedida a toda a equipe — Meu Negócio',
             self::ComputadorAutorizadoAlterado => 'Acesso só por computador autorizado alterado — Meu Negócio',
@@ -57,7 +57,7 @@ enum TipoAviso: string
             self::UsuarioReativado => 'Uma conta suspensa da sua rede foi reativada.',
             self::PermissaoAlterada => 'As permissões de um usuário da sua rede foram alteradas.',
             self::ExigenciaDoisFatoresAlterada => 'A exigência de verificação em duas etapas da sua rede foi alterada.',
-            self::ExigenciaDoisFatoresExportarAlterada => 'A exigência de verificação em duas etapas para exportar da sua rede foi alterada.',
+            self::ConfirmacaoDaRedeAlterada => 'A confirmação de identidade da sua rede foi alterada (ligada, desligada ou com outras escolhas). Os detalhes estão na auditoria.',
             self::TrocaDeSenhaPeriodicaAlterada => 'A troca de senha periódica da sua rede foi alterada.',
             self::TrocaDeSenhaPedida => 'Foi pedido que toda a equipe da sua rede crie uma senha nova.',
             self::ComputadorAutorizadoAlterado => 'A exigência de computador autorizado da sua rede foi alterada (ligada, desligada ou com outro prazo). Os detalhes estão na auditoria.',

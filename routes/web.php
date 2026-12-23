@@ -315,6 +315,12 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             ->where('chave', '[a-z0-9_]+')
             ->middleware('throttle:5,1,configuracoes-seguranca')
             ->name('seguranca.configuracoes.modo');
+        // As escolhas da Confirmacao de identidade (ADR-0038): ligar e acertar as quatro passaria das 5
+        // por minuto do balde acima; o codigo errado continua contando no bloqueio da conta (5 erros).
+        Route::patch('seguranca/configuracoes/{chave}/ajustes/{ajuste}', [ConfiguracoesDeSegurancaController::class, 'alterarAjuste'])
+            ->where(['chave' => '[a-z0-9_]+', 'ajuste' => '[a-z_]+'])
+            ->middleware('throttle:10,1,configuracoes-ajustes')
+            ->name('seguranca.configuracoes.ajuste');
         // Seguranca > Computadores (ADR-0037): pedidos, autorizados e encerrados — so o Admin da rede.
         Route::get('seguranca/computadores', [ComputadoresController::class, 'index'])->name('seguranca.computadores');
         // O total do sino (a cada 60 s).

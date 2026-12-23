@@ -33,6 +33,7 @@ const MENSAGENS = {
     computadorNaoLiberado: 'Este computador precisa de autorização. Abrindo a tela de pedido…',
     semConexao: 'Sem conexão com o servidor. Confira a internet e tente de novo.',
     falha: 'Não foi possível mudar a configuração. Recarregue a página e tente de novo.',
+    nenhumaParte: 'Marque pelo menos uma parte. Para não pedir em nenhuma, desligue o item.',
 };
 
 const AJUDA = 'Abra o aplicativo autenticador no celular e digite o código de 6 dígitos. '
@@ -48,6 +49,7 @@ if (raiz) {
     ligarDetalhes(raiz);
     ligarChaves(raiz);
     ligarModos(raiz);
+    ligarAjustes(raiz);
     ligarPedidoDeTroca(raiz);
 }
 
@@ -149,6 +151,73 @@ function ligarModos(raiz) {
             perigo: alerta !== '',
             url: `${urlBase}/${encodeURIComponent(grupo.dataset.chave || '')}/modo`,
             corpo: (codigo) => ({ modo: radio.value, codigo }),
+            aoCancelar: voltar,
+        });
+    });
+}
+
+// ── Escolha (radio ou caixinha) de um item com varias -> janela do codigo ────
+//
+// ADR-0038 (Confirmacao de identidade): `[data-ajustes-seguranca][data-chave]` com um
+// `fieldset[data-ajuste][data-tipo][data-valor-atual]` por escolha. Caixinha manda a lista marcada;
+// radio, o valor. Cancelar (ou a recusa) volta ao `data-valor-atual`; o sucesso recarrega a pagina.
+// Desmarcar a ultima parte nem abre a janela: o servidor recusaria antes de olhar o codigo.
+
+function ligarAjustes(raiz) {
+    const urlBase = raiz.dataset.urlBase || '';
+
+    raiz.addEventListener('change', (evento) => {
+        const campo = evento.target.closest('[data-ajustes-seguranca] [data-ajuste] input');
+        if (!campo || !raiz.contains(campo) || campo.disabled) return;
+
+        const grupo = campo.closest('[data-ajuste]');
+        const item = campo.closest('[data-ajustes-seguranca]');
+        const caixas = grupo.dataset.tipo === 'caixas';
+        const gravado = lerJson(grupo.dataset.valorAtual);
+        const voltar = () => {
+            grupo.querySelectorAll('input').forEach((opcao) => {
+                opcao.checked = Array.isArray(gravado) ? gravado.includes(opcao.value) : opcao.value === gravado;
+            });
+        };
+
+        if (typeof window.Swal === 'undefined') {
+            console.error('[seguranca] SweetAlert2 (Swal) nao carregado');
+            voltar();
+            return;
+        }
+
+        const valor = caixas
+            ? Array.from(grupo.querySelectorAll('input:checked')).map((opcao) => opcao.value)
+            : campo.value;
+
+        if (caixas && valor.length === 0) {
+            voltar();
+            window.Swal.fire({ icon: 'info', text: MENSAGENS.nenhumaParte, confirmButtonColor: '#3454d1' });
+            return;
+        }
+
+        const desmarcando = caixas && !campo.checked;
+        const conteudo = elemento('div', 'seg-janela-corpo');
+        const efeito = elemento('div', 'seg-janela-efeito');
+        efeito.append(elemento('p', 'mb-0', (desmarcando ? campo.dataset.efeitoDesmarcar : campo.dataset.efeito) || ''));
+        const raizCodigo = criarCodigo({ name: 'codigo', rotulo: 'Código do aplicativo autenticador', id: 'seg-janela-codigo' });
+        conteudo.append(
+            efeito,
+            elemento('p', 'seg-janela-rotulo', 'Código do aplicativo autenticador'),
+            raizCodigo,
+            elemento('p', 'seg-janela-ajuda', AJUDA),
+        );
+
+        abrirJanela({
+            conteudo,
+            raizCodigo,
+            foco: campo,
+            titulo: (desmarcando ? campo.dataset.perguntaDesmarcar : campo.dataset.pergunta) || 'Confirmar a mudança?',
+            confirmar: 'Confirmar',
+            cor: '#3454d1',
+            perigo: false,
+            url: `${urlBase}/${encodeURIComponent(item.dataset.chave || '')}/ajustes/${encodeURIComponent(grupo.dataset.ajuste || '')}`,
+            corpo: (codigo) => ({ valor, codigo }),
             aoCancelar: voltar,
         });
     });

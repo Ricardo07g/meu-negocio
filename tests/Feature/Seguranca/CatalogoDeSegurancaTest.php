@@ -196,7 +196,7 @@ class CatalogoDeSegurancaTest extends TestCase
 
         $this->assertTrue($a['rede']->fresh()->confirmacao_ligada);
 
-        $atividade = Activity::query()->where('description', DescricaoAtividade::RedePassouAExigirDoisFatoresParaExportar->value)->first();
+        $atividade = Activity::query()->where('description', DescricaoAtividade::ConfirmacaoDaRedeLigada->value)->first();
         $this->assertNotNull($atividade);
         $this->assertSame($a['usuario']->id, $atividade->causer_id);
         $this->assertSame($a['rede']->id, (int) $atividade->subject_id);
@@ -204,14 +204,14 @@ class CatalogoDeSegurancaTest extends TestCase
         // Os avisos saem por defer(): fora de uma requisicao, dispara-se a fila na mao.
         $this->app->make(DeferredCallbackCollection::class)->invoke();
 
-        $destinatarios = Mail::sent(AvisoDeSegurancaMailable::class, fn (AvisoDeSegurancaMailable $m) => $m->tipo === TipoAviso::ExigenciaDoisFatoresExportarAlterada)
+        $destinatarios = Mail::sent(AvisoDeSegurancaMailable::class, fn (AvisoDeSegurancaMailable $m) => $m->tipo === TipoAviso::ConfirmacaoDaRedeAlterada)
             ->flatMap(fn ($m) => collect($m->to)->pluck('address'))->all();
         $this->assertSame([$outroAdmin->email], $destinatarios);
 
         $this->catalogo()->item('dois_fatores_exportar')->definir($a['rede'], false);
 
         $this->assertFalse($a['rede']->fresh()->confirmacao_ligada);
-        $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar->value)->count());
+        $this->assertSame(1, Activity::query()->where('description', DescricaoAtividade::ConfirmacaoDaRedeDesligada->value)->count());
     }
 
     public function test_mesmo_valor_nao_registra(): void
@@ -222,8 +222,8 @@ class CatalogoDeSegurancaTest extends TestCase
         $this->catalogo()->item('dois_fatores_exportar')->definir($a['rede'], false);
 
         $this->assertSame(0, Activity::query()->whereIn('description', [
-            DescricaoAtividade::RedePassouAExigirDoisFatoresParaExportar->value,
-            DescricaoAtividade::RedeDeixouDeExigirDoisFatoresParaExportar->value,
+            DescricaoAtividade::ConfirmacaoDaRedeLigada->value,
+            DescricaoAtividade::ConfirmacaoDaRedeDesligada->value,
         ])->count());
         Mail::assertNothingSent();
     }
