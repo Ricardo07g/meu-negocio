@@ -96,22 +96,20 @@
                     </div>
                     <button type="submit" class="btn btn-outline-danger w-100" data-codigo-enviar><i class="feather-shield-off me-2"></i>Desativar</button>
                 </form>
-                {{-- Perdeu o celular: um codigo de recuperacao desliga (form proprio, mesmo DELETE). --}}
-                <details class="mt-2" @if($errors->desativar->has('codigo_recuperacao')) open @endif>
-                    <summary class="fs-12 text-muted">Perdeu o celular? Use um código de recuperação</summary>
-                    <form action="{{ route('perfil.dois-fatores.desativar') }}" method="POST" class="mt-2" data-form-2fa="desativar-recuperacao"
-                          data-confirm="Desativar a verificação em duas etapas? Sua conta volta a depender só da senha.">
-                        @csrf @method('DELETE')
+                {{-- Perdeu o celular: o "Precisa de ajuda?" do sistema (ADR-0031) desliga com um codigo de
+                     recuperacao (form proprio, mesmo DELETE), perguntando antes. --}}
+                @php
+                    $erroRecuperacao = $errors->desativar->first('codigo_recuperacao') ?: null;
+                @endphp
+                <div class="mt-3">
+                    <x-ajuda-codigo :admin="$usuario->ehAdminDoSistema()" :acao="route('perfil.dois-fatores.desativar')" campo="codigo_2fa"
+                                    rotulo-botao="Desativar com o código de recuperação"
+                                    confirmacao="Desativar a verificação em duas etapas? Sua conta volta a depender só da senha."
+                                    :erro="$erroRecuperacao ? trim($erroRecuperacao.' '.\App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade::textoDasTentativasRestantes(session('restantes_2fa'))) : null">
+                        @method('DELETE')
                         <input type="hidden" name="origem" value="recuperacao">
-                        <label for="codigo-2fa-recuperacao" class="form-label fs-12 fw-semibold">Código de recuperação</label>
-                        <input type="text" id="codigo-2fa-recuperacao" name="codigo_2fa" autocomplete="off" autocapitalize="off" spellcheck="false"
-                               class="form-control mb-2 @error('codigo_recuperacao', 'desativar') is-invalid @enderror" required>
-                        @error('codigo_recuperacao', 'desativar')
-                            <div class="invalid-feedback mb-2">{{ $message }} {{ \App\Modules\Seguranca\Services\ConfirmacaoDeIdentidade::textoDasTentativasRestantes(session('restantes_2fa')) }}</div>
-                        @enderror
-                        <button type="submit" class="btn btn-outline-danger w-100">Desativar com o código de recuperação</button>
-                    </form>
-                </details>
+                    </x-ajuda-codigo>
+                </div>
             @endif
         </div>
     </div>
