@@ -9,6 +9,8 @@ use App\Modules\Seguranca\Models\AutorizacaoDeComputador;
 use App\Modules\Seguranca\Services\ComputadorAutorizado;
 use App\Modules\Tenant\Models\{Fatura, Plano};
 use App\Modules\Usuario\Models\Usuario;
+use App\Modules\Venda\Models\AprovacaoDeDesconto;
+use App\Modules\Venda\Services\AprovacoesDeDesconto;
 
 /**
  * Monta o menu lateral para a pessoa logada: cada item aparece so para quem tem a permissao da tela
@@ -41,6 +43,11 @@ final class MenuLateral
                     ? new ItemDoMenu('Agenda', 'feather-calendar', 'agenda.index', ['agenda.*']) : null,
                 $usuario->can('agendamento.ver')
                     ? new ItemDoMenu('Vendas', 'feather-shopping-bag', 'vendas.index', ['vendas.*']) : null,
+                // Vale em todos os planos (ADR-0040). O selo conta so o que a pessoa pode decidir.
+                $usuario->can('viewAny', AprovacaoDeDesconto::class)
+                    ? new ItemDoMenu('Aprovações de desconto', 'feather-percent', 'aprovacoes-desconto.index', ['aprovacoes-desconto.*'],
+                        contador: self::descontosEsperando($usuario),
+                        descricaoDoContador: 'descontos esperando') : null,
             ])),
 
             new SecaoDoMenu('cadastros', 'Cadastros', self::visiveis([
@@ -119,6 +126,14 @@ final class MenuLateral
         ]);
 
         return $filhos === [] ? null : new ItemDoMenu('Segurança', 'feather-shield', filhos: $filhos);
+    }
+
+    /** Num navegador que o Admin ainda nao liberou (ADR-0037), nem o numero aparece. */
+    private static function descontosEsperando(Usuario $usuario): int
+    {
+        return app(ComputadorAutorizado::class)->navegadorLiberado($usuario, request())
+            ? app(AprovacoesDeDesconto::class)->pendentesPara($usuario)->count()
+            : 0;
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Modules\Caixa\Models\Caixa;
 use App\Modules\PerfilAcesso\Models\PerfilAcesso;
 use App\Modules\Seguranca\Configuracoes\Itens\ConfirmacaoDaRede;
 use App\Modules\Usuario\Models\Usuario;
+use App\Modules\Venda\Models\AprovacaoDeDesconto;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -28,6 +29,7 @@ enum TipoPontoDeAtencao: string
     case Estorno = 'estorno';
     case CaixaReaberto = 'caixa_reaberto';
     case AlteracaoDeValor = 'alteracao_de_valor';
+    case DescontoRecusado = 'desconto_recusado';
     case PerfilOuPermissao = 'perfil_ou_permissao';
     case DoisFatoresDesligado = 'dois_fatores_desligado';
     case SenhaDeOutraPessoa = 'senha_de_outra_pessoa';
@@ -59,6 +61,7 @@ enum TipoPontoDeAtencao: string
             self::Estorno => 'Estorno',
             self::CaixaReaberto => 'Caixa reaberto',
             self::AlteracaoDeValor => 'Alteração de valor',
+            self::DescontoRecusado => 'Desconto recusado',
             self::PerfilOuPermissao => 'Perfil ou permissões',
             self::DoisFatoresDesligado => 'Verificação em duas etapas desligada',
             self::SenhaDeOutraPessoa => 'Senha de outra pessoa redefinida',
@@ -74,7 +77,7 @@ enum TipoPontoDeAtencao: string
         return match ($this) {
             self::Exclusao, self::PerfilOuPermissao, self::DoisFatoresDesligado, self::SenhaDeOutraPessoa, self::EntradaFalha, self::AcaoNegada,
             self::Automacao => 'danger',
-            self::Cancelamento, self::Estorno, self::CaixaReaberto, self::AlteracaoDeValor => 'warning',
+            self::Cancelamento, self::Estorno, self::CaixaReaberto, self::AlteracaoDeValor, self::DescontoRecusado => 'warning',
         };
     }
 
@@ -87,6 +90,7 @@ enum TipoPontoDeAtencao: string
             self::Estorno => 'feather-rotate-ccw',
             self::CaixaReaberto => 'feather-unlock',
             self::AlteracaoDeValor => 'feather-dollar-sign',
+            self::DescontoRecusado => 'feather-percent',
             self::PerfilOuPermissao => 'feather-shield',
             self::DoisFatoresDesligado => 'feather-shield-off',
             self::SenhaDeOutraPessoa => 'feather-key',
@@ -129,6 +133,11 @@ enum TipoPontoDeAtencao: string
                         $ou->orWhereJsonContainsKey("properties->attributes->{$campo}");
                     }
                 }),
+
+            // Pedido de desconto acima do limite que alguem recusou (ADR-0040).
+            self::DescontoRecusado => $consulta
+                ->where('subject_type', (new AprovacaoDeDesconto)->getMorphClass())
+                ->where('description', DescricaoAtividade::RecusouDesconto->value),
 
             // Perfil de acesso criado/alterado/excluido; o perfil de um usuario trocado; ou o
             // Admin dado a uma pessoa nova. Contratar com perfil comum e rotina, e o dono que

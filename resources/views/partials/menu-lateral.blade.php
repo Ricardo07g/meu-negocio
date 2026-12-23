@@ -31,7 +31,8 @@
         <li class="nxl-item{{ $atual ? ' active' : '' }}">
             <a href="{{ $item->url() }}" class="nxl-link" @if($atual) aria-current="page" @endif>
                 <span class="nxl-micon"><i class="{{ $item->icone }}" aria-hidden="true"></i></span>
-                <span class="nxl-mtext">{{ $item->rotulo }}</span>
+                <span class="nxl-mtext">{{ $item->rotulo }}</span>@if($item->contador > 0)
+                <span class="badge bg-danger rounded-pill ms-1" data-contador-menu>{{ $item->contador }}<span class="visually-hidden"> {{ $item->descricaoDoContador }}</span></span>@endif
             </a>
         </li>
         @endif

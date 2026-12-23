@@ -156,9 +156,9 @@ final class FrasesManuais
                     : "O pedido de desconto{$this->deQuemPediu($registro)} venceu",
                 $this->valoresDoDesconto($p),
             ],
-            DescricaoAtividade::AprovouDesconto => ["{$quem} aprovou {$this->desconto($p)}{$this->deQuemPediu($registro)}", $this->valoresDoDesconto($p)],
+            DescricaoAtividade::AprovouDesconto => ["{$quem} aprovou {$this->desconto($p)}{$this->deQuemPediu($registro, ' pedido por')}", $this->valoresDoDesconto($p)],
             DescricaoAtividade::RecusouDesconto => [
-                "{$quem} recusou {$this->desconto($p)}{$this->deQuemPediu($registro)}",
+                "{$quem} recusou {$this->desconto($p)}{$this->deQuemPediu($registro, ' pedido por')}",
                 array_merge($this->valoresDoDesconto($p), $this->so('Motivo', $p['motivo'] ?? null)),
             ],
             DescricaoAtividade::UsouAprovacaoDeDesconto => ["{$quem} registrou uma venda com {$this->desconto($p)} aprovado", $this->valoresDoDesconto($p)],
@@ -318,11 +318,11 @@ final class FrasesManuais
         return $percentual !== null ? "{$percentual} de desconto" : 'um desconto';
     }
 
-    private function deQuemPediu(Registro $registro): string
+    private function deQuemPediu(Registro $registro, string $ligacao = ' de'): string
     {
         $quem = $registro->texto('solicitante_id');
 
-        return $quem !== null ? " de {$quem}" : '';
+        return $quem !== null ? "{$ligacao} {$quem}" : '';
     }
 
     /**

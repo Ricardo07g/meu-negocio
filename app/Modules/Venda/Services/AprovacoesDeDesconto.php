@@ -14,7 +14,7 @@ use App\Modules\Venda\Actions\VenderEtapasAction;
 use App\Modules\Venda\Models\AprovacaoDeDesconto;
 use App\Modules\Venda\Support\{LeitorDaVenda, VendaLida};
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB, Gate};
 
 /**
  * O pedido de aprovacao de desconto, do comeco ao fim (ADR-0040). Toda mudanca de situacao passa por
@@ -122,6 +122,101 @@ class AprovacoesDeDesconto
         return $doPedido()->with('aprovador')->firstOrFail();
     }
 
+    // ── De quem aprova ────────────────────────────────────────────────────
+
+    /**
+     * O que esta pessoa pode ver: pedidos das unidades dela que cabem no teto dela, nunca os
+     * proprios, mais o que ela mesma decidiu. O Admin ve a rede toda.
+     *
+     * @return Builder<AprovacaoDeDesconto>
+     */
+    public function alcancadasPor(Usuario $usuario): Builder
+    {
+        $consulta = $this->dasUnidadesDe($usuario)->where('solicitante_id', '!=', $usuario->getKey());
+
+        if ($usuario->cannot('viewAny', AprovacaoDeDesconto::class)) {
+            return $consulta->whereRaw('1 = 0');
+        }
+
+        $teto = $usuario->tetoDeAprovacaoDeDesconto();
+
+        if ($teto === null) {
+            return $consulta;
+        }
+
+        return $consulta->where(fn (Builder $q) => $q
+            // A mesma conta exata de `cabeNoTeto`, em numeric do Postgres (nunca pelo percentual arredondado).
+            ->when($teto > 0, fn (Builder $c) => $c->whereRaw('(valor_tabela - valor_cobrado) * 100 <= ?::numeric * valor_tabela', [number_format($teto, 2, '.', '')]))
+            ->orWhere('aprovador_id', $usuario->getKey()));
+    }
+
+    /** @return Builder<AprovacaoDeDesconto> os que esperam a decisao desta pessoa agora */
+    public function pendentesPara(Usuario $usuario): Builder
+    {
+        $this->registrarVencimentos($this->daRede((int) $usuario->rede_id));
+
+        return $this->alcancadasPor($usuario)->where('situacao', Situacao::Pendente->value);
+    }
+
+    /** @return Builder<AprovacaoDeDesconto> */
+    public function historicoPara(Usuario $usuario): Builder
+    {
+        return $this->alcancadasPor($usuario)->where('situacao', '!=', Situacao::Pendente->value);
+    }
+
+    /** O pedido `$id` numa unidade desta pessoa (404 fora dela). O que ela pode fazer com ele e da Policy. */
+    public function encontrarPara(Usuario $usuario, int $id): AprovacaoDeDesconto
+    {
+        $this->registrarVencimentos($this->dasUnidadesDe($usuario)->whereKey($id));
+
+        return $this->dasUnidadesDe($usuario)->whereKey($id)->firstOrFail();
+    }
+
+    /** @throws NegocioException */
+    public function aprovar(AprovacaoDeDesconto $pedido, Usuario $quem): void
+    {
+        Gate::forUser($quem)->authorize('aprovar', $pedido);
+
+        $this->decidir($pedido, $quem, DescricaoAtividade::AprovouDesconto, [
+            'situacao' => Situacao::Aprovado,
+            // Prazo novo: o vendedor precisa de tempo para salvar, mesmo aprovado no ultimo minuto.
+            'expira_em' => now()->addMinutes(self::MINUTOS),
+        ]);
+    }
+
+    /** @throws NegocioException */
+    public function recusar(AprovacaoDeDesconto $pedido, Usuario $quem, string $motivo): void
+    {
+        Gate::forUser($quem)->authorize('recusar', $pedido);
+
+        $this->decidir($pedido, $quem, DescricaoAtividade::RecusouDesconto, [
+            'situacao' => Situacao::Recusado,
+            'motivo_recusa' => $motivo,
+        ], ['motivo' => $motivo]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $para
+     * @param  array<string, mixed>  $naTrilha
+     */
+    private function decidir(AprovacaoDeDesconto $pedido, Usuario $quem, DescricaoAtividade $descricao, array $para, array $naTrilha = []): void
+    {
+        DB::transaction(function () use ($pedido, $quem, $descricao, $para, $naTrilha): void {
+            $decidiu = $this->mudar(
+                $pedido,
+                [Situacao::Pendente],
+                $para + ['aprovador_id' => $quem->getKey(), 'decidido_em' => now()],
+                fn (Builder $q) => $q->where('expira_em', '>', now()),
+            );
+
+            if (! $decidiu) {
+                throw new NegocioException('Este pedido já foi decidido ou venceu. Atualize a página.');
+            }
+
+            $this->registrar($descricao, $pedido, $quem, $naTrilha);
+        });
+    }
+
     // ── Vencimento ────────────────────────────────────────────────────────
 
     /**
@@ -159,6 +254,13 @@ class AprovacoesDeDesconto
     private function daRede(int $redeId): Builder
     {
         return AprovacaoDeDesconto::withoutGlobalScope('empresa')->where('aprovacoes_desconto.rede_id', $redeId);
+    }
+
+    /** @return Builder<AprovacaoDeDesconto> */
+    private function dasUnidadesDe(Usuario $usuario): Builder
+    {
+        return $this->daRede((int) $usuario->rede_id)
+            ->when(! $usuario->ehAdminDoSistema(), fn (Builder $q) => $q->whereIn('aprovacoes_desconto.empresa_id', $usuario->empresas()->select('empresas.id')));
     }
 
     /**

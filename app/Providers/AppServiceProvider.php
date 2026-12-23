@@ -42,8 +42,8 @@ use App\Modules\Tenant\Models\{Empresa, Fatura, Rede};
 use App\Modules\Tenant\Policies\{EmpresaPolicy, FaturaPolicy, RedePolicy};
 use App\Modules\Usuario\Models\Usuario;
 use App\Modules\Usuario\Policies\UsuarioPolicy;
-use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
-use App\Modules\Venda\Policies\{VendaEtapasPolicy, VendaProdutoPolicy};
+use App\Modules\Venda\Models\{AprovacaoDeDesconto, VendaEtapas, VendaProduto};
+use App\Modules\Venda\Policies\{AprovacaoDeDescontoPolicy, VendaEtapasPolicy, VendaProdutoPolicy};
 use App\Support\GuardaDeDebug;
 use Illuminate\Auth\Events\{Authenticated, Login, Logout, PasswordReset, Verified};
 use Illuminate\Cache\RateLimiting\Limit;
@@ -65,6 +65,7 @@ class AppServiceProvider extends ServiceProvider
     protected array $policies = [
         Agendamento::class => AgendamentoPolicy::class,
         AnaliseIa::class => AnaliseIaPolicy::class,
+        AprovacaoDeDesconto::class => AprovacaoDeDescontoPolicy::class,
         Atividade::class => AtividadePolicy::class,
         AutorizacaoDeComputador::class => AutorizacaoDeComputadorPolicy::class,
         Caixa::class => CaixaPolicy::class,

@@ -20,7 +20,7 @@ use App\Modules\Seguranca\Support\LimitesDeVolume;
 use App\Modules\Servico\Controllers\ServicoController;
 use App\Modules\Tenant\Controllers\{AssinaturaController, EmpresaController};
 use App\Modules\Usuario\Controllers\{DoisFatoresController, PerfilController, UsuarioController};
-use App\Modules\Venda\Controllers\{PedidoDeDescontoController, VendaController};
+use App\Modules\Venda\Controllers\{AprovacoesDeDescontoController, PedidoDeDescontoController, VendaController};
 use App\Support\IdDeRota;
 use Illuminate\Support\Facades\Route;
 
@@ -195,6 +195,14 @@ Route::middleware(['auth', 'auth.session', 'verificar.conta', 'verified:verifica
             ->middleware('throttle:30,1,desconto-situacao')->where('aprovacao', IdDeRota::PADRAO);
         Route::post('vendas/aprovacoes/{aprovacao}/cancelar', [PedidoDeDescontoController::class, 'cancelar'])->name('vendas.aprovacao.cancelar')
             ->middleware('throttle:20,1,desconto-cancelar')->where('aprovacao', IdDeRota::PADRAO);
+        // O lado de quem aprova (`desconto.aprovar` ate o proprio limite, ou o Admin). O pedido e lido
+        // sem o filtro de unidade da listagem: o sino pode chamar para outra unidade da pessoa.
+        Route::prefix('aprovacoes-desconto')->name('aprovacoes-desconto.')->where(['aprovacao' => IdDeRota::PADRAO])->group(function () {
+            Route::get('/', [AprovacoesDeDescontoController::class, 'index'])->name('index');
+            Route::get('{aprovacao}', [AprovacoesDeDescontoController::class, 'show'])->name('show');
+            Route::post('{aprovacao}/aprovar', [AprovacoesDeDescontoController::class, 'aprovar'])->name('aprovar');
+            Route::post('{aprovacao}/recusar', [AprovacoesDeDescontoController::class, 'recusar'])->name('recusar');
+        });
         Route::patch('vendas/unico/{agendamento}/cancelar', [VendaController::class, 'cancelarUnico'])->name('vendas.cancelar-unico');
         Route::patch('vendas/etapas/{etapas}/cancelar', [VendaController::class, 'cancelarEtapas'])->name('vendas.cancelar-etapas');
         Route::patch('vendas/produto/{vendaProduto}/cancelar', [VendaController::class, 'cancelarProduto'])->name('vendas.cancelar-produto');
