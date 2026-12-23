@@ -209,6 +209,30 @@ class AtivarUsuarioTest extends TestCase
         $this->assertMatchesRegularExpression('#data-ativo-usuario="'.$this->comum->id.'"[^>]*data-futuros="2"#', $html);
     }
 
+    public function test_quem_nao_e_admin_conta_so_os_agendamentos_das_unidades_que_ve(): void
+    {
+        $empresaB = $this->criarEmpresaExtra($this->rede->id, 'Unidade B');
+        $alvo = $this->criarUsuarioComum($this->rede, $this->empresa, 'Profissional');
+        $alvo->empresas()->attach($empresaB->id, ['rede_id' => $this->rede->id]);
+        $gerente = $this->criarUsuarioComum($this->rede, $this->empresa, 'Gerente');
+        $this->garantirRole('Gerente', $this->rede)->givePermissionTo(['usuario.ver', 'usuario.editar']);
+
+        $base = ['rede_id' => $this->rede->id, 'atendente_id' => $alvo->id];
+        AgendamentoFactory::new()->create($base + ['empresa_id' => $this->empresa->id, 'inicio' => now()->addDay(), 'fim' => now()->addDay()->addHour()]);
+        AgendamentoFactory::new()->create($base + ['empresa_id' => $empresaB->id, 'inicio' => now()->addDays(2), 'fim' => now()->addDays(2)->addHour()]);
+        AgendamentoFactory::new()->create($base + ['empresa_id' => $empresaB->id, 'inicio' => now()->addDays(3), 'fim' => now()->addDays(3)->addHour()]);
+
+        // O Admin conta a rede toda.
+        $html = (string) $this->get(route('usuarios.index'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#data-ativo-usuario="'.$alvo->id.'"[^>]*data-futuros="3"#', $html);
+
+        // Quem nao e Admin ve so a unidade dele: a agenda da Unidade B nao aparece no numero.
+        $this->actingAs($gerente->fresh());
+        session(['empresas_atuais' => [$this->empresa->id]]);
+        $html = (string) $this->get(route('usuarios.index'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#data-ativo-usuario="'.$alvo->id.'"[^>]*data-futuros="1"#', $html);
+    }
+
     public function test_inativar_mantem_os_agendamentos_futuros(): void
     {
         $agendamento = AgendamentoFactory::new()->create([
