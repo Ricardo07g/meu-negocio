@@ -64,12 +64,14 @@ CRUD de usuarios da rede (admin) + "Meu Perfil" self-service. Usuario e a entida
 - `TratamentoErros` nunca devolve segredo no `withInput()` (`camposQueNaoVoltam` = `CamposSecretos::CAMPOS`: password, senha_atual, senha_2fa, codigo_2fa, codigo_recuperacao). **`codigo` volta de proposito**: e o SKU do form de Produto.
 - Rotas: `Route::resource('usuarios')->except(['show'])` sob `auth + verificar.rede + verificar.empresa`. **A URI de edicao e `usuarios/{id}/editar`** (resource localizado), nao `/edit`. Perfil: `GET/POST perfil` + `POST perfil/senha` (fora de `verificar.empresa`).
 
-- **Perfil com poder de desconto so o Admin da, troca ou tira** (ADR-0039). `UsuarioPolicy::create` e
+- **Perfil com poder de desconto so o Admin da, troca ou tira** (ADR-0039/0040: limite > 0 ou `desconto.aprovar`). `UsuarioPolicy::create` e
   `alterarPapel` passam por `podeMexerNoDesconto`: quem nao e Admin nao atribui perfil com
-  `limite_desconto > 0` nem tira um que o colega ja tem ("Somente um administrador da ou tira perfil com
+  poder sobre desconto nem tira um que o colega ja tem ("Somente um administrador da ou tira perfil com
   limite de desconto."). `UsuarioController::papeisAtribuiveis` nao oferece esses perfis (nem o Admin) a
   quem nao e Admin, e o `_form` trava o select com o motivo da Policy (`Gate::inspect`) e manda o perfil
   atual num hidden. `Usuario::limiteDeDesconto()` = maior limite entre os perfis; `null` para o Admin.
+  `Usuario::tetoDeAprovacaoDeDesconto()` = maior limite entre os perfis **com** `desconto.aprovar`; `null` = Admin
+  (sem teto), `0.0` = nao aprova.
 
 ## Veja tambem
 - `.claude/rules/multi-tenant-seguranca.md` — RedeTrait, pivot `empresa_usuario`, `podeAcessarEmpresa`, camadas de autorizacao, Policies.

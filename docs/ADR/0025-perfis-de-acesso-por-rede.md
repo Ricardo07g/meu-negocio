@@ -6,6 +6,8 @@ Aceito — novembro/2026. Estende o modelo de tenancy do ADR-0001 aos perfis de 
 
 Ampliado pelo **ADR-0039** (dezembro/2026): o perfil ganha o limite de desconto (`roles.limite_desconto`,
 padrão 0%), que só o Admin define, e só o Admin dá, troca ou tira um perfil com limite acima de zero.
+O **ADR-0040** estende a mesma regra à permissão `desconto.aprovar`: só o Admin a concede ou tira de um
+perfil, e só ele dá, troca ou tira um perfil que a tenha.
 
 ## Contexto
 

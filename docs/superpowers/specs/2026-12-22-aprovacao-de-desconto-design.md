@@ -275,6 +275,8 @@ restaurar o carrinho — o servidor tem a foto).
 - **Detalhe do pedido**: vendedor, cliente, unidade, itens com tabela/cobrado/desconto por linha, total de
   tabela, desconto (R$ e %), limite do vendedor, formas de pagamento, motivo, prazo restante. Botões
   **Aprovar** e **Recusar** (com motivo). Aprovar passa por **`confirmar.identidade`**.
+  > **Decidido depois (2026-12-23):** a confirmação virou parte opcional do item "Confirmação de
+  > identidade" (`descontos`), desmarcada por padrão. Ver ADR-0040.
 
 ## 12. Listagem e detalhe da venda
 

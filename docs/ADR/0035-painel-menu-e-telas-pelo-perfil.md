@@ -7,6 +7,9 @@
   `PerfilAcessoService::GRUPOS/ACOES`, migration `2026_12_22_100001_remove_permissoes_sem_efeito`.
   Guia de interface: `docs/GUIA_DE_INTERFACE.md`.
 
+> **Ampliado pelo ADR-0040** (2026-12-23): o menu ganha "Aprovações de desconto", com contador, para o
+> Admin e para quem tem `desconto.aprovar`; e o sino passa a reunir as pendências de quem decide.
+
 ## Contexto
 
 Os perfis de acesso existiam desde a ADR-0025, mas a interface não acompanhava a permissão de forma

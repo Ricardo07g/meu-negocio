@@ -7,6 +7,10 @@
   `roles.limite_desconto`, colunas `pagamentos.valor_tabela`, `vendedor_id` e
   `limite_desconto_vendedor`; amplia o ADR-0025 (perfis de acesso por rede).
 
+> **Alterado pelo ADR-0040** (2026-12-23): acima do limite a venda deixa de ser recusada de vez e vira
+> pedido de aprovação a distância. "Poder de desconto" passa a ser limite acima de zero **ou** a
+> permissão `desconto.aprovar`.
+
 ## Contexto
 
 O vendedor dava o desconto que quisesse e ninguém ficava sabendo. Nem precisava do campo "Desconto":

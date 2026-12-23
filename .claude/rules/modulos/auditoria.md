@@ -62,6 +62,9 @@ periodo (1 a 31 dias). Sobre o `spatie/laravel-activitylog` — ADR-0026.
 - **Juncao na leitura** (`Narrador::narrar(..., juntar: true)`): linhas do mesmo registro na mesma
   operacao viram uma (tela e PDF). A planilha chama com `juntar: false` — 1:1 com o banco. Exclusao e
   manual nao se juntam; tipos de atencao = uniao. Cobranca do atendimento: frase "cobrou o atendimento".
+- **Aprovacao de desconto** (ADR-0040): o model nao usa `RegistraAtividade`; cada passo (pediu, aprovou,
+  recusou, cancelou, venceu, usou) e registro manual do `AprovacoesDeDesconto`, com os valores e o motivo nas
+  `properties`. Vencer nao tem autor (`causedByAnonymous`). Recusa = ponto de atencao `desconto_recusado`.
 - Uma requisicao de escrita = um lote (`AgruparAtividadesDaRequisicao`); nao abra outro por fora.
 
 ## Como o Narrador acha os rotulos
