@@ -1,7 +1,9 @@
 import '../css/venda-create.css';
+import { montarAprovacao } from './venda-aprovacao';
 
 const cfg = window.vendaCreateConfig || {};
 cfg.itensOld = cfg.itensOld || [];
+cfg.parcelasOld = cfg.parcelasOld || [];
 cfg.oldDatas = cfg.oldDatas || [];
 cfg.oldHorarios = cfg.oldHorarios || [];
 cfg.pagamentoDefaults = cfg.pagamentoDefaults || {};
@@ -388,6 +390,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const botoesSalvar = Array.from(document.querySelectorAll('#resumoVenda [data-submit-unico], #btnSalvarRodape'));
     let pagamentoIniciado = false;
     let excedeLimite = false;
+    let aprovacao = null; // o pedido de aprovacao do desconto (venda-aprovacao.js); null na cobranca
 
     function tipoDoServico(servico) {
         if (!servico) return null;
@@ -499,15 +502,15 @@ document.addEventListener('DOMContentLoaded', function() {
             estado = 'acima';
             const maximoC = Math.floor(tabelaC * Math.round(LIMITE * 100) / 10000);
             texto = LIMITE > 0
-                ? '<b>Acima do seu limite.</b> Você pode dar até <b>' + limiteTexto + ' (' + formatarMoedaCarrinho(reais(maximoC)) + ')</b>; esta venda tem <b>' + formatarPercentual(pct) + ' (' + formatarMoedaCarrinho(reais(descontoC)) + ')</b>. Para registrar, ajuste os valores ou peça a um administrador.'
-                : '<b>Seu perfil não permite dar desconto.</b> Cobre o preço de tabela ou peça a um administrador para registrar a venda.';
+                ? '<b>Acima do seu limite.</b> Você pode dar até <b>' + limiteTexto + ' (' + formatarMoedaCarrinho(reais(maximoC)) + ')</b>; esta venda tem <b>' + formatarPercentual(pct) + ' (' + formatarMoedaCarrinho(reais(descontoC)) + ')</b>. Para salvar, peça a aprovação do desconto ou ajuste os valores.'
+                : '<b>Qualquer desconto precisa de aprovação.</b> Esta venda tem <b>' + formatarPercentual(pct) + ' (' + formatarMoedaCarrinho(reais(descontoC)) + ')</b>. Peça a aprovação ou cobre o preço de tabela.';
             rodapeTexto = '−' + formatarPercentual(pct) + ' · seu limite ' + limiteTexto;
         } else if (descontoC > 0) {
             estado = 'dentro';
             texto = 'Dentro do seu limite de ' + limiteTexto + '.';
             rodapeTexto = '−' + formatarPercentual(pct) + ' · seu limite ' + limiteTexto;
         } else {
-            texto = LIMITE > 0 ? 'Você pode dar até ' + limiteTexto + ' de desconto.' : 'Seu perfil vende pelo preço de tabela, sem desconto.';
+            texto = LIMITE > 0 ? 'Você pode dar até ' + limiteTexto + ' de desconto.' : 'Qualquer desconto precisa de aprovação.';
         }
 
         resumoLimite.dataset.estado = estado;
@@ -519,15 +522,37 @@ document.addEventListener('DOMContentLoaded', function() {
         rodapeDesconto.className = 'mn-rodape-desconto ' + (estado === 'acima' ? 'mn-rodape-acima' : (descontoC > 0 ? 'text-danger' : 'text-muted'));
         pintarBarra(rodapeBarra, pct);
 
-        // Acima do limite a venda nao salva (etapa 1: ainda sem pedido de aprovacao).
-        botoesSalvar.forEach(function(botao) {
-            botao.disabled = excedeLimite;
-            botao.innerHTML = excedeLimite
-                ? '<i class="feather-lock me-2"></i>Desconto acima do limite'
-                : '<i class="feather-save me-2"></i>Salvar venda';
-        });
+        // Voltou para dentro do limite: a resposta do pedido anterior nao vale mais nada.
+        if (aprovacao && !excedeLimite) aprovacao.esquecerResposta();
+        pintarBotoes();
 
         if (pagamentoIniciado) aoMudarTotalVenda();
+    }
+
+    // Acima do limite, o mesmo botao pede a aprovacao; com ela dada, volta a salvar (ADR-0040).
+    function precisaPedir() {
+        return excedeLimite && !(aprovacao && aprovacao.situacao() === 'aprovado');
+    }
+
+    function pintarBotoes() {
+        const conteudo = precisaPedir()
+            ? '<i class="feather-send me-2"></i>Pedir aprovação do desconto'
+            : '<i class="feather-save me-2"></i>Salvar venda';
+        botoesSalvar.forEach(function(botao) { botao.innerHTML = conteudo; });
+    }
+
+    // Os numeros da janela do pedido, iguais aos do resumo.
+    function resumoDoDesconto() {
+        const { tabelaC, cobradoC } = calcularVenda();
+        const descontoC = Math.max(0, tabelaC - cobradoC);
+        const moeda = (c) => formatarMoedaCarrinho(reais(c));
+
+        return {
+            tabela: moeda(tabelaC),
+            cobrado: moeda(cobradoC),
+            desconto: moeda(descontoC) + ' (' + formatarPercentual(percentualDe(descontoC, tabelaC)) + ')',
+            limite: formatarPercentual(LIMITE || 0),
+        };
     }
 
     // Tocar no total do rodape leva ao resumo completo.
@@ -1375,12 +1400,23 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
 
-        // O servidor recusa de novo; aqui so se avisa antes de enviar.
-        if (excedeLimite) {
-            add(document.getElementById('resumoVenda'), 'O desconto passa do seu limite: ajuste os valores ou peça a um administrador para registrar a venda');
-        }
-
         return pend;
+    }
+
+    // Parcelas ajustadas a mao que voltaram do servidor (erro de validacao ou pedido de aprovacao): o
+    // carne acabou de ser recalculado em partes iguais e so aqui recebe de volta o que foi digitado.
+    function restaurarParcelas() {
+        const linhas = Array.from(carneTbody.querySelectorAll('tr')).filter(tr => tr.querySelector('input[data-parcela-valor]'));
+        if (!cfg.parcelasOld.length || linhas.length !== cfg.parcelasOld.length) return;
+
+        linhas.forEach(function(tr, i) {
+            const parcela = cfg.parcelasOld[i];
+            const valor = parseFloat(parcela.valor);
+            if (!isNaN(valor)) tr.querySelector('input[data-parcela-valor]').value = valor.toFixed(2);
+            if (parcela.data_vencimento) tr.querySelector('input[data-parcela-vencimento]').value = parcela.data_vencimento;
+            if (parcela.mes_referencia) tr.querySelector('input[data-parcela-mes-ref]').value = String(parcela.mes_referencia).slice(0, 7);
+        });
+        recalcularSomaCarne();
     }
 
     const PAGAMENTO_DEFAULTS = {
@@ -1456,6 +1492,7 @@ document.addEventListener('DOMContentLoaded', function() {
     atualizarHabilitacaoPagamento();
     pagamentoIniciado = true;
     atualizarResumoVenda();
+    restaurarParcelas();
 
     // Bloqueia o submit e lista TUDO que falta, destacando e rolando ate o 1o campo.
     const formNovaVenda = document.getElementById('formNovaVenda');
@@ -1463,8 +1500,17 @@ document.addEventListener('DOMContentLoaded', function() {
     formNovaVenda.addEventListener('submit', function(e) {
         formNovaVenda.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
 
+        // Esperando a resposta: nao ha o que enviar.
+        if (aprovacao && aprovacao.situacao() === 'pendente') { e.preventDefault(); return; }
+
         const pendencias = coletarPendencias();
-        if (pendencias.length === 0) return; // tudo certo — deixa enviar
+        if (pendencias.length === 0) {
+            if (!precisaPedir()) return; // tudo certo — deixa enviar (o servidor confere de novo)
+
+            e.preventDefault();
+            if (aprovacao) aprovacao.pedir();
+            return;
+        }
 
         e.preventDefault();
         pendencias.forEach(function(p) {
@@ -1491,6 +1537,18 @@ document.addEventListener('DOMContentLoaded', function() {
             confirmButtonColor: '#3454d1',
         });
     });
+
+    if (document.getElementById('aprovacaoPainel')) {
+        aprovacao = montarAprovacao({
+            form: formNovaVenda,
+            campos: document.getElementById('vendaCampos'),
+            urls: { aprovacoes: cfg.urls.aprovacoes, vendas: cfg.urls.vendas },
+            pedido: cfg.pedido || null,
+            resumo: resumoDoDesconto,
+            aoMudar: pintarBotoes,
+        });
+        aprovacao.retomar();
+    }
 
     // Limpa o destaque de erro assim que o usuario corrige o campo.
     formNovaVenda.addEventListener('input', function(e) {

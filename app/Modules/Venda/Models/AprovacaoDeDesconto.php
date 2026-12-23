@@ -151,4 +151,20 @@ class AprovacaoDeDesconto extends BaseModel
             'cobrado' => (int) round((float) $this->valor_cobrado * 100),
         ]]);
     }
+
+    /**
+     * O que a tela de quem vende precisa saber do pedido (ao abrir e a cada consulta).
+     *
+     * @return array{id: int, situacao: string, aprovador: string|null, motivo_recusa: string|null, segundos_restantes: int}
+     */
+    public function resumoParaQuemPediu(): array
+    {
+        return [
+            'id' => $this->id,
+            'situacao' => $this->situacao->value,
+            'aprovador' => $this->aprovador?->nome,
+            'motivo_recusa' => $this->motivo_recusa,
+            'segundos_restantes' => $this->segundosRestantes(),
+        ];
+    }
 }

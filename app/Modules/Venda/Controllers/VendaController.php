@@ -14,7 +14,7 @@ use App\Modules\Usuario\Models\Usuario;
 use App\Modules\Venda\DTOs\AprovacaoInformada;
 use App\Modules\Venda\Models\{VendaEtapas, VendaProduto};
 use App\Modules\Venda\Requests\CriarVendaRequest;
-use App\Modules\Venda\Services\VendaService;
+use App\Modules\Venda\Services\{AprovacoesDeDesconto, VendaService};
 use App\Modules\Venda\Support\{LeitorDaVenda, VendaLida};
 use App\Support\{ContextoEmpresa, Relogio};
 use App\Traits\{DefineEmpresaDeCriacao, TratamentoErros};
@@ -31,6 +31,7 @@ class VendaController extends Controller
     public function __construct(
         private VendaService $service,
         private LeitorDaVenda $leitor,
+        private AprovacoesDeDesconto $aprovacoes,
     ) {}
 
     public function index(Request $request): View|RedirectResponse
@@ -95,6 +96,10 @@ class VendaController extends Controller
                 $atendentes->push($agendamento->atendente);
             }
 
+            // Pedido de desconto em aberto (ADR-0040): a venda volta inteira, no mesmo estado. Vem antes
+            // de qualquer `old()` daqui para baixo.
+            [$pedido, $unidadeDoOutroPedido] = $agendamento === null ? $this->retomarPedido($request, $empresaId) : [null, null];
+
             $clienteOld = old('cliente_id') ? Cliente::find(old('cliente_id')) : null;
             // Mesmo recorte da busca de clientes: a ficha completa so para quem ve clientes.
             $clienteSelecionado = $clienteOld === null ? null
@@ -132,10 +137,40 @@ class VendaController extends Controller
             // servidor confere de novo ao gravar (VendaService): a tela so antecipa a recusa.
             $limiteDesconto = $request->user()->limiteDeDesconto();
 
-            return view('venda::create', compact('atendentes', 'empresaId', 'clienteOld', 'clienteSelecionado', 'servicoOld', 'itensOld', 'formas', 'agendamento', 'limiteDesconto'));
+            return view('venda::create', compact('atendentes', 'empresaId', 'clienteOld', 'clienteSelecionado', 'servicoOld', 'itensOld', 'formas', 'agendamento', 'limiteDesconto', 'pedido', 'unidadeDoOutroPedido'));
         } catch (\Throwable $e) {
             return $this->tratarErro($e, 'Erro ao carregar formulário de venda');
         }
+    }
+
+    /**
+     * O pedido de desconto em aberto desta pessoa: o formulario guardado vira `old()` so nesta
+     * requisicao. Se a tela e de outra unidade, ou voltou com o erro de OUTRA venda, nada e trocado:
+     * so a unidade do pedido, para o aviso com o caminho ate ele.
+     *
+     * @return array{array{id: int, situacao: string, aprovador: string|null, motivo_recusa: string|null, segundos_restantes: int}|null, int|null}
+     */
+    private function retomarPedido(Request $request, ?int $empresaId): array
+    {
+        /** @var Usuario $vendedor */
+        $vendedor = $request->user();
+        $pedido = $this->aprovacoes->vivaDe($vendedor);
+
+        // Quem perdeu o acesso a unidade do pedido nao grava mais nela: ele vence sozinho.
+        if ($pedido === null || ! in_array($pedido->empresa_id, array_map('intval', (array) session('empresas_atuais', [])), true)) {
+            return [null, null];
+        }
+
+        $outraUnidade = $empresaId !== null && $empresaId !== $pedido->empresa_id;
+        $outraVenda = $request->session()->hasOldInput() && (int) old('aprovacao_id') !== $pedido->id;
+
+        if ($outraUnidade || $outraVenda) {
+            return [null, $pedido->empresa_id];
+        }
+
+        $request->session()->now('_old_input', ['empresa_id' => $pedido->empresa_id] + ($pedido->formulario ?? []));
+
+        return [$pedido->resumoParaQuemPediu(), null];
     }
 
     public function store(CriarVendaRequest $request): RedirectResponse

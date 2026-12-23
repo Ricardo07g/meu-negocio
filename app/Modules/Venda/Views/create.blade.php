@@ -15,6 +15,16 @@
 @endsection
 
 @section('content')
+    @if($unidadeDoOutroPedido)
+        <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4" role="status">
+            <div>
+                <div class="fw-semibold">Você tem um pedido de desconto em andamento</div>
+                <div class="fs-13">É de outra venda. Se você pedir uma nova aprovação aqui, a anterior é cancelada.</div>
+            </div>
+            <a href="{{ route('vendas.create', ['empresa_id' => $unidadeDoOutroPedido]) }}" class="btn btn-warning"><i class="feather-arrow-right me-2"></i>Abrir o pedido</a>
+        </div>
+    @endif
+
     {{-- novalidate: a validacao do cliente e feita 100% via JS (coletarPendencias),
          evitando bloqueios nativos silenciosos (ex.: stepMismatch em valores). --}}
     <form action="{{ route('vendas.store') }}" method="POST" id="formNovaVenda" class="mn-venda-form" novalidate @if($cobrando) data-cobranca @endif>
@@ -22,7 +32,9 @@
         <input type="hidden" name="tipo_venda" id="tipoVendaInput" value="{{ old('tipo_venda', 'servico') }}">
 
         <div class="row g-4">
-        <div class="col-12 col-xl-8 col-xxl-9">
+        {{-- Com um pedido de desconto em aberto, esta coluna fica `inert`: so leitura, mas os campos
+             continuam no envio (desabilitar os tiraria do formulario). --}}
+        <div class="col-12 col-xl-8 col-xxl-9" id="vendaCampos">
 
         @if($cobrando)
             {{-- Cobranca de atendimento: o que foi feito ja esta decidido na agenda.
@@ -492,7 +504,26 @@
                         <div class="mn-limite-barra d-none" id="resumoLimiteBarra"><i></i><b></b></div>
                     </div>
 
+                    {{-- Pedido de aprovacao do desconto: espera, resposta e o que fazer (venda-aprovacao.js) --}}
+                    @unless($cobrando)
+                    <div class="mn-aprovacao" id="aprovacaoPainel" tabindex="-1" hidden>
+                        <div role="status" aria-live="polite">
+                            <div class="mn-aprovacao-titulo" data-aprovacao="titulo"></div>
+                            <div data-aprovacao="texto"></div>
+                        </div>
+                        <div class="mn-aprovacao-tempo" data-aprovacao="tempo"></div>
+                        <div class="mn-aprovacao-erro" data-aprovacao="erro" role="alert" hidden></div>
+                    </div>
+                    @endunless
+
                     <x-form-botoes :voltar="$cobrando ? route('agenda.index') : route('vendas.index')" salvar-texto="Salvar venda" />
+
+                    @unless($cobrando)
+                    <div class="mn-aprovacao-acoes" data-aprovacao="acoes" hidden>
+                        <button type="button" class="btn btn-light" data-aprovacao-editar><i class="feather-edit-2 me-2"></i>Editar venda</button>
+                        <button type="button" class="btn btn-outline-danger" data-aprovacao-desistir><i class="feather-x me-2"></i>Desistir da venda</button>
+                    </div>
+                    @endunless
                 </div>
             </div>
         </div>
@@ -503,9 +534,13 @@
             <div class="mn-rodape-topo">
                 <button type="button" class="mn-rodape-total" id="rodapeTotal" aria-controls="resumoVenda" title="Ver o resumo da venda">R$ 0,00 <i class="feather-chevron-up fs-14"></i></button>
                 <span class="mn-rodape-desconto" id="rodapeDesconto"></span>
+                <span class="mn-rodape-aprovacao" id="rodapeAprovacao"></span>
             </div>
             <div class="mn-limite-barra d-none" id="rodapeBarra"><i></i><b></b></div>
             <button type="submit" class="btn btn-primary" id="btnSalvarRodape"><i class="feather-save me-2"></i>Salvar venda</button>
+            @unless($cobrando)
+            <button type="button" class="btn btn-light mn-rodape-editar" data-aprovacao-editar><i class="feather-edit-2 me-2"></i>Editar venda</button>
+            @endunless
         </div>
     </form>
 @endsection
@@ -559,6 +594,10 @@ window.vendaCreateConfig = {
     formas: @json($formasJs),
     empresaId: @json($empresaId),
     recebimentosOld: @json(array_values(old('recebimentos', []))),
+    // Parcelas do carne ajustadas a mao (valor, vencimento, competencia).
+    parcelasOld: @json(array_values((array) old('parcelas', []))),
+    // Pedido de aprovacao de desconto em aberto desta pessoa (null = nenhum).
+    pedido: @json($pedido),
     pagamentoDefaults: {
         primeiroVencimento: @json(\App\Support\Relogio::agora()->addDays(30)->format('Y-m-d')),
         mesReferencia: @json(\App\Support\Relogio::agora()->format('Y-m')),
@@ -567,6 +606,9 @@ window.vendaCreateConfig = {
         servicos: '{{ route('servicos.buscar') }}',
         clientes: '{{ route('clientes.buscar') }}',
         produtos: '{{ route('produtos.buscar') }}',
+        // `vendas/aprovacoes`: + `/{id}/situacao` e `/{id}/cancelar`.
+        aprovacoes: '{{ route('vendas.aprovacao.pedir') }}',
+        vendas: '{{ route('vendas.index') }}',
     },
 };
 </script>

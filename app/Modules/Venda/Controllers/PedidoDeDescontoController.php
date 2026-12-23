@@ -37,7 +37,7 @@ class PedidoDeDescontoController extends Controller
                 $request->formularioDaVenda(),
             ));
 
-            return response()->json($this->resumo($pedido), 201);
+            return response()->json($pedido->resumoParaQuemPediu(), 201);
         } catch (NegocioException $e) {
             // Recusa de regra e 422 com a mensagem na tela (o tratarErro responderia 500).
             return response()->json(['message' => $e->getMessage()], 422);
@@ -48,7 +48,7 @@ class PedidoDeDescontoController extends Controller
 
     public function situacao(Request $request, int $aprovacao): JsonResponse
     {
-        return response()->json($this->resumo($this->aprovacoes->doSolicitante($this->pessoa($request), $aprovacao)));
+        return response()->json($this->aprovacoes->doSolicitante($this->pessoa($request), $aprovacao)->resumoParaQuemPediu());
     }
 
     public function cancelar(Request $request, int $aprovacao): JsonResponse
@@ -57,19 +57,7 @@ class PedidoDeDescontoController extends Controller
         $pedido = $this->aprovacoes->doSolicitante($pessoa, $aprovacao);
         $this->aprovacoes->cancelar($pedido, $pessoa);
 
-        return response()->json($this->resumo($pedido));
-    }
-
-    /** @return array{id: int, situacao: string, aprovador: string|null, motivo_recusa: string|null, segundos_restantes: int} */
-    private function resumo(AprovacaoDeDesconto $pedido): array
-    {
-        return [
-            'id' => $pedido->id,
-            'situacao' => $pedido->situacao->value,
-            'aprovador' => $pedido->aprovador?->nome,
-            'motivo_recusa' => $pedido->motivo_recusa,
-            'segundos_restantes' => $pedido->segundosRestantes(),
-        ];
+        return response()->json($pedido->resumoParaQuemPediu());
     }
 
     private function pessoa(Request $request): Usuario
