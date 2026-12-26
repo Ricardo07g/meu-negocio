@@ -68,6 +68,21 @@ class TokensDoVisualTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/font-size:\s*\d+px/', $css, 'Tamanho de texto solto: use var(--mn-texto-*).');
     }
 
+    /** O numero do erro e o unico lugar em que o codigo aparece: texto grande pede 3 para 1 em toda a faixa. */
+    public function test_degrade_do_numero_do_erro_tem_contraste_de_texto_grande(): void
+    {
+        $tokens = $this->tokens();
+        preg_match('/--mn-degrade-erro:([^;]+);/', (string) file_get_contents(public_path('css/mn-tokens.css')), $degrade);
+        preg_match_all('/var\((--mn-[a-z0-9-]+)\)/', $degrade[1] ?? '', $cores);
+
+        $this->assertNotEmpty($cores[1]);
+        foreach ($cores[1] as $cor) {
+            foreach (['--mn-fundo', '--mn-malha-azul', '--mn-malha-verde'] as $fundo) {
+                $this->assertGreaterThanOrEqual(3.0, $this->contraste($tokens[$cor], $tokens[$fundo]), "{$cor} sobre {$fundo}");
+            }
+        }
+    }
+
     public function test_camadas_so_usam_tokens_que_existem(): void
     {
         // var(--mn-nome-errado) nao quebra nada no navegador: a regra so some, calada.

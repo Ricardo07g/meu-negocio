@@ -8,7 +8,7 @@
 --}}
 @php
     $codigo = (int) trim($__env->yieldContent('code')) ?: (isset($exception) ? $exception->getStatusCode() : 500);
-    $pagina = \App\Support\PaginaDeErro::montar($codigo, isset($exception) ? $exception->getMessage() : null, request());
+    $pagina = \App\Support\PaginaDeErro::montar($codigo, $exception ?? null, request());
 @endphp
 <!DOCTYPE html>
 <html lang="pt-BR">

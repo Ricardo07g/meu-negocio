@@ -66,9 +66,12 @@ O tema usa Feather como **fonte CSS**: use a classe `feather-nome` (ex.: `<i cla
 - **Paginas de erro** (visual novo, direcao C): `resources/views/errors/minimal.blade.php` desenha
   (numero grande em degrade ao lado do titulo; no celular, tudo no centro) e as views do Laravel e as
   nossas `4xx`/`5xx` so dizem o codigo. **Titulo, explicacao e botoes moram em
-  `App\Support\PaginaDeErro`** (o 403 mostra o motivo da Policy; o resto, o texto fixo). Botoes sem JS:
-  "Ir para o inicio" (`/`, que leva quem esta logado ao painel), "Voltar a pagina anterior" (so com pagina
-  anterior **do proprio sistema** — senao some), "Tentar de novo" e "Entrar". Sem script e sem consultar
+  `App\Support\PaginaDeErro`** (o 403 mostra o motivo **so** quando vem de Policy —
+  `AuthorizationException`; link assinado vencido tem texto proprio; mensagem de qualquer outra excecao
+  nunca vai para a tela). Botoes sem JS: "Ir para o inicio" (`/`, que leva quem esta logado ao painel),
+  "Voltar a pagina anterior" (so com pagina anterior **do proprio sistema** — senao some; num envio, o
+  formulario que mandou vale), "Tentar de novo" (num envio, volta ao formulario em vez de reenviar) e
+  "Entrar"; toda pagina tem pelo menos um botao. Sem script e sem consultar
   banco ou pessoa logada (a do 500 abre com o banco fora). Camada `public/css/mn-erro.css`, so tokens
   (`--mn-erro-*`, `--mn-degrade-erro`). Travado por `PaginasDeErroTest` e `TokensDoVisualTest`.
 - **Data e hora na tela**: instante gravado em UTC (`created_at`, data da baixa, `fechado_em`) sai por

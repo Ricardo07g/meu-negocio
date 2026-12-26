@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Exceptions\RegisterErrorViewPaths;
+use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Illuminate\Support\Facades\{DB, Route};
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -30,6 +31,11 @@ class PaginasDeErroTest extends TestCase
         Route::middleware('web')->get('/_teste/negado-com-motivo', fn () => throw new AuthorizationException(self::MOTIVO_DA_POLICY));
         Route::middleware('web')->get('/_teste/negado-sem-motivo', fn () => throw new AuthorizationException);
         Route::middleware('web')->get('/_teste/quebra', fn () => throw new RuntimeException('detalhe interno do servidor'));
+        Route::middleware('web')->get('/_teste/link-vencido', fn () => throw new InvalidSignatureException);
+        Route::middleware('web')->get('/_teste/negado-por-mensagem-solta', fn () => abort(403, 'Mensagem interna solta'));
+        Route::middleware('web')->get('/_teste/nao-achado-com-mensagem', fn () => abort(404, 'Tipo de venda inválido'));
+        Route::middleware('web')->get('/_teste/pedido-com-mensagem', fn () => abort(400, 'Detalhe do pedido'));
+        Route::middleware('web')->post('/_teste/envio/{codigo}', fn (string $codigo) => abort((int) $codigo));
     }
 
     /**
@@ -195,6 +201,80 @@ class PaginasDeErroTest extends TestCase
             ->assertNotFound()
             ->assertSee('Não encontramos esta página')
             ->assertSee('data-erro-numero>404<', false);
+    }
+
+    /** 6a senha errada no login: o POST volta 429 e o Referer e o proprio /login (o formulario). */
+    public function test_voltar_aparece_no_erro_de_um_envio_do_proprio_formulario(): void
+    {
+        $formulario = url('/_teste/envio/429');
+
+        $resposta = $this->post('/_teste/envio/429', [], ['Referer' => $formulario])->assertStatus(429);
+
+        $this->assertBotao($resposta, 'voltar', $formulario);
+    }
+
+    public function test_tentar_de_novo_num_envio_volta_ao_formulario_sem_reenviar(): void
+    {
+        $formulario = url('/clientes/create');
+
+        $resposta = $this->post('/_teste/envio/500', [], ['Referer' => $formulario])->assertStatus(500);
+
+        $this->assertBotao($resposta, 'tentar', $formulario);
+        $resposta->assertDontSee('href="'.e(url('/_teste/envio/500')).'"', false);
+    }
+
+    public function test_envio_sem_pagina_anterior_ainda_tem_uma_saida(): void
+    {
+        $resposta = $this->post('/_teste/envio/503')->assertStatus(503);
+
+        $resposta->assertDontSee('data-erro-botao="tentar"', false);
+        $this->assertBotao($resposta, 'inicio', url('/'));
+    }
+
+    public function test_link_vencido_explica_em_portugues(): void
+    {
+        $this->get('/_teste/link-vencido')
+            ->assertForbidden()
+            ->assertSee('<h1 class="mn-erro-titulo">Este link não vale mais</h1>', false)
+            ->assertSee('Ele venceu ou já foi usado. Peça um novo link e tente de novo.')
+            ->assertDontSee('Invalid signature');
+    }
+
+    /** So o motivo da Policy (AuthorizationException) vai para a tela; mensagem solta do abort, nao. */
+    public function test_403_com_mensagem_que_nao_veio_da_policy_usa_o_texto_padrao(): void
+    {
+        $this->get('/_teste/negado-por-mensagem-solta')
+            ->assertForbidden()
+            ->assertSee('Se precisar dela, fale com o administrador da conta.')
+            ->assertDontSee('Mensagem interna solta');
+    }
+
+    public function test_mensagem_de_outros_codigos_nunca_vai_para_a_tela(): void
+    {
+        $this->get('/_teste/nao-achado-com-mensagem')
+            ->assertNotFound()
+            ->assertSee('O endereço pode ter mudado, ou o que você procurava foi removido.')
+            ->assertDontSee('Tipo de venda inválido');
+        $this->get('/_teste/pedido-com-mensagem')
+            ->assertStatus(400)
+            ->assertSee('Volte e tente de novo.')
+            ->assertDontSee('Detalhe do pedido');
+    }
+
+    /** Sem Referer (o navegador pode nao mandar), a pagina anterior vem da sessao — com a mesma trava. */
+    public function test_voltar_pela_sessao_so_aceita_pagina_do_sistema(): void
+    {
+        $anterior = url('/clientes');
+        $this->assertBotao(
+            $this->withSession(['_previous' => ['url' => $anterior]])->get('/_teste/erro/404'),
+            'voltar',
+            $anterior
+        );
+
+        $this->withSession(['_previous' => ['url' => 'https://outro.example/pagina']])
+            ->get('/_teste/erro/404')
+            ->assertDontSee('outro.example')
+            ->assertDontSee('data-erro-botao="voltar"', false);
     }
 
     private function assertBotao(TestResponse $resposta, string $chave, string $href): void

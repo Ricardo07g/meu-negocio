@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Illuminate\Support\Facades\Route;
 use Throwable;
 
@@ -15,7 +17,8 @@ use Throwable;
  * sem JavaScript, e nada aqui consulta o banco ou a pessoa logada — a pagina do 500 precisa abrir
  * justamente quando o banco cai. O "Voltar" so aparece com uma pagina anterior do PROPRIO
  * sistema: endereco de outro site nunca vira link aqui, e sem pagina anterior o botao some em vez
- * de levar ao inicio com o nome errado.
+ * de levar ao inicio com o nome errado. Num envio (POST...), "Tentar de novo" volta ao formulario
+ * em vez de reenviar. Toda pagina tem pelo menos um botao.
  */
 final class PaginaDeErro
 {
@@ -34,6 +37,9 @@ final class PaginaDeErro
     /** Erro do pedido sem pagina propria (400, 405, 413...). Os do servidor usam o texto do 500. */
     private const PEDIDO = ['Não foi possível concluir o pedido', 'Volte e tente de novo.', ['voltar', 'inicio']];
 
+    /** 403 do middleware `signed`: link do e-mail vencido, ja usado ou alterado. */
+    private const LINK_VENCIDO = ['Este link não vale mais', 'Ele venceu ou já foi usado. Peça um novo link e tente de novo.', ['inicio']];
+
     /** @var array<string, array{string, string}> rotulo e icone */
     private const BOTOES = [
         'inicio' => ['Ir para o início', 'casa'],
@@ -43,19 +49,24 @@ final class PaginaDeErro
         'entrar' => ['Entrar', 'entrar'],
     ];
 
-    /** Mensagens que o Laravel poe sozinho num 403: nao explicam nada a quem le. */
+    /** Mensagens que o Laravel poe sozinho na AuthorizationException: nao explicam nada a quem le. */
     private const MOTIVOS_GENERICOS = ['', 'This action is unauthorized.', 'Forbidden'];
 
     /**
-     * @param  string|null  $motivo  mensagem da excecao; so o 403 a mostra (o motivo dado pela Policy)
+     * @param  Throwable|null  $excecao  so o 403 vindo de Policy (AuthorizationException) mostra a
+     *                                   mensagem dela; mensagem de qualquer outra excecao nunca vai para a tela
      * @return array{titulo: string, explicacao: string, botoes: list<array{chave: string, rotulo: string, icone: string, href: string}>}
      */
-    public static function montar(int $codigo, ?string $motivo, Request $request): array
+    public static function montar(int $codigo, ?Throwable $excecao, Request $request): array
     {
-        [$titulo, $explicacao, $chaves] = self::PAGINAS[$codigo] ?? ($codigo >= 500 ? self::PAGINAS[500] : self::PEDIDO);
+        [$titulo, $explicacao, $chaves] = $excecao instanceof InvalidSignatureException
+            ? self::LINK_VENCIDO
+            : (self::PAGINAS[$codigo] ?? ($codigo >= 500 ? self::PAGINAS[500] : self::PEDIDO));
 
-        if ($codigo === 403 && ! in_array(trim((string) $motivo), self::MOTIVOS_GENERICOS, true)) {
-            $explicacao = trim((string) $motivo);
+        $motivo = trim((string) $excecao?->getMessage());
+        if ($codigo === 403 && $excecao?->getPrevious() instanceof AuthorizationException
+            && ! in_array($motivo, self::MOTIVOS_GENERICOS, true)) {
+            $explicacao = $motivo;
         }
 
         $botoes = [];
@@ -68,13 +79,19 @@ final class PaginaDeErro
             $botoes[] = ['chave' => $chave, 'rotulo' => $rotulo, 'icone' => $icone, 'href' => $href];
         }
 
+        if ($botoes === []) {
+            [$rotulo, $icone] = self::BOTOES['inicio'];
+            $botoes[] = ['chave' => 'inicio', 'rotulo' => $rotulo, 'icone' => $icone, 'href' => url('/')];
+        }
+
         return ['titulo' => $titulo, 'explicacao' => $explicacao, 'botoes' => $botoes];
     }
 
     /**
      * A pagina de onde a pessoa veio, se for do proprio sistema e nao for a do proprio erro.
      * Primeiro o Referer (o que o navegador mandou), depois a sessao — que nem sempre existe: um
-     * endereco sem rota nao passa pelo grupo `web`.
+     * endereco sem rota nao passa pelo grupo `web`. Num envio (POST...), o Referer igual ao endereco
+     * e o formulario que mandou, nao a pagina do erro: vale (o 429 do login e assim).
      */
     public static function anterior(Request $request): ?string
     {
@@ -88,7 +105,9 @@ final class PaginaDeErro
         $daqui = $request->getSchemeAndHttpHost();
         $doSistema = $anterior === $daqui || str_starts_with($anterior, $daqui.'/');
 
-        return $doSistema && $anterior !== $request->fullUrl() ? $anterior : null;
+        $eOProprioErro = $request->isMethodSafe() && $anterior === $request->fullUrl();
+
+        return $doSistema && ! $eOProprioErro ? $anterior : null;
     }
 
     private static function destino(string $chave, Request $request): ?string
@@ -96,7 +115,7 @@ final class PaginaDeErro
         return match ($chave) {
             'inicio' => url('/'),
             'voltar', 'voltar_tentar' => self::anterior($request),
-            'tentar' => $request->fullUrl(),
+            'tentar' => $request->isMethodSafe() ? $request->fullUrl() : self::anterior($request),
             'entrar' => Route::has('login') ? route('login') : url('/'),
             default => null,
         };
