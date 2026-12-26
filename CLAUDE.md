@@ -54,6 +54,9 @@ Projeto de portfolio, preparado para open source.
   o seletor no topo com `@section('unidade-no-topo', '1')` e tira o filtro do meio. Painel inicial sem
   atalhos (aviso do caixa, numeros do dia, agenda de hoje). O miolo das telas segue no Duralux ate a parte
   de cada area. -> `.claude/rules/ui-duralux.md` ("Moldura do painel").
+- **Paginas de erro no visual novo** (404, 403, 419, 500...): numero grande ao lado do titulo, tudo no
+  centro no celular; textos e botoes em `App\Support\PaginaDeErro`, camada `public/css/mn-erro.css`.
+  Sem script e sem banco; o "Voltar" so leva a pagina anterior do proprio sistema.
 
 ## Pacotes obrigatorios
 - `spatie/laravel-permission` ^7.2 (papeis/permissoes) · `spatie/laravel-data` ^4.20 (DTOs) ·
@@ -306,7 +309,7 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   `.claude/rules/testes-por-feature.md` (carrega ao editar `app/Modules/**` ou `tests/**`).
   Tenant-aware -> isolamento; rota mutavel -> 403; dinheiro -> estorno; regra de recusa -> um teste
   por recusa; JS de tela -> clique real. **Suite verde nao e cobertura.**
-- **3358 testes** (13959 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
+- **3389 testes** (14176 asserts) no app + **194** no pacote GuardaBot, cobrindo CRUD, isolamento
   multi-tenant/empresa, autorizacao (403), fluxos financeiros, estoque, agenda (cobranca do atendimento, estorno ao cancelar,
   expediente e encaixe autorizado), dashboard, licenca por empresa, trial (incluindo renovacao e
   visibilidade Admin-only), uploads (normalizacao em WebP e staging preservado no erro de
@@ -323,7 +326,8 @@ dias** (mesma constante, ilimitadamente, enquanto nao houver gateway). Toda a as
   adulterado), a aprovacao de desconto (alcada, foto da venda, uso unico, vencimento, isolamento, sino), e a interface pelo perfil (painel e menu por permissao e plano, botoes e rotas alinhados, catalogo sem
   permissao morta), e a confirmacao de identidade escolhida pela rede (partes, metodo, validade, janela
   sobre o formulario, modo da exportacao) com o interruptor de usuario (trava do ultimo Admin), e a moldura
-  do painel (menu em grupos, barra do celular lida do menu, unidade na faixa de cima, painel sem atalhos).
+  do painel (menu em grupos, barra do celular lida do menu, unidade na faixa de cima, painel sem atalhos)
+  e as paginas de erro (textos por codigo, "Voltar" so para o proprio sistema, 500 sem banco).
 - `composer test` em **Postgres 18** (banco `meu_negocio_testes` do servico `pgsql`; `docker exec
   meu-negocio-app php artisan test` ou `docker compose run --rm --no-deps app php artisan test`; o CI usa um
   servico `postgres:18`) — ADR-0027. O `phpunit.xml` fixa os modos (GuardaBot e confirmacao desligados, CSP

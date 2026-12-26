@@ -57,12 +57,38 @@ class TokensDoVisualTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/font-size:\s*1[2-7]px/', $css, 'Tamanho de texto solto: use var(--mn-texto-*).');
     }
 
+    public function test_paginas_de_erro_so_usam_tokens(): void
+    {
+        $css = (string) file_get_contents(public_path('css/mn-erro.css'));
+
+        $this->assertDoesNotMatchRegularExpression('/#[0-9a-f]{3,8}\b/i', $css, 'Cor solta: use var(--mn-*).');
+        $this->assertDoesNotMatchRegularExpression('/\brgba?\(\s*\d/i', $css, 'Cor solta: use var(--mn-*-rgb).');
+        $this->assertDoesNotMatchRegularExpression('/border-radius:\s*\d+px/', $css, 'Canto solto: use var(--mn-raio-*).');
+        $this->assertDoesNotMatchRegularExpression('/(min-)?height:\s*(?!1px\b)\d+px/', $css, 'Altura solta: use var(--mn-altura-*).');
+        $this->assertDoesNotMatchRegularExpression('/font-size:\s*\d+px/', $css, 'Tamanho de texto solto: use var(--mn-texto-*).');
+    }
+
+    /** O numero do erro e o unico lugar em que o codigo aparece: texto grande pede 3 para 1 em toda a faixa. */
+    public function test_degrade_do_numero_do_erro_tem_contraste_de_texto_grande(): void
+    {
+        $tokens = $this->tokens();
+        preg_match('/--mn-degrade-erro:([^;]+);/', (string) file_get_contents(public_path('css/mn-tokens.css')), $degrade);
+        preg_match_all('/var\((--mn-[a-z0-9-]+)\)/', $degrade[1] ?? '', $cores);
+
+        $this->assertNotEmpty($cores[1]);
+        foreach ($cores[1] as $cor) {
+            foreach (['--mn-fundo', '--mn-malha-azul', '--mn-malha-verde'] as $fundo) {
+                $this->assertGreaterThanOrEqual(3.0, $this->contraste($tokens[$cor], $tokens[$fundo]), "{$cor} sobre {$fundo}");
+            }
+        }
+    }
+
     public function test_camadas_so_usam_tokens_que_existem(): void
     {
         // var(--mn-nome-errado) nao quebra nada no navegador: a regra so some, calada.
         preg_match_all('/(--mn-[a-z0-9-]+)\s*:/', (string) file_get_contents(public_path('css/mn-tokens.css')), $m);
         $definidos = $m[1];
-        foreach (['css/mn-painel.css', 'css/mn-entrada.css'] as $arquivo) {
+        foreach (['css/mn-painel.css', 'css/mn-entrada.css', 'css/mn-erro.css'] as $arquivo) {
             preg_match_all('/var\((--mn-[a-z0-9-]+)/', (string) file_get_contents(public_path($arquivo)), $usados);
             $faltando = array_values(array_diff(array_unique($usados[1]), $definidos));
             $this->assertSame([], $faltando, "{$arquivo} usa token que nao existe em mn-tokens.css");

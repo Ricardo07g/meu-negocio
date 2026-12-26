@@ -229,7 +229,7 @@ class IdInvalidoNaRotaTest extends TestCase
         $this->get("/vendas/detalhes/unico/{$vendaDeOutraRede->id}")
             ->assertNotFound()
             ->assertDontSee('Cliente da Venda')
-            ->assertSee('Página não encontrada.');
+            ->assertSee('Não encontramos esta página');
         $this->get("/vendas/recibo/unico/{$vendaDeOutraRede->id}")
             ->assertNotFound();
     }

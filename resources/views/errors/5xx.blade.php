@@ -1,6 +1,4 @@
-{{-- Erro do servidor sem pagina propria (502, 504...): mesma pagina, em portugues e com saida. --}}
+{{-- Erro do servidor sem pagina propria (502, 504...): mesmo layout, com o texto do 500 (App\Support\PaginaDeErro). --}}
 @extends('errors::minimal')
 
-@section('title', __('Server Error'))
-@section('code', $exception->getStatusCode())
-@section('message', __('Server Error'))
+@section('code', (string) $exception->getStatusCode())

@@ -11,6 +11,5 @@
     "Page Expired": "A página ficou muito tempo aberta. Volte e tente de novo.",
     "Too Many Requests": "Muitas tentativas seguidas. Aguarde um minuto e tente de novo.",
     "Server Error": "Algo deu errado do nosso lado. Tente de novo em instantes.",
-    "Service Unavailable": "O sistema está em manutenção. Tente de novo em instantes.",
-    "Request could not be completed": "Não foi possível concluir este pedido. Volte e tente de novo."
+    "Service Unavailable": "O sistema está em manutenção. Tente de novo em instantes."
 }
