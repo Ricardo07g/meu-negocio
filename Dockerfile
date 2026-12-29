@@ -28,7 +28,7 @@ RUN npm run build
 # FrankenPHP no lugar do `php artisan serve`: o servidor embutido do PHP atende um
 # request por vez e entrega estaticos sem passar pelo Laravel — sem Cache-Control
 # possivel. Aqui o Caddy serve os estaticos com cache e ETag, e atende em paralelo.
-FROM dunglas/frankenphp:1.14.2-php8.3@sha256:5f8d5ae528ef306f7627412821677e1f2c018027bdfa9db997b3a1075f815d55 AS base
+FROM dunglas/frankenphp:1.14.3-php8.3@sha256:2dcf2af5ffa289dd7914f8b2213649aeed4f04d39fa01d177803508a5f413750 AS base
 
 # A imagem ja traz mbstring, xml, pdo_sqlite e opcache. Faltam estas. O
 # install-php-extensions compila o gd com webp, exigido pela normalizacao de imagens
